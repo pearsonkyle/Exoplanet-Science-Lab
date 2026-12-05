@@ -143,16 +143,17 @@ h2.night span { color: var(--lab); font-weight: 400; font-size: 11.5px; }
 .sp-all { fill: none; stroke: var(--model); stroke-width: 1; opacity: .55; vector-effect: non-scaling-stroke; } .sp-ok { fill: none; stroke: var(--model); stroke-width: 2.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .ev .c-alt small { font-family: var(--mono); margin-top: 2px; }
 .c-base.shortb .v { color: var(--warn); }
-.c-go a { font-size: 11.5px; white-space: nowrap; }
+.ev .c-go { align-items: flex-end; }
 .ev .c-base small { display: block; } .ev .c-base small b { font-weight: 600; } .ev.full .c-base small b { color: var(--okc); } .ev.short .c-base small b { color: var(--warn); } .ev.part .c-base small b { color: var(--twi); }
 /* the region of interest as a bar: green = observable, violet = lost to twilight, amber = too low; the event is outlined */
 .roi-bar { position: relative; display: inline-block; flex: 1 1 60px; max-width: 120px; min-width: 48px; height: 9px; border-radius: 3px; background: var(--okc); overflow: hidden; }
 .roi-bar i { position: absolute; top: 0; bottom: 0; }
 .roi-bar .tw { background: var(--twi); } .roi-bar .lo { background: var(--warn); }
 .roi-bar .tr { border-left: 2px solid var(--bg); border-right: 2px solid var(--bg); background: color-mix(in srgb, var(--bg) 20%, transparent); box-sizing: border-box; }
-/* more about one row */
-.ev-tog { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 6px; background: none; color: var(--lab); cursor: pointer; justify-self: end; }
-.ev-tog:hover { border-color: var(--model); color: var(--strong); }
+/* more about one row, and its sky view: two square buttons of one size */
+.ev-tog, .ev-sky { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line2); border-radius: 6px; background: none; color: var(--lab); cursor: pointer; justify-self: end; }
+.ev-sky { color: var(--model); text-decoration: none; }
+.ev-tog:hover, .ev-sky:hover { border-color: var(--model); color: var(--strong); }
 .ev-tog i { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .12s; }
 .ev.open .ev-tog i { transform: translateY(2px) rotate(-135deg); }
 .ev-x { grid-column: 1 / -1; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; margin: 6px 0 2px; padding: 7px 4px 2px 52px; border-top: 1px solid var(--line); font-size: 12px; cursor: auto; }
@@ -282,8 +283,7 @@ table.eph { border-collapse: collapse; width: 100%; font: 12px var(--mono); font
   .p-inputs label.chk { min-height: 40px; margin: 2px 0; }
   .g-btn { width: 40px; height: 40px; font-size: 18px; }
   .s-links a { min-height: 40px; align-items: center; padding: 2px 12px; }
-  .c-go a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 6px; }
-  .ev-tog { width: 40px; height: 40px; }
+  .ev-tog, .ev-sky { width: 40px; height: 40px; }
   .p-kinds > button { min-height: 40px; }
   .p-bar label select { min-width: 0; }
   .eph td { padding: 9px 10px; }
@@ -331,7 +331,7 @@ table.eph { border-collapse: collapse; width: 100%; font: 12px var(--mono); font
 @media (max-width: 560px) { .s-form input, .s-form select { font-size: 16px; } }
 
 /* ---- the list's row, rebalanced: the start-mid-end times and the coverage narrower, the altitude chart wider ---- */
-@container (min-width: 1001px) { .ev, .ev-head { grid-template-columns: 46px minmax(150px, 1fr) 150px minmax(200px, 2fr) 120px 56px 30px; } }   /* wide lists only: the narrow layouts above set their own columns */
+@container (min-width: 1001px) { .ev, .ev-head { grid-template-columns: 46px minmax(150px, 1fr) 150px minmax(200px, 2fr) 120px 30px 30px; } }   /* wide lists only: the narrow layouts above set their own columns */
 .spark { height: 34px; }
 /* under the score: a miniature of the coverage timeline in place of the score's breakdown (which the score's title
    gives); there is no coverage column, the dark time before and after says how much baseline there is */
@@ -342,21 +342,28 @@ table.eph { border-collapse: collapse; width: 100%; font: 12px var(--mono); font
 @container (max-width: 1000px) {
   /* the altitude chart on the right, the height of the card; name, times and dark time stacked on the left: no line
      of the card is left with one short item and empty room beside it */
-  .ev { grid-template-columns: 46px minmax(150px, 0.85fr) minmax(0, 1.5fr) max-content; grid-template-areas: "score name alt tog" "score time alt tog" "score base alt go"; gap: 3px 14px; align-items: start; }
-  .ev .c-alt { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+  .ev { grid-template-columns: 46px minmax(150px, 0.85fr) minmax(0, 1.5fr) max-content max-content; grid-template-areas: "score name alt go tog" "score time alt . ." "score base alt . ."; gap: 3px 8px; align-items: start; }
+  .ev .c-alt { align-self: stretch; display: flex; flex-direction: column; justify-content: center; margin-right: 6px; }
   .ev .c-alt .spark { height: 46px; }
-  .ev .c-go { align-self: end; justify-self: end; }
+  .ev .c-go { align-self: start; justify-self: end; }
 }
-/* a narrow list (a phone held sideways, or beside the details): the chart beside the times and the dark time */
+/* a narrow list (a phone, or beside the details): the sky view and the expand button side by side at the top right;
+   under them the chart beside the times and the dark time, as tall as both */
 @container (max-width: 560px) {
-  .ev { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1.25fr) 40px; grid-template-areas: "score name go tog" "time time alt alt" "base base alt alt"; gap: 4px 10px; }
-  .ev .c-alt .spark { height: 40px; }
-  .ev .c-go { align-self: center; justify-self: end; }
+  .ev { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1.3fr) 40px 40px; grid-template-areas: "score name name go tog" "time time alt alt alt" "base base alt alt alt"; gap: 2px 6px; padding: 5px 8px; }
+  .ev > .ev-score { align-self: start; margin-top: 4px; }
+  .ev-tog { align-self: start; }
+  .ev .c-go { align-self: start; justify-self: end; }
+  .ev .c-alt { align-self: stretch; margin: 2px 0 0 4px; }
+  .ev .c-alt .spark { flex: 1 1 auto; height: auto; min-height: 60px; }
+  .ev .c-alt small { margin-top: 1px; }
 }
-/* the narrowest phones: one thing per line */
+/* the narrowest phones: the times beside the dark time, then the chart across the card */
 @container (max-width: 400px) {
-  .ev { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1fr) 40px; grid-template-areas: "score name name tog" "time time time time" "alt alt alt alt" "base base go go"; }
-  .ev .c-go { justify-self: end; }
+  .ev { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 30px) 40px 40px; grid-template-areas: "score name name go tog" "time time base base base" "alt alt alt alt alt"; gap: 3px 6px; }
+  .ev .c-base small { white-space: normal; }   /* "partial · 45% of the transit" wraps rather than ending in an ellipsis */
+  .ev .c-alt { margin: 2px 0; }
+  .ev .c-alt .spark { flex: none; height: 56px; min-height: 0; }
 }
 
 /* "Now in <scale>": the corrected present in the chosen time scale, and the clock source */

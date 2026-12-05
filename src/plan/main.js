@@ -271,6 +271,8 @@ function sparkline(ev) {
 
 // ------------------------------------------------------------------------------------------------ the list
 
+/** The sky-view link of a row: a globe in the accent colour, the size of the row's expand button. */
+const GLOBE_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="6.3"/><ellipse cx="8" cy="8" rx="2.7" ry="6.3"/><path d="M1.9 5.8h12.2M1.9 10.2h12.2"/></svg>';
 const rowKey = (ev) => `${ev.target.name}|${ev.kind}|${ev.epoch}`;
 const HEAD = () => `<div class="ev-head" aria-hidden="true"><span title="${esc('0 to 100: coverage 40, baseline 15, altitude 20, signal (depth and brightness) 20, Moon 5. The bar under it is the coverage. Hover a score for its parts.')}">Score</span><span>Planet</span><span>Start – mid – end <b>${esc(F.tzShort)}</b></span><span title="Altitude over the region of interest; the event is tinted, the dashed line is your limit">Altitude</span><span title="Dark time adjoining the start and the end, above the altitude limit; ${P.base} h wanted for transits and eclipses">Dark before / after</span><span></span><span></span></div>`;
 function row(ev, i) {
@@ -286,7 +288,7 @@ function row(ev, i) {
     `<span class="c c-time" data-l="Start – mid – end (${esc(F.tzShort)})"><span class="v">${tm(ev.ingress, ev.ingressObs)}<i>–</i>${F.local(ev.mid)}<i>–</i>${tm(ev.egress, ev.egressObs)}</span><small><span class="${estT ? 'est' : ''}">${estT ? '~' : ''}${hours(ev.egress - ev.ingress)}</span>${ev.kind === 'eclipse' ? ` · phase ${ev.phase.toFixed(3)}` : ''}</small></span>` +
     `<span class="c c-alt" data-l="Altitude">${sparkline(ev)}<small>${deg(ev.altIngress)}→${deg(ev.altMid)}→${deg(ev.altEgress)} · ${compass(ev.azIngress)}→${compass(ev.azEgress)}</small></span>` +
     `<span class="c c-base${short ? ' shortb' : ''}" data-l="Dark before / after" title="${B > 0 ? `${P.base} h wanted each side` : 'no baseline wanted for a phase window'}"><span class="v">${hours(ev.before).replace(' h', '')} / ${hours(ev.after)}</span><small title="${esc(`Region of interest ${F.local(ev.roiStart)}–${F.local(ev.roiEnd)}: ${pct(ev.roiCoverage)}% observable` + (ev.lost.length ? '. Lost: ' + lostText(ev, true) : ''))}"><b>${word}</b></small></span>` +
-    `<span class="c c-go"><a href="${esc(skyUrl(ev))}" title="Open the sky view at mid-${esc(KIND[ev.kind].word)} from this site">Sky view</a></span>` +
+    `<span class="c c-go"><a class="ev-sky" href="${esc(skyUrl(ev))}" aria-label="Sky view" title="Open the sky view at mid-${esc(KIND[ev.kind].word)} from this site">${GLOBE_ICON}</a></span>` +
     `<button type="button" class="ev-tog" aria-expanded="${open}" aria-label="More about this ${esc(KIND[ev.kind].word)}" title="More"><i></i></button>` +
     (open ? rowMore(ev) : '') + '</div>';
 }
