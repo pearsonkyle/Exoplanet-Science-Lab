@@ -9,9 +9,12 @@
 !/nea-rv/
 !/carmenes/
 !/gaia-rv/
+!/catalogs/
+!/tally/
 # work files of the fetchers
 *.part
 .reindex/
 frames.new/
 frames.prev/
+.work/
 *.log

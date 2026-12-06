@@ -442,6 +442,42 @@ def find_radial_velocities(name: Optional[str] = None, *, ra: Optional[float] = 
     return ArchiveVelocities(name=name, **out)
 
 
+_tally_cache: Dict[str, Any] = {}
+
+
+def archive_holdings(names: Optional[Sequence[str]] = None, *, min_rv: int = 0, min_spectra: int = 0, limit: Optional[int] = None,
+                     site: Optional[str] = None, timeout: float = 30) -> List[Dict[str, Any]]:
+    """What the public archives hold for each catalogue planet, counted monthly (``archive/tally.json`` of the site,
+    the same table as the Search page's "RV obs." and "Spectra" columns and the MCP tool ``archive_holdings``).
+
+    One dict per planet: ``planet``, ``host``; radial velocities of the host: ``rv_distinct`` (at least this many
+    distinct exposures: the largest archive of each instrument), ``rv_listed`` (every archive's count added; the same
+    exposure is in several), ``rv_archives``, ``rv_span_days``, ``rv`` (archive id -> count); published spectra of the
+    planet (NASA Exoplanet Archive): ``spectra``, ``transmission``, ``emission``, ``spectra_points``,
+    ``spectra_papers``, ``instruments``. Sorted by distinct velocities, then spectra.
+
+    ``names``: planets or hosts, any spelling of case and spacing ("gj436b"); ``min_rv``, ``min_spectra``: keep
+    planets with at least that many; ``limit``: the first rows only. Choosing a batch for
+    :func:`find_radial_velocities` is the use: the counts are what archives list, the search counts them exactly."""
+    import json as _json
+    root = site if site is not None else site_location()
+    if root not in _tally_cache:
+        if root.startswith(("http://", "https://")):
+            url = (root if root.endswith("/") else root + "/") + "archive/tally.json"
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
+                _tally_cache[root] = _json.loads(r.read().decode("utf-8"))
+        else:
+            _tally_cache[root] = _json.loads((Path(root) / "archive" / "tally.json").read_text(encoding="utf-8"))
+    for v, what in ((min_rv, "min_rv"), (min_spectra, "min_spectra")):
+        if not isinstance(v, int) or v < 0:
+            raise ValueError(f"{what} must be a whole number of 0 or more; got {v!r}")
+    want = [names] if isinstance(names, str) else (list(names) if names else None)
+    rows = core.invoke("archivetally.tallyTable", _tally_cache[root], {"names": want, "minRV": min_rv, "minSpectra": min_spectra})
+    if want and not rows:
+        raise ValueError(f"none of {', '.join(want)} is in the catalogue snapshot")
+    return rows[:limit] if limit is not None else rows
+
+
 # ---- everything else --------------------------------------------------------------------------------------------
 
 class _Core:

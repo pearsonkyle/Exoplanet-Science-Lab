@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "30909f4da4702d67",
+ "sourceHash": "0566759211e424ee",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1681383,
-   "sha256": "65818fc5aa1962e87a2a44e58e9b470ff03481c18c9f7cbe67efb860aee5250f"
+   "bytes": 1687277,
+   "sha256": "07e5718b20f53666c4ff9aded4bcf6c524df3b9e72a9ff74c379b978c125b8d0"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -21,6 +21,7 @@
   "src/core/aavso.js",
   "src/core/aliases.js",
   "src/core/alpacabytes.js",
+  "src/core/archivetally.js",
   "src/core/asteroids.js",
   "src/core/astro.js",
   "src/core/atmoapi.js",
@@ -188,6 +189,18 @@
   "alpacabytes": [
    "decodeImageBytes",
    "encodeImageBytes"
+  ],
+  "archivetally": [
+   "TALLY_FORMAT",
+   "TALLY_VERSION",
+   "TRACK_YEARS",
+   "angSep",
+   "matchHosts",
+   "movedBy",
+   "nameKey",
+   "readTally",
+   "rvSummary",
+   "tallyTable"
   ],
   "asteroids": [
    "ASTEROIDS",

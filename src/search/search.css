@@ -176,3 +176,11 @@
   .vt-th { padding-top: 12px; padding-bottom: 12px; font-size: 11.5px; letter-spacing: .04em; }
   .f-range input { font-size: 16px; padding: 6px; }
 }
+/* the planet's data in the archives (detail drawer) */
+.d-tablewrap { overflow-x: auto; }
+.d-arch { width: 100%; border-collapse: collapse; font-size: 12px; margin: 2px 0 6px; }
+.d-arch td, .d-arch th { padding: 3px 8px 3px 0; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+.d-arch th { color: var(--faint); font-weight: 500; font-size: 10.5px; }
+.d-arch td:nth-child(2) { text-align: right; font-variant-numeric: tabular-nums; }
+.d-arch td:last-child { color: var(--dim); max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.d-note.small { font-size: 10.5px; }

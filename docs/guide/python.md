@@ -54,6 +54,19 @@ python 08_archive_batch.py --list planets.txt --out batch_rv --nlive 300
 The bundles are read from `$ESL_SITE`, a local clone's `public/`, or the website. Credit the archives the CSV
 names (`f.credits()`).
 
+To choose the planets, `esl.archive_holdings` reads the monthly tally of what the archives hold per planet (the
+Search page's *RV obs.* and *Spectra* columns, the MCP tool `archive_holdings`):
+
+```python
+rows = esl.archive_holdings(min_rv=200, min_spectra=10)   # dicts, sorted by distinct velocities
+for r in rows[:3]:
+    print(r["planet"], r["rv_distinct"], r["rv"], r["spectra"], r["instruments"])
+esl.archive_holdings("gj436b")                             # one planet (or host), any spelling
+```
+
+`rv_distinct` is a floor (the largest archive of each instrument; the same exposure is in several archives) and
+`rv_listed` every archive added; `find_radial_velocities` counts them exactly.
+
 ## From a clone
 
 ```sh

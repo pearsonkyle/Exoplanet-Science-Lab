@@ -24,4 +24,7 @@ Credit: each set keeps its paper (`reference`, `bibcode`); a bundle's `about.cre
 asks for (DACE, CARMENES, Gaia), shown under the search results and returned by the API.
 
 Backup and monthly refresh: the raw copies live in the data repository with Git LFS, kept current by
-`.github/workflows/archives.yml` (`refresh.mjs`); set-up and quotas in `tools/data/README.md`.
+`.github/workflows/archives.yml` (`refresh.mjs`); set-up and quotas in `tools/data/README.md`. The same run takes the
+monthly catalogue snapshots (`tools/build_esl_catalog.py`, raw CSVs kept as `data-src/catalogs/<YYYY-MM>/`) and rebuilds
+the per-planet archive tally (`tools/archive/build_tally.mjs` → `public/archive/tally.json`, inputs in `data-src/tally/`);
+`--skip catalogs,tally` leaves them out.

@@ -65,7 +65,7 @@ export const UNIT_NAMES = {
 /** "Unit: R⊕ (Earth radii)" or "Dimensionless" (or the drift's own note), for a header's tooltip. */
 export function unitText(field, units) {
   if (field === 'drift') return 'Unit: shown in each cell (min, h or d).';
-  if (['name', 'host', 'status', 'method', 'facility', 'sptype', 'cats', 'massKind', 'transit'].includes(field)) return '';
+  if (['name', 'host', 'status', 'method', 'facility', 'sptype', 'cats', 'massKind', 'transit', 'nrv', 'nspec'].includes(field)) return '';
   const u = unitOf(field, units);
   if (field === 'year') return 'Calendar year.';
   return u ? `Unit: ${u} (${UNIT_NAMES[u] || u}).` : 'Dimensionless.';

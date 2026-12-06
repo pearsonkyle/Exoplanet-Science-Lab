@@ -31,6 +31,7 @@ import { normalizeArgs, atmosphereRequest, magnitudesOf, pairArg } from './norma
 import { archiveVelocities, pickSets, velocityCsv } from '../src/core/rvarchive.js';
 import { RV_SOURCES } from '../src/core/rvsources.js';
 import { loadIndex, lookupHost } from '../src/core/catalog.js';
+import { tallyTable } from '../src/core/archivetally.js';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
 
@@ -262,6 +263,30 @@ async function starTool(name, args, files) {
 }
 
 // ---- radial velocities of the public archives (src/core/rvarchive.js: the page's search, as plain sets) -----------
+// What the public archives hold for each planet (public/archive/tally.json, tools/archive/build_tally.mjs): for choosing
+// a batch before fetching anything
+const TALLY_TOOL = {
+  name: 'archive_holdings', readOnly: true,
+  description: 'Count what the public archives hold for catalogue planets, without downloading it: radial velocities of the host per archive (HIRES, HARPS, Lick, CARMENES, DACE, Gaia DR4, papers; rv_distinct is a floor on the distinct exposures, the largest archive of each instrument, since archives overlap) and published transmission and emission spectra (NASA Exoplanet Archive). Give names, or filters to choose a batch (min_rv, min_spectra), largest first. Counted monthly; the date is returned. Fetch the velocities themselves with find_radial_velocities.',
+  parameters: { type: 'object', properties: {
+    names: { type: 'array', items: { type: 'string' }, description: 'Planets or hosts (optional; default every planet).' },
+    min_rv: { type: 'integer', description: 'Only planets whose host has at least this many distinct velocities (default 0).' },
+    min_spectra: { type: 'integer', description: 'Only planets with at least this many published spectra (default 0).' },
+    limit: { type: 'integer', description: 'At most this many rows (default 50; up to 2000).' } } },
+};
+let tallyRaw = null;
+function archiveHoldings(args) {
+  tallyRaw ??= JSON.parse(readFileSync(resolve(PUBLIC, 'archive/tally.json'), 'utf8'));
+  const int = (v, what, d) => { if (v === undefined || v === null || v === '') return d; const x = Number(v); if (!Number.isInteger(x) || x < 0) throw new Error(`${what} must be a whole number of 0 or more; got ${JSON.stringify(v)}`); return x; };
+  const names = args.names == null ? null : [].concat(args.names).map(String);
+  const limit = Math.min(int(args.limit, 'limit', 50), 2000), all = tallyTable(tallyRaw, { names, minRV: int(args.min_rv, 'min_rv', 0), minSpectra: int(args.min_spectra, 'min_spectra', 0) });
+  if (names && !all.length) throw new Error(`none of ${names.join(', ')} is in the catalogue snapshot`);
+  const labels = Object.fromEntries(tallyRaw.sources.map((x) => [x.id, x.short]));
+  return { counted: tallyRaw.built, planets_matching: all.length, shown: Math.min(limit, all.length),
+    rows: all.slice(0, limit).map((r) => ({ ...r, rv: Object.fromEntries(Object.entries(r.rv).map(([k, n]) => [labels[k] || k, n])) })),
+    note: 'rv_listed adds every archive (the same exposure is in several); rv_distinct is a floor; find_radial_velocities counts them exactly.' };
+}
+
 const RV_TOOL = {
   name: 'find_radial_velocities', readOnly: false,
   description: `Search the public radial-velocity archives at a star and write what was found to a CSV file in the workspace (bjd_tdb, rv_ms, err_ms, instrument; the papers and the archives' credits as # lines), optionally loading it into the session. Archives: ${RV_SOURCES.map((s) => `${s.id} (${s.label})`).join('; ')}. Times are BJD_TDB and velocities m/s, as each archive's calibration leaves them; one set per zero point (instrument era, pipeline, mask). An exposure several archives publish is counted once: each set keeps only the observations no better-ranked archive holds ("unique"), unless whole=true. Returns every set found (id, points, unique, span, median error, paper, credit) and what each archive answered; quote the credits when the data are used.`,
@@ -333,7 +358,7 @@ The server holds ONE analysis (an ESL session) in memory; every tool acts on it.
 Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvquad, jit@rv1, mstar, rstar, teff, feh; later planets carry their letter (per@c). Times are days (BJD when dated).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
-Archive data: find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
+Archive data: archive_holdings counts what the archives hold per planet (velocities, published spectra) to choose a batch; find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -347,7 +372,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -357,6 +382,10 @@ export function createEslServer({ workspace, session } = {}) {
       const fr = (api.state().sampler.fracRemain) || 0.01, done = Math.min(0.99, Math.max(0, 1 - Math.log(Math.max(p.remFrac, fr) / fr) / Math.log(1 / fr)));
       extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: Math.round(done * 100), total: 100, message: `${p.variant ? p.variant + ': ' : ''}iteration ${p.it}, ${p.ncalls} likelihood calls, ln Z ${Number(p.logZ).toFixed(2)}, ${(p.elapsed || 0).toFixed(0)} s` } }).catch(() => {});
     };
+    if (name === TALLY_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(archiveHoldings(args || {})) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
     if (name === RV_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(await findVelocities(args || {}, { files, api, tools, fetchText })) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }

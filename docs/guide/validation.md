@@ -1625,6 +1625,15 @@ Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
   GJ 436 b's K = 16.99, 2σ low: the batch frees e for every planet. `python/tests/test_archive_rv.py` repeats the
   GJ 436 fit offline on the site's bundles (CARMENES and Maness 2007's HIRES), and `mcp/test.mjs` the MCP tool on
   both stars.
+- *What the archives hold per planet* (`public/archive/tally.json`, `tools/archive/build_tally.mjs`,
+  `src/core/archivetally.js`; built 2026-12-06): 499,313 velocities listed by ten archives on 1,219 catalogue hosts,
+  and 1,898 published spectra (185,552 points) of 293 planets from the NASA archive's spectra table. Archive stars are
+  put on hosts along the proper-motion track within 10″, as the search does: GJ 436 (1.2″ a year) is matched in all
+  eight archives that hold it, 1,905 listed velocities, and its floor of distinct exposures (the largest archive of
+  each instrument) is 645, against the 667 unique ones the full search finds (above); Butler et al. 2017's J2000 entry,
+  16″ from Gaia's 2016 position, is matched 0.6″ from the track and not to a neighbour 30″ away and refuses positions given as (0, 0) (`test/archivetally.test.mjs`, 16 checks). Not
+  checked: hosts the catalogue gives no proper motion are matched at their position only; a star an archive lists
+  more than 10″ from its track (a wrong position) is not counted.
 
 Not checked: the time scale of DACE's papers' rows other than the CPS and Butler 2017 papers, and of pipelines older
 than 3.3 other than CORALIE 0.3.x (taken as BJD_UTC); NEID, KPF, SOPHIE's own archive (closed until 2027; its

@@ -70,6 +70,9 @@ refers to. State as of 2026-11-16, end of the seventh working round.
   `rvarchive.js` (`archiveVelocities`, `pickSets`, `velocityCsv`) is that search as plain JSON for scripts: the
   page, the MCP tool `find_radial_velocities` and Python's `esl.find_radial_velocities` (batch example
   `python/examples/08_archive_batch.py`, checks `python/tests/test_archive_rv.py`) share it.
+  `archivetally.js` reads `public/archive/tally.json` (`tools/archive/build_tally.mjs`, monthly): per catalogue planet the
+  host's velocities per archive and the planet's published spectra, for the Search page's *RV obs.* and *Spectra*
+  columns, the MCP tool `archive_holdings` and `esl.archive_holdings`. Plan for more kinds: `docs/ARCHIVE.md`.
 - `ephemeris.js`, `periodogram.js`, `ldest.js`, `ldspec.js`, `derive.js`, `catalog.js`, `sources/`, `relations.js`,
   `astro.js`, `observability.js`, `horizon.js`, `data.js` (with time-standard conversion), `pyentry.js`, `pyshim.js`.
 

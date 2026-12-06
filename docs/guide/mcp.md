@@ -55,7 +55,7 @@ and the mid-transit time, and write the report."*
 
 ## Stars, atmospheres and archive velocities
 
-Five tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
+Six tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
 `public/` folder and are not in the shared tool reference; `mcp/README.md` describes them):
 
 - `star_fit`: a star's temperature, angular diameter, radius and luminosity from catalogue magnitudes.
@@ -71,6 +71,10 @@ Five tools are the server's own, apart from the session (they read the tables an
   with the papers and credits; `load: true` puts the sets in the session with their provenance. It asks VizieR and
   ESO over the network. Try: *"Find the radial velocities of GJ 436 b, load them, fit the orbit with the
   eccentricity free and compare K with Trifonov et al. 2018."*
+- `archive_holdings`: what the archives hold for each catalogue planet, counted monthly: radial velocities of the
+  host per archive (at least how many distinct, and how many listed in all) and published transmission and emission
+  spectra (NASA Exoplanet Archive), with filters (`names`, `min_rv`, `min_spectra`, `limit`). Offline. Try: *"Which
+  planets have over 200 velocities and 10 published spectra? Fit the orbits of the first three."*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

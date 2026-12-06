@@ -150,6 +150,13 @@ with the papers and the archives' credits as comment lines, and returns a table 
 points, span, paper. `load: true` loads the file into the session and keeps each set's provenance there (saved with
 the session). An archive that fails is reported as such; the others still count.
 
+`archive_holdings` reads the per-planet tally kept with the site (`public/archive/tally.json`, rebuilt monthly by
+`tools/archive/build_tally.mjs`; `src/core/archivetally.js`): for each catalogue planet, the host's velocities per
+archive (`rv_distinct`, a floor: the largest archive of each instrument; `rv_listed`, every archive added; the span)
+and the planet's published spectra (transmission, emission, points, papers, instruments). Filters `names` (planets or
+hosts, any spacing), `min_rv`, `min_spectra`, `limit` (default 50). It answers offline and is the way to choose a
+batch before `find_radial_velocities` counts each one exactly.
+
 ## What differs from the web app
 
 - Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.

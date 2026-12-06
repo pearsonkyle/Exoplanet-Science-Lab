@@ -188,6 +188,10 @@ Atmosphere, next steps:
   spectrum with the instrument's range marked, and colour the 3D view from that range by default.
 - **Multiple scattering and refraction** in the 3D view (the limb ring brightens and widens with refraction).
 
+The archive tally (what the public archives hold per planet: velocities and published spectra so far) and the
+plan to extend it to transit times, photometry, magnitudes and JWST/HST programmes, and from counts to a survey of
+our own fits, are in `docs/ARCHIVE.md`.
+
 Next, in the owner's order:
 
 1. A person runs the "Not verified" list of HANDOFF.md on real devices (Quest and phone checklists there).

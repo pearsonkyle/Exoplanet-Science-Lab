@@ -2,7 +2,7 @@
 
 Two kinds of data, kept so the site can be rebuilt if a service changes or goes away.
 
-**In git (this branch), with Git LFS:** raw copies of public radial-velocity archives, refreshed monthly by
+**In git (this branch), with Git LFS:** raw copies of public radial-velocity archives, the catalogue snapshots and the inputs of the per-planet archive tally, refreshed monthly by
 [Exoplanet Science Lab](https://github.com/pearsonkyle/Exoplanet-Science-Lab)'s workflow
 `.github/workflows/archives.yml` (`tools/rv/refresh.mjs`). The calibrated bundles the site reads are built from these
 files and live in that repository's `public/rv/`. `MANIFEST.json` says what the last refresh fetched and built.
@@ -13,6 +13,8 @@ files and live in that repository's `public/rv/`. `MANIFEST.json` says what the 
 | `nea-rv/` | the NASA Exoplanet Archive's published RV tables (`tbl/`), its host table, star positions | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/docs/rv.html) |
 | `carmenes/` | CARMENES DR1, one file per star (`csv/`), the star list | [CARMENES archive at CAB](http://carmenes.cab.inta-csic.es/gto/jsp/dr1Public.jsp) |
 | `gaia-rv/` | Gaia DR4 RVS epoch velocities of planet hosts (`epoch/`), DR3 → DR4 ids | [Gaia archive](https://gea.esac.esa.int/archive/) |
+| `catalogs/<YYYY-MM>/` | the monthly catalogue snapshots, gzipped as downloaded: the NASA archive's `ps` (every reference), `pscomppars` and TOI tables, and exoplanet.eu's CSV | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), [exoplanet.eu](https://exoplanet.eu) |
+| `tally/` | what the per-planet archive tally counted from: each VizieR RV catalogue's star names, times and positions, ESO's HARPS catalogue grouped by star, the NASA archive's spectra table | VizieR (CDS), ESO, NASA Exoplanet Archive |
 
 Large files are stored with Git LFS (`.gitattributes`). Clone with `git lfs install` first, or
 `GIT_LFS_SKIP_SMUDGE=1 git clone ...` to get the small files only.
