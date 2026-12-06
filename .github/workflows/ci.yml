@@ -8,6 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       full: { description: 'Run every Node suite and the Python tests', type: boolean, default: false }
+# the token only reads: nothing here writes to the repository
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest

@@ -4,6 +4,9 @@ name: Python release
 on:
   push:
     tags: ['py-v*']
+# read-only by default; the publish job adds id-token for PyPI's trusted publishing
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
