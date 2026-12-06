@@ -1,0 +1,11 @@
+# Version updates for the actions the workflows use (security updates for npm come from Dependabot alerts, which
+# are on). npm version updates are left out on purpose: they would open many pull requests for little gain.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
