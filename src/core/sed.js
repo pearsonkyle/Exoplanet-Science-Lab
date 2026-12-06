@@ -164,7 +164,7 @@ const TEX_ROWS = [['teff', '$T_{\\rm eff}$', 'K', 0], ['theta_mas', '$\\theta$',
  * model's. priors: as given to fitSed. Returns a string with two table environments.
  */
 export function sedLatex(result, name = 'the star', priors = {}) {
-  const p = result.parameters, s = result.sampler || {}, esc = (t) => String(t).replace(/([&%_#])/g, '\\$1');
+  const p = result.parameters, s = result.sampler || {}, esc = (t) => String(t).replace(/[\\&%_#]/g, (c) => (c === '\\' ? '\\textbackslash{}' : '\\' + c));
   const prior = (k) => (k === 'logg' ? (priors.logg ? `$\\mathcal{N}(${priors.logg[0]}, ${priors.logg[1]})$` : 'uniform over the grid') : k === 'feh' ? (priors.feh ? `$\\mathcal{N}(${priors.feh[0]}, ${priors.feh[1]})$` : 'uniform over the grid') : k === 'av' ? `$\\mathcal{U}(0, ${priors.avMax})$` : ['rstar', 'lum', 'dist_pc', 'fbol'].includes(k) ? 'derived' : k === 'teff' ? 'uniform' : k === 'theta_mas' || k === 'scatter_mag' ? 'log-uniform' : k === 'xp_sys' ? 'log-uniform, 0.003 to 0.3' : '');
   const rows = TEX_ROWS.filter(([k]) => p[k] && !(k === 'av' && !(priors.avMax > 0))).map(([k, sym, unit, d]) => {
     const v = p[k], e = d < 0 ? Math.floor(Math.log10(v.median)) : 0, f = 10 ** e, dg = d < 0 ? 3 : d;

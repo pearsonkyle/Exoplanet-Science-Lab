@@ -8,7 +8,7 @@ import { methodsParagraph } from './methodsText.js';
 export const REPORT_SECTIONS = ['Summary', 'Target and observation', 'Data reduction', 'System', 'Data', 'Fit set-up', 'Result', 'Model comparison', 'Methods', 'Figures', 'How to reproduce', 'References'];
 
 const pm = (q) => { if (!q) return '–'; const f = formatValue(q.median, q.plus, q.minus); return !(q.plus > 0 || q.minus > 0) ? f.value : f.plus === f.minus ? `${f.value} ± ${f.plus}` : `${f.value} +${f.plus} −${f.minus}`; };
-const table = (head, rows) => ['| ' + head.join(' | ') + ' |', '| ' + head.map(() => '---').join(' | ') + ' |', ...rows.map((r) => '| ' + r.map((c) => String(c ?? '').replace(/\|/g, '\\|')).join(' | ') + ' |')].join('\n');
+const table = (head, rows) => ['| ' + head.join(' | ') + ' |', '| ' + head.map(() => '---').join(' | ') + ' |', ...rows.map((r) => '| ' + r.map((c) => String(c ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|')).join(' | ') + ' |')].join('\n');
 const n = (x, p = 7) => (Number.isFinite(Number(x)) ? String(Number(Number(x).toPrecision(p))) : '–');
 
 /**
