@@ -562,6 +562,7 @@ function detrendBlock(el) {
 const fetchArchive = (url) => fetchOr(url, { what: /archive\.eso\.org/.test(url) ? 'the ESO archive (radial velocities)' : 'VizieR (radial velocities)', as: 'text', timeout: 30000 });
 const rvSetId = (src, set) => `${src.id}:${set.name}`;
 /** The sets a search found, one row each, in the form the API returns them. */
+const RV_MIN_NEW = 5;   // fewest velocities of its own for a set that "Add all" takes
 function rvSearchRows(R = S.rvSearch) {
   if (!R || !R.results) return [];
   const have = new Set(S.rv.filter((x) => x.source).map((x) => `${x.source.source}:${x.source.set}`));
@@ -1868,7 +1869,7 @@ function projectTargetOffer(el) {
 function rvArchiveBlock() {
   const R = S.rvSearch, box = h('div', { class: 'rvfind', id: 'rvfind' }), msg = h('p', { class: 'note', id: 'rvfindmsg' });
   const run = async () => { msg.textContent = 'Searching the archives…'; msg.style.color = ''; try { await findArchiveRV(); } catch (err) { S.rvSearch = null; buildDataTab(); const m = $('#rvfindmsg'); if (m) { m.textContent = err.message; m.style.color = 'var(--bad)'; } } };
-  box.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'rvfindbtn', disabled: !!(R && R.busy), title: `Search ${RV_SOURCES.map((x) => x.label).join('; ')} at the host’s position (VizieR mirrors, ESO’s archive, copies kept with the site)`, onclick: run }, R && R.busy ? 'Searching…' : `Find radial velocities for ${S.name}`)), msg);
+  box.append(h('div', { class: 'btnrow' }, h('button', { class: R && R.results && !R.busy && hostKey(R.name) === hostKey(S.name) ? 'btn' : 'btn primary', id: 'rvfindbtn', disabled: !!(R && R.busy), title: `Search ${RV_SOURCES.map((x) => x.label).join('; ')} at the host’s position (VizieR mirrors, ESO’s archive, copies kept with the site)`, onclick: run }, R && R.busy ? 'Searching…' : R && R.results && hostKey(R.name) === hostKey(S.name) ? 'Search again' : `Find radial velocities for ${S.name}`)), msg);
   if (!R || R.busy || !R.results) { box.append(h('p', { class: 'note' }, 'Searches the public Keck/HIRES, APF, ESO/HARPS and Lick velocity archives at the star’s position (VizieR and ESO’s archive), and the copies kept with this site of DACE (HARPS, CORALIE, ESPRESSO, SOPHIE), CARMENES, Gaia DR4 and the NASA Exoplanet Archive’s published curves. Each instrument era, mask or mode with its own zero point is listed separately; add the ones you want and each becomes its own dataset with its own zero point and jitter. An exposure published by several archives is added once, and every time is put on BJD_TDB. Nothing but the star’s position is sent.')); return box; }
   if (hostKey(R.name) !== hostKey(S.name)) { box.append(h('p', { class: 'note' }, `The last search was for ${R.name}. Search again for ${S.name}.`)); return box; }
   const rows = rvSearchRows(), tb = h('tbody'), picks = new Set();
@@ -1883,7 +1884,15 @@ function rvArchiveBlock() {
       tb.append(h('tr', { title: rep }, h('td', {}, cb), h('td', {}, x.name, row.added ? h('small', {}, ' added') : null, x.repeat && !x.repeat.nUnique ? h('small', {}, ' all in another archive') : null), h('td', {}, x.repeat && x.repeat.nDup ? `${x.repeat.nUnique} of ${x.n}` : String(x.n)), h('td', {}, x.span > 730 ? (x.span / 365.25).toFixed(1) + ' yr' : x.span.toFixed(0) + ' d'), h('td', {}, x.medErr.toFixed(1))));
     }
   }
-  const addSel = h('button', { class: 'btn', disabled: true, onclick: () => { try { addArchiveRV([...picks]); } catch (err) { const m = $('#rvfindmsg'); if (m) { m.textContent = err.message; m.style.color = 'var(--bad)'; } } } }, 'Add selected as velocity sets');
+  const fail = (err) => { const m = $('#rvfindmsg'); if (m) { m.textContent = err.message; m.style.color = 'var(--bad)'; } };
+  const addSel = h('button', { class: 'btn', disabled: true, onclick: () => { try { addArchiveRV([...picks]); } catch (err) { fail(err); } } }, 'Add selected');
+  // every set that brings at least RV_MIN_NEW exposures no better-ranked archive holds (what a script's pickSets(minPoints: 5) takes)
+  const best = rows.filter((x) => !x.added && x.unique >= RV_MIN_NEW), nBest = best.reduce((a, x) => a + x.unique, 0);
+  const addAll = best.length ? h('button', { class: 'btn primary', title: `Adds the ${best.length} set${best.length > 1 ? 's' : ''} with at least ${RV_MIN_NEW} velocities of their own, each exposure once; tick sets below to choose instead`, onclick: () => { try { addArchiveRV(best.map((x) => x.id)); } catch (err) { fail(err); } } }, `Add all ${nBest} velocities (${best.length} set${best.length > 1 ? 's' : ''})`) : null;
+  const found = rows.filter((x) => x.unique > 0), added = rows.filter((x) => x.added);
+  box.append(h('p', { class: 'rvsum' }, found.length
+    ? `${found.reduce((a, x) => a + x.unique, 0)} distinct velocities in ${found.length} set${found.length > 1 ? 's' : ''} from ${new Set(found.map((x) => x.source)).size} archive${new Set(found.map((x) => x.source)).size > 1 ? 's' : ''}${added.length ? ` · ${added.length} set${added.length > 1 ? 's' : ''} loaded` : ''}${best.length && best.length < found.length - added.length ? ` · ${best.length} with ${RV_MIN_NEW} or more new` : ''}.`
+    : 'No velocities found at this position.'), addAll ? h('div', { class: 'btnrow' }, addAll) : null);
   box.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res timing rvarch' }, h('thead', { html: '<tr><th></th><th>Set</th><th title="Exposures no better-ranked archive holds, of all the set has">New points</th><th>Span</th><th>± m/s</th></tr>' }), tb)), h('div', { class: 'btnrow' }, addSel));
   const notes = [...new Set(R.results.flatMap((r) => r.notes))];
   const credits = [...new Set(R.results.filter((r) => r.status === 'found' && r.source.credit).map((r) => r.source.credit))];
@@ -2883,7 +2892,7 @@ async function init() {
   } else if (query.get('planet')) {
     // ?rv=find: load the system straight from the catalogue and search the velocity archives for it (the project's
     // "Add archival velocities" step); otherwise the start page shows the system and its sources first
-    if (query.get('rv') === 'find') catalogSession(query.get('planet'), ['transit', 'rv']).then((sess) => { applySession(sess); showTab('data'); return findArchiveRV(); }).catch((err) => { flash('Velocity search: ' + err.message); console.warn(err); });
+    if (query.get('rv') === 'find') catalogSession(query.get('planet'), ['transit', 'rv']).then((sess) => { applySession(sess); showTab('data'); const show = () => { const b = $('#rvfind'); if (b) b.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; requestAnimationFrame(show); return findArchiveRV().then((r) => { requestAnimationFrame(show); return r; }); }).catch((err) => { flash('Velocity search: ' + err.message); console.warn(err); });
     else if (parseTOIName(query.get('planet'))) catalogSession(query.get('planet'), ['transit']).then(applySession).catch((err) => { flash(err.message); intro.lookup(query.get('planet')); });
     else intro.lookup(query.get('planet'));
   } else if (!query.has('skipintro')) intro.open();

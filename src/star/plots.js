@@ -13,7 +13,13 @@ export const SURVEY_COLOURS = { gaia: '#5fd18b', '2mass': '#ff7a59', wise: '#e06
  */
 export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H); ctx.font = th.font;
-  const mL = 62, mR = 14, mT = 24, mB = 34, gap = 10, hRes = Math.max(60, Math.round(0.24 * (H - mT - mB))), ph = H - mT - mB - hRes - gap, pw = W - mL - mR;
+  // the key: the surveys in their colours, then the symbols; it wraps under the title on a narrow canvas (a phone)
+  const mL = 62, mR = 14, pw0 = W - mL - mR, LH = 15;
+  const keys = [...[...new Set(d.points.map((p) => p.survey))].map((s) => ({ t: s, c: SURVEY_COLOURS[s] || th.strong })),
+    ...['● measured', '□ model', ...(d.xp ? ['· XP spectrum'] : []), ...(d.points.some((q) => !q.used) ? ['faint: not fitted'] : [])].map((t) => ({ t, c: th.text }))];
+  const rows = [[]]; { let room = pw0 - (d.title ? ctx.measureText(d.title).width + 16 : 0);
+    for (const k of keys) { const w = ctx.measureText(k.t).width + 10; if (w > room && rows[rows.length - 1].length) { rows.push([]); room = pw0; } rows[rows.length - 1].push(k); room -= w; } }
+  const mT = 24 + LH * (rows.length - 1), mB = 34, gap = 10, hRes = Math.max(60, Math.round(0.24 * (H - mT - mB))), ph = H - mT - mB - hRes - gap, pw = W - mL - mR;
   const xs = d.points.map((p) => p.wl), x0 = Math.min(0.2, ...xs.map((v) => v * 0.7)), x1 = Math.max(6, ...xs.map((v) => v * 1.4));
   const X = (v) => mL + (Math.log(v / x0) / Math.log(x1 / x0)) * pw;
   let yMax = 0; for (const p of d.points) { if (p.obs > yMax) yMax = p.obs; if (p.model > yMax) yMax = p.model; } if (d.wl) for (let i = 0; i < d.wl.length; i++) if (d.wl[i] >= x0 && d.wl[i] <= x1) yMax = Math.max(yMax, d.wl[i] * d.flux[i]);
@@ -59,6 +65,6 @@ export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   ctx.save(); ctx.translate(13, mT + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('λFλ (W m⁻²)', 0, 0); ctx.restore();
   ctx.save(); ctx.translate(13, mT + ph + gap + hRes / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Obs. − model (mag)', 0, 0); ctx.restore();
   ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = th.strong; if (d.title) ctx.fillText(d.title, mL, 6);
-  ctx.textAlign = 'right'; let lx = mL + pw; for (const s of [...new Set(d.points.map((p) => p.survey))].reverse()) { ctx.fillStyle = SURVEY_COLOURS[s] || th.strong; ctx.fillText(s, lx, 6); lx -= ctx.measureText(s).width + 10; }
-  ctx.fillStyle = th.text; ctx.fillText(`● measured   □ model   ${x ? '· XP spectrum   ' : ''}${d.points.some((q) => !q.used) ? 'faint: not fitted   ' : ''}`, lx, 6);
+  ctx.textAlign = 'right';
+  rows.forEach((row, r) => { let lx = mL + pw; for (const k of [...row].reverse()) { ctx.fillStyle = k.c; ctx.fillText(k.t, lx, 6 + r * LH); lx -= ctx.measureText(k.t).width + 10; } });
 }

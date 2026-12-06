@@ -285,8 +285,12 @@ async function webText(url) {
 }
 let catalogIndex = null;
 async function findVelocities(args, { files, api, tools, fetchText }) {
-  let { ra, dec, pmra = null, pmdec = null } = args, star = args.name || null;
-  if (!(Number.isFinite(ra) && Number.isFinite(dec))) {
+  // numbers may come as strings ("175.55"), as models send them; a position given at all must be a valid one
+  const num = (v, what, lo, hi) => { if (v === undefined || v === null || v === '') return null; const x = typeof v === 'string' ? Number(v.trim()) : v; if (!Number.isFinite(x) || x < lo || x > hi) throw new Error(`${what} must be a number from ${lo} to ${hi}; got ${JSON.stringify(v)}`); return x; };
+  let ra = num(args.ra, 'ra (degrees)', 0, 360), dec = num(args.dec, 'dec (degrees)', -90, 90), pmra = num(args.pmra, 'pmra (mas/yr)', -2e4, 2e4), pmdec = num(args.pmdec, 'pmdec (mas/yr)', -2e4, 2e4), star = args.name || null;
+  const radius = num(args.radius_arcsec, 'radius_arcsec', 0.1, 120) ?? 10;
+  if ((ra === null) !== (dec === null)) throw new Error('give both ra and dec (degrees), or a name');
+  if (ra === null) {
     const want = args.name || api.state().name;
     if (!want) throw new Error('give a name, or ra and dec in degrees');
     const fetchJson = async (n) => JSON.parse(await fetchText('catalog/' + n));
@@ -296,10 +300,10 @@ async function findVelocities(args, { files, api, tools, fetchText }) {
     ({ ra, dec } = L.system); star = L.host;
     if (Number.isFinite(L.system.sy_pmra) && Number.isFinite(L.system.sy_pmdec)) { pmra = L.system.sy_pmra; pmdec = L.system.sy_pmdec; }
   }
-  const found = await archiveVelocities({ ra, dec, pmra, pmdec, radius: args.radius_arcsec ?? 10, sources: args.sources || null, fetchText: webText, fetchSite: fetchText });
+  const found = await archiveVelocities({ ra, dec, pmra, pmdec, radius, sources: args.sources || null, fetchText: webText, fetchSite: fetchText });
   const picked = pickSets(found, { ids: args.sets || null, minPoints: args.min_points ?? 2, whole: !!args.whole });
   const out = {
-    star, ra, dec, retrieved: found.retrieved,
+    star: star || (found.sources.find((x) => x.star) || {}).star || null, ra, dec, retrieved: found.retrieved,
     sets: found.sets.map((s) => ({ id: s.id, instrument: s.instrument, points: s.points, unique: s.unique, first: s.first, last: s.last, span_days: s.span_days, median_error: s.median_error, reference: s.reference, bibcode: s.bibcode, repeated_in: s.repeated_in.map((d) => d.id), written: picked.some((p) => p.source.id === s.id) })),
     sources: found.sources.map((s) => ({ source: s.source, status: s.status, sets: s.sets, ...(s.message ? { message: s.message } : {}), ...(s.notes.length ? { notes: s.notes } : {}) })),
     credits: [...new Set(found.sets.filter((s) => s.credit && picked.some((p) => p.source.id === s.id)).map((s) => s.credit))],
