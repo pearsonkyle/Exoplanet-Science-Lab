@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "0566759211e424ee",
+ "sourceHash": "b481b6110170bbf1",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1687277,
-   "sha256": "07e5718b20f53666c4ff9aded4bcf6c524df3b9e72a9ff74c379b978c125b8d0"
+   "bytes": 1700165,
+   "sha256": "2948e1d6066499b06e851e590e7d560b92325734d263157fbf7999faf2614537"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -113,6 +113,7 @@
   "src/core/stellarspec.js",
   "src/core/timeformat.js",
   "src/core/timescale.js",
+  "src/core/timesources.js",
   "src/core/transit.js",
   "src/core/transmission.js",
   "src/core/worlds.js",
@@ -1327,6 +1328,23 @@
    "toUtc",
    "ttMinusUtc",
    "utcTo"
+  ],
+  "timesources": [
+   "TIMING_DATA",
+   "TIMING_FORMAT",
+   "TIMING_SOURCES",
+   "TIMING_VERSION",
+   "parseNeaTranmid",
+   "parseTimingTable",
+   "readTimingIndex",
+   "timeTags",
+   "timeToBjdTdb",
+   "timingCsv",
+   "timingKey",
+   "timingOf",
+   "timingRows",
+   "timingSourceById",
+   "uniqueTimes"
   ],
   "transit": [
    "blockedFraction",

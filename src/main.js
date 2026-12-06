@@ -726,7 +726,7 @@ function showExplain(id) {
 }
 async function loadExampleData(ex, fresh = false) {
   // a stored session with its posterior (tools/build_example_results.py) opens instantly and shows the whole workflow
-  if (!fresh) { try { const doc = JSON.parse(await fetchText(`examples/results/${ex.id}.json`)); importSession(doc, { title: exTitle(ex) }); const note = ex.note || (ex.preset ? `${ex.title}: ${ex.sub}.` : doc.notes || ''); S.note = (note ? note + ' ' : '') + 'This example opens with the posterior from a stored run; press Run on the Fit tab to sample it again here.'; buildPanels(); return; } catch { /* no stored result: build the example from its data */ } }
+  if (!fresh) { try { const doc = JSON.parse(await fetchOr(new URL(`examples/results/${ex.id}.json`, ROOT).href, { what: 'stored result', as: 'text', quiet404: true })); importSession(doc, { title: exTitle(ex) }); const note = ex.note || (ex.preset ? `${ex.title}: ${ex.sub}.` : doc.notes || ''); S.note = (note ? note + ' ' : '') + 'This example opens with the posterior from a stored run; press Run on the Fit tab to sample it again here.'; buildPanels(); return; } catch { /* no stored result: build the example from its data */ } }
   if (ex.sessionFile) { let doc = JSON.parse(await fetchText(ex.sessionFile)); if (ex.adjust) doc = ex.adjust(doc); importSession(doc, { title: ex.title }); showTab((doc.ui && doc.ui.tab) || 'fit'); return; }
   if (ex.load) { const sess = await ex.load(fetchText, { catalogSession }); applySession({ ...sess, title: exTitle(ex) }); return; }
   if (S.running) stopFit();
@@ -2071,7 +2071,8 @@ function countFree() { const n = freeList().length, e = $('#freecount'); if (e) 
 
 // ---- Timing tab (src/ui/timingTab.js) -------------------------------------------
 let timingRedraw = null;
-function buildTiming() { timingRedraw = buildTimingTab($('#tab-timing'), { S, h, pushUndo, flash, slug, rebuild: buildTiming, applyEphemeris, per: () => cur(S.values).per, tmidKey: () => PK('tmid'), label: planetLabel });
+function buildTiming() { timingRedraw = buildTimingTab($('#tab-timing'), { S, h, pushUndo, flash, slug, rebuild: buildTiming, applyEphemeris, per: () => cur(S.values).per, tmidKey: () => PK('tmid'), label: planetLabel,
+  siteJson: (path) => siteJson(new URL(path, ROOT), 'The published mid-transit times'), names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [`${S.name} ${p.letter}`, S.name, planetLabel()]; } });
   buildDynamics($('#tab-timing'), dynamicsApp());
   undoButtons();
 }
@@ -2893,6 +2894,7 @@ async function init() {
     // ?rv=find: load the system straight from the catalogue and search the velocity archives for it (the project's
     // "Add archival velocities" step); otherwise the start page shows the system and its sources first
     if (query.get('rv') === 'find') catalogSession(query.get('planet'), ['transit', 'rv']).then((sess) => { applySession(sess); showTab('data'); const show = () => { const b = $('#rvfind'); if (b) b.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; requestAnimationFrame(show); return findArchiveRV().then((r) => { requestAnimationFrame(show); return r; }); }).catch((err) => { flash('Velocity search: ' + err.message); console.warn(err); });
+    else if (query.get('tt') === 'find') catalogSession(query.get('planet'), ['ephemeris']).then((sess) => { applySession(sess); showTab('timing'); const b = document.querySelector('.timingpub button'); if (b) b.click(); }).catch((err) => { flash(err.message); intro.lookup(query.get('planet')); });
     else if (parseTOIName(query.get('planet'))) catalogSession(query.get('planet'), ['transit']).then(applySession).catch((err) => { flash(err.message); intro.lookup(query.get('planet')); });
     else intro.lookup(query.get('planet'));
   } else if (!query.has('skipintro')) intro.open();

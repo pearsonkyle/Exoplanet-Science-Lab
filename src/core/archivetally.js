@@ -4,6 +4,7 @@
 // Kinds counted so far:
 //   rv       radial velocities of the host, per archive (VizieR, ESO, and the site's own copies)
 //   spectra  published transmission and emission spectra of the planet (NASA Exoplanet Archive, `spectra` table)
+//   times    published mid-transit times of the planet (public/timing/, src/core/timesources.js), each transit once
 // A count is what an archive lists, not what a fit would use: the same exposure is in several archives (HIRES in
 // Butler 2017, Tal-Or 2019 and the CLS; every HARPS spectrum in the RVBank, ESO's catalogue and DACE). rvDistinct()
 // gives a lower bound on the distinct exposures (the largest archive of each instrument); the Analyze page's search
@@ -63,18 +64,21 @@ export const nameKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_.']/g
 
 /**
  * Read a tally file: { built, sources, rvOf(host) -> { [sourceId]: { n, first, last, star } } | null,
- * spectraOf(planet) -> { transmission, emission, other, points, instruments, papers } | null, hosts, planets }.
+ * spectraOf(planet) -> { transmission, emission, other, points, instruments, papers } | null, timesOf(planet) -> { unique,
+ * listed, by: { catalogue: n }, first, last } | null, hosts, planets }.
  */
 export function readTally(t) {
   if (!t || t.format !== TALLY_FORMAT) throw new Error('not an archive tally file');
   const src = t.sources.map((s) => s.id), H = new Map(), P = new Map();
   for (const [name, rv] of t.hosts) H.set(nameKey(name), { name, rv: Object.fromEntries(rv.map(([k, n, first, last, star]) => [src[k], { n, first, last, star }])) });
-  for (const [name, host, sp] of t.planets) P.set(nameKey(name), { name, host, spectra: sp ? { transmission: sp[0], emission: sp[1], other: sp[2], points: sp[3], instruments: sp[4], papers: sp[5] } : null });
+  for (const [name, host, sp, tt] of t.planets) P.set(nameKey(name), { name, host, spectra: sp ? { transmission: sp[0], emission: sp[1], other: sp[2], points: sp[3], instruments: sp[4], papers: sp[5] } : null,
+    times: tt ? { unique: tt[0], listed: tt[1], by: Object.fromEntries(tt[2].map(([k, n]) => [src[k].replace(/^times:/, ''), n])), first: tt[3], last: tt[4] } : null });
   const planetOf = (n) => P.get(nameKey(n)) || null;
   return {
     built: t.built, sources: t.sources, about: t.about,
     rvOf: (host) => (H.get(nameKey(host)) || {}).rv || null,
     spectraOf: (planet) => (planetOf(planet) || {}).spectra || null,
+    timesOf: (planet) => (planetOf(planet) || {}).times || null,
     hostOf: (planet) => (planetOf(planet) || {}).host || null,
     hosts: () => [...H.values()], planets: () => [...P.values()],
   };
@@ -99,11 +103,12 @@ export function rvSummary(rv, families) {
 
 /**
  * One row per catalogue planet from a tally file (the raw JSON): { planet, host, rv_distinct, rv_listed, rv_archives,
- * rv_span_days, rv: { sourceId: n }, spectra (all kinds), transmission, emission, spectra_points, spectra_papers, instruments }. Filters:
+ * rv_span_days, rv: { sourceId: n }, spectra (all kinds), transmission, emission, spectra_points, spectra_papers, instruments, transit_times (each
+ * transit once), transit_times_listed, transit_times_by, transit_times_span_days }. Filters:
  * names (planets or hosts, any spelling of spacing and case), minRV (distinct velocities), minSpectra (spectra of
- * every kind); sorted by distinct velocities, then spectra. For scripts and the MCP server.
+ * every kind), minTimes (unique mid-transit times); sorted by distinct velocities, then spectra. For scripts and the MCP server.
  */
-export function tallyTable(raw, { names = null, minRV = 0, minSpectra = 0, limit = Infinity } = {}) {
+export function tallyTable(raw, { names = null, minRV = 0, minSpectra = 0, minTimes = 0, limit = Infinity } = {}) {
   const t = readTally(raw), fam = Object.fromEntries(raw.sources.map((s) => [s.id, s.family]));
   const want = names && names.length ? new Set([].concat(names).map(nameKey)) : null;
   const rows = [];
@@ -111,10 +116,12 @@ export function tallyTable(raw, { names = null, minRV = 0, minSpectra = 0, limit
     if (want && !want.has(nameKey(p.name)) && !want.has(nameKey(p.host))) continue;
     const rv = p.host ? t.rvOf(p.host) : null, s = rvSummary(rv, fam), sp = p.spectra;
     const nsp = sp ? sp.transmission + sp.emission + sp.other : 0;
-    if (s.distinct < minRV || nsp < minSpectra) continue;
+    const tt = p.times;
+    if (s.distinct < minRV || nsp < minSpectra || (tt ? tt.unique : 0) < minTimes) continue;
     rows.push({ planet: p.name, host: p.host, rv_distinct: s.distinct, rv_listed: s.listed, rv_archives: s.archives, rv_span_days: Math.round(s.span_days),
       rv: rv ? Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.n])) : {},
-      spectra: nsp, transmission: sp ? sp.transmission : 0, emission: sp ? sp.emission : 0, spectra_points: sp ? sp.points : 0, spectra_papers: sp ? sp.papers : 0, instruments: sp ? sp.instruments : [] });
+      spectra: nsp, transmission: sp ? sp.transmission : 0, emission: sp ? sp.emission : 0, spectra_points: sp ? sp.points : 0, spectra_papers: sp ? sp.papers : 0, instruments: sp ? sp.instruments : [],
+      transit_times: tt ? tt.unique : 0, transit_times_listed: tt ? tt.listed : 0, transit_times_by: tt ? tt.by : {}, transit_times_span_days: tt ? Math.round(tt.last - tt.first) : 0 });
   }
   rows.sort((a, b) => b.rv_distinct - a.rv_distinct || b.spectra - a.spectra || a.planet.localeCompare(b.planet));
   return rows.slice(0, limit);

@@ -73,6 +73,9 @@ refers to. State as of 2026-11-16, end of the seventh working round.
   `archivetally.js` reads `public/archive/tally.json` (`tools/archive/build_tally.mjs`, monthly): per catalogue planet the
   host's velocities per archive and the planet's published spectra, for the Search page's *RV obs.* and *Spectra*
   columns, the MCP tool `archive_holdings` and `esl.archive_holdings`. Plan for more kinds: `docs/ARCHIVE.md`.
+  `timesources.js` (published mid-transit times: Ivshina & Winn 2022, Wang et al. 2024, Holczer et al. 2016, the NASA
+  archive's per-paper epochs; `public/timing/` from `tools/timing/build_timing.mjs`) feeds the Timing tab's Published
+  times, `find_transit_times` (MCP, Python) and the tally's *Times* column.
 - `ephemeris.js`, `periodogram.js`, `ldest.js`, `ldspec.js`, `derive.js`, `catalog.js`, `sources/`, `relations.js`,
   `astro.js`, `observability.js`, `horizon.js`, `data.js` (with time-standard conversion), `pyentry.js`, `pyshim.js`.
 

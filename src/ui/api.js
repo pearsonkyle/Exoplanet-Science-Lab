@@ -207,7 +207,7 @@ export function createAPI(app) {
       const info = app.setDetrend(spec ? { columns: spec.columns || [], poly: spec.poly || 0, pld: spec.pld || [], kernel: spec.kernel || null } : null);
       return { names: [...info.names], dropped: info.dropped.map((x) => ({ ...x })), kernel: info.kernel };
     },
-    setTimings(text) { idle('changing the timing list'); const p = parseTimings(text); app.pushUndo(); S.timing = { ...S.timing, rows: [...S.timing.rows.filter((r) => (r.planet || '') !== S.pl || r.kind === 'eclipse'), ...p.rows.map((r) => ({ ...r, kind: 'transit', planet: S.pl, src: 'provided' }))] }; app.buildPanels(); return { times: p.rows.length }; },
+    setTimings(text) { idle('changing the timing list'); const p = parseTimings(text); app.pushUndo(); S.timing = { ...S.timing, rows: [...S.timing.rows.filter((r) => (r.planet || '') !== S.pl || r.kind === 'eclipse'), ...p.rows.map((r) => ({ ...r, kind: 'transit', planet: S.pl, src: r.src || 'provided' }))] }; app.buildPanels(); return { times: p.rows.length }; },
     simulate(o = {}) {
       idle('simulating data');
       const s = { ...S.synth }, v = app.cur(S.values);

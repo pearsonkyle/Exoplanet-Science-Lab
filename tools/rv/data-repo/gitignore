@@ -11,6 +11,7 @@
 !/gaia-rv/
 !/catalogs/
 !/tally/
+!/timing/
 # work files of the fetchers
 *.part
 .reindex/

@@ -44,7 +44,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 6 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 7 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -144,6 +144,15 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('archive_holdings: GJ 436 b by any spelling, with its velocities per archive and its spectra; filters and limit; bad input refused', !one.isError && r.planet === 'GJ 436 b' && r.rv_distinct >= 600 && r.rv_listed > r.rv_distinct && r.spectra >= 5 && Object.keys(r.rv).length >= 5 && !rich.isError && rd.shown === 5 && rd.planets_matching >= 5 && rd.rows.every((x) => x.rv_distinct >= 100 && x.spectra >= 10) && bad.every((b) => b.isError) && /not in the catalogue|none of/.test(bad[0].text) && /whole number/.test(bad[1].text),
     one.isError ? one.text : `GJ 436 b: ${r.rv_distinct} distinct of ${r.rv_listed} listed in ${r.rv_archives} archives, ${r.spectra} spectra; ${rd.planets_matching} planets with >= 100 velocities and >= 10 spectra`);
 }
+{ // published mid-transit times: WASP-12 b's decay from the site's copy
+  await call('lookup_planet', { name: 'WASP-12 b' });
+  const tt = await call('find_transit_times', { load: true }), d = tt.data || {}, csv = d.file && existsSync(join(ws, d.file)) ? readFileSync(join(ws, d.file), 'utf8') : '';
+  const eph = await call('fit_ephemeris', {}), q = (eph.data || {}).quadratic || {};
+  const dP = parseFloat(String(q.dPdt_ms_per_year || '').replace('−', '-'));
+  const none = await call('find_transit_times', { name: 'Not A Planet 9' }), hold = await call('archive_holdings', { min_times: 300, limit: 3 });
+  check('find_transit_times: WASP-12 b\'s published times, each transit once, loaded; fit_ephemeris finds the decay (Wang et al. 2024: -30.19 ± 0.92 ms/yr)', !tt.isError && d.planet === 'WASP-12 b' && d.times_written >= 180 && d.left_out.same_transit_same_data > 30 && /Ivshina/.test(csv) && /^# bjd_tdb,err_days,source$/m.test(csv) && !eph.isError && dP < -25 && dP > -33 && none.isError && !hold.isError && hold.data.rows.every((r) => r.transit_times >= 300),
+    tt.isError ? tt.text : `${d.times_written} times (${JSON.stringify(d.by_catalogue_and_data)}); dP/dt ${q.dPdt_ms_per_year} ms/yr`);
+}
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }
   writeFileSync(join(ws, 'spectrum.csv'), lines.join('\n') + '\n');
@@ -175,7 +184,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 6 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 7 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

@@ -93,17 +93,21 @@ export function assignEpochs(times, per, tRef) {
 /**
  * Read mid-transit times from text: one transit per line, columns separated by commas,
  * semicolons, tabs or spaces. Two columns are (time, uncertainty); with three, the
- * all-integer column is the epoch. Lines that are not numbers (headers, comments) are skipped.
- * Returns { rows: [{ t, e, epoch|null }], skipped }.
+ * all-integer column is the epoch. A comma-separated row may end in a text label (where the time comes from).
+ * Lines that are not numbers (headers, comments) are skipped.
+ * Returns { rows: [{ t, e, epoch|null, src? }], skipped }.
  */
 export function parseTimings(text) {
-  const raw = []; let skipped = 0;
+  const raw = [], labels = []; let skipped = 0;
   for (const line of String(text).split(/\r?\n/)) {
     const s = line.trim();
     if (!s || s.startsWith('#')) continue;
-    const tok = s.split(/[,;\s]+/).filter(Boolean).map(Number);
+    // a comma-separated row may end in a label (where the time comes from): "2455000.1, 0.0004, Ivshina 2022 · TESS"
+    let label = '', body = s;
+    if (s.includes(',')) { const f = s.split(','), k = f.findIndex((x, i) => i >= 2 && x.trim() !== '' && !Number.isFinite(Number(x))); if (k >= 2) { label = f.slice(k).join(',').trim().replace(/^"|"$/g, ''); body = f.slice(0, k).join(','); } }
+    const tok = body.split(/[,;\s]+/).filter(Boolean).map(Number);
     if (tok.length < 2 || tok.length > 3 || tok.some((v) => !Number.isFinite(v))) { skipped++; continue; }
-    raw.push(tok);
+    raw.push(tok); labels.push(label);
   }
   if (!raw.length) throw new Error('no rows of numbers found: expected "time, uncertainty" or "epoch, time, uncertainty" on each line');
   const nc = raw[0].length;
@@ -118,7 +122,7 @@ export function parseTimings(text) {
   }
   const rest = [0, 1, 2].slice(0, nc).filter((j) => j !== iE);
   const [iT, iS] = med(col(rest[0])) >= med(col(rest[1])) ? rest : [rest[1], rest[0]];
-  const rows = raw.map((r) => ({ t: r[iT], e: r[iS], epoch: iE >= 0 ? r[iE] : null }));
+  const rows = raw.map((r, i) => ({ t: r[iT], e: r[iS], epoch: iE >= 0 ? r[iE] : null, ...(labels[i] ? { src: labels[i] } : {}) }));
   const bad = rows.findIndex((r) => !(r.e > 0));
   if (bad >= 0) throw new Error(`row ${bad + 1}: the uncertainty must be positive`);
   rows.sort((a, b) => a.t - b.t);

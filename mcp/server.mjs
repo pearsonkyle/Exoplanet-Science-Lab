@@ -32,6 +32,7 @@ import { archiveVelocities, pickSets, velocityCsv } from '../src/core/rvarchive.
 import { RV_SOURCES } from '../src/core/rvsources.js';
 import { loadIndex, lookupHost } from '../src/core/catalog.js';
 import { tallyTable } from '../src/core/archivetally.js';
+import { readTimingIndex, timingOf, timingCsv, TIMING_SOURCES } from '../src/core/timesources.js';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
 
@@ -267,19 +268,55 @@ async function starTool(name, args, files) {
 // a batch before fetching anything
 const TALLY_TOOL = {
   name: 'archive_holdings', readOnly: true,
-  description: 'Count what the public archives hold for catalogue planets, without downloading it: radial velocities of the host per archive (HIRES, HARPS, Lick, CARMENES, DACE, Gaia DR4, papers; rv_distinct is a floor on the distinct exposures, the largest archive of each instrument, since archives overlap) and published transmission and emission spectra (NASA Exoplanet Archive). Give names, or filters to choose a batch (min_rv, min_spectra), largest first. Counted monthly; the date is returned. Fetch the velocities themselves with find_radial_velocities.',
+  description: 'Count what the public archives hold for catalogue planets, without downloading it: radial velocities of the host per archive (HIRES, HARPS, Lick, CARMENES, DACE, Gaia DR4, papers; rv_distinct is a floor on the distinct exposures, the largest archive of each instrument, since archives overlap) published mid-transit times (TESS, Kepler, the literature; transit_times counts each transit once) and published transmission and emission spectra (NASA Exoplanet Archive). Give names, or filters to choose a batch (min_rv, min_spectra, min_times), largest first. Counted monthly; the date is returned. Fetch the velocities with find_radial_velocities, the times with find_transit_times.',
   parameters: { type: 'object', properties: {
     names: { type: 'array', items: { type: 'string' }, description: 'Planets or hosts (optional; default every planet).' },
     min_rv: { type: 'integer', description: 'Only planets whose host has at least this many distinct velocities (default 0).' },
     min_spectra: { type: 'integer', description: 'Only planets with at least this many published spectra (default 0).' },
+    min_times: { type: 'integer', description: 'Only planets with at least this many transits with a published mid-time (default 0).' },
     limit: { type: 'integer', description: 'At most this many rows (default 50; up to 2000).' } } },
 };
 let tallyRaw = null;
+const TIMES_TOOL = {
+  name: 'find_transit_times', readOnly: false,
+  description: `Published mid-transit times of a planet from the site's copy (offline): ${TIMING_SOURCES.map((s) => `${s.id} (${s.short}: ${s.data})`).join('; ')}. Times are BJD_TDB in days; each transit is counted once (a time a better-ranked catalogue holds from the same TESS or Kepler data, or from the same paper, is left out unless whole=true). The NASA archive's one reference epoch per paper is left out unless include_papers=true (often a fit to several transits). Writes a CSV in the workspace (bjd_tdb, err_days, source; the catalogues and papers to cite as # lines) and with load=true sets the planet's timing list (as set_timings), ready for fit_ephemeris.`,
+  parameters: { type: 'object', properties: {
+    name: { type: 'string', description: 'Planet name (default: the planet on show in the session).' },
+    include_papers: { type: 'boolean', description: 'Also the NASA archive\'s reference epoch of each paper. Default false.' },
+    whole: { type: 'boolean', description: 'Keep times of a transit a better-ranked catalogue already holds from the same data (counts them twice). Default false.' },
+    file: { type: 'string', description: 'CSV file to write in the workspace (default timing/<planet>.csv).' },
+    load: { type: 'boolean', description: 'Also set the timing list of the session\'s planet on show. Default false.' } } },
+};
+let timingIdx = null;
+async function findTimes(args, { files, api, tools }) {
+  timingIdx ??= (() => { const raw = JSON.parse(readFileSync(resolve(PUBLIC, 'timing/index.json'), 'utf8')); return { raw, ix: readTimingIndex(raw) }; })();
+  const st = api.state(), want = args.name || st.name;
+  if (!want) throw new Error('give a planet name');
+  const { raw, ix } = timingIdx, e = (args.name ? [want] : [`${st.name} ${st.showing}`, st.name]).concat(`${want} b`).map((n) => ix.find(n)).find(Boolean);
+  if (!e) throw new Error(`no published mid-transit times of ${want} in the site's copy (built ${raw.built}); archive_holdings with min_times lists the planets that have them`);
+  const all = timingOf(raw, JSON.parse(readFileSync(resolve(PUBLIC, `timing/s${e.shard}.json`), 'utf8')), e.name), use = args.include_papers ? all : all.filter((r) => r.source !== 'nea-ps');
+  const kept = use.filter((r) => args.whole || r.unique), by = {};
+  for (const r of kept) { const k = `${r.source}:${r.data}`; by[k] = (by[k] || 0) + 1; }
+  let name = args.file || `timing/${slugOf(e.name)}.csv`;
+  const w = await files.write(name, timingCsv(e.name, use, { whole: !!args.whole }));
+  const out = { planet: e.name, built: raw.built, file: w.name, times_written: kept.length, by_catalogue_and_data: by,
+    left_out: { same_transit_same_data: use.length - kept.length, papers_reference_epochs: all.length - use.length },
+    first: kept.length ? Math.min(...kept.map((r) => r.t)) : null, last: kept.length ? Math.max(...kept.map((r) => r.t)) : null,
+    flagged: kept.filter((r) => r.flag).length, papers: [...new Set(kept.filter((r) => r.data === 'literature').map((r) => r.ref))].length,
+    cite: [...new Set(kept.map((r) => r.source))].map((id) => (TIMING_SOURCES.find((s) => s.id === id) || {}).reference).filter(Boolean) };
+  if (args.load) {
+    const r = await tools.call('set_timings', { file: w.name });
+    if (!r.ok) throw new Error(`written to ${w.name}, but loading failed: ${r.text}`);
+    out.load_result = JSON.parse(r.text);
+  }
+  return out;
+}
+
 function archiveHoldings(args) {
   tallyRaw ??= JSON.parse(readFileSync(resolve(PUBLIC, 'archive/tally.json'), 'utf8'));
   const int = (v, what, d) => { if (v === undefined || v === null || v === '') return d; const x = Number(v); if (!Number.isInteger(x) || x < 0) throw new Error(`${what} must be a whole number of 0 or more; got ${JSON.stringify(v)}`); return x; };
   const names = args.names == null ? null : [].concat(args.names).map(String);
-  const limit = Math.min(int(args.limit, 'limit', 50), 2000), all = tallyTable(tallyRaw, { names, minRV: int(args.min_rv, 'min_rv', 0), minSpectra: int(args.min_spectra, 'min_spectra', 0) });
+  const limit = Math.min(int(args.limit, 'limit', 50), 2000), all = tallyTable(tallyRaw, { names, minRV: int(args.min_rv, 'min_rv', 0), minSpectra: int(args.min_spectra, 'min_spectra', 0), minTimes: int(args.min_times, 'min_times', 0) });
   if (names && !all.length) throw new Error(`none of ${names.join(', ')} is in the catalogue snapshot`);
   const labels = Object.fromEntries(tallyRaw.sources.map((x) => [x.id, x.short]));
   return { counted: tallyRaw.built, planets_matching: all.length, shown: Math.min(limit, all.length),
@@ -358,7 +395,7 @@ The server holds ONE analysis (an ESL session) in memory; every tool acts on it.
 Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvquad, jit@rv1, mstar, rstar, teff, feh; later planets carry their letter (per@c). Times are days (BJD when dated).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
-Archive data: archive_holdings counts what the archives hold per planet (velocities, published spectra) to choose a batch; find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
+Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -372,7 +409,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -384,6 +421,10 @@ export function createEslServer({ workspace, session } = {}) {
     };
     if (name === TALLY_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(archiveHoldings(args || {})) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === TIMES_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await findTimes(args || {}, { files, api, tools })) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
     }
     if (name === RV_TOOL.name) {

@@ -41,6 +41,9 @@ if (existsSync(f)) {
   check('tallyTable: planets with 100+ velocities and 10+ spectra include HD 189733 b, sorted by velocities', rows.some((r) => r.planet === 'HD 189733 b') && rows.every((r, i) => !i || rows[i - 1].rv_distinct >= r.rv_distinct) && rows.every((r) => r.rv_distinct >= 100 && r.spectra >= 10), `${rows.length} planets: ${rows.slice(0, 4).map((r) => r.planet).join(', ')}`);
   const one = tallyTable(raw, { names: ['gj436'] });
   check('tallyTable: by host name, any spacing', one.length >= 1 && one[0].host === 'GJ 436' && one[0].rv_distinct === sg.distinct);
+  const wt = t.timesOf('WASP-12 b'), tt = tallyTable(raw, { minTimes: 200 });
+  check('tally: WASP-12 b\'s mid-transit times, each transit once, from 2008 or earlier', wt && wt.unique >= 189 && wt.listed > wt.unique && wt.by.ivshina2022 > 100 && wt.first < 2454800, wt && `${wt.unique} transits, ${wt.listed} listed (${Object.entries(wt.by).map(([k, n]) => k + ' ' + n).join(', ')})`);
+  check('tallyTable: minTimes keeps planets with that many timed transits', tt.length > 10 && tt.every((r) => r.transit_times >= 200), `${tt.length} planets with 200 or more`);
 } else console.log('skip the built tally: public/archive/tally.json not here');
 let threw = false; try { readTally({ format: 'x' }); } catch { threw = true; }
 check('readTally refuses other files', threw && TALLY_FORMAT === 'esl-archive-tally');

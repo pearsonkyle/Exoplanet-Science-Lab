@@ -2,6 +2,7 @@
 archivetally.tallyTable, the same table as the Search page and the MCP tool archive_holdings."""
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import esl
@@ -29,3 +30,22 @@ def test_filters_sorting_and_bad_input():
         esl.archive_holdings("Not A Planet 9", site=str(PUBLIC))
     with pytest.raises(ValueError, match="whole number"):
         esl.archive_holdings(min_rv=-1, site=str(PUBLIC))
+
+
+TIMING = PUBLIC / "timing" / "index.json"
+
+
+@pytest.mark.skipif(not TIMING.exists(), reason="the published mid-transit times are not built in this checkout")
+def test_published_transit_times_each_transit_once(tmp_path):
+    tt = esl.find_transit_times("wasp12b", site=str(PUBLIC))
+    assert tt.planet == "WASP-12 b"
+    t, err, labels = tt.pick()
+    assert len(t) >= 180 and np.all(np.diff(t) > 0) and np.all(err > 0) and not any(s.startswith("nea-ps") for s in labels)
+    assert len(tt.pick(papers=True)[0]) > len(t) and len(tt.pick(whole=True)[0]) > len(t)
+    text = tt.to_csv(tmp_path / "w12.csv")
+    assert "# bjd_tdb,err_days,source" in text and "Ivshina" in text
+    rows = esl.archive_holdings("WASP-12 b", site=str(PUBLIC))
+    assert rows[0]["transit_times"] >= 189 and rows[0]["transit_times_by"]["ivshina2022"] > 100
+    assert all(r["transit_times"] >= 300 for r in esl.archive_holdings(min_times=300, limit=5, site=str(PUBLIC)))
+    with pytest.raises(ValueError, match="no published mid-transit times"):
+        esl.find_transit_times("Not A Planet 9", site=str(PUBLIC))

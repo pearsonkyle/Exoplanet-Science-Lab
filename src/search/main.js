@@ -20,13 +20,14 @@ const COLS = {
   rp: [84, 'Radius'], mass: [90], K: [76], teq: [64], insol: [80],
   teff: [62], rstar: [60], mstar: [60], logg: [70], feh: [62], lum: [72], sptype: [84],
   mag: [70], vmag: [62], gmag: [70], tmag: [70], jmag: [62], kmag: [70], ra: [84], dec: [84], dist: [72, 'Dist.'], ndiff: [62],
-  nrv: [74], nspec: [66],
+  nrv: [74], nspec: [66], ntt: [70],
 };
 const SPECIAL = {
   cats: { label: 'Catalogues', group: 'Identity', desc: 'Which catalogues list this object' },
   mag: { label: 'Mag', group: 'Brightness', desc: 'V magnitude, or Gaia G, or TESS when there is no V', kind: 'num' },
   ndiff: { label: 'Differ', group: 'Identity', desc: 'Number of quantities on which the NASA archive and exoplanet.eu disagree', kind: 'num' },
   nrv: { label: 'RV obs.', group: 'In the archives', desc: 'Radial velocities of the host in public archives (HIRES, HARPS, Lick, CARMENES, DACE, Gaia DR4, papers): at least this many distinct ones, the largest archive of each instrument, since the same exposure is often in several archives. Analyze, Data, Find radial velocities counts them exactly', kind: 'num' },
+  ntt: { label: 'Times', group: 'In the archives', desc: 'Published mid-transit times of the planet (TESS, Kepler, the literature, the NASA archive), each transit once. Analyze, Timing tab, Published times loads them', kind: 'num' },
   nspec: { label: 'Spectra', group: 'In the archives', desc: 'Published transmission and emission spectra of the planet (NASA Exoplanet Archive, Atmospheric Spectroscopy table)', kind: 'num' },
 };
 // what the header's tooltip adds to the field's description: where the unit comes from
@@ -39,9 +40,9 @@ const UNIT_NOTE = {
 };
 const headTitle = (k) => [meta(k).desc ? meta(k).desc + '.' : '', unitText(k, S.units), UNIT_NOTE[k] || ''].filter(Boolean).join(' ');
 const meta = (k) => { const m = FIELDS[k] || SPECIAL[k]; return COLS[k] && COLS[k][1] ? { ...m, label: COLS[k][1] } : m; };
-const DEFAULT_COLS = ['name', 'cats', 'status', 'method', 'per', 'drift', 't14', 'depth', 'rp', 'mass', 'teq', 'mag', 'teff', 'rstar', 'dist', 'dec', 'ndiff', 'nrv', 'nspec'];
+const DEFAULT_COLS = ['name', 'cats', 'status', 'method', 'per', 'drift', 't14', 'depth', 'rp', 'mass', 'teq', 'mag', 'teff', 'rstar', 'dist', 'dec', 'ndiff', 'nrv', 'ntt', 'nspec'];
 // range filters: field -> label (display units come from format.js)
-const RANGES = ['per', 't14', 'depth', 'mag', 'dec', 'rp', 'mass', 'teff', 'teq', 'dist', 'drift', 'year', 'nrv', 'nspec'];
+const RANGES = ['per', 't14', 'depth', 'mag', 'dec', 'rp', 'mass', 'teff', 'teq', 'dist', 'drift', 'year', 'nrv', 'ntt', 'nspec'];
 const STATUSES = ['Confirmed', 'Candidate', 'Known planet (TOI entry)', 'False positive'];
 const statusClass = (s) => (/^Confirmed/.test(s) ? 'Confirmed' : /^Candidate/.test(s) ? 'Candidate' : /^Known/.test(s) ? 'Known planet (TOI entry)' : 'False positive');
 
@@ -52,7 +53,7 @@ const S = {
   sources: saved.sources || { nea: true, eu: true, toi: true },
   prefer: saved.prefer === 'eu' ? 'eu' : 'nea', eph: EPH[saved.eph] ? saved.eph : 'best', units: saved.units === 'jup' ? 'jup' : 'earth',
   // the archive columns (version 2) are added once to a remembered set of columns
-  cols: (saved.cols ? [...saved.cols, ...(saved.colsV >= 2 ? [] : ['nrv', 'nspec'])] : DEFAULT_COLS).filter((c, i, a) => COLS[c] && a.indexOf(c) === i),
+  cols: (saved.cols ? [...saved.cols, ...(saved.colsV >= 3 ? [] : saved.colsV >= 2 ? ['ntt'] : ['nrv', 'ntt', 'nspec'])] : DEFAULT_COLS).filter((c, i, a) => COLS[c] && a.indexOf(c) === i),
   sort: saved.sort || { key: 'name', dir: 1 },
   q: new URLSearchParams(location.search).get('q') || '',
   // filters are remembered too (the ranges are in the units they were typed in: a change of units clears them)
@@ -61,7 +62,7 @@ const S = {
   status: new Set(saved.status || ['Confirmed', 'Candidate']), diffOnly: !!(saved.filters && saved.filters.diffOnly), estToo: !(saved.filters && saved.filters.estToo === false),
   selected: null,
 };
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ sources: S.sources, prefer: S.prefer, eph: S.eph, units: S.units, cols: S.cols, colsV: 2, sort: S.sort, status: [...S.status],
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ sources: S.sources, prefer: S.prefer, eph: S.eph, units: S.units, cols: S.cols, colsV: 3, sort: S.sort, status: [...S.status],
   filters: { units: S.units, ranges: S.ranges, method: S.method, transit: S.transit, cats: S.cats, diffOnly: S.diffOnly, estToo: S.estToo } })); } catch { /* private mode */ } };
 
 // ------------------------------------------------------------------------------------------------ cells
@@ -72,6 +73,7 @@ function value(row, key) {
   if (key === 'cats') return row.cats.join('+');
   if (key === 'ndiff') return row.ndiff || NaN;
   if (key === 'nrv') { const a = archiveOf(row); return a && a.rv.distinct ? a.rv.distinct : NaN; }
+  if (key === 'ntt') { const a = archiveOf(row); return a && a.tt ? a.tt.unique : NaN; }
   if (key === 'nspec') { const a = archiveOf(row); return a && a.sp ? a.sp.transmission + a.sp.emission + a.sp.other : NaN; }
   const v = row.v[key];
   if (typeof v !== 'number') return v;
@@ -91,8 +93,8 @@ function tip(row, key) {
 function archiveOf(row) {
   if (!S.tally) return null;
   if (row._arch === undefined) {
-    const rv = S.tally.rvOf(row.host), sp = S.tally.spectraOf(row.name);
-    row._arch = rv || sp ? { rvBy: rv, rv: rvSummary(rv, S.tallyFamilies), sp } : null;
+    const rv = S.tally.rvOf(row.host), sp = S.tally.spectraOf(row.name), tt = S.tally.timesOf(row.name);
+    row._arch = rv || sp || tt ? { rvBy: rv, rv: rvSummary(rv, S.tallyFamilies), sp, tt } : null;
   }
   return row._arch;
 }
@@ -101,6 +103,8 @@ const archiveTipRV = (a) => {
   const by = Object.entries(a.rvBy).sort((x, y) => y[1].n - x[1].n).map(([id, r]) => `${S.tallyLabels[id] || id} ${r.n}`).join(', ');
   return `At least ${a.rv.distinct} distinct; ${a.rv.listed} listed by ${a.rv.archives} archive${a.rv.archives > 1 ? 's' : ''} (${by})${a.rv.span_days ? `, over ${(a.rv.span_days / 365.25).toFixed(1)} yr` : ''}. Open the planet for the search.`;
 };
+const archiveTipTimes = (a) => (a && a.tt ? `${a.tt.unique} transits with a published time (${a.tt.listed} times listed: ${Object.entries(a.tt.by).map(([k, n]) => `${S.tallyLabels['times:' + k] || k} ${n}`).join(', ')}), ${jdYearSpan(a.tt.first, a.tt.last)}` : '');
+const jdYearSpan = (a, b) => `${Math.floor(2000 + (a - 2451544.5) / 365.25)}–${Math.floor(2000 + (b - 2451544.5) / 365.25)}`;
 const archiveTipSpec = (a) => (a && a.sp ? `${a.sp.transmission} transmission, ${a.sp.emission} emission${a.sp.other ? `, ${a.sp.other} other` : ''}; ${a.sp.points.toLocaleString('en')} points from ${a.sp.papers} paper${a.sp.papers > 1 ? 's' : ''} (${a.sp.instruments.join(', ')})` : '');
 
 function cell(row, key) {
@@ -108,8 +112,8 @@ function cell(row, key) {
   let cls = 'vt-td' + (key === 'name' ? ' pin l' : m.kind === 'num' ? '' : ' l'), text = '', html = null;
   if (key === 'cats') html = row.cats.map((c) => `<span class="tag ${c}">${SOURCES.find((s) => s.id === c).short}</span>`).join('');
   else if (key === 'ndiff') { text = row.ndiff ? String(row.ndiff) : ''; if (row.ndiff) cls += ' warn'; }
-  else if (key === 'nrv' || key === 'nspec') {
-    const a = archiveOf(row), x = value(row, key), t = key === 'nrv' ? archiveTipRV(a) : archiveTipSpec(a);
+  else if (key === 'nrv' || key === 'nspec' || key === 'ntt') {
+    const a = archiveOf(row), x = value(row, key), t = key === 'nrv' ? archiveTipRV(a) : key === 'ntt' ? archiveTipTimes(a) : archiveTipSpec(a);
     return `<div class="${cls}" style="width:${w}px"${t ? ` title="${esc(t)}"` : ''}>${Number.isFinite(x) ? x.toLocaleString('en') : ''}</div>`;
   }
   else if (key === 'mag') text = Number.isFinite(row.v.mag) ? row.v.mag.toFixed(2) + ' ' + row.magBand : '';

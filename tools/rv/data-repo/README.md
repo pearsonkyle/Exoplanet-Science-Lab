@@ -14,6 +14,7 @@ files and live in that repository's `public/rv/`. `MANIFEST.json` says what the 
 | `carmenes/` | CARMENES DR1, one file per star (`csv/`), the star list | [CARMENES archive at CAB](http://carmenes.cab.inta-csic.es/gto/jsp/dr1Public.jsp) |
 | `gaia-rv/` | Gaia DR4 RVS epoch velocities of planet hosts (`epoch/`), DR3 → DR4 ids | [Gaia archive](https://gea.esac.esa.int/archive/) |
 | `catalogs/<YYYY-MM>/` | the monthly catalogue snapshots, gzipped as downloaded: the NASA archive's `ps` (every reference), `pscomppars` and TOI tables, and exoplanet.eu's CSV | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), [exoplanet.eu](https://exoplanet.eu) |
+| `timing/` | published mid-transit times as downloaded: VizieR tables of Ivshina & Winn 2022, Wang et al. 2024 and Holczer et al. 2016, the NASA archive's `pl_tranmid` of every paper and its KOI names | VizieR (CDS), NASA Exoplanet Archive |
 | `tally/` | what the per-planet archive tally counted from: each VizieR RV catalogue's star names, times and positions, ESO's HARPS catalogue grouped by star, the NASA archive's spectra table | VizieR (CDS), ESO, NASA Exoplanet Archive |
 
 Large files are stored with Git LFS (`.gitattributes`). Clone with `git lfs install` first, or

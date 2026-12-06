@@ -280,11 +280,40 @@ Checks (`test/ephemeris.test.mjs`, reference built by `test/make_ephemeris_refer
 | Coverage over 4000 noise realisations | pull rms 0.985 (P), 0.984 (dP/dE); mean reduced χ² 1.004 |
 | dP/dE to dP/dt on WASP-12 b (TASTE V, arXiv:2402.12120) | -30.74 ± 2.69 and -31.29 ± 1.21 ms/yr here vs -30.72 ± 2.67 and -31.27 ± 1.23 published; the published dP/dE has four digits |
 
-Not done: a fit to a published list of mid-transit times end to end (only the unit conversion was compared with
-a paper), a comparison with EXOTIC's `ephemeris.py`, and the browser tab in the Playwright drivers (checked by
-hand in Chrome at desktop and phone widths, including the PNG, PDF, CSV and JSON exports). Times are taken as
-given: there is no conversion between time systems, and the calendar column for upcoming transits is the listed
-time read as UTC.
+Not done: a comparison with EXOTIC's `ephemeris.py`, and the browser tab in the Playwright drivers (checked by
+hand in Chrome at desktop and phone widths, including the PNG, PDF, CSV and JSON exports). Pasted times are taken as
+given: there is no conversion between time systems there (the published times below are converted when the copy is
+built), and the calendar column for upcoming transits is the listed time read as UTC.
+
+### Published mid-transit times
+
+`public/timing/` (`tools/timing/build_timing.mjs`, `src/core/timesources.js`; built 2026-12-06) holds 286,289
+mid-transit times of 4,903 catalogue planets, 272,961 of them counted once per transit (`test/timing.test.mjs`, 16
+checks):
+
+| Catalogue | Times read | On catalogue planets | Note |
+|---|---|---|---|
+| Ivshina & Winn 2022 (J/ApJS/259/62) | 8,667 | 8,667 on 382 | TESS (4,915) and the literature times they compiled, with bibcodes |
+| Wang et al. 2024 (J/ApJS/270/14) | 7,069 | 7,069 on 326 | TESS only: their times match Ivshina & Winn's TESS times of the same transits (median 0.46 min), so those count once |
+| Holczer et al. 2016 (J/ApJS/225/9) | 295,156 | 250,735 on 1,906 | Kepler; the 693 KOIs left are candidates and false positives (no planet name in the archive's `keplernames`) |
+| NASA archive `ps`, `pl_tranmid` | 19,953 | 19,818 on 4,873 | one reference epoch per paper; 10,660 copies of an earlier paper's value dropped; Kepler and TESS pipeline epochs tagged as such |
+
+- *Time systems*: HJD_TDB to BJD_TDB against astropy 6.0.1 within 0.019 s at four positions and dates
+  (`test/make_timing_reference.py`); BJD_UTC gains TDB − UTC; "BJD", "JD" and no stated scale are kept as given and
+  flagged on every row (25,816 of the archive's rows say only "BJD": most are the Kepler pipeline's, which is TDB).
+- *WASP-12 b* from its 189 unique per-transit times (2008–2021): dP/dt = −28.64 ± 0.98 ms/yr, χ²/dof 1.06, ΔBIC 855,
+  against Wang et al. 2024's −30.19 ± 0.92 (1.2σ). Adding the archive's 12 per-paper reference epochs gives −26.44 with
+  χ²/dof 3.17: those epochs are fits to several transits and are left out by default (the Timing tab, the MCP tool and
+  Python have a switch). The example `decay-archive` and `python/examples/09_wasp12_decay.py` reproduce it.
+- *Kepler against TESS* (no data shared): a linear ephemeris from Holczer's Kepler times carried about 11 years
+  forward predicts TrES-2 b's TESS transits within −0.10 ± 0.07 min (1.4σ). HAT-P-7 b's TESS transits come
+  3.69 ± 0.13 min late, where Wang et al. 2024's period change (+18.3 ± 4.1 ms/yr) predicts 2.93 ± 0.65 min (1.1σ).
+  HAT-P-11 b's come −0.73 ± 0.19 min early (3.8σ): not explained here (Holczer's errors may be small, or the
+  period changes; Wang et al. list it as constant).
+- Not checked: literature times that are themselves reanalyses of Kepler or TESS photometry are tagged by their paper,
+  not by the mission, so one of them and the mission's own time of the same transit both count; exoplanet.eu's
+  planets matched by their other names (TrES-2 Ab = TrES-2 b) only where a name or a name without the star's letter is
+  the archive's. ExoClock and Exoplanet Watch are not included yet (docs/ARCHIVE.md).
 
 ### Periodic signals in the timing residuals
 

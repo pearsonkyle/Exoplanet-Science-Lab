@@ -445,7 +445,7 @@ def find_radial_velocities(name: Optional[str] = None, *, ra: Optional[float] = 
 _tally_cache: Dict[str, Any] = {}
 
 
-def archive_holdings(names: Optional[Sequence[str]] = None, *, min_rv: int = 0, min_spectra: int = 0, limit: Optional[int] = None,
+def archive_holdings(names: Optional[Sequence[str]] = None, *, min_rv: int = 0, min_spectra: int = 0, min_times: int = 0, limit: Optional[int] = None,
                      site: Optional[str] = None, timeout: float = 30) -> List[Dict[str, Any]]:
     """What the public archives hold for each catalogue planet, counted monthly (``archive/tally.json`` of the site,
     the same table as the Search page's "RV obs." and "Spectra" columns and the MCP tool ``archive_holdings``).
@@ -454,28 +454,104 @@ def archive_holdings(names: Optional[Sequence[str]] = None, *, min_rv: int = 0, 
     distinct exposures: the largest archive of each instrument), ``rv_listed`` (every archive's count added; the same
     exposure is in several), ``rv_archives``, ``rv_span_days``, ``rv`` (archive id -> count); published spectra of the
     planet (NASA Exoplanet Archive): ``spectra``, ``transmission``, ``emission``, ``spectra_points``,
-    ``spectra_papers``, ``instruments``. Sorted by distinct velocities, then spectra.
+    ``spectra_papers``, ``instruments``; published mid-transit times: ``transit_times`` (transits with a time, each
+    once), ``transit_times_listed``, ``transit_times_by`` (catalogue -> count), ``transit_times_span_days``. Sorted by
+    distinct velocities, then spectra.
 
     ``names``: planets or hosts, any spelling of case and spacing ("gj436b"); ``min_rv``, ``min_spectra``: keep
     planets with at least that many; ``limit``: the first rows only. Choosing a batch for
     :func:`find_radial_velocities` is the use: the counts are what archives list, the search counts them exactly."""
-    import json as _json
     root = site if site is not None else site_location()
-    if root not in _tally_cache:
-        if root.startswith(("http://", "https://")):
-            url = (root if root.endswith("/") else root + "/") + "archive/tally.json"
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
-                _tally_cache[root] = _json.loads(r.read().decode("utf-8"))
-        else:
-            _tally_cache[root] = _json.loads((Path(root) / "archive" / "tally.json").read_text(encoding="utf-8"))
-    for v, what in ((min_rv, "min_rv"), (min_spectra, "min_spectra")):
+    for v, what in ((min_rv, "min_rv"), (min_spectra, "min_spectra"), (min_times, "min_times")):
         if not isinstance(v, int) or v < 0:
             raise ValueError(f"{what} must be a whole number of 0 or more; got {v!r}")
     want = [names] if isinstance(names, str) else (list(names) if names else None)
-    rows = core.invoke("archivetally.tallyTable", _tally_cache[root], {"names": want, "minRV": min_rv, "minSpectra": min_spectra})
+    rows = core.invoke("archivetally.tallyTable", _site_json(root, "archive/tally.json", timeout), {"names": want, "minRV": min_rv, "minSpectra": min_spectra, "minTimes": min_times})
     if want and not rows:
         raise ValueError(f"none of {', '.join(want)} is in the catalogue snapshot")
     return rows[:limit] if limit is not None else rows
+
+
+def _site_json(root: str, path: str, timeout: float = 30) -> Any:
+    """A JSON file of the site (a local folder or a web address), read once per session."""
+    import json as _json
+    key = root + "|" + path
+    if key not in _tally_cache:
+        if root.startswith(("http://", "https://")):
+            url = (root if root.endswith("/") else root + "/") + path
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
+                _tally_cache[key] = _json.loads(r.read().decode("utf-8"))
+        else:
+            _tally_cache[key] = _json.loads((Path(root) / path).read_text(encoding="utf-8"))
+    return _tally_cache[key]
+
+
+class TransitTimes(Model):
+    """What :func:`find_transit_times` found: every published time of the planet (``times``, BJD_TDB days), each
+    marked ``unique`` unless a better-ranked catalogue holds the same transit from the same data."""
+
+    planet: str
+    built: str
+    times: List[Dict[str, Any]]
+    sources: List[Dict[str, Any]] = Field(default_factory=list)
+
+    def pick(self, *, papers: bool = False, whole: bool = False, flagged: bool = True):
+        """``(t, err, labels)`` arrays of the times to fit: unique ones (``whole`` for all), without the NASA archive's
+        per-paper reference epochs unless ``papers``, without the flagged ones (time system not stated, outliers)
+        unless ``flagged``."""
+        use = [r for r in self.times if (whole or r["unique"]) and (papers or r["source"] != "nea-ps") and (flagged or not r["flag"])]
+        use.sort(key=lambda r: r["t"])
+        return (np.array([r["t"] for r in use]), np.array([r["e"] for r in use]),
+                [f'{r["source"]}:{r["data"]}' + (f':{r["paper"] or r["ref"]}' if r["data"] == "literature" else "") for r in use])
+
+    def to_csv(self, path: Any = None, *, papers: bool = False, whole: bool = False) -> str:
+        """The timing file (bjd_tdb, err_days, source; the catalogues and papers to cite as # lines) that the web
+        page's Timing tab and the MCP tool set_timings read."""
+        times = [r for r in self.times if papers or r["source"] != "nea-ps"]
+        text = core.invoke("timesources.timingCsv", self.planet, times, {"whole": whole})
+        if path is not None:
+            Path(path).write_text(text, encoding="utf-8")
+        return text
+
+    def table(self) -> str:
+        by: Dict[str, List[int]] = {}
+        for r in self.times:
+            k = f'{r["source"]} ({r["data"]})'
+            by.setdefault(k, [0, 0])
+            by[k][0] += 1
+            by[k][1] += 1 if r["unique"] else 0
+        return "\n".join([f"{'catalogue (data)':34s} {'times':>6s} {'unique':>7s}"] + [f"{k:34s} {n:6d} {u:7d}" for k, (n, u) in by.items()])
+
+
+def find_transit_times(name: str, *, site: Optional[str] = None, timeout: float = 30) -> TransitTimes:
+    """Published mid-transit times of a planet, from the site's copy (``timing/`` of the site, built monthly by
+    ``tools/timing/build_timing.mjs``): Ivshina & Winn 2022 (TESS and the literature they compiled), Wang et al. 2024
+    (TESS), Holczer et al. 2016 (Kepler) and the NASA Exoplanet Archive's reference epoch of each paper. Times are
+    BJD_TDB; ``unique`` marks each transit once across catalogues (the same TESS or Kepler data, or the same paper).
+    The same copy as the web page's Timing tab and the MCP tool ``find_transit_times``.
+
+    >>> tt = esl.find_transit_times("WASP-12 b")
+    >>> t, err, labels = tt.pick()
+    >>> esl.fit_ephemeris(t, err, period=1.0914203, order=2).dPdt_ms_per_year"""
+    root = site if site is not None else site_location()
+    index = _site_json(root, "timing/index.json", timeout)
+    e = _timing_entry(index, name)
+    if e is None:
+        raise ValueError(f"no published mid-transit times of {name} in the site's copy (built {index['built']}); archive_holdings(min_times=1) lists the planets that have them")
+    shard = _site_json(root, f"timing/s{e[2]}.json", timeout)
+    times = core.invoke("timesources.timingOf", index, shard, e[0])
+    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"])
+
+
+def _timing_key(s: str) -> str:
+    """timesources.timingKey: no case, spacing, dashes, dots or zero padding ("CoRoT-01 b" = "corot1b")."""
+    import re
+    return re.sub(r"[\s\-_.']", "", re.sub(r"(^|[^0-9])0+(?=\d)", r"\1", str(s or "").lower()))
+
+
+def _timing_entry(index: Dict[str, Any], name: str):
+    keys = {_timing_key(name), _timing_key(name) + "b"}
+    return next((e for e in index["planets"] if _timing_key(e[0]) in keys), None)
 
 
 # ---- everything else --------------------------------------------------------------------------------------------

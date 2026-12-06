@@ -3,12 +3,14 @@
 // Run by .github/workflows/archives.yml with data-src/ checked out from the data repository (Git LFS); runs the same
 // way on a laptop:
 //
-//   node tools/rv/refresh.mjs [--hours 5.2] [--dace-hours 3.5] [--python python3] [--skip catalogs,dace,gaia,tally]
+//   node tools/rv/refresh.mjs [--hours 5.2] [--dace-hours 3.5] [--python python3] [--skip catalogs,dace,gaia,timing,tally]
 //
 // Order: the catalogues (NASA Exoplanet Archive ps, pscomppars and TOI tables, exoplanet.eu: tools/build_esl_catalog.py,
 // the raw CSVs kept gzipped as data-src/catalogs/<YYYY-MM>/), NASA archive and CARMENES (minutes), Gaia DR4 epochs (only stars not yet asked; static release), DACE
 // (tools/dace/clone_dace.py update: a new index, targets with new public frames, then the oldest, until its budget),
-// then every builder with Gaia DR3 proper motions for new stars, then test/rvbundle.test.mjs, then the per-planet
+// then every builder with Gaia DR3 proper motions for new stars, then test/rvbundle.test.mjs, then the published
+// mid-transit times (tools/timing/build_timing.mjs: VizieR catalogues and the NASA archive's ps table, kept in
+// data-src/timing/) and their test, then the per-planet
 // archive tally (tools/archive/build_tally.mjs: VizieR, ESO, the bundles, the NASA archive's spectra; its downloads
 // kept in data-src/tally/) and its test. A step that fails is
 // reported and the others still run; the exit code is 1 if any failed, so the workflow does not publish a bad copy.
@@ -59,6 +61,7 @@ if (!skip.has('dace')) {
   if (run('DACE update', py, ['-I', 'tools/dace/clone_dace.py', 'update', '--max-hours', h.toFixed(2)], { minutes: h * 60 + 40 })) builder('dace', 'dace');
 }
 run('test the bundles', 'node', ['test/rvbundle.test.mjs'], { minutes: 30 });
+if (!skip.has('timing') && run('published mid-transit times', 'node', ['tools/timing/build_timing.mjs'], { minutes: 40 })) run('test the times', 'node', ['test/timing.test.mjs'], { minutes: 10 });
 if (!skip.has('tally') && run('archive tally', 'node', ['tools/archive/build_tally.mjs'], { minutes: Math.max(20, Math.min(60, Math.round(left()))) })) run('test the tally', 'node', ['test/archivetally.test.mjs'], { minutes: 10 });
 
 // what the copy holds: per archive the number of raw files, and per bundle what index.json says

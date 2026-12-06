@@ -14,6 +14,7 @@ survey of our own fits.
 |---|---|---|---|
 | Radial velocities | the ten archives of `src/core/rvsources.js` (VizieR: HIRES ×3, HARPS RVBank ×2, Lick; ESO's HARPS catalogue; the site's DACE, CARMENES and NASA-archive copies) | host, per archive: count, first and last time, the archive's star name | 499,313 listed on 1,219 hosts |
 | Published spectra | NASA Exoplanet Archive, `spectra` table | planet: transmission, emission, other, points, papers, instruments | 1,898 spectra of 293 planets |
+| Mid-transit times | `public/timing/`: Ivshina & Winn 2022, Wang et al. 2024 (TESS), Holczer et al. 2016 (Kepler), the NASA archive's per-paper epochs | planet: transits with a time (each once), times listed, per catalogue, first and last | 286,289 times of 4,903 planets, 272,961 unique |
 
 Counts are what archives list. The same exposure is in several archives, so the tally gives a floor of distinct
 exposures (the largest archive of each instrument family) beside the sum; the Analyze page's search counts them
@@ -26,9 +27,15 @@ Each is a new key of the tally (format version 2: `planets[i].kinds = { rv, spec
 `{ n, sources: { id: n }, first, last }` plus its own fields), a column on the Search page, and a filter in
 `tallyTable`. Counting comes first for every kind; copying the data is a separate decision (next section).
 
-1. **Transit and eclipse mid-times.** ExoClock (its public table), Ivshina & Winn 2022 (VizieR J/ApJS/259/62), the
-   NASA archive's `ps` mid-times, Exoplanet Watch (AAVSO) results, ETD where its terms allow. Small (one row per
-   event); copy all of it, as the velocities are. This is what the Timing tab and the ephemeris refresh need first.
+1. **Transit and eclipse mid-times.** Done for the catalogues (2026-12-06): Ivshina & Winn 2022, Wang et al. 2024,
+   Holczer et al. 2016 and the NASA archive's `ps` epochs, copied in full (`public/timing/`, 10.5 MB in 91 shards).
+   Next, in the owner's order: ExoClock (its `planets_json` already gives counts per planet: 38,437 observations of
+   776 planets; the individual times are on its pages only as O − C, so ask the project for a table), then Exoplanet
+   Watch. Both include TESS reductions: they get the 'TESS' tag, so a TESS transit counts once and our catalogues'
+   (and later our own pipeline's) time of it is kept; repeated reductions of the same transit by one network count
+   once too (same transit, same data). The per-paper literature times of VizieR's ~70 single-system tables (WASP-12,
+   WASP-4, Kepler TTV systems) can be added as further `TIMING_SOURCES`, deduplicated by bibcode. Eclipse times
+   (Patra 2017, Turner 2021 for WASP-12) need a `kind`.
 2. **Space photometry available.** MAST: TESS sectors with 2-min / 20-s SPOC light curves and with FFI products
    (QLP, TESS-SPOC), Kepler quarters (long and short cadence), K2 campaigns, CHEOPS visits (public ones). One MAST
    query per host by position (or a CAOM TAP query with an uploaded host list, grouped by target); count sectors and

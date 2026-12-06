@@ -233,7 +233,7 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     },
     setTimings(text) {
       const p = parseTimings(text), L = doc.planets[shown()].letter, first = doc.planets[0].letter;
-      push(); doc.data.timing = [...(doc.data.timing || []).filter((r) => (r.planet || first) !== L || r.kind === 'eclipse'), ...p.rows.map((r) => ({ planet: L, kind: 'transit', time: r.t, err: r.e, source: 'provided' }))];
+      push(); doc.data.timing = [...(doc.data.timing || []).filter((r) => (r.planet || first) !== L || r.kind === 'eclipse'), ...p.rows.map((r) => ({ planet: L, kind: 'transit', time: r.t, err: r.e, source: r.src || 'provided' }))];
       return { times: p.rows.length };
     },
     showPlanet(letter) { const i = doc.planets.findIndex((x) => x.letter === letter); if (i < 0) throw new Error(`no planet ${letter}`); doc.ui = { ...(doc.ui || {}), planet: sfxOf(i) }; },

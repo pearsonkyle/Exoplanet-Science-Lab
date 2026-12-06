@@ -83,4 +83,6 @@ check('predicted time and its uncertainty match', worst.pred < 1e-5 && worst.sig
   try { fitEphemeris([5, 5], [1, 1], [0.1, 0.1], 1); } catch { threw++; }
   check('bad input is refused with a message', threw === 6);
 }
+{ const p = parseTimings('# t, e, source\n2455000.1, 0.0004, Ivshina 2022 · TESS\n2455001.2,0.0005,"A, b: c"\n2455002 0.001\n');
+  check('reader: a label after the numbers is kept as the source', p.rows.length === 3 && p.rows[0].src === 'Ivshina 2022 · TESS' && p.rows[1].src === 'A, b: c' && !p.rows[2].src); }
 process.exit(ok ? 0 : 1);

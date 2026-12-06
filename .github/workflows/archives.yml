@@ -18,7 +18,7 @@ on:
         description: Hours for the DACE update (the job stops at 6 h in all)
         default: '3.5'
       skip:
-        description: Steps to skip (comma-separated; catalogs, nea, carmenes, gaia, dace, tally)
+        description: Steps to skip (comma-separated; catalogs, nea, carmenes, gaia, dace, timing, tally)
         default: ''
 
 permissions:
@@ -84,7 +84,7 @@ jobs:
         run: |
           git config user.name "esl-archive-bot"
           git config user.email "esl-archive-bot@users.noreply.github.com"
-          git add public/rv public/archive public/catalog public/catalog-table public/catalog-eu public/esl-catalog
+          git add public/rv public/timing public/archive public/catalog public/catalog-table public/catalog-eu public/esl-catalog
           if git diff --cached --quiet; then echo "bundles unchanged"; exit 0; fi
           branch="archives/$(date -u +%Y-%m-%d)"
           git checkout -b "$branch"
@@ -92,7 +92,7 @@ jobs:
           git push -u origin "$branch"
           gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
             --title "Catalogues and archive copies, $(date -u +%Y-%m)" \
-            --body "Monthly refresh by .github/workflows/archives.yml. The bundles, the catalogue and the tally passed test/rvbundle.test.mjs, test/eslcatalog.test.mjs and test/archivetally.test.mjs. What changed: data-src/MANIFEST.json of ${DATA_REPO} (copied below).
+            --body "Monthly refresh by .github/workflows/archives.yml. The bundles, the catalogue and the tally passed test/rvbundle.test.mjs, test/eslcatalog.test.mjs, test/timing.test.mjs and test/archivetally.test.mjs. What changed: data-src/MANIFEST.json of ${DATA_REPO} (copied below).
 
           \`\`\`json
           $(cat data-src/MANIFEST.json | head -c 6000)

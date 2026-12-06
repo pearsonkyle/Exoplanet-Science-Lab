@@ -11,6 +11,7 @@ import { drawOC } from './ocplot.js';
 import { timingPeriodogram } from '../core/periodogram.js';
 import { drawPeriodogram } from './periodogramplot.js';
 import { saveFile, canvasToPNG, canvasToPDF } from './export.js';
+import { readTimingIndex, timingOf, timingRows, timingSourceById } from '../core/timesources.js';
 
 /** Digits after the point that show two significant figures of the uncertainty. */
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
@@ -39,8 +40,9 @@ function plotData(sol, order, label) {
     curve.E.push(E); curve.y.push(y); curve.lo.push(y - p.sigma); curve.hi.push(y + p.sigma);
   }
   // colour by where each time came from (instrument, network, paper), when the list says
-  const names = [...new Set(sol.rows.map((r) => r.src || 'unlabelled'))], grouped = names.length > 1 && names.length <= 9;
-  return { epochs, oc: t.map((v, i) => v - lin.model(epochs[i])), errs: e, curve, label, group: grouped ? sol.rows.map((r) => names.indexOf(r.src || 'unlabelled')) : null, groups: grouped ? names : null };
+  // (a label "group: detail" is coloured by its group: published times by catalogue and kind, not by paper)
+  const grp = (r) => String(r.src || 'unlabelled').split(': ')[0], names = [...new Set(sol.rows.map(grp))], grouped = names.length > 1 && names.length <= 9;
+  return { epochs, oc: t.map((v, i) => v - lin.model(epochs[i])), errs: e, curve, label, group: grouped ? sol.rows.map((r) => names.indexOf(grp(r))) : null, groups: grouped ? names : null };
 }
 
 /**
@@ -94,7 +96,7 @@ export function buildTimingTab(el, app) {
   const ta = h('textarea', { placeholder: 'time, uncertainty   (or: epoch, time, uncertainty)\n2455867.9734, 0.0007\n2455893.7735, 0.0004', 'aria-label': 'Paste mid-transit times' }); ta.value = T.text || '';
   const take = (text, append, name) => {
     try {
-      const p = parseTimings(text), add = p.rows.map((r) => ({ ...r, src: name }));
+      const p = parseTimings(text), add = p.rows.map((r) => ({ ...r, src: r.src || name }));
       // explicit epochs only survive when every row in the list has one
       const rows = append ? [...T.rows, ...add.filter((r) => !T.rows.some((x) => Math.abs(x.t - r.t) < 1e-7))] : add;
       setRows(rows, text); flash(`${add.length} time${add.length > 1 ? 's' : ''} read` + (p.skipped ? `, ${p.skipped} line${p.skipped > 1 ? 's' : ''} skipped` : ''));
@@ -108,6 +110,7 @@ export function buildTimingTab(el, app) {
     h('button', { class: 'btn', onclick: () => file.click() }, 'Open file…'), file,
     h('button', { class: 'btn', title: 'Make a list of noisy times from the current System period and T mid, to try the tab out', onclick: () => setRows(simulated(S, tRef, per, S.values[app.tmidKey()]), '') }, 'Simulated example')), msg);
   el.append(h('p', { class: 'note' }, 'Times in days in one time system (BJD_TDB is the usual choice) with 1σ uncertainties in days. The list never leaves your computer.'));
+  if (app.siteJson) el.append(publishedBlock(app, T, setRows, fail));
 
   // ---- the ephemeris ----------------------------------------------------------
   let redraw = () => {};
@@ -194,6 +197,35 @@ export function buildTimingTab(el, app) {
 }
 
 /** A demonstration list: 14 earlier transits over up to ten years from the System ephemeris, 30 to 90 s errors. */
+// ---- published times: the site's copy (public/timing/, src/core/timesources.js) --------------------------------
+let timingIndex = null;
+function publishedBlock(app, T, setRows, fail) {
+  const { h } = app, out = h('div', { class: 'note', id: 'timingpub' }), papers = h('input', { type: 'checkbox', id: 'timingpapers' });
+  const find = async (append) => {
+    out.textContent = 'Reading the published times…';
+    try {
+      timingIndex ??= app.siteJson('timing/index.json').then((raw) => ({ raw, ix: readTimingIndex(raw) }));
+      const { raw, ix } = await timingIndex, e = app.names().map((n) => ix.find(n)).find(Boolean);
+      if (!e) { out.textContent = `No published mid-transit times of ${app.names()[0]} in the site's copy (${raw.sources.map((x) => x.short).join(', ')}; counted ${raw.built}).`; return; }
+      const all = timingOf(raw, await app.siteJson(`timing/s${e.shard}.json`), e.name), use = papers.checked ? all : all.filter((r) => r.source !== 'nea-ps');
+      const rows = timingRows(use), by = {};
+      for (const r of use) if (r.unique) { const k = (timingSourceById(r.source) || {}).short || r.source; by[k] = (by[k] || 0) + 1; }
+      const flagged = rows.filter((r) => r.flag).length;
+      const add = rows.map(({ t, e: err, src, flag }) => ({ t, e: err, epoch: null, src: flag ? `${src} (${flag})` : src }));
+      setRows(append ? [...T.rows, ...add.filter((r) => !T.rows.some((x) => Math.abs(x.t - r.t) < 1e-7))] : add, '');
+      app.flash(`${rows.length} published times of ${e.name} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
+    } catch (err) { fail('Could not read the published times: ' + err.message); out.textContent = ''; }
+  };
+  return h('div', { class: 'timingpub' },
+    h('h4', {}, 'Published times'),
+    h('p', { class: 'note' }, 'Mid-transit times from TESS, Kepler and the literature (Ivshina & Winn 2022, Wang et al. 2024, Holczer et al. 2016, the NASA Exoplanet Archive), in BJD_TDB, each transit once. Cite the papers named in each row.'),
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn', onclick: () => find(false) }, 'Load published times (replace)'),
+      h('button', { class: 'btn', onclick: () => find(true) }, 'Add published times'),
+      h('label', { class: 'chk', title: 'The NASA archive lists one reference epoch per paper: often a fit to several transits, some of them the same TESS or Kepler data. Left out by default.' }, papers, ' include papers\' reference epochs')),
+    out);
+}
+
 function simulated(S, tRef, per, tmid) {
   const rng = makeRng(11), t0 = tmid + tRef;
   const span = Math.max(13, Math.min(2500, Math.floor(3650 / per))), set = new Set([0, span]);

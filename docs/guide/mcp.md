@@ -55,7 +55,7 @@ and the mid-transit time, and write the report."*
 
 ## Stars, atmospheres and archive velocities
 
-Six tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
+Seven tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
 `public/` folder and are not in the shared tool reference; `mcp/README.md` describes them):
 
 - `star_fit`: a star's temperature, angular diameter, radius and luminosity from catalogue magnitudes.
@@ -75,6 +75,9 @@ Six tools are the server's own, apart from the session (they read the tables and
   host per archive (at least how many distinct, and how many listed in all) and published transmission and emission
   spectra (NASA Exoplanet Archive), with filters (`names`, `min_rv`, `min_spectra`, `limit`). Offline. Try: *"Which
   planets have over 200 velocities and 10 published spectra? Fit the orbits of the first three."*
+- `find_transit_times`: a planet's published mid-transit times (TESS, Kepler, the literature; BJD_TDB), each transit
+  once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list. Offline. Try:
+  *"Load WASP-12 b's published transit times, fit a quadratic ephemeris and compare dP/dt with Wang et al. 2024."*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

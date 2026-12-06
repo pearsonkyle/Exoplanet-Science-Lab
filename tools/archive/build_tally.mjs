@@ -142,13 +142,28 @@ const sp = await spectra();
 sources.push({ id: 'nea-spectra', kind: 'spectra', label: 'Atmospheric spectroscopy (NASA Exoplanet Archive)', short: 'NASA archive', reference: 'NASA Exoplanet Archive, Atmospheric Spectroscopy table', url: 'https://exoplanetarchive.ipac.caltech.edu/cgi-bin/atmospheres/nph-firefly?atmospheres', stars: null, hosts: null, points: sp.rows });
 console.log(`  nea-spectra: ${sp.rows} spectra of ${sp.per.size} planets`);
 
+// mid-transit times: the site's copy (public/timing/, tools/timing/build_timing.mjs), counted per planet
+const timesPer = new Map();
+{
+  const ix = join(PUB, 'timing/index.json');
+  if (existsSync(ix)) {
+    const raw = JSON.parse(readFileSync(ix, 'utf8')), base = sources.length, shards = new Map();
+    raw.sources.forEach((s) => sources.push({ id: `times:${s.id}`, kind: 'times', label: s.label, short: s.short, reference: s.reference, bibcode: s.bibcode || null, stars: null, hosts: null, points: s.times }));
+    for (const [name, , shard, n, u, by] of raw.planets) {
+      if (!shards.has(shard)) shards.set(shard, JSON.parse(readFileSync(join(PUB, `timing/s${shard}.json`), 'utf8')));
+      const rows = shards.get(shard).planets[name].filter((r) => r[7]), ts = rows.map((r) => r[1] + 2450000);
+      timesPer.set(nameKey(name), [u, n, by.map(([k, m]) => [base + k, m]), Number(Math.min(...ts).toFixed(4)), Number(Math.max(...ts).toFixed(4))]);
+    }
+    console.log(`  times: ${raw.planets.length} planets with mid-transit times (${raw.built})`);
+  } else console.log('  times: public/timing/ not built (node tools/timing/build_timing.mjs)');
+}
 const r6 = (x) => (Number.isFinite(x) ? Number(x.toFixed(4)) : null);
 const outHosts = [...hostRV].map(([hi, m]) => [hosts[hi].name, [...m].map(([k, v]) => [k, v.n, r6(v.first), r6(v.last), v.star])]).sort((a, b) => a[0].localeCompare(b[0]));
-const outPlanets = planets.map((p) => { const s = sp.per.get(p.name); return [p.name, p.host, s ? [s.tr, s.em, s.other, s.pts, [...s.inst].sort(), s.papers.size] : null]; });
+const outPlanets = planets.map((p) => { const s = sp.per.get(p.name), tt = timesPer.get(nameKey(p.name)); return [p.name, p.host, s ? [s.tr, s.em, s.other, s.pts, [...s.inst].sort(), s.papers.size] : null, ...(tt ? [tt] : [])]; });
 const unmatched = [...sp.per.keys()].filter((n) => !planets.some((p) => p.name === n));
 const tally = {
   format: TALLY_FORMAT, version: TALLY_VERSION, built: new Date().toISOString().slice(0, 10),
-  about: 'Counts of what public archives hold for each catalogue planet and its host (tools/archive/build_tally.mjs). Radial velocities per archive, as each lists them: the same exposure is often in several. Spectra: published transmission and emission spectra.',
+  about: 'Counts of what public archives hold for each catalogue planet and its host (tools/archive/build_tally.mjs). Radial velocities per archive, as each lists them: the same exposure is often in several. Spectra: published transmission and emission spectra. Times: published mid-transit times, each transit once (unique) and as listed.',
   catalogues: { nea: JSON.parse(readFileSync(join(PUB, 'catalog/index.json'), 'utf8')).date || null, eu: JSON.parse(readFileSync(join(PUB, 'catalog-eu/planets.json'), 'utf8')).date || null },
   sources, hosts: outHosts, planets: outPlanets,
   ...(unmatched.length ? { spectra_not_in_catalogue: unmatched } : {}),
@@ -156,5 +171,5 @@ const tally = {
 mkdirSync(join(PUB, 'archive'), { recursive: true });
 const text = JSON.stringify(tally);
 put(join(PUB, 'archive/tally.json'), text);
-const withRV = outHosts.length, withSp = outPlanets.filter((p) => p[2]).length;
-console.log(`tally: ${withRV} hosts with velocities, ${withSp} planets with spectra${unmatched.length ? ` (${unmatched.length} spectra planets not in the catalogue: ${unmatched.slice(0, 5).join(', ')}…)` : ''}; ${(text.length / 1e3).toFixed(0)} kB`);
+const withRV = outHosts.length, withSp = outPlanets.filter((p) => p[2]).length, withTT = outPlanets.filter((p) => p[3]).length;
+console.log(`tally: ${withRV} hosts with velocities, ${withSp} planets with spectra, ${withTT} with mid-transit times${unmatched.length ? ` (${unmatched.length} spectra planets not in the catalogue: ${unmatched.slice(0, 5).join(', ')}…)` : ''}; ${(text.length / 1e3).toFixed(0)} kB`);

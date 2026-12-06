@@ -114,6 +114,10 @@ function archiveBlock(row, a, labels, built) {
     h += `<p class="d-note">Radial velocities of ${esc(row.host || 'the host')}: at least <b>${a.rv.distinct.toLocaleString('en')}</b> distinct (${a.rv.listed.toLocaleString('en')} listed by ${a.rv.archives} archive${a.rv.archives > 1 ? 's' : ''}; the same exposure is often in several). <a href="../analyze/?planet=${q}&rv=find">Search and load them</a>, each exposure once.</p>` +
       `<div class="d-tablewrap"><table class="d-arch"><thead><tr><th>Archive</th><th>Velocities</th><th>Years</th><th>Listed as</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   } else h += `<p class="d-note">No radial velocities of ${esc(row.host || 'the host')} in the archives searched.</p>`;
+  if (a.tt) {
+    const by = Object.entries(a.tt.by).map(([k, n]) => `${esc(labels['times:' + k] || k)} ${n.toLocaleString('en')}`).join(', ');
+    h += `<p class="d-note">Mid-transit times: <b>${a.tt.unique.toLocaleString('en')}</b> transits with a published time, ${jdYear(a.tt.first)}–${jdYear(a.tt.last)} (${a.tt.listed.toLocaleString('en')} listed: ${by}). <a href="../analyze/?planet=${q}&tt=find">Load them on the Timing tab</a>.</p>`;
+  }
   if (a.sp) {
     h += `<p class="d-note">Published spectra: <b>${a.sp.transmission}</b> transmission, <b>${a.sp.emission}</b> emission${a.sp.other ? `, ${a.sp.other} other` : ''} (${a.sp.points.toLocaleString('en')} points, ${a.sp.papers} paper${a.sp.papers > 1 ? 's' : ''}): ${esc(a.sp.instruments.join(', '))}. <a href="https://exoplanetarchive.ipac.caltech.edu/cgi-bin/atmospheres/nph-firefly?atmospheres" target="_blank" rel="noopener">NASA archive's atmospheric spectroscopy</a></p>`;
   }

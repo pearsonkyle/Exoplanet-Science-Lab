@@ -67,6 +67,25 @@ esl.archive_holdings("gj436b")                             # one planet (or host
 `rv_distinct` is a floor (the largest archive of each instrument; the same exposure is in several archives) and
 `rv_listed` every archive added; `find_radial_velocities` counts them exactly.
 
+## Published mid-transit times
+
+`esl.find_transit_times` reads the site's copy of published mid-transit times (TESS, Kepler, the literature; BJD_TDB),
+each transit counted once across catalogues, the same as the Timing tab's *Published times* and the MCP tool
+`find_transit_times`:
+
+```python
+tt = esl.find_transit_times("WASP-12 b")
+print(tt.table())                                  # times and unique times per catalogue
+t, err, labels = tt.pick()                         # papers=True adds the archive's per-paper reference epochs
+quad = esl.fit_ephemeris(t, err, period=1.0914203, order=2)
+print(quad.dPdt_ms_per_year)                       # about -29 ms/yr: the orbit is shrinking
+tt.to_csv("wasp12_times.csv")                      # with the catalogues and papers to cite
+```
+
+[`python/examples/09_wasp12_decay.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/09_wasp12_decay.py)
+compares the result with Wang et al. 2024. `esl.archive_holdings(min_times=200)` lists the planets with that many timed
+transits.
+
 ## From a clone
 
 ```sh
