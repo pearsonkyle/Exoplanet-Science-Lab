@@ -3,7 +3,7 @@
 // Instants are compared as seconds since JD 2451545.0 counted in each scale, which is well defined even on the
 // day of a leap second. UT1 = UTC on both sides.
 import { readFileSync } from 'node:fs';
-import { jdFromMs, utcTo, toUtc, convertJd, taiMinusUtc, gpsMinusUtc, ttMinusUtc, tdbMinusTt, leapCheck, LEAP_LAST, mjdFromJd } from '../src/core/timescale.js';
+import { jdFromMs, utcTo, toUtc, convertJd, taiMinusUtc, gpsMinusUtc, ttMinusUtc, tdbMinusTt, leapCheck, LEAP_LAST, mjdFromJd, tcbToTdb, tcbMinusTdb } from '../src/core/timescale.js';
 import { formatScale, lstHours, hourAngle, hms, DISPLAY_SCALES } from '../src/core/timeformat.js';
 import { ttMinusUtc as astroTt } from '../src/core/astro.js';
 import { ttMinusUtc as obsTt } from '../src/core/observability.js';
@@ -78,4 +78,12 @@ check('BJD_TDB and LST say what is missing', formatScale(t0, 'bjd', {}).value ==
 check('hms of a clock wraps at 24 h', hms(23.9999999) === '00:00:00' && hms(12.5) === '12:30:00', hms(23.9999999));
 check('hms of an hour angle', hms(-1.5, { sign: true }) === '−01:30:00' && hms(2.25, { sign: true }) === '+02:15:00');
 
+// ---- TCB -> TDB (Gaia's epoch times), against astropy/ERFA (test/make_tcb_reference.py)
+{
+  const ref = JSON.parse(readFileSync(new URL('./tcb_reference.json', import.meta.url), 'utf8'));
+  let worst = 0, jdWorst = 0;
+  for (const r of ref.rows) { worst = Math.max(worst, Math.abs(tcbMinusTdb(r.jd_tcb) - r.tcb_minus_tdb_s)); jdWorst = Math.max(jdWorst, Math.abs(tcbToTdb(r.jd_tcb) - (r.tdb_jd1 + r.tdb_jd2)) * 86400); }
+  const at = (jd) => ((jd - tcbToTdb(jd)) * 86400).toFixed(2);
+  check(`TCB -> TDB: within 1 µs of astropy ${ref.astropy} at ${ref.rows.length} instants 1977-2026 (worst ${(worst * 1e6).toFixed(3)} µs; as Julian dates ${(jdWorst * 1e6).toFixed(0)} µs, the resolution of a double near JD 2.46e6); TCB − TDB ${at(2456863.94)} s at Gaia DR4's start, ${at(2458869.4177)} s at its end`, worst < 1e-6 && jdWorst < 50e-6);
+}
 process.exit(ok ? 0 : 1);

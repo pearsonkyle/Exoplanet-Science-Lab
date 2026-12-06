@@ -1,6 +1,7 @@
 import { fetchOr, siteJson } from './site/net.js';
 import { activeParams, STAR_PARAMS, toTransitParams, buildProblem, infoCriteria, autoSupersample, A1_PRIOR_WIDTH, PLANET_FIELDS, planetKey, jitterKey, lcJitterKey, ECC_PARAMS } from './core/model.js';
-import { RV_SOURCES, sourceById, findRadialVelocities as searchRVArchives } from './core/rvsources.js';
+import { RV_SOURCES, findRadialVelocities as searchRVArchives, uniqueOf, PAPER_RANK } from './core/rvsources.js';
+import { matchExposures, matchNights } from './core/rvunique.js';
 import { projectHandle, fitRecord } from './site/project.js';
 import { arsFromKepler, semiAmplitude, makeRV } from './core/rv.js';
 import { makeRM } from './core/rm.js';
@@ -476,8 +477,28 @@ function installRVSets(list, notes = []) {
   const sets = list.map((x) => { let nm = x.name, k = 2; while (taken.has(nm)) nm = `${x.name} ${k++}`; taken.add(nm); return { name: nm, t: Float64Array.from(x.t, (v) => v - (v > 1e5 ? tRef : 0)), v: x.v, e: x.e, ...(x.source ? { source: x.source } : {}) }; });
   const firstRV = !S.rv.length;
   S.rv = [...S.rv, ...sets]; S.use = { ...S.use, rv: true, lc: S.data.tRef > 0 ? hadLC : S.use.lc }; S.view = 'rv'; S.fit = null; S.range = 'full';
+  // a simulated stand-in (what a catalogue look-up shows) is not data: real velocities take its place in the fit
+  const standIn = !!(S.data.synthetic && S.use.lc);
+  if (standIn) { S.use = { ...S.use, lc: false }; notes = [...notes, 'the simulated light curve is a stand-in, not data: it is left out of the fit (load a real light curve for a joint fit)']; }
   ensureRVParams();
   if (firstRV) for (const p of actParams()) if (p.base === 'mplanet') S.free[p.key] = true;   // velocities are what measure the masses
+  if (standIn && firstRV && !S.use.timing) {
+    // velocities alone: the orbit and the masses, as the assistant's and MCP's load_radial_velocities set it up
+    if (!S.kepler) setKepler(true);
+    for (const prm of actParams()) if (['rprs', 'inc', 'a2', 'dil', 'jitlc'].includes(prm.base) || /^ld\d$/.test(prm.base)) S.free[prm.key] = false;
+    for (const prm of fitParams()) {
+      const b = prm.base;
+      if (['mplanet', 'per', 'tmid', 'jit'].includes(b)) S.free[prm.key] = true;
+      if (['ecc', 'omega', 'secosw', 'sesinw'].includes(b)) S.free[prm.key] = (planetValues(S.values, prm.planet || '').ecc || 0) > 0.01;
+      // the page's own priors, not the catalogue's suggestions centred on the published orbit and mass: the
+      // velocities should measure those, not be told them
+      if (S.free[prm.key] && (['mplanet', 'per', 'tmid', 'ecc', 'omega', 'secosw', 'sesinw'].includes(b) || !S.priors[prm.key])) S.priors[prm.key] = defaultPrior(prm.key);
+    }
+  }
+  // velocities alone: every set added gets its own free jitter (its error bars rarely hold all the scatter)
+  if (!S.use.lc && !S.use.timing) for (let k = S.rv.length - sets.length + 1; k <= S.rv.length; k++) { const key = jitterKey(k - 1); if (S.free[key] === false) { S.free[key] = true; if (!S.priors[key]) S.priors[key] = defaultPrior(key); } }
+  // years of velocities around an orbit of days draw the model as a solid band: show them folded on the planet's period
+  { const ts = S.rv.flatMap((x) => [x.t[0], x.t[x.t.length - 1]]), per = planetValues(S.values, S.pl).per; if (per > 0 && (Math.max(...ts) - Math.min(...ts)) / per > 20) S.fold = true; }
   buildPanels(); refresh(true); flash(`${sets.length} velocity set${sets.length > 1 ? 's' : ''} added` + (notes.length ? ' · ' + notes.join('; ') : ''));
   try { for (const x of sets) projectHandle().addFile({ kind: 'rv', name: x.name, page: 'analyze', n: x.t.length, note: x.source ? x.source.reference : 'from a file' }); } catch { /* no project storage */ }
   return sets;
@@ -538,13 +559,15 @@ function detrendBlock(el) {
 // ---- radial velocities from the archives (src/core/rvsources.js) -------------------------------------------------
 /** Text of a URL, with a time limit; the archives answer within seconds or not at all. */
 /** A velocity archive's answer as text; an outage is reported by the site's network notice (src/site/net.js) and thrown, so the mirror loop tries the next. */
-const fetchArchive = (url) => fetchOr(url, { what: 'VizieR (radial velocities)', as: 'text', timeout: 30000 });
+const fetchArchive = (url) => fetchOr(url, { what: /archive\.eso\.org/.test(url) ? 'the ESO archive (radial velocities)' : 'VizieR (radial velocities)', as: 'text', timeout: 30000 });
 const rvSetId = (src, set) => `${src.id}:${set.name}`;
 /** The sets a search found, one row each, in the form the API returns them. */
 function rvSearchRows(R = S.rvSearch) {
   if (!R || !R.results) return [];
   const have = new Set(S.rv.filter((x) => x.source).map((x) => `${x.source.source}:${x.source.set}`));
-  return R.results.flatMap((r) => r.sets.map((x) => ({ id: rvSetId(r.source, x), source: r.source.id, catalog: r.source.catalog, label: r.source.label, instrument: x.instrument, set: x.name, points: x.n, first: x.t0, last: x.t1, span_days: x.span, median_error: x.medErr,
+  return R.results.flatMap((r) => r.sets.map((x) => ({ id: rvSetId(r.source, x), source: r.source.id, catalog: r.source.catalog, label: r.source.label, instrument: x.instrument, family: x.family || x.instrument, set: x.name, points: x.n,
+    unique: x.repeat ? x.repeat.nUnique : x.n, repeated_in: x.repeat ? x.repeat.dupOf.map((d) => ({ id: `${d.source}:${d.set}`, points: d.n, clock_offset_s: d.offset_s })) : [],
+    first: x.t0, last: x.t1, span_days: x.span, median_error: x.medErr,
     star: r.star, separation_arcsec: r.sep, reference: r.source.reference, bibcode: r.source.bibcode, doi: r.source.doi, same_as: r.source.sameAs || null, added: have.has(rvSetId(r.source, x)) })));
 }
 /**
@@ -562,14 +585,21 @@ async function findArchiveRV(name) {
     pos = await hostPosition();
     if (!pos) throw new Error(`the position of ${S.name} is not known: type its RA and Dec on the System tab (Position and magnitudes), or look the planet up from the Start page`);
   }
+  // the proper motion from the catalogue, so a fast-moving star is found in lists of other epochs
+  try { if (!catalogIndex) catalogIndex = await loadIndex(fetchCatalog); const M = await lookupHost(catalogIndex, name || S.name, fetchCatalog); if (M && Number.isFinite(M.system.sy_pmra) && Number.isFinite(M.system.sy_pmdec)) { pos.pmra = M.system.sy_pmra; pos.pmdec = M.system.sy_pmdec; } } catch { /* without it */ }
   S.rvSearch = { name: label, busy: true, ...pos }; if ($('#tab-data')) buildDataTab();
-  const results = await searchRVArchives({ ra: pos.ra, dec: pos.dec, fetchText: fetchArchive });
+  const results = await searchRVArchives({ ra: pos.ra, dec: pos.dec, pmra: pos.pmra ?? null, pmdec: pos.pmdec ?? null, fetchText: fetchArchive, fetchSite: (p) => fetchOr(new URL(p, ROOT).href, { what: p, as: 'text', quiet404: true }) });
   S.rvSearch = { name: label, ...pos, at: new Date().toISOString(), results, forSystem: hostKey(label) === hostKey(S.name) };
   if ($('#tab-data')) buildDataTab();
-  return { star: label, ra: pos.ra, dec: pos.dec, sets: rvSearchRows(), sources: results.map((r) => ({ source: r.source.id, label: r.source.label, status: r.status, star: r.star || null, message: r.message || '', mirror: r.mirror || null, notes: r.notes })) };
+  return { star: label, ra: pos.ra, dec: pos.dec, sets: rvSearchRows(), sources: results.map((r) => ({ source: r.source.id, label: r.source.label, status: r.status, star: r.star || null, message: r.message || '', mirror: r.mirror || null, notes: r.notes, ...(r.source.credit ? { credit: r.source.credit } : {}) })) };
 }
-/** Add archive sets by id (rvSearchRows ids) as velocity datasets, with their provenance. One undo step. */
-function addArchiveRV(ids) {
+/**
+ * Add archive sets by id (rvSearchRows ids) as velocity datasets, with their provenance. One undo step.
+ * Only a set's unique observations are added: exposures a better-ranked archive holds (set.repeat), and exposures of the
+ * same instrument already loaded from another archive, are left out and counted, so no exposure enters a fit twice.
+ * `whole: true` adds every point of the sets (the repeated ones too) but still refuses exposures already loaded.
+ */
+function addArchiveRV(ids, { whole = false } = {}) {
   const R = S.rvSearch;
   if (!R || !R.results) throw new Error('search the archives first (findRadialVelocities)');
   if (!R.forSystem || hostKey(R.name) !== hostKey(S.name)) throw new Error(`the last search was for ${R.name}, not ${S.name}: load that system first, or search again`);
@@ -579,12 +609,34 @@ function addArchiveRV(ids) {
     const row = rows.find((x) => x.id === id); if (row.added) throw new Error(`${id} is already loaded`);
     found.push({ r, set: r.sets.find((y) => rvSetId(r.source, y) === id) });
   }
-  // the same observations published twice (HIRES in Butler 2017 and Tal-Or 2019) must not enter a fit together
-  const loaded = new Set(S.rv.filter((x) => x.source).map((x) => x.source.source)), picked = new Set(found.map((f) => f.r.source.id));
-  for (const f of found) { const twin = f.r.source.sameAs; if (twin && (loaded.has(twin) || picked.has(twin))) throw new Error(`${f.r.source.label} and ${sourceById(twin).label} hold the same observations: add only one of them`); }
+  // the exposures already loaded from archives, by instrument, on the absolute time line
+  const tRef = S.data.tRef || 0, loaded = new Map();
+  for (const x of S.rv) { if (!x.source || !x.source.family) continue; const f = x.source.family; if (!loaded.has(f)) loaded.set(f, []); loaded.get(f).push(...Array.from(x.t, (t) => t + (t < 1e5 ? tRef : 0))); }
+  const notes = [], list = [];
+  for (const { r, set } of found) {
+    const fam = set.family || set.instrument;
+    let pts = whole ? { t: set.t, v: set.v, e: set.e } : uniqueOf(set);
+    const nRep = set.t.length - pts.t.length;
+    const have = loaded.get(fam);
+    let nLoaded = 0;
+    if (have && have.length && pts.t.length) {
+      const paper = (set.rank ?? r.source.rank) >= PAPER_RANK && fam !== '*';   // a paper's table: by night, as in the search
+      const m = (paper ? matchNights : matchExposures)(have, Array.from(pts.t)), drop = new Set(m.pairs.map(([k]) => k)); nLoaded = drop.size;
+      if (nLoaded) { const keep = [...pts.t.keys()].filter((i) => !drop.has(i)); pts = { t: Float64Array.from(keep, (i) => pts.t[i]), v: Float64Array.from(keep, (i) => pts.v[i]), e: Float64Array.from(keep, (i) => pts.e[i]) }; }
+    }
+    if (nRep) notes.push(`${set.name} (${r.source.label}): ${nRep} of ${set.n} exposures are in ${set.repeat.dupOf.map((d) => d.set + ' of ' + (sourceLabel(d.source))).join(', ')} and were left out`);
+    if (nLoaded) notes.push(`${set.name}: ${nLoaded} exposure${nLoaded > 1 ? 's' : ''} already loaded from another archive left out`);
+    if (!pts.t.length) { notes.push(`${set.name} (${r.source.label}) has no observations that are not already in another set: nothing added`); continue; }
+    // a set cut to its unique exposures is named after its source too: it is not the archive's whole set
+    const name = nRep || nLoaded ? `${set.name} · ${r.source.short || r.source.id}` : set.name;
+    list.push({ name, t: pts.t, v: pts.v, e: pts.e, source: { ...set.provenance, n: pts.t.length, repeats_left_out: nRep + nLoaded, ...(nRep + nLoaded ? { unique_only: true } : {}) } });
+    for (const t of pts.t) { if (!loaded.has(fam)) loaded.set(fam, []); loaded.get(fam).push(t); }
+  }
+  if (!list.length) throw new Error(notes.join('; ') || 'nothing to add');
   pushUndo();
-  return installRVSets(found.map(({ r, set }) => ({ name: set.name, t: set.t, v: set.v, e: set.e, source: set.provenance })), [...new Set(found.flatMap((f) => f.r.notes))]);
+  return installRVSets(list, [...new Set([...found.flatMap((f) => f.r.notes), ...notes])]);
 }
+const sourceLabel = (id) => { const s = RV_SOURCES.find((x) => x.id === id); return s ? s.label : id; };
 function removeRV(k) {
   pushUndo();
   // jitters are keyed by position: move the later ones down
@@ -1816,23 +1868,27 @@ function projectTargetOffer(el) {
 function rvArchiveBlock() {
   const R = S.rvSearch, box = h('div', { class: 'rvfind', id: 'rvfind' }), msg = h('p', { class: 'note', id: 'rvfindmsg' });
   const run = async () => { msg.textContent = 'Searching the archives…'; msg.style.color = ''; try { await findArchiveRV(); } catch (err) { S.rvSearch = null; buildDataTab(); const m = $('#rvfindmsg'); if (m) { m.textContent = err.message; m.style.color = 'var(--bad)'; } } };
-  box.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'rvfindbtn', disabled: !!(R && R.busy), title: `Search ${RV_SOURCES.map((x) => x.label).join('; ')} at the host’s position (VizieR, CfA and IDIA mirrors)`, onclick: run }, R && R.busy ? 'Searching…' : `Find radial velocities for ${S.name}`)), msg);
-  if (!R || R.busy || !R.results) { box.append(h('p', { class: 'note' }, 'Searches the public HIRES (Keck), HARPS (ESO, RVBank) and Lick velocity catalogues on VizieR at the star’s position. Each instrument era with its own zero point is listed separately; add the ones you want and each becomes its own dataset with its own zero point and jitter. Nothing but the star’s position is sent.')); return box; }
+  box.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'rvfindbtn', disabled: !!(R && R.busy), title: `Search ${RV_SOURCES.map((x) => x.label).join('; ')} at the host’s position (VizieR mirrors, ESO’s archive, copies kept with the site)`, onclick: run }, R && R.busy ? 'Searching…' : `Find radial velocities for ${S.name}`)), msg);
+  if (!R || R.busy || !R.results) { box.append(h('p', { class: 'note' }, 'Searches the public Keck/HIRES, APF, ESO/HARPS and Lick velocity archives at the star’s position (VizieR and ESO’s archive), and the copies kept with this site of DACE (HARPS, CORALIE, ESPRESSO, SOPHIE), CARMENES, Gaia DR4 and the NASA Exoplanet Archive’s published curves. Each instrument era, mask or mode with its own zero point is listed separately; add the ones you want and each becomes its own dataset with its own zero point and jitter. An exposure published by several archives is added once, and every time is put on BJD_TDB. Nothing but the star’s position is sent.')); return box; }
   if (hostKey(R.name) !== hostKey(S.name)) { box.append(h('p', { class: 'note' }, `The last search was for ${R.name}. Search again for ${S.name}.`)); return box; }
   const rows = rvSearchRows(), tb = h('tbody'), picks = new Set();
   for (const r of R.results) {
-    const ref = h('a', { href: 'https://doi.org/' + r.source.doi, target: '_blank', rel: 'noopener', title: `${r.source.reference} · ${r.source.bibcode}` }, r.source.reference.replace(/^(\S+),.*(\d{4}).*$/, '$1 $2'));
-    tb.append(h('tr', { class: 'sec' }, h('td', { colspan: 5 }, h('b', {}, r.source.label), ' · ', ref, r.status === 'found' ? ` · ${r.star}${Number.isFinite(r.sep) ? ` at ${r.sep.toFixed(1)}″` : ''}` : r.status === 'none' ? ' · not observed' + (/one mirror/.test(r.message || '') ? ' (only one mirror could be asked)' : '') : h('span', { style: 'color:var(--warn)' }, ' · ' + (r.message || 'no answer')))));
+    const ref = h('a', { href: r.source.doi ? 'https://doi.org/' + r.source.doi : r.source.url, target: '_blank', rel: 'noopener', title: `${r.source.reference}${r.source.bibcode ? ' · ' + r.source.bibcode : ''}` }, r.source.bibcode ? r.source.reference.replace(/^(\S+),.*?\b((?:19|20)\d{2})\b.*$/, '$1 $2') : (r.source.short || r.source.id));
+    tb.append(h('tr', { class: 'sec' }, h('td', { colspan: 5 }, h('b', {}, r.source.label), ' · ', ref, r.status === 'found' ? ` · ${r.star}${Number.isFinite(r.sep) ? ` at ${r.sep.toFixed(1)}″` : ''}` : r.status === 'none' ? (/no copy on this site/.test(r.message || '') ? ' · no copy on this site yet' : ' · not observed' + (/one mirror/.test(r.message || '') ? ' (only one mirror could be asked)' : '')) : h('span', { style: 'color:var(--warn)' }, ' · ' + (r.message || 'no answer')))));
     for (const x of r.sets) {
       const row = rows.find((y) => y.id === rvSetId(r.source, x)), cb = h('input', { type: 'checkbox', disabled: row.added, 'aria-label': `Select ${x.name}` });
       cb.addEventListener('change', () => { if (cb.checked) picks.add(row.id); else picks.delete(row.id); addSel.disabled = !picks.size; });
-      tb.append(h('tr', {}, h('td', {}, cb), h('td', {}, x.name, row.added ? h('small', {}, ' added') : null), h('td', {}, String(x.n)), h('td', {}, x.span > 730 ? (x.span / 365.25).toFixed(1) + ' yr' : x.span.toFixed(0) + ' d'), h('td', {}, x.medErr.toFixed(1))));
+      const rep = x.repeat && x.repeat.nDup ? `${x.repeat.nDup} also in ${x.repeat.dupOf.map((d) => `${d.set} (${sourceLabel(d.source).replace(/\s*\(.*$/, '')})`).join(', ')}: only the other ${x.repeat.nUnique} would be added` : '';
+      if (x.repeat && !x.repeat.nUnique) cb.disabled = true;
+      tb.append(h('tr', { title: rep }, h('td', {}, cb), h('td', {}, x.name, row.added ? h('small', {}, ' added') : null, x.repeat && !x.repeat.nUnique ? h('small', {}, ' all in another archive') : null), h('td', {}, x.repeat && x.repeat.nDup ? `${x.repeat.nUnique} of ${x.n}` : String(x.n)), h('td', {}, x.span > 730 ? (x.span / 365.25).toFixed(1) + ' yr' : x.span.toFixed(0) + ' d'), h('td', {}, x.medErr.toFixed(1))));
     }
   }
   const addSel = h('button', { class: 'btn', disabled: true, onclick: () => { try { addArchiveRV([...picks]); } catch (err) { const m = $('#rvfindmsg'); if (m) { m.textContent = err.message; m.style.color = 'var(--bad)'; } } } }, 'Add selected as velocity sets');
-  box.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res timing rvarch' }, h('thead', { html: '<tr><th></th><th>Set</th><th>Points</th><th>Span</th><th>± m/s</th></tr>' }), tb)), h('div', { class: 'btnrow' }, addSel));
+  box.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res timing rvarch' }, h('thead', { html: '<tr><th></th><th>Set</th><th title="Exposures no better-ranked archive holds, of all the set has">New points</th><th>Span</th><th>± m/s</th></tr>' }), tb)), h('div', { class: 'btnrow' }, addSel));
   const notes = [...new Set(R.results.flatMap((r) => r.notes))];
-  box.append(h('p', { class: 'note', html: `Searched ${new Date(R.at).toLocaleString()} at RA ${R.ra.toFixed(4)}°, Dec ${R.dec.toFixed(4)}° (within 10″). ${notes.length ? notes.join('; ') + '. ' : ''}The two HIRES catalogues hold the same observations (Tal-Or et al. 2019 corrects Butler et al. 2017 for small nightly offsets): add one of them. Times are BJD as published (Lick: JD − 2400000). The source, star name and retrieval time are kept with each set and saved in the session.` }));
+  const credits = [...new Set(R.results.filter((r) => r.status === 'found' && r.source.credit).map((r) => r.source.credit))];
+  if (credits.length) box.append(h('p', { class: 'note' }, h('b', {}, 'Acknowledgement asked by the archive: '), credits.join(' ')));
+  box.append(h('p', { class: 'note', html: `Searched ${new Date(R.at).toLocaleString()} at RA ${R.ra.toFixed(4)}°, Dec ${R.dec.toFixed(4)}° (within 10″). ${notes.length ? notes.join('; ') + '. ' : ''}Archives overlap (every HARPS spectrum is in ESO’s catalogue, the RVBank and DACE; HIRES is in Butler 2017, Tal-Or 2019 and the CLS; papers repeat them again): an exposure is kept once, from the reduction ranked first (Tal-Or, RVBank, CARMENES and Fischer; then DACE’s pipeline; then the CLS, ESO’s pipeline and Butler; papers last), and “New points” counts what a set adds. Times are put on BJD_TDB (ESO’s pipeline, the RVBank 2024 and the California Planet Search give BJD_UTC; Butler 2017 is geocentric after 2008; Gaia gives TCB). The source, star name, calibrations and retrieval time are kept with each set and saved in the session.` }));
   return box;
 }
 

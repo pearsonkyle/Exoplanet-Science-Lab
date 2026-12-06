@@ -138,6 +138,18 @@ hot Jupiter) is measured in `docs/guide/validation.md`, "Retrieval". A file with
 bins that meet halfway between its wavelengths. Two descriptions of the same data are compared by running both and
 subtracting ln Z.
 
+### Archive radial velocities
+
+`find_radial_velocities` searches every public radial-velocity archive at a planet's host (by `name`, or `ra`, `dec`
+and optionally `pmra`, `pmdec`): Keck/HIRES, HARPS and Lick through VizieR and ESO's TAP service (network), and the
+copies of DACE, CARMENES DR1, Gaia DR4 and the NASA archive's published curves in this checkout's `public/rv/`. The
+search follows the star's proper motion, so fast-moving stars are found, and counts each exposure once when several
+archives publish it (the same code as the page's *Find radial velocities* and Python's `esl.find_radial_velocities`,
+`src/core/rvarchive.js`). It writes the chosen sets (`sets`, `min_points`, `whole`) to a CSV in the workspace,
+with the papers and the archives' credits as comment lines, and returns a table of every set found: points, unique
+points, span, paper. `load: true` loads the file into the session and keeps each set's provenance there (saved with
+the session). An archive that fails is reported as such; the others still count.
+
 ## What differs from the web app
 
 - Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.

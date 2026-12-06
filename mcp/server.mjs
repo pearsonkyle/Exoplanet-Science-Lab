@@ -8,8 +8,8 @@
 //   options: --session file.json  open this session at start (a path inside the workspace)
 //
 // Files: every path a tool reads or writes is resolved inside the workspace folder given at start-up and
-// refused when it leaves it (also through a symbolic link). Nothing else on disk is touched, and the server
-// makes no network requests. All logging goes to stderr (stdout is the protocol).
+// refused when it leaves it (also through a symbolic link). Nothing else on disk is touched. Network requests: only
+// find_radial_velocities (VizieR, ESO's TAP) and star_fit with gaia_dr3_id (the Gaia archive, VizieR). All logging goes to stderr (stdout is the protocol).
 
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, realpathSync, mkdirSync, unlinkSync } from 'node:fs';
 import { resolve, sep, relative, dirname, join, isAbsolute } from 'node:path';
@@ -24,9 +24,13 @@ import { runAtmosphere, tablesNeeded, tablesFrom, worlds, retrieveAtmosphere, re
 import { loadMixKernel } from '../src/core/opacity.js';
 import { parseStellar } from '../src/core/stellarspec.js';
 import { fitSed } from '../src/core/sed.js';
+import { fetchXp } from '../src/core/xp.js';
 import { matchSpectrum } from '../src/core/specmatch.js';
 import { PASSBANDS } from '../src/core/passbands.js';
 import { normalizeArgs, atmosphereRequest, magnitudesOf, pairArg } from './normalize.mjs';
+import { archiveVelocities, pickSets, velocityCsv } from '../src/core/rvarchive.js';
+import { RV_SOURCES } from '../src/core/rvsources.js';
+import { loadIndex, lookupHost } from '../src/core/catalog.js';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
 
@@ -187,11 +191,13 @@ async function atmosphereRetrieve(args, files) {
 const pm = (v, d) => ({ value: +v.median.toPrecision(d), plus: +(v.hi - v.median).toPrecision(2), minus: +(v.median - v.lo).toPrecision(2) });
 const STAR_TOOLS = [{
   name: 'star_fit', readOnly: true,
-  description: `Fit a star's spectral energy distribution: catalogue magnitudes in, effective temperature and angular diameter out, and with a parallax the radius and luminosity (independent of the session). Bands: ${Object.keys(PASSBANDS).join(', ')}. Use each catalogue's own system (Vega for Gaia, Tycho, Johnson, 2MASS, WISE, APASS B/V; AB for SDSS, PS1, APASS g/r/i, GALEX). Leave out saturated or blended bands. Magnitudes hardly constrain log g and [Fe/H]: give them when a spectrum has measured them. av_max bounds the extinction searched; use 0 for stars within about 70 pc. Models: PHOENIX, main-sequence stars from 2300 to 8000 K. Report the numbers with the errors returned.`,
+  description: `Fit a star's spectral energy distribution: catalogue magnitudes in, effective temperature and angular diameter out, and with a parallax the radius and luminosity (independent of the session). Bands: ${Object.keys(PASSBANDS).join(', ')}. Use each catalogue's own system (Vega for Gaia, Tycho, Johnson, 2MASS, WISE, APASS B/V; AB for SDSS, PS1, APASS g/r/i, GALEX). Leave out saturated or blended bands. Magnitudes hardly constrain log g and [Fe/H]: give them when a spectrum has measured them. av_max bounds the extinction searched; use 0 for stars within about 70 pc. Models: PHOENIX, main-sequence stars from 2300 to 8000 K. With gaia_dr3_id the star's Gaia XP spectrum is fitted too (it tightens temperature and diameter for FGK stars; M dwarfs fit it poorly and the result warns). Report the numbers with the errors returned.`,
   parameters: { type: 'object', required: ['magnitudes'], properties: {
     magnitudes: { type: 'object', description: 'Full band name (as listed above) -> [magnitude, error], e.g. {"Gaia G": [7.521, 0.003], "2MASS J": [6.591, 0.02], "2MASS Ks": [6.308, 0.026]}. At least three bands.', propertyNames: { enum: Object.keys(PASSBANDS) }, additionalProperties: PAIR('[magnitude, error]') },
     parallax: PAIR('[parallax in mas, its error], value first'), logg: PAIR('[value, sigma] (optional prior)'), feh: PAIR('[value, sigma] (optional prior)'),
-    av_max: { type: 'number', description: 'Largest extinction A_V considered [mag] (default 0.1; 0 fixes it at zero).' } } },
+    av_max: { type: 'number', description: 'Largest extinction A_V considered [mag] (default 0.1; 0 fixes it at zero).' },
+    gaia_dr3_id: { type: 'string', description: 'Gaia DR3 source_id of the star: its XP spectrum (336 to 1020 nm) is fetched and fitted with the magnitudes, with the exact covariance when the Gaia archive answers (else the published errors, from VizieR). Leave out for magnitudes only.' },
+    use_xp: { type: 'boolean', description: 'With gaia_dr3_id: fit the XP spectrum (default true).' } } },
 }, {
   name: 'star_match_spectrum', readOnly: true,
   description: 'Match a low-resolution spectrum of a star (a CSV file in the workspace: wavelength in micron, flux, and optionally its error, one row per point, header lines allowed) against the PHOENIX grid: effective temperature, log g and [Fe/H], and the angular diameter when the flux is calibrated in W m^-2 micron^-1 and degree is 0. degree > 0 fits a smooth polynomial factor with the star, for spectra whose overall slope is not calibrated. The models are sampled every 5 nm: this matches spectrophotometry (Gaia XP, SpeX prism, JWST prism), not echelle spectra line by line; a finer spectrum is binned down and the result says so.',
@@ -224,27 +230,92 @@ const SCHEMA_V1 = {
   star_fit: { type: 'object', required: ['magnitudes'], properties: {
     magnitudes: { type: 'object', description: 'Band name -> [magnitude, error], e.g. {"Gaia G": [7.521, 0.003], "2MASS J": [6.591, 0.02]}. At least three bands.' },
     parallax: { type: 'array', items: { type: 'number' }, description: '[mas, error]' }, logg: { type: 'array', items: { type: 'number' }, description: '[value, sigma] (optional prior)' }, feh: { type: 'array', items: { type: 'number' }, description: '[value, sigma] (optional prior)' },
-    av_max: { type: 'number', description: 'Largest extinction A_V considered [mag] (default 0.1; 0 fixes it at zero).' } } },
+    av_max: { type: 'number', description: 'Largest extinction A_V considered [mag] (default 0.1; 0 fixes it at zero).' },
+    gaia_dr3_id: { type: 'string', description: 'Gaia DR3 source_id of the star: its XP spectrum (336 to 1020 nm) is fetched and fitted with the magnitudes, with the exact covariance when the Gaia archive answers (else the published errors, from VizieR). Leave out for magnitudes only.' },
+    use_xp: { type: 'boolean', description: 'With gaia_dr3_id: fit the XP spectrum (default true).' } } },
 };
 const LIST_V1 = process.env.ESL_MCP_SCHEMA !== 'typed';
-let starGrid = null;
+let starGrid = null, xpSampling = null;
 async function starTool(name, args, files) {
   starGrid ??= (() => { const b = readFileSync(resolve(PUBLIC, 'stellar/phoenix.esls')); return parseStellar(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); })();
   const logg = pairArg('logg', args.logg, '', []), feh = pairArg('feh', args.feh, 'dex', []);
   const priors = { ...(logg ? { logg } : {}), ...(feh ? { feh } : {}) };
   if (name === 'star_fit') {
     const obs = magnitudesOf(args.magnitudes), notes = [], plx = pairArg('parallax', args.parallax, 'mas', notes);
-    const r = fitSed(starGrid, obs, { priors: { ...priors, ...(plx ? { plx } : {}), avMax: args.av_max ?? 0.1 } }), p = r.parameters;
+    let xp = null, xpNote = '';
+    if (args.gaia_dr3_id && args.use_xp !== false) {
+      xpSampling ??= JSON.parse(readFileSync(resolve(PUBLIC, 'stellar/xp_dr3_sampling.json'), 'utf8'));
+      try { xp = await fetchXp({ source_id: String(args.gaia_dr3_id) }, { fetch, sampling: xpSampling }); xpNote = xp ? '' : `Gaia DR3 ${args.gaia_dr3_id} has no XP spectrum: magnitudes only. `; } catch (e) { xpNote = `The XP spectrum could not be fetched (${e.message}): magnitudes only. `; }
+    }
+    const r = fitSed(starGrid, obs, { priors: { ...priors, ...(plx ? { plx } : {}), avMax: args.av_max ?? 0.1 }, ...(xp ? { xp } : {}) }), p = r.parameters;
     r.warnings.push(...notes);
     return { teff_K: pm(p.teff, 4), angular_diameter_mas: pm(p.theta_mas, 4), ...(p.rstar ? { radius_Rsun: pm(p.rstar, 4), luminosity_Lsun: pm(p.lum, 4), distance_pc: pm(p.dist_pc, 5) } : {}), bolometric_flux_W_m2: pm(p.fbol, 4), extinction_Av_mag: pm(p.av, 2), logg: pm(p.logg, 3), feh: pm(p.feh, 2), extra_scatter_mag: pm(p.scatter_mag, 2),
+      ...(r.xp ? { xp_spectrum: { gaia_dr3: r.xp.source_id, from: xp.from, covariance: xp.covariance, points_fitted: r.xp.n, range_nm: r.xp.range, systematics_fraction: pm(p.xp_sys, 2), chi2: +r.xp.chi2.toFixed(1) } } : {}),
       bands: r.bands.map((b) => ({ band: b.band, observed: b.mag, model: +b.model.toFixed(3), residual_mag: +b.residual.toFixed(3) })), chi2: +r.chi2.toFixed(1), converged: r.converged, warnings: r.warnings.filter((x) => !/edge of its prior|not constrained by the data/.test(x)),
-      note: `${args.logg ? '' : 'No prior on log g: its value is not a measurement. '}${args.feh ? '' : 'No prior on [Fe/H]: its value is not a measurement. '}${p.rstar ? '' : 'No parallax: no radius or luminosity. '}One model grid (PHOENIX-ACES); limits in docs/guide/validation.md, "SED fitting".` };
+      note: `${xpNote}${args.logg ? '' : 'No prior on log g: its value is not a measurement. '}${args.feh ? '' : 'No prior on [Fe/H]: its value is not a measurement. '}${p.rstar ? '' : 'No parallax: no radius or luminosity. '}One model grid (PHOENIX-ACES); limits in docs/guide/validation.md, "SED fitting".` };
   }
   const text = await files.readText(args.file), rows = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && /^[-+.\d]/.test(l)).map((l) => l.split(/[,;\s]+/).map(Number)).filter((x) => x.length >= 2 && x.every(Number.isFinite));
   if (rows.length < 8) throw new Error(`${args.file}: fewer than 8 rows of numbers (wavelength in micron, flux[, error])`);
   rows.sort((a, b) => a[0] - b[0]); const hasErr = rows.every((x) => x.length >= 3 && x[2] > 0);
   const r = matchSpectrum(starGrid, { wl: rows.map((x) => x[0]), flux: rows.map((x) => x[1]), err: hasErr ? rows.map((x) => x[2]) : null }, { degree: Math.max(0, Math.min(4, args.degree ?? 0)), priors }), p = r.parameters;
   return { points_read: rows.length, points_fitted: r.n, range_micron: [+r.wl[0].toFixed(4), +r.wl[r.n - 1].toFixed(4)], errors: hasErr ? 'from the file' : 'none in the file: a fractional scatter was fitted', teff_K: pm(p.teff, 4), logg: pm(p.logg, 3), feh: pm(p.feh, 2), ...(p.theta_mas ? { angular_diameter_mas: pm(p.theta_mas, 4) } : {}), scatter_fraction: pm(p.scatter, 2), chi2: +r.chi2.toFixed(1), converged: r.converged, warnings: r.warnings };
+}
+
+// ---- radial velocities of the public archives (src/core/rvarchive.js: the page's search, as plain sets) -----------
+const RV_TOOL = {
+  name: 'find_radial_velocities', readOnly: false,
+  description: `Search the public radial-velocity archives at a star and write what was found to a CSV file in the workspace (bjd_tdb, rv_ms, err_ms, instrument; the papers and the archives' credits as # lines), optionally loading it into the session. Archives: ${RV_SOURCES.map((s) => `${s.id} (${s.label})`).join('; ')}. Times are BJD_TDB and velocities m/s, as each archive's calibration leaves them; one set per zero point (instrument era, pipeline, mask). An exposure several archives publish is counted once: each set keeps only the observations no better-ranked archive holds ("unique"), unless whole=true. Returns every set found (id, points, unique, span, median error, paper, credit) and what each archive answered; quote the credits when the data are used.`,
+  parameters: { type: 'object', properties: {
+    name: { type: 'string', description: 'Planet or host name in the catalogue (its position is used). Default: the system of the session.' },
+    ra: { type: 'number', description: 'Right ascension in degrees (J2000, epoch about 2016 as Gaia gives it), instead of a name.' }, dec: { type: 'number', description: 'Declination in degrees.' },
+    pmra: { type: 'number', description: 'Proper motion in RA (mas/yr, times cos dec), with ra and dec: a fast-moving star is otherwise missed in lists of other epochs. Taken from the catalogue when a name is given.' }, pmdec: { type: 'number', description: 'Proper motion in Dec (mas/yr).' },
+    radius_arcsec: { type: 'number', description: 'Search radius (default 10).' },
+    sources: { type: 'array', items: { type: 'string' }, description: 'Archive ids to ask (default all).' },
+    sets: { type: 'array', items: { type: 'string' }, description: 'Set ids to write (default every set with at least min_points unique observations).' },
+    min_points: { type: 'integer', description: 'Leave out sets with fewer unique observations (default 2).' },
+    whole: { type: 'boolean', description: 'Keep exposures a better-ranked archive also holds (a fit then counts them twice). Default false.' },
+    file: { type: 'string', description: 'CSV file to write in the workspace (default rv/<star>.csv).' },
+    load: { type: 'boolean', description: 'Also load the written sets into the session as velocity datasets (load_radial_velocities), with their provenance. Default false.' } } },
+};
+const slugOf = (s) => String(s || 'star').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'star';
+async function webText(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'exoplanet-science-lab-mcp' } });
+  if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  return r.text();
+}
+let catalogIndex = null;
+async function findVelocities(args, { files, api, tools, fetchText }) {
+  let { ra, dec, pmra = null, pmdec = null } = args, star = args.name || null;
+  if (!(Number.isFinite(ra) && Number.isFinite(dec))) {
+    const want = args.name || api.state().name;
+    if (!want) throw new Error('give a name, or ra and dec in degrees');
+    const fetchJson = async (n) => JSON.parse(await fetchText('catalog/' + n));
+    catalogIndex ??= await loadIndex(fetchJson);
+    const L = await lookupHost(catalogIndex, want, fetchJson);
+    if (!L || !Number.isFinite(L.system.ra)) throw new Error(`${want} is not in the catalogue snapshot, so its position is not known: give ra and dec`);
+    ({ ra, dec } = L.system); star = L.host;
+    if (Number.isFinite(L.system.sy_pmra) && Number.isFinite(L.system.sy_pmdec)) { pmra = L.system.sy_pmra; pmdec = L.system.sy_pmdec; }
+  }
+  const found = await archiveVelocities({ ra, dec, pmra, pmdec, radius: args.radius_arcsec ?? 10, sources: args.sources || null, fetchText: webText, fetchSite: fetchText });
+  const picked = pickSets(found, { ids: args.sets || null, minPoints: args.min_points ?? 2, whole: !!args.whole });
+  const out = {
+    star, ra, dec, retrieved: found.retrieved,
+    sets: found.sets.map((s) => ({ id: s.id, instrument: s.instrument, points: s.points, unique: s.unique, first: s.first, last: s.last, span_days: s.span_days, median_error: s.median_error, reference: s.reference, bibcode: s.bibcode, repeated_in: s.repeated_in.map((d) => d.id), written: picked.some((p) => p.source.id === s.id) })),
+    sources: found.sources.map((s) => ({ source: s.source, status: s.status, sets: s.sets, ...(s.message ? { message: s.message } : {}), ...(s.notes.length ? { notes: s.notes } : {}) })),
+    credits: [...new Set(found.sets.filter((s) => s.credit && picked.some((p) => p.source.id === s.id)).map((s) => s.credit))],
+  };
+  if (!picked.length) return { ...out, file: null, note: 'no set has enough unique observations: nothing written' };
+  let name = args.file || `rv/${slugOf(star || `${ra.toFixed(4)}${dec >= 0 ? '+' : ''}${dec.toFixed(4)}`)}.csv`;
+  if (!args.file) { let k = 2; const base = name.replace(/\.csv$/, ''); while (files.list().some((f) => f.name === name)) name = `${base}-${k++}.csv`; }
+  const w = await files.write(name, velocityCsv(found, picked));
+  out.file = w.name; out.points_written = picked.reduce((a, p) => a + p.time.length, 0); out.sets_written = picked.length;
+  if (args.load) {
+    const r = await tools.call('load_radial_velocities', { file: w.name });
+    if (!r.ok) throw new Error(`written to ${w.name}, but loading failed: ${r.text}`);
+    out.loaded = api.setRVSources(Object.fromEntries(picked.map((p) => [p.name, p.source])));
+    out.load_result = JSON.parse(r.text);
+  }
+  return out;
 }
 
 const INSTRUCTIONS = `Exoplanet Science Lab: model and fit exoplanet transits, radial velocities and transit timing with nested sampling.
@@ -258,6 +329,7 @@ The server holds ONE analysis (an ESL session) in memory; every tool acts on it.
 Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvquad, jit@rv1, mstar, rstar, teff, feh; later planets carry their letter (per@c). Times are days (BJD when dated).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
+Archive data: find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -271,7 +343,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -281,6 +353,10 @@ export function createEslServer({ workspace, session } = {}) {
       const fr = (api.state().sampler.fracRemain) || 0.01, done = Math.min(0.99, Math.max(0, 1 - Math.log(Math.max(p.remFrac, fr) / fr) / Math.log(1 / fr)));
       extra.sendNotification({ method: 'notifications/progress', params: { progressToken: token, progress: Math.round(done * 100), total: 100, message: `${p.variant ? p.variant + ': ' : ''}iteration ${p.it}, ${p.ncalls} likelihood calls, ln Z ${Number(p.logZ).toFixed(2)}, ${(p.elapsed || 0).toFixed(0)} s` } }).catch(() => {});
     };
+    if (name === RV_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await findVelocities(args || {}, { files, api, tools, fetchText })) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
     const own = [...STAR_TOOLS, RETRIEVE_TOOL, ATMOSPHERE_TOOL].find((t) => t.name === name);
     const fix = async (fn) => {  // repaired arguments (mcp/normalize.mjs), then the tool; warnings and the planet's name go with the result
       let a = normalizeArgs(args || {}, own.parameters), warn = [];

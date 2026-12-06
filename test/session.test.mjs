@@ -2,7 +2,7 @@
 // specification written out by hand in test/exotic.test.mjs (whose reference is EXOTIC itself), and runs.
 import { readFileSync } from 'node:fs';
 import { buildProblem } from '../src/core/model.js';
-import { specFromSession, runSession, validateSession, FORMAT } from '../src/core/session.js';
+import { specFromSession, runSession, validateSession, planetValuesOf, FORMAT } from '../src/core/session.js';
 import { parseLightCurve, parseRV, combineEpochs } from '../src/core/data.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const rd = (p) => readFileSync(new URL('../public/examples/' + p, import.meta.url), 'utf8');
@@ -34,6 +34,10 @@ check('running the session recovers the injected masses', r.converged && Object.
 check('result carries derived quantities per planet, absolute times, and draws', r.derived.K && r.derived['K@c'] && r.derived['K@d'] && Math.abs(r.derived.K.median - 3.0) < 1.5 && Math.abs(r.best.tmid - sys.planets.b.tmid) < 1e-6 && r.samples.values.length >= 200 && Array.isArray(r.samples.values[0]) && r.samples.values[0].length === 3 && Math.abs(r.samples.values.reduce((a, x) => a + x[1], 0) / r.samples.values.length - m['mplanet@c'].median) < 0.01 && r.samples.keys.length === 3 && r.n_data === 408,
   `K = ${r.derived.K.median.toFixed(2)}, ${r.derived['K@c'].median.toFixed(2)}, ${r.derived['K@d'].median.toFixed(2)} m/s; ${r.samples.values.length} draws; chi2 ${r.chi2.toFixed(1)} for ${r.n_data}`);
 check('the result survives JSON', JSON.parse(JSON.stringify(out.session)).result.parameters.length === 3);
+// derived quantities of a fit in sqrt(e) cos w, sqrt(e) sin w (Python and MCP summaries) read e and w from them:
+// 0.3, -0.4 -> e = 0.09 + 0.16 = 0.25, w = atan2(-0.4, 0.3) = -53.130 deg
+{ const pv = planetValuesOf({ per: 3, ecc: 0.9, omega: 90, secosw: 0.3, sesinw: -0.4, 'secosw@c': 0.1, 'sesinw@c': 0.1 }, '', false), pc = planetValuesOf({ ecc: 0.9, 'secosw@c': 0.1, 'sesinw@c': 0.1 }, 'c', false);
+  check('planetValuesOf reads e and w from sqrt(e) cos w, sqrt(e) sin w', Math.abs(pv.ecc - 0.25) < 1e-12 && Math.abs(pv.omega + 53.13010235) < 1e-6 && Math.abs(pc.ecc - 0.02) < 1e-12 && Math.abs(pc.omega - 45) < 1e-9, `e ${pv.ecc}, w ${pv.omega.toFixed(5)}; planet c e ${pc.ecc}`); }
 let threw = 0; for (const bad of [null, { format: 'x' }, { ...session, version: 99 }, { ...session, planets: [] }]) { try { validateSession(bad); } catch { threw++; } }
 check('unusable documents are refused', threw === 4);
 process.exit(ok ? 0 : 1);

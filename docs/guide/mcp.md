@@ -53,10 +53,10 @@ Run it where the data are and let the client start it over SSH:
 Ask your client something like: *"Look up WASP-12 b, load night1.csv from the workspace, fit Rp/R★, the inclination
 and the mid-transit time, and write the report."*
 
-## Stars and atmospheres
+## Stars, atmospheres and archive velocities
 
-Four tools are the server's own, apart from the session (they read the tables in the checkout's `public/` folder and
-are not in the shared tool reference; `mcp/README.md` describes them):
+Five tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
+`public/` folder and are not in the shared tool reference; `mcp/README.md` describes them):
 
 - `star_fit`: a star's temperature, angular diameter, radius and luminosity from catalogue magnitudes.
 - `star_match_spectrum`: the same from a low-resolution spectrum file in the workspace.
@@ -66,6 +66,11 @@ are not in the shared tool reference; `mcp/README.md` describes them):
   posteriors, ln Z, and the best-fit spectrum. Try: *"Fit transit.csv (ppm) with an isothermal atmosphere: the
   temperature, the water abundance and the radius. Then fit it again without water and tell me whether water is
   needed."* It can take minutes; the answer says whether the fit converged.
+- `find_radial_velocities`: every public radial-velocity archive at a planet's host (HIRES, HARPS, Lick, DACE,
+  CARMENES, Gaia DR4, the NASA archive's published curves), each exposure once, written to a CSV in the workspace
+  with the papers and credits; `load: true` puts the sets in the session with their provenance. It asks VizieR and
+  ESO over the network. Try: *"Find the radial velocities of GJ 436 b, load them, fit the orbit with the
+  eccentricity free and compare K with Trifonov et al. 2018."*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

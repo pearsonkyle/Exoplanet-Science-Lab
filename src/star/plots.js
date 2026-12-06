@@ -8,7 +8,8 @@ export const SURVEY_COLOURS = { gaia: '#5fd18b', '2mass': '#ff7a59', wise: '#e06
  * The spectral energy distribution, lambda F_lambda against wavelength (both logarithmic), and the residuals in
  * magnitudes underneath.
  * d = { wl: [], flux: [] (model spectrum at the observer, W m^-2 micron^-1), title,
- *       points: [{ band, survey, wl (pivot), obs, lo, hi (observed lambda F_lambda and its error bar), model, residual (mag), err (mag), used }] }
+ *       points: [{ band, survey, wl (pivot), obs, lo, hi (observed lambda F_lambda and its error bar), model, residual (mag), err (mag), used }],
+ *       xp: null | { wl (micron), obs, err, model (lambda F_lambda, the model smoothed to XP's resolution; null before a fit), used } }
  */
 export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H); ctx.font = th.font;
@@ -26,10 +27,24 @@ export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   ctx.strokeRect(mL + 0.5, mT + 0.5, pw, ph); ctx.strokeRect(mL + 0.5, mT + ph + gap + 0.5, pw, hRes);
   // the model spectrum
   if (d.wl) { ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip(); ctx.strokeStyle = th.model; ctx.lineWidth = 1.2; ctx.beginPath(); let pen = false; for (let i = 0; i < d.wl.length; i++) { if (d.wl[i] < x0 || d.wl[i] > x1) continue; const x = X(d.wl[i]), y = Y(d.wl[i] * d.flux[i]); if (pen) ctx.lineTo(x, y); else { ctx.moveTo(x, y); pen = true; } } ctx.stroke(); ctx.restore(); }
+  // the Gaia XP spectrum: small points (faint where not fitted), the smoothed model through them
+  const xc = SURVEY_COLOURS.gaia, x = d.xp;
+  if (x) {
+    ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip(); ctx.fillStyle = xc;
+    for (let i = 0; i < x.wl.length; i++) { if (!(x.obs[i] > 0)) continue; ctx.globalAlpha = x.used[i] ? 0.55 : 0.18; ctx.fillRect(X(x.wl[i]) - 0.8, Y(x.obs[i]) - 0.8, 1.6, 1.6); }
+    ctx.globalAlpha = 1;
+    if (x.model) { ctx.strokeStyle = th.strong; ctx.lineWidth = 1; ctx.beginPath(); let pen = false; for (let i = 0; i < x.wl.length; i++) { if (!x.used[i]) { pen = false; continue; } const px = X(x.wl[i]), py = Y(x.model[i]); if (pen) ctx.lineTo(px, py); else { ctx.moveTo(px, py); pen = true; } } ctx.stroke(); }
+    ctx.restore();
+  }
   // residual panel
   const rMax = Math.max(0.1, ...d.points.filter((p) => p.used).map((p) => Math.abs(p.residual) + p.err)) * 1.15, RY = (v) => mT + ph + gap + (0.5 - v / (2 * rMax)) * hRes;
   ctx.strokeStyle = th.star || th.text; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(mL, Math.round(RY(0)) + 0.5); ctx.lineTo(mL + pw, Math.round(RY(0)) + 0.5); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle = th.text; ctx.textAlign = 'right'; for (const v of [-rMax / 1.15, 0, rMax / 1.15]) ctx.fillText((v > 0 ? '+' : '') + v.toFixed(2), mL - 6, RY(v));
+  if (x && x.model) {   // XP residuals in magnitudes, -2.5 log10(obs / model), clipped to the panel
+    ctx.save(); ctx.beginPath(); ctx.rect(mL, mT + ph + gap, pw, hRes); ctx.clip(); ctx.fillStyle = xc; ctx.globalAlpha = 0.5;
+    for (let i = 0; i < x.wl.length; i++) if (x.used[i] && x.obs[i] > 0 && x.model[i] > 0) ctx.fillRect(X(x.wl[i]) - 0.8, RY(-2.5 * Math.log10(x.obs[i] / x.model[i])) - 0.8, 1.6, 1.6);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
   for (const p of d.points) {
     const c = SURVEY_COLOURS[p.survey] || th.strong, x = X(p.wl); ctx.globalAlpha = p.used ? 1 : 0.35;
     ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip();   // a point below the flux axis stays out of the residual panel
@@ -45,5 +60,5 @@ export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   ctx.save(); ctx.translate(13, mT + ph + gap + hRes / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Obs. − model (mag)', 0, 0); ctx.restore();
   ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = th.strong; if (d.title) ctx.fillText(d.title, mL, 6);
   ctx.textAlign = 'right'; let lx = mL + pw; for (const s of [...new Set(d.points.map((p) => p.survey))].reverse()) { ctx.fillStyle = SURVEY_COLOURS[s] || th.strong; ctx.fillText(s, lx, 6); lx -= ctx.measureText(s).width + 10; }
-  ctx.fillStyle = th.text; ctx.fillText(`● measured   □ model${d.points.some((q) => !q.used) ? '   faint: not fitted' : ''}   `, lx, 6);
+  ctx.fillStyle = th.text; ctx.fillText(`● measured   □ model   ${x ? '· XP spectrum   ' : ''}${d.points.some((q) => !q.used) ? 'faint: not fitted   ' : ''}`, lx, 6);
 }

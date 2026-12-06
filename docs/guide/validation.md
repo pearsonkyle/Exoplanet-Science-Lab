@@ -642,7 +642,7 @@ an emission spectrum (`src/core/rtmodel.js`). The parts:
 - **Colour** (`colour.js`): spectrum to CIE XYZ with the analytic colour-matching functions of Wyman, Sloan &
   Shirley (2013), then sRGB.
 
-### Checks (`test/atmosphere.test.mjs` 33, `test/opacity.test.mjs` 21, `test/rt_reference.test.mjs` 63, `test/chemistry.test.mjs` 5, `test/escape.test.mjs` 11, `test/climate.test.mjs` 8, `test/condensation.test.mjs` 6, `test/haze.test.mjs` 8, `test/stellarspec.test.mjs` 6, `test/sed.test.mjs` 11, `test/retrieval.test.mjs` 8, `test/bundle.test.mjs` 3)
+### Checks (`test/atmosphere.test.mjs` 33, `test/opacity.test.mjs` 21, `test/rt_reference.test.mjs` 63, `test/chemistry.test.mjs` 5, `test/escape.test.mjs` 11, `test/climate.test.mjs` 8, `test/condensation.test.mjs` 6, `test/haze.test.mjs` 8, `test/stellarspec.test.mjs` 6, `test/sed.test.mjs` 11, `test/xp.test.mjs` 9, `test/retrieval.test.mjs` 8, `test/bundle.test.mjs` 3)
 
 References: adaptive quadrature in scipy, petitRADTRANS 3.4.0, colour-science 0.4.7, the ExoMolOP and HITRAN
 files themselves (`test/make_atmosphere_reference.py`, `test/make_rt_reference.py`, run with `.venv-rt`).
@@ -844,6 +844,47 @@ quoted from memory, not from a table read for this). After it W3 and W4 fit to 0
 the fitted scatter falls from 0.06 to 0.08 mag to 0.01 to 0.04; M dwarfs keep +0.18 mag at W3. WISE W1 and W2 of
 the four bright stars are saturated and are listed in the examples but not fitted; GALEX NUV likewise. The model
 Sun is 0.05 mag too red in Johnson B−V (not in Gaia's or Tycho's colours, which the fits use).
+
+Gaia XP spectra in the SED fit (`src/core/xp.js`; `fitSed`'s `xp` option, the Star page, MCP `star_fit` with
+`gaia_dr3_id`, Python `esl.star_fit(..., gaia_dr3_id=)` and `esl.gaia_xp`; `test/xp.test.mjs` 9 checks, reference
+`test/make_xp_reference.py`, 2026-12-06):
+
+| What | Result |
+| --- | --- |
+| Sampled spectrum and errors from coefficients, errors and correlations (GaiaXPy's DR3 test file, BSD-3: Proxima Cen and a G = 13.2 star) against VizieR I/355/xpsample | within 1.7e-7 (VizieR's 8 digits); JavaScript against numpy within 2.5e-14. Settles the units (W m⁻² nm⁻¹), the correlation order (lower triangle, row by row) and that DR3's sampled spectra use all 55 bases |
+| Line-spread width, measured: 25 CALSPEC standards (G ≥ 6.5; white dwarfs, A, F, G, K and VB 8) binned to the stellar grid, smoothed by a Gaussian per band, against their XP spectra | χ² per point 1.04 (2% floor) against 3.33 unsmoothed; 1.17 and 1.13 with the widths times 0.7 and 1.3. FWHM: BP 3.7, 5.5, 11.0, 22.8, 30.9 nm at 340, 400, 500, 600, 640 nm; RP 4.6, 5.4, 8.3, 16.0, 37.9 nm at 640, 700, 800, 900, 1000 nm |
+| The operator of `xp.js` against scipy's on three of those stars | within 2.7e-9 |
+| Calibration residuals on 24 of the stars, maximum likelihood | 1.77% correlated over 5.4 nm plus 0.59% over 70 nm (−ln L better by 10 with the long part); per-star rms 2.9% over 360-1000 nm, 4.4% over 336-1020 nm; mean residual +4.3% below 360 nm, within 1.6% elsewhere |
+| Likelihood by one generalised eigen-decomposition against direct Cholesky: 2 stars, exact and diagonal statistical covariance, γ 0.005, 0.02, 0.05, four residual shapes | within 3.1e-12; set-up 1.1 s per spectrum, then O(n²) per model |
+| HD 209458 (Boyajian et al. 2015: 0.2254 ± 0.0072 mas, 6092 ± 103 K), magnitudes → with XP | 0.2245 ± 0.0022 → 0.2252 ± 0.0020 mas; 6087 ± 31 → 6103 ± 22 K; systematics 1.7% |
+| HD 189733 (0.3848 ± 0.0055 mas, 4875 ± 43 K) | 0.3588 → 0.3629 mas; 5027 ± 19 → 5017 ± 20 K; systematics 2.6% (the magnitudes' 150 K disagreement remains) |
+| WASP-39 (Mancini et al. 2018: 0.939 ± 0.022 R☉, 5485 ± 50 K) | 0.919 ± 0.010 → 0.935 ± 0.009 R☉; 5507 ± 95 → 5405 ± 53 K; A_V 0.14 ± 0.08 → 0.075 ± 0.045 |
+| GJ 1214 (about 3000 K) | systematics 18% (the standards: 1.8%), Teff pulled to 2895 K, magnitudes' scatter 0.24 mag: the fit warns |
+
+How the errors are modelled. Gaia's sampled spectra are 343 points made from 110 coefficients, so their errors are
+correlated, and the papers on the release (De Angeli et al. 2023, Montegriffo et al. 2023; the DR4 documentation
+says the same) warn that a χ² with the diagonal errors alone misleads. The covariance used is C_stat + (0.001 D)² +
+γ² D K D (D the observed flux): K is the shape of the calibration residuals measured on the CALSPEC stars, γ is
+sampled per star (log-uniform 0.3% to 30%) and also takes up the mismatch of the model atmospheres. C_stat is exact
+when the coefficients are fetched from the Gaia archive (Node, Python, MCP); the browser can only reach VizieR, which
+gives the diagonal. Which matters how much: a smooth 3% tilt across Proxima Cen's spectrum costs χ² 23.4 with the
+exact covariance and 11.6 with the diagonal at γ = 0.02 (11.8 and 2.1 at γ = 0.05), so the browser's fit is the more
+lenient one. An uncorrelated γ (tried first) made a smooth 3% error worth χ² of several hundred, which the
+correlated K does not.
+
+Points used: 360 to 1000 nm (below 360 nm the standards are off by 4% on average); for G < 8 only to 850 nm, and
+nothing for G < 5 (saturation, as the Gaia documentation advises). The spectrum's points are not given the
+magnitudes' scatter term. Fits take 8 to 24 s instead of 2 to 6 s (the extra dimension and the O(n²) likelihood).
+
+Not run or not compared. The Gaia archive's DataLink, which serves the coefficients for the exact covariance, was
+down (HTTP 503) while this was built: the conversion is tested on GaiaXPy's file in the same format
+(XP_CONTINUOUS_RAW.csv), but no live download through `fetchXp`'s archive path has been made; VizieR's path was run
+live (HD 209458, WASP-12, GJ 436 having none). The line-spread function is a Gaussian, not Gaia's own (GaiaXPy has
+no forward simulator to run); its widths and the systematics come from the same 25 CALSPEC stars, so the benchmark
+stars above, none of them CALSPEC, are the independent check. No correction of XP's colour-dependent systematics
+(Huang et al. 2024) is applied; the CALSPEC residuals below 400 nm range from −6% (white dwarfs) to +8% (G stars),
+one reason that region is cut. DR4's XP spectra (coefficients only, new bases) are not read: DR3 only. GJ 436 and
+HD 97658 have no DR3 XP spectrum, so two of the six benchmark stars could not be used.
 
 Spectrum matching (`src/core/specmatch.js`) fits the grid, times a smooth polynomial factor, to a low-resolution
 spectrum. It was tested on spectra made from the grid itself, so the test shows the method works and nothing about
@@ -1518,15 +1559,77 @@ quarter orbit and the airmass coefficient in [−3, 3]. "Methods paragraph" on t
 paragraph for a paper from the session (models, priors, sampler, limb-darkening source), the BibTeX of exactly
 the references it cites, and a list of what the author must still state (`src/core/methodsText.js`).
 
-**Radial velocities from archives.** On the Data tab, "Find radial velocities" asks VizieR, at the host's position,
-for four public catalogues: Keck/HIRES (Butler et al. 2017, and its correction by Tal-Or et al. 2019), the
-ESO/HARPS RVBank (Trifonov et al. 2020) and Lick (Fischer et al. 2014), through the CfA and IDIA mirrors, which
-allow requests from a browser (`src/core/rvsources.js`). Each instrument era is added as its own dataset with its
-own zero point and jitter, with its provenance saved in the session; "Set up joint fit" switches on Kepler's law,
-the light curve and the velocities. Check: the 43 HIRES velocities of 51 Peg give K = 56.5 ± 0.6 m/s against
-56.05 ± 0.60 published from them; the 97 HIRES velocities of HD 80606 give 466.2 ± 1.8 m/s, within the published
-465.5–476.1. The NASA Exoplanet Archive (no CORS header, no RV table), DACE and the ESO TAP cannot be used from a
-browser; WASP-12 and HAT-P-32 are in none of the four catalogues.
+**Radial velocities from archives.** On the Data tab, "Find radial velocities" asks, at the host's position:
+VizieR (CfA and IDIA mirrors, which allow requests from a browser) for Keck/HIRES (Butler et al. 2017; its
+correction by Tal-Or et al. 2019; the California Legacy Survey, Rosenthal et al. 2021, with APF and Lick), the
+HARPS RVBank (Trifonov et al. 2020 and its 2024 release, Perdelwitz et al.) and Lick (Fischer et al. 2014); ESO's
+TAP for its HARPS pipeline catalogue (Barbieri 2023); and copies kept with the site (`public/rv/`,
+`tools/rv/README.md`) of DACE, CARMENES DR1 (Ribas et al. 2023), Gaia DR4 RVS epochs and the NASA Exoplanet
+Archive's published curves, which a browser cannot ask (`src/core/rvsources.js`). Each zero point (instrument era,
+pipeline version, mask, mode, paper) is its own dataset with its own offset and jitter, its provenance saved in the
+session; archives that ask for an acknowledgement (DACE, CARMENES, Gaia) have it shown and returned with the sets.
+Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
+
+- *K from archive velocities.* 51 Peg b from the 43 HIRES velocities of Butler et al. 2017: K = 56.5 ± 0.6 m/s
+  against 56.05 ± 0.60 published from them; HD 80606 b from 97 HIRES velocities: 466.2 ± 1.8 m/s, within the
+  published 465.5–476.1; 51 Peg b from ESO's 218 post-2015 HARPS pipeline velocities alone, after calibration:
+  55.50 +0.15 −0.16 m/s (−0.89σ from Butler's); GJ 436 b from the 97 usable CARMENES DR1 velocities alone:
+  17.28 ± 0.38 m/s against 17.38 ± 0.17 (Lanotte et al. 2014; −0.24σ); τ Boo b from Gaia DR4's 33 epochs alone:
+  457 ± 62 m/s against 470.2 ± 10.0 from the 123 Lick velocities of Howard & Fulton 2016 fitted the same way (−0.21σ).
+- *Time scales*, measured on the same exposures in two archives (the clock offset of two sets is the densest cluster
+  of all their time differences within 5 min, `src/core/rvunique.js`): ESO's pipeline and the RVBank 2024 give
+  BJD_UTC (51 Peg: the RVBank 2020, on TDB, and the 2024 release are 67.19 s apart before conversion, 0 s after;
+  ESO's catalogue then sits −0.6 and −0.7 s from the RVBank 2024 in its two fibre eras); the California Planet Search
+  (CLS, Fischer 2014) gives BJD_UTC; Butler et al. 2017 gives BJD_UTC until 2008 and geocentric JD_UTC on JD
+  2454701–2454704 and from JD 2454818 (found across all 41,968 exposures shared with the CLS); DACE's 3.3 pipelines
+  give BJD_TDB (0.72 s from ESO's converted times over 51 Peg's 217 shared exposures) and its Fischer 2014 rows match
+  VizieR's to 0.00 s over 354; Gaia's `obs_time_rv` is barycentric TCB, put on TDB with IAU 2006 B3 (within 1 µs of
+  astropy at seven instants; 18.38 s at DR4's start, 21.07 s at its end). The NASA archive's tables are converted
+  from their stated frame (JD-UTC, FCJD, MJD, HJD, HJD on TDB, BJD-UTC); tables labelled only "JD" or "BJD" are kept
+  as published and say so (51 Peg's Marcy 1997 table turns out geocentric: its offsets from Fischer 2014 swing by
+  ±1000 s with the season).
+- *Repeats.* Every exposure is kept once, from the reduction ranked first (Tal-Or, RVBank 2024, CARMENES, Gaia and
+  Fischer; DACE's pipelines; the CLS, RVBank 2020, ESO and Butler; papers last); exposures a reduction rejected keep
+  other copies out. 51 Peg, searched 2026-12-06: Butler 2017 is 43 of 43 in Tal-Or at 0 s; the CLS's HIRES set adds
+  28 of 74 (46 in Tal-Or at 1.4 s); all 340 CLS Lick velocities are Fischer's (dewars 13, 8, 6); the RVBank 2020 is
+  all in the 2024 release; ESO's catalogue adds 0 of 91 and 1 of 218; the NASA archive's HIRES table of Howard &
+  Fulton 2016 adds 1 of 41. Papers' tables are matched by night (within 0.2 d of an archive exposure of the same
+  instrument), because they bin exposures and stamp times their own way: Howard & Fulton's 202 Lick velocities sit
+  within ±1300 s of Fischer's and are all repeats; Marcy 1997 likewise.
+- *Calibrations of each archive* (the notes of each set say which were applied): HIRES split at the 2004 CCD
+  change, HARPS at the 2015 fibre change (RVBank's per-era constants), Lick by dewar (the CLS's Lick points carry
+  none: one set, said so); ESO's velocities km/s → m/s, errors from photon and drift noise, sentinel values and
+  robust outliers (|v − median| > max(1 km/s, 20 MAD), error > 50 × median) dropped, one set per era, mode, mask
+  and pipeline version; RVBank and CARMENES flagged points left out (CARMENES: rows without the nightly-zero-point
+  velocity AVC too, 316 of GJ 436's 440, the drift-less transit sequences); DACE: the standard velocity of the newest
+  pipeline per era, quality-check failures and outliers out; Gaia: epochs with `rv_invalid_reason` ≠ 0 out, the
+  pipeline's zero point and its inflated errors used as published (equal to √(0.02 + B(G_RVS) σ_raw²) to 1.4e-5 m/s
+  for 51 Peg's 60 epochs), not applied again.
+- *The copies.* NASA archive: 1,067 tables of 535 stars, 43,417 velocities, 1.3 MB (four tables of Cha Hα 8 and
+  NGC 2423-3 left out: no position resolved on 2026-12-06, SIMBAD being down). CARMENES DR1: 343 stars, 17,049
+  velocities, 0.6 MB (18 of the 361 listed have no public file). Positions are Gaia DR3 at 2016.0 with proper motions
+  for 523 and 342 of them (`tools/rv/gaia_pm.py`), and a star is found along its track from 1990 to 2035 (Barnard's
+  star from its J2000 position, 166″ from Gaia's). GAIA_COPY. DACE_COPY.
+- *Fast-moving stars.* VizieR and ESO list stars at the epoch of their own catalogue (J2000, or the exposure), so a
+  10″ cone at Gaia's 2016 position misses a star moving 1″/yr. With a proper motion (the catalogue's `sy_pmra`,
+  `sy_pmdec`) each list is asked around the 2010 position with the radius widened by 20 years of motion, and the
+  star nearest its 1990–2030 track is taken if within the radius of it (`moved`, `trackSep` in
+  `src/core/rvsources.js`). GJ 436 (1.2″/yr): Butler et al. 2017 lists it 0.60″ from the track (16″ from its 2016
+  position); the search went from 156 to 667 unique velocities in 6 sets (Tal-Or HIRES both eras, the CLS's 22 extra
+  HIRES, RVBank 2024 HARPS both eras, CARMENES) and finds RVBank 2024's entry 7″ off its track (still matched).
+- *All archives together, in a script* (`python/examples/08_archive_batch.py`, `src/core/rvarchive.js`; free P,
+  T mid, Mp, √e cos ω, √e sin ω, one offset and jitter per set, 300 live points): GJ 436 b from those 667
+  velocities: K = 17.07 ± 0.19 m/s, e = 0.160 ± 0.008, ω = 322 ± 4° against Trifonov et al. 2018 (638 velocities of
+  HIRES, HARPS and CARMENES): 17.38 m/s, 0.152, 326° (K −1.2σ with their error added). 51 Peg b from 1,165 velocities
+  in 10 sets: K = 55.45 ± 0.18 m/s, e = 0.004 (55.50 from HARPS alone, above). The same orbit held circular gives
+  GJ 436 b's K = 16.99, 2σ low: the batch frees e for every planet. `python/tests/test_archive_rv.py` repeats the
+  GJ 436 fit offline on the site's bundles (CARMENES and Maness 2007's HIRES), and `mcp/test.mjs` the MCP tool on
+  both stars.
+
+Not checked: the time scale of DACE's papers' rows other than the CPS and Butler 2017 papers, and of pipelines older
+than 3.3 other than CORALIE 0.3.x (taken as BJD_UTC); NEID, KPF, SOPHIE's own archive (closed until 2027; its
+velocities come through DACE) and raw-spectrum reductions are not included. WASP-12 and HAT-P-32 are in none of the
+VizieR catalogues.
 
 **Time standards.** Light-curve times labelled JD_UTC, HJD_UTC or BJD_UTC are converted to BJD_TDB with the host's
 coordinates (`src/core/data.js`; against astropy within 0.05 s, `test/timestd.test.mjs`). A column labelled just

@@ -44,7 +44,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere and star tools', listed.length === want.length + 4 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 5 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -113,6 +113,30 @@ check('atmosphere_spectrum refuses an unknown world and a file outside the works
 const sed = await call('star_fit', { magnitudes: { 'Gaia BP': [7.793284, 0.002848], 'Gaia G': [7.521246, 0.002776], 'Gaia RP': [7.080288, 0.003844], 'Tycho BT': [8.334, 0.017], 'Tycho VT': [7.699, 0.012], '2MASS J': [6.591, 0.02], '2MASS H': [6.366, 0.038], '2MASS Ks': [6.308, 0.026], 'WISE W3': [6.32, 0.016], 'WISE W4': [6.265, 0.053] }, parallax: [20.7694, 0.0266], logg: [4.28, 0.1], feh: [0, 0.1], av_max: 0 });
 check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry', !sed.isError && sed.data.converged && Math.abs(sed.data.angular_diameter_mas.value / 0.2254 - 1) < 0.04 && Math.abs(sed.data.teff_K.value - 6092) < 100 && sed.data.radius_Rsun.value > 1.1 && sed.data.radius_Rsun.value < 1.25 && sed.data.bands.length === 10,
   sed.data ? `Teff ${sed.data.teff_K.value} +${sed.data.teff_K.plus} −${sed.data.teff_K.minus} K (6092 ± 103), θ ${sed.data.angular_diameter_mas.value} mas (0.2254 ± 0.0072), R ${sed.data.radius_Rsun.value} R☉` : sed.text);
+{ // with its Gaia DR3 id the XP spectrum is fetched (network: the Gaia archive, else VizieR) and fitted; offline, the fit falls back to the magnitudes and says so
+  const mags = { 'Gaia BP': [7.793284, 0.002848], 'Gaia G': [7.521246, 0.002776], 'Gaia RP': [7.080288, 0.003844], 'Tycho BT': [8.334, 0.017], 'Tycho VT': [7.699, 0.012], '2MASS J': [6.591, 0.02], '2MASS H': [6.366, 0.038], '2MASS Ks': [6.308, 0.026], 'WISE W3': [6.32, 0.016], 'WISE W4': [6.265, 0.053] };
+  const x = await call('star_fit', { magnitudes: mags, parallax: [20.7694, 0.0266], logg: [4.28, 0.1], feh: [0, 0.1], av_max: 0, gaia_dr3_id: '1779546757669063552' }), d = x.data || {}, xs = d.xp_spectrum;
+  check('star_fit with gaia_dr3_id: the XP spectrum fitted with the magnitudes (or, offline, a note saying it was not)', !x.isError && d.converged && (xs ? xs.points_fitted === 246 && xs.systematics_fraction.value < 0.04 && Math.abs(d.teff_K.value - 6092) < 100 : /could not be fetched/.test(d.note)),
+    xs ? `${xs.points_fitted} XP points (${xs.range_nm.join('-')} nm, ${xs.from}, ${xs.covariance}), systematics ${xs.systematics_fraction.value}; Teff ${d.teff_K.value} K, θ ${d.angular_diameter_mas.value} mas` : `offline: ${d.note}`);
+}
+{ // archive velocities: the bundles kept with the site answer offline; with the network, VizieR and ESO too
+  const off = await call('find_radial_velocities', { name: 'GJ 436 b', sources: ['carmenes-dr1', 'nea-literature'], file: 'rv/gj436_bundles.csv' }), d = off.data || {};
+  const csv = existsSync(join(ws, 'rv/gj436_bundles.csv')) ? readFileSync(join(ws, 'rv/gj436_bundles.csv'), 'utf8') : '';
+  check('find_radial_velocities: GJ 436 from the CARMENES and NASA-archive bundles, unique observations written as CSV with papers and credit', !off.isError && d.sets.some((s) => s.id.startsWith('carmenes-dr1:')) && d.points_written > 100 && /^bjd_tdb,rv_ms,err_ms,instrument$/m.test(csv) && /Ribas|CARMENES/.test(csv) && /# Credit: Based on data from the CARMENES/.test(csv),
+    off.isError ? off.text : `${d.sets.length} sets, ${d.sets_written} written with ${d.points_written} points (${d.sets.map((s) => `${s.id} ${s.unique}/${s.points}`).join('; ')})`);
+  await call('lookup_planet', { name: 'GJ 436 b', kinds: ['rv'] });
+  const ld = await call('find_radial_velocities', { sources: ['carmenes-dr1'], load: true }), st2 = await call('get_state', {});
+  check('with load=true the sets go into the session (named after the system in the session) with their provenance', !ld.isError && /rv\/gj-436/.test(ld.data.file) && ld.data.loaded.length >= 1 && st2.data.data.some((x) => /CARMENES/.test(x.name || '')),
+    ld.isError ? ld.text : `${ld.data.file}: loaded ${ld.data.loaded.join(', ')}`);
+  const exp2 = await call('export_file', { kinds: ['session'], name: 'gj436_session.json' }), sess = existsSync(join(ws, 'gj436_session.json')) ? JSON.parse(readFileSync(join(ws, 'gj436_session.json'), 'utf8')) : null;
+  check('the saved session keeps where the archive velocities came from', !exp2.isError && sess && sess.data.radial_velocity.some((r) => r.source && r.source.source === 'carmenes-dr1' && r.source.bibcode), exp2.isError ? exp2.text : '');
+  const on = await call('find_radial_velocities', { name: '51 Peg b', file: 'rv/51peg.csv' }), od = on.data || {};
+  const online = od.sources && od.sources.some((s) => s.source === 'hires-cls2021' && s.status === 'found');
+  check('find_radial_velocities online: 51 Peg from HIRES, HARPS and Lick with every repeated exposure left out (or, offline, the archives say they could not be reached)', !on.isError && (online ? od.sets_written >= 8 && od.points_written > 900 && od.sets.some((s) => s.unique < s.points) : od.sources.filter((s) => s.status === 'error').length >= 5),
+    on.isError ? on.text : online ? `${od.sets.length} sets from ${od.sources.filter((s) => s.status === 'found').length} archives; ${od.sets_written} written, ${od.points_written} unique points` : 'offline');
+  const bad = await call('find_radial_velocities', { name: 'Not A Star 123' }), bad2 = await call('find_radial_velocities', { ra: 10, dec: 10, sources: ['nope'] });
+  check('an unknown star or archive is refused with a reason', bad.isError && /not in the catalogue/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
+}
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }
   writeFileSync(join(ws, 'spectrum.csv'), lines.join('\n') + '\n');
@@ -144,7 +168,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 4 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 5 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

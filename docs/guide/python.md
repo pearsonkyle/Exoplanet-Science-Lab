@@ -24,6 +24,36 @@ The **[labs](../labs/)** walk through the package with real data, one notebook e
 
 The [Python reference](../reference/python) starts with a one-page cheat sheet.
 
+## Archive velocities and batches
+
+`esl.find_radial_velocities` asks every public radial-velocity archive at a star (HIRES, HARPS and Lick through
+VizieR and ESO; DACE, CARMENES, Gaia DR4 and the NASA archive's published curves from the site's copies), with its
+proper motion so fast-moving stars are found, and keeps each exposure once when several archives publish it. It is
+the same search as Analyze → Data → *Find radial velocities* and the MCP tool `find_radial_velocities`.
+
+```python
+import esl
+f = esl.find_radial_velocities("GJ 436 b")        # or ra=, dec=, pmra=, pmdec= (degrees, mas/yr)
+print(f.table())                                   # every set: points, unique points, span, paper
+sets = f.pick(min_points=5)                        # unique exposures, one RadialVelocity per zero point
+f.to_csv("gj436_rv.csv")                           # with the papers and the archives' credits as # lines
+s = esl.lookup("GJ 436 b", use="rv").session
+s.data.radial_velocity = sets
+```
+
+[`python/examples/08_archive_batch.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/08_archive_batch.py)
+runs this over a list of planets: one Keplerian fit each (period, mid-transit time, mass, eccentricity, a jitter per
+set), a folder per planet with the velocities, the session (opens on the site) and a report, and one
+`summary.csv`. A failed planet is a row of the table; run it again with the same `--out` to continue.
+
+```sh
+python 08_archive_batch.py "51 Peg b" "GJ 436 b" --out batch_rv
+python 08_archive_batch.py --list planets.txt --out batch_rv --nlive 300
+```
+
+The bundles are read from `$ESL_SITE`, a local clone's `public/`, or the website. Credit the archives the CSV
+names (`f.credits()`).
+
 ## From a clone
 
 ```sh
@@ -36,5 +66,4 @@ The older example scripts in `python/examples` reproduce EXOTIC's examples and c
 
 ## Releases
 
-Until there is a PyPI release, install from git as above (add `@<tag>` after `.git` for a fixed version). Publishing
-later is one tag: see [Development](./development#publishing-the-python-package).
+The package is installed from git as above, with no PyPI release; add `@<tag>` after `.git` for a fixed version.

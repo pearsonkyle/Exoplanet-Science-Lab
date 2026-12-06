@@ -268,20 +268,43 @@ def read_rv(source: Union[str, Path], name: str = "RV") -> List[RadialVelocity]:
 
 # ---- the catalogue ----------------------------------------------------------------------------------------------
 
-DEFAULT_CATALOG_URL = "https://exoplanet.science/catalog/"
+# the site: its own domain once that is live, until then (and as a fallback) GitHub Pages
+DEFAULT_SITES = ("https://exoplanet.science/", "https://pearsonkyle.github.io/Exoplanet-Science-Lab/")
+DEFAULT_CATALOG_URL = DEFAULT_SITES[0] + "catalog/"
+_site_cache: Dict[str, str] = {}
 
 
-def catalog_location() -> str:
-    """Where ``lookup`` reads the archive snapshot: ``$ESL_CATALOG``, else ``public/catalog`` of a repository
-    checkout that contains this package, else the web site."""
-    env = os.environ.get("ESL_CATALOG")
+def site_location() -> str:
+    """Where the site's files are read (the catalogue snapshot, the radial-velocity bundles): ``$ESL_SITE``, else
+    ``public/`` of a repository checkout that contains this package, else the first web address of
+    ``DEFAULT_SITES`` that answers."""
+    env = os.environ.get("ESL_SITE")
     if env:
         return env
     for up in Path(__file__).resolve().parents:
-        cand = up / "public" / "catalog" / "index.json"
-        if cand.exists():
-            return str(cand.parent)
-    return DEFAULT_CATALOG_URL
+        if (up / "public" / "catalog" / "index.json").exists():
+            return str(up / "public")
+    if "site" not in _site_cache:
+        errors = []
+        for base in DEFAULT_SITES:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(base + "catalog/index.json", headers={"User-Agent": "esl-python"}), timeout=15):  # noqa: S310 - fixed site URLs
+                    _site_cache["site"] = base
+                    break
+            except Exception as e:  # noqa: BLE001 - try the next address
+                errors.append(f"{base}: {e}")
+        else:
+            raise RuntimeError("the site does not answer: " + "; ".join(errors))
+    return _site_cache["site"]
+
+
+def catalog_location() -> str:
+    """Where ``lookup`` reads the archive snapshot: ``$ESL_CATALOG``, else ``catalog/`` of :func:`site_location`."""
+    env = os.environ.get("ESL_CATALOG")
+    if env:
+        return env
+    site = site_location()
+    return site + "catalog/" if site.startswith(("http://", "https://")) else str(Path(site) / "catalog")
 
 
 def _fetcher(where: str):
@@ -302,6 +325,10 @@ class CatalogSystem(Model):
     host: str
     planet: Optional[str] = None
     planets: List[str] = Field(default_factory=list)
+    ra: Optional[float] = Field(default=None, description="degrees, J2000 (the catalogue's)")
+    dec: Optional[float] = None
+    pmra: Optional[float] = Field(default=None, description="proper motion in RA, mas/yr (times cos dec)")
+    pmdec: Optional[float] = None
     snapshot: Optional[str] = None
     system: Dict[str, Any] = Field(description="systemFromRows(): star, planets with values, sources, checks, alternatives, priors")
     session: Session = Field(description="values filled in, nothing free; each planet carries suggested_priors")
@@ -324,6 +351,95 @@ def search(query: str, catalog: Optional[Union[str, Path]] = None, limit: int = 
     """Names in the catalogue that start with or contain ``query``."""
     where = str(catalog) if catalog is not None else catalog_location()
     return _runtime.run_job("search", [query, {"key": where, "limit": limit}], fetch=_fetcher(where))
+
+
+# ---- radial velocities of the public archives ----------------------------------------------------------------------
+
+class ArchiveVelocities(Model):
+    """What :func:`find_radial_velocities` found: every set of every archive (``sets``), and what each archive answered
+    (``sources``). Each set has ``id``, ``source``, ``instrument``, ``points``, ``unique`` (observations no better-ranked
+    archive holds), ``reference``, ``bibcode``, ``credit`` and the points (``unique_points``, ``all``)."""
+
+    ra: float
+    dec: float
+    radius_arcsec: float
+    retrieved: str
+    sets: List[Dict[str, Any]]
+    sources: List[Dict[str, Any]]
+    name: Optional[str] = None
+
+    def table(self) -> str:
+        """One line per set: id, points, unique points, first and last time, median error."""
+        rows = [f"{'set':48s} {'points':>6s} {'unique':>6s} {'first':>14s} {'last':>14s} {'err m/s':>8s}"]
+        for x in self.sets:
+            rows.append(f"{x['id'][:48]:48s} {x['points']:6d} {x['unique']:6d} {x['first'] or 0:14.5f} {x['last'] or 0:14.5f} {x['median_error'] or 0:8.2f}")
+        return "\n".join(rows)
+
+    def pick(self, ids: Optional[Sequence[str]] = None, min_points: int = 2, whole: bool = False) -> List[RadialVelocity]:
+        """The sets to fit, as datasets of a session (provenance under ``source``): by id (default all), with at least
+        ``min_points`` unique observations. ``whole=True`` keeps exposures a better-ranked archive also holds (a fit
+        then counts them twice)."""
+        sets = _runtime.call("invoke", "rvarchive.pickSets", [self.to_dict(), {"ids": list(ids) if ids else None, "minPoints": min_points, "whole": whole}])
+        return [RadialVelocity(**x) for x in sets]
+
+    def to_csv(self, path: Optional[Union[str, Path]] = None, ids: Optional[Sequence[str]] = None, min_points: int = 2, whole: bool = False) -> str:
+        """CSV (bjd_tdb, rv_ms, err_ms, instrument) of the picked sets, with their papers and credits as # lines;
+        written to ``path`` when given. :func:`read_rv` and the web page read it back."""
+        sets = _runtime.call("invoke", "rvarchive.pickSets", [self.to_dict(), {"ids": list(ids) if ids else None, "minPoints": min_points, "whole": whole}])
+        text = _runtime.call("invoke", "rvarchive.velocityCsv", [self.to_dict(), sets])
+        if path is not None:
+            Path(path).write_text(text, encoding="utf-8")
+        return text
+
+    def credits(self) -> List[str]:
+        """The acknowledgements the archives of the found sets ask for (DACE, CARMENES, Gaia)."""
+        return sorted({x["credit"] for x in self.sets if x.get("credit")})
+
+
+def find_radial_velocities(name: Optional[str] = None, *, ra: Optional[float] = None, dec: Optional[float] = None,
+                           pmra: Optional[float] = None, pmdec: Optional[float] = None, radius: float = 10,
+                           sources: Optional[Sequence[str]] = None, bundles: bool = True, site: Optional[str] = None, timeout: float = 30) -> ArchiveVelocities:
+    """Search the public radial-velocity archives at a star: Keck/HIRES (Butler et al. 2017, Tal-Or et al. 2019, the
+    California Legacy Survey), ESO/HARPS (RVBank 2020 and 2024, ESO's pipeline catalogue), Lick (Fischer et al. 2014)
+    through VizieR and ESO's TAP; and the copies kept with the site (DACE, CARMENES DR1, Gaia DR4 RVS epochs, the NASA
+    Exoplanet Archive's published curves). The same as the web page's search: times BJD_TDB, m/s, one set per zero
+    point, and an exposure several archives publish counted once (``unique``).
+
+    ``name``: a planet or host in the catalogue snapshot (its position and proper motion are used); or give ``ra`` and
+    ``dec`` in degrees (epoch about 2016, as Gaia gives them) with ``pmra``, ``pmdec`` in mas/yr when known: a
+    fast-moving star (GJ 436: 1.2" a year) is otherwise missed in the archives' J2000 lists.
+    ``sources``: archive ids to ask (default all; ``esl.core.invoke("rvsources.RV_SOURCES")`` lists them).
+    ``bundles=False`` leaves out the site's copies. ``site``: where those are (default :func:`site_location`)."""
+    if ra is None or dec is None:
+        if not name:
+            raise ValueError("give a name, or ra and dec in degrees")
+        found = lookup(name, use="rv")
+        if found is None or found.ra is None:
+            raise ValueError(f"{name} is not in the catalogue snapshot, so its position is not known: give ra and dec")
+        ra, dec = float(found.ra), float(found.dec)
+        if pmra is None and found.pmra is not None:
+            pmra, pmdec = found.pmra, found.pmdec
+        name = found.host
+    root = site if site is not None else (site_location() if bundles else "")
+    local = root and not root.startswith(("http://", "https://"))
+    base = root if (not root or local or root.endswith("/")) else root + "/"
+
+    def get(req: str) -> str:
+        if req.startswith("site:"):
+            path = req[5:]
+            if local:
+                text = (Path(root) / path).read_text(encoding="utf-8")
+            else:
+                with urllib.request.urlopen(urllib.request.Request(base + path, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
+                    text = r.read().decode("utf-8")
+        else:
+            with urllib.request.urlopen(urllib.request.Request(req, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - archive URLs built by the core
+                text = r.read().decode("utf-8", errors="replace")
+        import json as _json
+        return _json.dumps(text)
+
+    out = _runtime.run_job("findRV", [{"ra": ra, "dec": dec, "pmra": pmra, "pmdec": pmdec, "radius": radius, "sources": list(sources) if sources else None, "bundles": bundles}], fetch=get)
+    return ArchiveVelocities(name=name, **out)
 
 
 # ---- everything else --------------------------------------------------------------------------------------------
@@ -455,9 +571,45 @@ def star_bands() -> List[Dict[str, Any]]:
     return _runtime.call("starBands")
 
 
+def gaia_xp(source_id: Union[str, int], *, archive: bool = True, timeout: float = 60) -> Optional[Dict[str, Any]]:
+    """A star's Gaia DR3 XP spectrum for :func:`star_fit`: the Gaia archive's continuous representation (coefficients,
+    errors, correlations: the exact covariance follows) when the archive answers, else VizieR's sampled spectrum
+    (I/355/xpsample: 336 to 1020 nm every 2 nm, errors only). Returns ``{"row": ...}`` (archive) or ``{"spectrum":
+    {source_id, wl, flux, err}}`` (VizieR), with ``from``; ``None`` when Gaia DR3 has no XP spectrum of the source."""
+    import csv
+    import io
+    sid = "".join(c for c in str(source_id) if c.isdigit())
+    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout).read().decode()  # noqa: S310 - fixed archive URLs
+    errors = []
+    if archive:
+        try:
+            text = get(_runtime.call("invoke", "xp.xpQueries", [sid, {}])["continuous"])
+            if "<html" in text[:500].lower():
+                raise RuntimeError("an HTML page instead of data")
+            rows = [r for r in csv.DictReader(io.StringIO(text)) if r.get("source_id", "").strip() == sid]
+            if rows:
+                return {"row": rows[0], "from": "Gaia archive (DataLink XP_CONTINUOUS)"}
+            errors.append("Gaia archive: no XP_CONTINUOUS row")
+        except Exception as e:  # noqa: BLE001 - any failure: try VizieR
+            errors.append(f"Gaia archive: {e}")
+    for base in ("https://vizier.cfa.harvard.edu/viz-bin/asu-tsv", "https://vizier.cds.unistra.fr/viz-bin/asu-tsv"):
+        try:
+            pos = [l.split("\t") for l in get(f"{base}?-source=I/355/gaiadr3&-out=Source,RA_ICRS,DE_ICRS&Source={sid}").split("\n")]
+            pos = [p for p in pos if p and p[0].strip() == sid]
+            if not pos:
+                return None
+            url = _runtime.call("invoke", "xp.xpQueries", [sid, {"ra": float(pos[0][1]), "dec": float(pos[0][2])}])["sampled"][0].replace("https://vizier.cfa.harvard.edu/viz-bin/asu-tsv", base)
+            spec = [s for s in _runtime.call("invoke", "xp.parseXpTsv", [get(url)]) if s["source_id"] == sid]
+            return {"spectrum": spec[0], "from": "VizieR I/355/xpsample"} if spec else None
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"VizieR: {e}")
+    raise RuntimeError("no service answered: " + "; ".join(errors))
+
+
 def star_fit(magnitudes: Mapping[str, Sequence[float]], *, parallax: Optional[Sequence[float]] = None, logg: Optional[Sequence[float]] = None,
              feh: Optional[Sequence[float]] = None, av_max: float = 0.1, teff: Optional[Sequence[float]] = None, floor: float = 0.02,
-             nlive: int = 300, seed: int = 42, public: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+             nlive: int = 300, seed: int = 42, public: Optional[Union[str, Path]] = None, gaia_dr3_id: Optional[Union[str, int]] = None,
+             xp: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """A star's effective temperature, angular diameter, radius and luminosity from catalogue magnitudes (an SED fit).
 
     ``magnitudes``: ``{"Gaia G": (7.521, 0.003), "2MASS J": (6.591, 0.020), ...}`` with band names of :func:`star_bands`
@@ -466,6 +618,11 @@ def star_fit(magnitudes: Mapping[str, Sequence[float]], *, parallax: Optional[Se
     because magnitudes hardly constrain them; ``av_max`` bounds the extinction searched. Returns ``parameters`` (each with
     ``median, lo, hi, best``), ``bands`` (model magnitude and residual of each), ``spectrum``, ``chi2``, ``converged`` and
     ``warnings``. Models: PHOENIX-ACES, 2300 to 8000 K, main-sequence gravities (the grid of the Star page).
+
+    ``gaia_dr3_id``: the star's Gaia DR3 source_id; its XP spectrum is fetched (:func:`gaia_xp`) and fitted with the
+    magnitudes: the model smoothed to XP's resolution, the exact covariance when the Gaia archive answers, correlated
+    calibration systematics of fitted amplitude (``parameters["xp_sys"]``); the result's ``xp`` holds the spectrum and the
+    model. ``xp``: what :func:`gaia_xp` returned, to fit without asking again. Without either, magnitudes only.
     """
     import base64
     if not _runtime.call("starLoaded"):
@@ -475,6 +632,20 @@ def star_fit(magnitudes: Mapping[str, Sequence[float]], *, parallax: Optional[Se
     for key, val in (("plx", parallax), ("logg", logg), ("feh", feh), ("teff", teff)):
         if val is not None:
             priors[key] = [float(val[0]), float(val[1])]
-    out = _runtime.call("starFit", obs, dict(priors=priors, floor=floor, nlive=nlive, seed=seed))
+    opts: Dict[str, Any] = dict(priors=priors, floor=floor, nlive=nlive, seed=seed)
+    if xp is None and gaia_dr3_id is not None:
+        xp = gaia_xp(gaia_dr3_id)
+    if xp and xp.get("row"):
+        if not _runtime.call("xpLoaded"):
+            import json
+            _runtime.call("xpLoad", json.loads((_opacity_dir(public) / "stellar" / "xp_dr3_sampling.json").read_text()))
+        opts["xpRow"] = xp["row"]
+    elif xp and xp.get("spectrum"):
+        opts["xp"] = xp["spectrum"]
+    out = _runtime.call("starFit", obs, opts)
     out["spectrum"] = {k: np.asarray(v, dtype=float) for k, v in out["spectrum"].items()}
+    if out.get("xp"):
+        out["xp"]["from"] = xp.get("from")
+        for k in ("wl", "flux", "err", "model"):
+            out["xp"][k] = np.asarray(out["xp"][k], dtype=float)
     return out

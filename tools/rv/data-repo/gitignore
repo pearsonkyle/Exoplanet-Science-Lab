@@ -1,0 +1,17 @@
+# only the archive copies are kept here (with Git LFS); the other folders of data-src/ (opacity and SED sources, the
+# study's outputs) are release assets of this repository instead (tools/data/sources.mjs in the app repository)
+/*
+!/.gitattributes
+!/.gitignore
+!/README.md
+!/MANIFEST.json
+!/dace/
+!/nea-rv/
+!/carmenes/
+!/gaia-rv/
+# work files of the fetchers
+*.part
+.reindex/
+frames.new/
+frames.prev/
+*.log

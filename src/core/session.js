@@ -113,6 +113,8 @@ export function planetValuesOf(values, sfx, kepler) {
   for (const f of PLANET_FIELDS) { const k = planetKey(f, sfx); o[f] = values[k] !== undefined ? values[k] : values[f]; }
   // a period alias (aliases.js): P = palias / nalias
   { const n = values[planetKey('nalias', sfx)], sp = values[planetKey('palias', sfx)]; if (n >= 1 && sp > 0) o.per = sp / n; }
+  // eccentricity sampled as sqrt(e) cos w, sqrt(e) sin w (as buildProblem and the page's planetValues read it)
+  { const h = values[planetKey('secosw', sfx)], k = values[planetKey('sesinw', sfx)]; if (Number.isFinite(h) && Number.isFinite(k)) { o.ecc = h * h + k * k; o.omega = (Math.atan2(k, h) * 180) / Math.PI; } }
   if (kepler) o.ars = arsFromKepler(o.per, values.mstar, o.mplanet || 0, values.rstar);
   return o;
 }

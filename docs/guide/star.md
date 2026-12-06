@@ -6,7 +6,7 @@ as its star's, so this is where they begin.
 
 ## 1. Try an example
 
-The page opens on HD 209458 with magnitudes from Gaia, Tycho, 2MASS and WISE and fits them in two or three seconds.
+The page opens on HD 209458 with magnitudes from Gaia, Tycho, 2MASS and WISE and its Gaia XP spectrum, and fits them in about ten seconds (two or three without the spectrum).
 The figure shows the fitted spectrum as a line, each measured magnitude as a dot and what the model predicts for that
 band as a square; the panel underneath is the difference in magnitudes. The table gives each quantity with its 16th to
 84th percentile range and, for the examples, what was measured by other means (interferometry where there is any).
@@ -39,6 +39,24 @@ a catalogue does not answer, press Look up again or type its magnitudes in.
 
 Three magnitudes are the minimum; a useful fit has the optical (Gaia or Tycho) and the near infrared (2MASS), and is
 better with WISE W3.
+
+## 2c. The Gaia XP spectrum
+
+Most stars brighter than G ≈ 17.6 have a low-resolution spectrum from Gaia DR3 (BP and RP, 336 to 1020 nm every
+2 nm). Look up fetches it with the magnitudes (four of the examples carry theirs), and the card *Gaia XP spectrum*
+switches it in or out of the fit. What it adds: for FGK stars a tighter temperature and an angular diameter closer to
+interferometry (HD 209458: 6103 ± 22 K and 0.2252 mas, against 6087 ± 31 K and 0.2245 mas from the magnitudes alone;
+interferometry 6092 K and 0.2254 mas). The figure shows it as small green points, with the model smoothed to its
+resolution through them and their residuals in the lower panel.
+
+What to know. Gaia's calibration departs from flux standards by about 2%, in wiggles a few nanometres long; the fit
+adds that pattern to the errors with a size of its own, shown as *XP systematics*. Around 0.02 is normal. Well
+above 0.06 the page warns: the models miss the star's spectrum (M dwarfs, whose optical spectra the model grid does
+not reproduce), or it is blended or variable. Then compare with the fit without it (the table of fits keeps both,
+but does not compare their evidence: they fit different data). Points below 360 nm are not used, nor above 850 nm
+for stars brighter than G = 8; stars brighter than G = 5 are saturated. The browser gets the published errors only;
+Python (`esl.star_fit(..., gaia_dr3_id=...)`) and the MCP server's `star_fit` ask the Gaia archive for the exact
+covariance first.
 
 ## 3. Reading the result
 

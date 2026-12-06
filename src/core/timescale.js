@@ -44,6 +44,16 @@ export function tdbMinusTt(jdTt) {
 /** TDB - UTC in DAYS at a UTC Julian date (the form fits.js has always used). */
 export const tdbMinusUtc = (jdUtc) => (ttMinusUtc(jdUtc) + tdbMinusTt(jdUtc)) / 86400;
 
+/**
+ * A barycentric Julian date in TCB (Gaia's scale) as one in TDB: IAU 2006 Resolution B3, TDB = TCB − L_B (JD_TCB − T_0)
+ * 86400 s + TDB_0. A linear rate (TCB runs faster by 1.55e-8): 18.4 s apart in 2014, 21.1 s in 2020. Exact (no series),
+ * as ERFA does it. Gaia's epoch times are `obs_time_rv` + 2455197.5 in TCB, already barycentric.
+ */
+export const L_B = 1.550519768e-8, TCB_T0 = 2443144.5003725, TDB_0 = -6.55e-5;
+/** TCB − TDB in seconds at a TCB Julian date. */
+export const tcbMinusTdb = (jdTcb) => L_B * (jdTcb - TCB_T0) * 86400 - TDB_0;
+export const tcbToTdb = (jdTcb) => jdTcb - tcbMinusTdb(jdTcb) / 86400;
+
 export const SCALES = ['UTC', 'TAI', 'TT', 'GPS', 'TDB'];
 /** Seconds to add to a UTC reading to get the same instant in `scale`. */
 export function offsetFromUtc(jdUtc, scale) {
