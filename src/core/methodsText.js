@@ -28,6 +28,17 @@ const JOURNALS = {
   PASP: 'Publications of the Astronomical Society of the Pacific', 'A&A': 'Astronomy \\& Astrophysics', 'A&ARv': 'The Astronomy and Astrophysics Review', JOSS: 'Journal of Open Source Software',
 };
 const tex = (s) => String(s).replace(/[\\&%_#]/g, (c) => (c === '\\' ? '\\textbackslash{}' : '\\' + c));
+// a warning as plain text: tags (< then a letter, / or !, up to >) left out, and no angle bracket kept ("e < 0.8" keeps its words)
+const plainText = (w) => {
+  const t = String(w); let out = '', inTag = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (inTag) { if (ch === '>') inTag = false; continue; }
+    if (ch === '<') { if (/[A-Za-z/!]/.test(t[i + 1] || '')) inTag = true; continue; }
+    if (ch !== '>') out += ch;
+  }
+  return out;
+};
 const INITIALS = /^(?:[A-Z][a-z]?\.[- ]?)+$/;
 
 /** "Agol, E., Luger, R. & Foreman-Mackey, D." -> "Agol, E. and Luger, R. and Foreman-Mackey, D." (collaborations in braces, "et al." -> "and others"). */
@@ -162,7 +173,7 @@ export function methodsParagraph(session, opts = {}) {
   if (res) {
     if (res.converged) out.push(`The run converged after ${num(res.ncalls)} likelihood evaluations with ${Math.round(res.ess)} effective posterior samples and ln Z = ${Number(res.logZ).toFixed(2)} +/- ${Number(res.logZerr).toFixed(2)}${Number.isFinite(res.chi2) ? ` (chi-square ${Number(res.chi2).toFixed(1)} for ${res.n_data} measurements at the best fit)` : ''}.`);
     else { out.push(`The run did not converge (${res.stop_reason || 'stopped'} after ${num(res.ncalls)} likelihood evaluations): its intervals are not a result, and ln Z = ${Number(res.logZ).toFixed(2)} +/- ${Number(res.logZerr).toFixed(2)} is only a lower bound.`); notes.push('The run did not converge; do not publish its intervals or evidence.'); }
-    if ((res.warnings || []).length) notes.push(`The sampler raised ${plural(res.warnings.length, 'warning')}; report or resolve ${res.warnings.length === 1 ? 'it' : 'them'}: ${res.warnings.map((w) => String(w).replace(/<[^>]*>/g, '').replace(/[<>]/g, '')).join(' | ')}`);
+    if ((res.warnings || []).length) notes.push(`The sampler raised ${plural(res.warnings.length, 'warning')}; report or resolve ${res.warnings.length === 1 ? 'it' : 'them'}: ${res.warnings.map(plainText).join(' | ')}`);
   } else notes.push('The session holds no result: run it, then regenerate this paragraph to include the outcome.');
   out.push(`We report posterior medians with the 15.87 and 84.13 per cent quantiles as uncertainties${res && res.derived ? '; derived quantities were computed on posterior draws' : ''}.`);
   out.push('Times were used as given in the data; the software does not convert between time standards.');
