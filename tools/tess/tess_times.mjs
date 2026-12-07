@@ -48,7 +48,7 @@ const WANT_PL = list(arg('--planets')), WANT_HOST = list(arg('--hosts'));
 const SHARD = arg('--shard') ? arg('--shard').split('/').map(Number) : null, CSV_ONLY = process.argv.includes('--csv');
 if (SHARD && !(SHARD[1] > 0 && SHARD[0] >= 0 && SHARD[0] < SHARD[1])) { console.error('--shard k/n with 0 <= k < n'); process.exit(1); }
 for (const d of [SRC, OUT, LC]) mkdirSync(d, { recursive: true });
-const put = (p, txt) => { writeFileSync(p + '.part', txt); renameSync(p + '.part', p); };
+const put = (p, txt) => { const q = `${p}.${process.pid}.part`; writeFileSync(q, txt); renameSync(q, p); }; // one temp per process: shards share lc/ and the CSV
 const UA = { 'User-Agent': 'esl-tess (Exoplanet Science Lab)' };
 export const VERSION = 'esl-tess 0.1';
 
