@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { TIMING_SOURCES, timeToBjdTdb, timingKey, parseTimingTable, parseNeaTranmid, uniqueTimes, timesCount, readTimingIndex, timingOf, timingRows } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
+import { compareTimes } from '../tools/tess/compare_times.mjs';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -95,5 +96,14 @@ if (existsSync(new URL('index.json', dir))) {
   check('HAT-P-7 b: TESS late against Kepler by what its published period change predicts', Math.abs(h7.oc - exp) < 2 * Math.hypot(h7.s, sexp), `${h7.oc.toFixed(2)} ± ${h7.s.toFixed(2)} min measured, ${exp.toFixed(2)} ± ${sexp.toFixed(2)} min from Wang et al.'s dP/dt`);
   const h11 = kt('HAT-P-11 b');
   console.log(`note HAT-P-11 b: TESS − Kepler prediction ${h11.oc.toFixed(2)} ± ${h11.s.toFixed(2)} min (${h11.z.toFixed(1)}σ; not explained here, docs/guide/validation.md)`);
+}
+// our TESS times (esl-tess) against the catalogues' times of the same transits, over every planet both hold
+// (tools/tess/compare_times.mjs; the same photons, so the pulls are well under 1: what is checked is no offset and few outliers)
+if (existsSync(new URL('../public/timing/index.json', import.meta.url))) {
+  const cmp = compareTimes(), iw = cmp.ivshina2022, wg = cmp.wang2024;
+  if (iw.transits > 100) check('ESL TESS times against Ivshina & Winn 2022, every transit in both: no offset, median |Δ| under 0.3 min, under 0.5% beyond 5σ', Math.abs(iw.wmean_dt_min) < 3 * iw.wmean_err_min + 0.02 && iw.median_abs_dt_min < 0.3 && iw.pull_beyond5 < 0.005 * iw.transits,
+    `${iw.transits} transits on ${iw.planets} planets: ours − theirs ${iw.wmean_dt_min.toFixed(3)} ± ${iw.wmean_err_min.toFixed(3)} min, median |Δ| ${iw.median_abs_dt_min.toFixed(2)} min, ${iw.pull_beyond5} beyond 5σ; errors ${iw.median_err_ours.toFixed(2)} and ${iw.median_err_theirs.toFixed(2)} min`);
+  if (wg.transits > 100) check('ESL TESS times against Wang et al. 2024, every transit in both: offset under 0.1 min, median |Δ| under 0.7 min, under 0.5% beyond 5σ', Math.abs(wg.wmean_dt_min) < 0.1 && wg.median_abs_dt_min < 0.7 && wg.pull_beyond5 < 0.005 * wg.transits,
+    `${wg.transits} transits on ${wg.planets} planets: ours − theirs ${wg.wmean_dt_min.toFixed(3)} ± ${wg.wmean_err_min.toFixed(3)} min, median |Δ| ${wg.median_abs_dt_min.toFixed(2)} min, ${wg.pull_beyond5} beyond 5σ; errors ${wg.median_err_ours.toFixed(2)} and ${wg.median_err_theirs.toFixed(2)} min; offset planets ${wg.planets_offset.map((x) => x.name).join(', ')}`);
 }
 process.exit(ok ? 0 : 1);

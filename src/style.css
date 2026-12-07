@@ -118,7 +118,11 @@ table.res th { text-align: right; font: 500 10px var(--sans); color: var(--faint
 table.res th:first-child, table.res td:first-child { text-align: left; font-family: var(--sans); }
 table.res td { text-align: right; padding: 4px 3px; border-top: 1px solid var(--line); white-space: nowrap; }
 table.res td sup, table.res td sub { font-size: 9.5px; color: var(--dim); }
-table.res td.tsrc { text-align: left; font-family: var(--sans); color: var(--dim); white-space: normal; min-width: 4.6em; max-width: 11em; line-height: 1.25; }
+table.res td.tsrc { text-align: left; font-family: var(--sans); color: var(--dim); white-space: nowrap; line-height: 1.25; }
+table.res td.tsrc .tkind { color: var(--faint); }
+/* a narrow panel or a phone: the catalogue alone, so each time is one line (the full source stays in the row's title) */
+#tab-timing .tablewrap { container-type: inline-size; }
+@container (max-width: 520px) { table.res td.tsrc .tkind { display: none; } table.res.timing td, table.res.timing th { padding-left: 2px; padding-right: 2px; } table.res.timing td:last-child { padding-top: 1px; padding-bottom: 1px; } }
 table.res td:first-child { white-space: normal; }
 table.res tr.der td { color: var(--post-text); }
 #corner { width: 100%; display: block; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }

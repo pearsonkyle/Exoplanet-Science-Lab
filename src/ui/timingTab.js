@@ -89,7 +89,9 @@ export function buildTimingTab(el, app) {
       const rm = h('button', { class: 'chip small', title: 'Remove this time', 'aria-label': 'Remove time ' + r.t, onclick: () => setRows(T.rows.filter((x) => x !== r)) }, '✕');
       // the source on screen (catalogue and data; the paper and any note in its title): a tooltip alone is out of reach on
       // a touch screen and for a screen reader
-      const src = withSrc ? h('td', { class: 'tsrc', title: r.src || '' }, r.src ? r.src.split(': ')[0] : '—') : null;
+      // (the catalogue on one line; its data kind, "· literature", only where there is room)
+      const lab = r.src ? r.src.split(': ')[0] : '—', cut = lab.indexOf(' · ');
+      const src = withSrc ? h('td', { class: 'tsrc', title: r.src || '' }, cut > 0 ? [lab.slice(0, cut), h('span', { class: 'tkind' }, lab.slice(cut))] : lab) : null;
       tb.append(h('tr', { title: r.src || '' }, h('td', {}, sol ? String(sol.epochs[i]) : '—'), h('td', {}, r.t.toFixed(5)), h('td', {}, (r.e * 1440).toFixed(2)), h('td', {}, oc === null ? '—' : (oc >= 0 ? '+' : '−') + Math.abs(oc).toFixed(2)), src, h('td', {}, rm)));
     });
     // a long list scrolls in its own box (header kept), so the ephemeris and the O − C plot stay near the top of the tab

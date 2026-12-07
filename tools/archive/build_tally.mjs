@@ -100,7 +100,20 @@ async function esoStars(src) {
 function bundleStars(src) {
   const p = join(PUB, src.bundle, 'index.json'); if (!existsSync(p)) return null;
   const ix = JSON.parse(readFileSync(p, 'utf8'));
-  return ix.stars.map(([name, ra, dec, , n]) => ({ name, ra, dec, epoch: ix.epoch || 2016, n, first: NaN, last: NaN }));
+  // a mixed archive (DACE) lists one exposure in several sets (its pipeline's and each paper's): per star, the floor of
+  // its distinct velocities is the sum over instrument families of the largest set of each family
+  // and every star's first and last velocity (the years the Search page shows), from the shards
+  const distinct = new Map(), span = new Map();
+  for (let k = 0; existsSync(join(PUB, src.bundle, `s${k}.json`)); k++) {
+    for (const [name, sets] of Object.entries(JSON.parse(readFileSync(join(PUB, src.bundle, `s${k}.json`), 'utf8')).stars)) {
+      let a = Infinity, b = -Infinity; for (const x of sets) if (x.t.length) { a = Math.min(a, x.t0 + x.t[0]); b = Math.max(b, x.t0 + x.t[x.t.length - 1]); }
+      if (b >= a) span.set(name, [a, b]);
+      if (src.family !== '*') continue;
+      const fam = new Map(); for (const x of sets) fam.set(x.family || x.instrument, Math.max(fam.get(x.family || x.instrument) || 0, x.t.length));
+      distinct.set(name, [...fam.values()].reduce((a2, b2) => a2 + b2, 0));
+    }
+  }
+  return ix.stars.map(([name, ra, dec, , n]) => ({ name, ra, dec, epoch: ix.epoch || 2016, n, ...(distinct.has(name) ? { d: distinct.get(name) } : {}), first: span.has(name) ? span.get(name)[0] : NaN, last: span.has(name) ? span.get(name)[1] : NaN }));
 }
 
 // ---- spectra -------------------------------------------------------------------------------------------------
@@ -133,7 +146,7 @@ for (const src of RV_SOURCES) {
   for (const [hi, list] of m) for (const { star } of list) {
     if (!hostRV.has(hi)) hostRV.set(hi, new Map());
     const cur = hostRV.get(hi).get(k) || { n: 0, first: Infinity, last: -Infinity, star: '' };
-    cur.n += star.n; cur.star = cur.star ? `${cur.star} / ${star.name}` : star.name; if (star.first < cur.first) cur.first = star.first; if (star.last > cur.last) cur.last = star.last; hostRV.get(hi).set(k, cur); pts += star.n;
+    cur.n += star.n; if (Number.isFinite(star.d)) cur.d = (cur.d || 0) + star.d; cur.star = cur.star ? `${cur.star} / ${star.name}` : star.name; if (star.first < cur.first) cur.first = star.first; if (star.last > cur.last) cur.last = star.last; hostRV.get(hi).set(k, cur); pts += star.n;
   }
   sources.push({ id: src.id, kind: 'rv', label: src.label, short: src.short || src.id, family: src.family, reference: src.reference || null, bibcode: src.bibcode || null, stars: stars.length, hosts: m.size, points: pts });
   console.log(`  ${src.id}: ${stars.length} stars, ${m.size} catalogue hosts, ${pts} velocities of hosts`);
@@ -161,7 +174,7 @@ const timesPer = new Map();
   } else console.log('  times: public/timing/ not built (node tools/timing/build_timing.mjs)');
 }
 const r6 = (x) => (Number.isFinite(x) ? Number(x.toFixed(4)) : null);
-const outHosts = [...hostRV].map(([hi, m]) => [hosts[hi].name, [...m].map(([k, v]) => [k, v.n, r6(v.first), r6(v.last), v.star])]).sort((a, b) => a[0].localeCompare(b[0]));
+const outHosts = [...hostRV].map(([hi, m]) => [hosts[hi].name, [...m].map(([k, v]) => (Number.isFinite(v.d) && v.d !== v.n ? [k, v.n, r6(v.first), r6(v.last), v.star, v.d] : [k, v.n, r6(v.first), r6(v.last), v.star]))]).sort((a, b) => a[0].localeCompare(b[0]));
 const outPlanets = planets.map((p) => { const s = sp.per.get(p.name), tt = timesPer.get(nameKey(p.name)); return [p.name, p.host, s ? [s.tr, s.em, s.other, s.pts, [...s.inst].sort(), s.papers.size] : null, ...(tt ? [tt] : [])]; });
 const unmatched = [...sp.per.keys()].filter((n) => !planets.some((p) => p.name === n));
 const tally = {

@@ -96,6 +96,22 @@ export const TOPICS = [
     caveat: 'The analytic false-alarm probability is only as good as the error bars; with underestimated errors it is far too optimistic (last row), which is why the page offers a bootstrap.',
   },
   {
+    id: 'transitsearch', status: 'done', title: 'Finding transits, and our own TESS times',
+    purpose: 'The transit search (a periodogram whose signal-to-noise counts the light curve\'s own correlated noise) against astropy and simulations, and our TESS mid-transit times against two published catalogues of the same transits.',
+    headline: { value: '0.17 min', label: 'median difference between our TESS mid-transit times and Ivshina & Winn\'s for the same 4,764 transits' },
+    rows: [
+      { what: 'Box periodogram against astropy\'s BoxLeastSquares', result: 'white-noise SNR 21.3 against 22.1', check: 'box spectrum: the peak at astropy', quote: 'white SNR 21.3 (22.1)' },
+      { what: 'Depth error in correlated noise, 120 light curves', result: 'predicted 146 ppm, real scatter 148 (white noise alone would say 49)', check: 'correlated noise (AR(1)', quote: 'real 148 ppm, predicted 146 (white alone 49)' },
+      { what: 'Noise-only light curves', result: 'no false planet in 12; with white-noise SNR all 12 would pass', check: 'noise alone (12 light curves', quote: '0 false detections; 12 of 12' },
+      { what: 'Two seasons 1,100 days apart', result: 'the period to 4e-6 d (the right number of orbits across the gap)', check: 'two seasons 1100 d apart', quote: 'P 4.213704 (true 4.2137)' },
+      { what: 'Our TESS times against Ivshina & Winn 2022', result: '4,764 transits on 267 planets, no offset (0.003 ± 0.013 min)', check: 'ESL TESS times against Ivshina & Winn 2022', quote: 'ours − theirs 0.003 ± 0.013 min, median |Δ| 0.17 min', test: 'test/timing.test.mjs' },
+      { what: 'Our TESS times against Wang et al. 2024', result: '6,902 transits on 316 planets, offset −0.024 ± 0.009 min', check: 'ESL TESS times against Wang et al. 2024', quote: 'ours − theirs -0.024 ± 0.009 min, median |Δ| 0.50 min', test: 'test/timing.test.mjs' },
+    ],
+    against: ['astropy'], refs: ['pont2006', 'winn2008', 'hippke2019', 'ivshina2022', 'wang2024', 'astropy2022'],
+    tests: ['test/transitsearch.test.mjs', 'test/timing.test.mjs'], generators: ['test/make_transitsearch_reference.py'], stored: ['test/transitsearch_reference.json'],
+    caveat: 'The catalogues measured the same TESS photons, so agreement shows no error of method, not independent accuracy. Real-data searches (TOI-270, 14 TOIs) are in docs/guide/validation.md; detection completeness by injection into real light curves is not yet measured.',
+  },
+  {
     id: 'sky', status: 'done', title: 'Positions in the sky',
     purpose: 'Where stars, Sun, Moon and planets appear in the sky, against astropy with a JPL ephemeris.',
     headline: { value: '25″', label: 'largest error of a star’s position (the Moon is 1800″ across); planets within 10′' },

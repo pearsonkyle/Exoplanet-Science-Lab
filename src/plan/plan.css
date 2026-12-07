@@ -273,7 +273,7 @@ table.eph { border-collapse: collapse; width: 100%; font: 12px var(--mono); font
   .d-times { font-size: 11.5px; }
   .d-times th:nth-child(6), .d-times td:nth-child(6) { display: none; }
   .tabset > button { padding: 7px 9px; }
-  .p-bar { gap: 8px; } .p-bar .p-views { order: 2; flex: 1 1 100%; } .p-bar .p-views > button { flex: 1 1 auto; } .p-bar > label { order: 3; flex: 1 1 100%; } .p-bar > label select { flex: 1; }
+  .p-bar { gap: 8px; } .p-bar .p-views { order: 2; flex: 1 1 100%; } .p-bar .p-views > button { flex: 1 1 auto; } .p-bar > label { order: 3; flex: 1 1 0; min-width: 0; } .p-bar #p-resetall { order: 4; } .p-bar > label select { flex: 1; }
 }
 
 /* ---- fingers: 40 px for everything that is tapped ---- */

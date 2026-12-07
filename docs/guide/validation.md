@@ -379,6 +379,14 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
   real (SECTOR = 1751 in the header, January 2026); of light curves covering the same days only the better-ranked
   one is now kept (none overlapped in these hosts). Not checked against a reference: GJ 9827 (15 of 47, 0 of 15 and 3 of
   10 good; the planets are small, so most transits are below the signal cut).
+- *Every host* (`--every`, 2026-12-07; 4,453 planets with a product, 154,682 transits measured): 37,236 good times on
+  1,343 planets; the rest are low-signal transits of small planets (1,630 Kepler planets have no single transit
+  above the cut), none failed. Against the catalogues over every transit both hold (`tools/tess/compare_times.mjs`,
+  checked in `test/timing.test.mjs`): Ivshina & Winn 2022, 4,764 transits on 267 planets, ours − theirs 0.003 ±
+  0.013 min, median |Δ| 0.17 min, 1 beyond 5σ, errors 1.04 against 0.98 min; Wang et al. 2024, 6,902 transits on
+  316 planets, −0.024 ± 0.009 min, median |Δ| 0.50 min, 3 beyond 5σ, errors 1.01 against 0.55 min. Four planets sit
+  off as a whole (mean pull × √n > 5): HAT-P-2 b and XO-3 b against both catalogues (both eccentric, e = 0.52 and 0.28;
+  not yet explained), KELT-9 b and WASP-186 b against Wang only.
 - Not checked: the QLP path against a reference (Gaia-1 b's sectors 6 and 33 are QLP, and its times there pass the
   ephemeris clip with the SPOC ones, but no other reduction of them was compared; QLP's own quality flags are read with lightkurve's TESS
   bitmask); planets whose transits overlap another planet's (the window is divided by the other's model, untested on
@@ -1789,6 +1797,12 @@ Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
   velocities, 0.6 MB (18 of the 361 listed have no public file). Positions are Gaia DR3 at 2016.0 with proper motions
   for 523 and 342 of them (`tools/rv/gaia_pm.py`), and a star is found along its track from 1990 to 2035 (Barnard's
   star from its J2000 position, 166″ from Gaia's). DACE: 9,665 stars, 17,300 sets, 471,726 velocities in 67 shards, 16.4 MB (built 2026-12-07 from the full clone, `tools/dace/clone_dace.py`); 9,388 stars have Gaia DR3 positions and proper motions, the other 277 (mostly LMC and 2MASS names without a Gaia match) keep DACE's own position. Gaia DR4: 3,439 stars, 112,525 epoch velocities in 21 shards, 5.3 MB (built 2026-12-07). The archive's DataLink answered HTTP 503, and epoch velocities are not in its TAP tables, so asynchronous TAP cannot reach them; they come from the bulk repository's RvsEpochParametersSingle VOParquet files (2,160 files by HEALPix region, `tools/rv/gaia_bulk.mjs`): each wanted star's rows read with HTTP range requests (hyparquet), 966 files in 25 min, 978 region extracts (23 MB) kept in the data repository's `gaia-rv/epoch/` (Git LFS). Bulk against DataLink for the two stars DataLink served earlier: 51 Peg's 60 and τ Boo's 33 velocities equal to 1.8e-3 and 8.4e-4 m/s (`ESL_LIVE=1 node test/rvbundle.test.mjs`).
+- *Distinct counts in the tally* (`public/archive/tally.json`, the Search page's "at least N distinct"): DACE lists one
+  exposure in its pipeline's set and in each paper's, so its own total overstated GJ 436's distinct velocities (1,122
+  against the search's 808 unique on 2026-12-07). The tally now counts a mixed archive per star as the sum over
+  instrument families of its largest set: GJ 436 674 of 3,056 listed, under the search's 808 (`test/archivetally.test.mjs`,
+  `python/tests/test_archive_tally.py`). The years of the site's own bundles (DACE, Gaia, CARMENES, NASA curves) come
+  from their files.
 - *Fast-moving stars.* VizieR and ESO list stars at the epoch of their own catalogue (J2000, or the exposure), so a
   10″ cone at Gaia's 2016 position misses a star moving 1″/yr. With a proper motion (the catalogue's `sy_pmra`,
   `sy_pmdec`) each list is asked around the 2010 position with the radius widened by 20 years of motion, and the

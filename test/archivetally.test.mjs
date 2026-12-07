@@ -26,15 +26,17 @@ const fam = { a: 'HIRES', b: 'HIRES', c: 'HARPS', d: '*' };
 const s = rvSummary({ a: { n: 356, first: 2450000, last: 2456000 }, b: { n: 345 }, c: { n: 192, first: 2453000, last: 2459000 }, d: { n: 100 } }, fam);
 check('rvSummary: listed adds every archive, distinct the largest per instrument', s.listed === 993 && s.distinct === 548 && s.archives === 4 && s.span_days === 9000, JSON.stringify(s));
 check('rvSummary: a mixed archive larger than the rest sets the floor', rvSummary({ a: { n: 10 }, d: { n: 500 } }, fam).distinct === 500);
+check('rvSummary: a mixed archive listing one exposure in several sets counts its distinct floor (d), the listed total all', (() => { const x = rvSummary({ a: { n: 356 }, d: { n: 1122, d: 631 } }, fam); return x.listed === 1478 && x.distinct === 631; })());
 check('nameKey: spacing and case', nameKey('GJ 436') === nameKey('gj436') && nameKey('HD 189733 b') === nameKey('HD-189733b'));
 
-// the built tally, when present: GJ 436's distinct floor stays under the search's exact 667 (docs/guide/validation.md)
+// the built tally, when present: GJ 436's distinct floor stays under the search's exact count (808 unique on 2026-12-07:
+// HIRES, HARPS, CARMENES, DACE's ESPRESSO and SOPHIE, Gaia DR4; docs/guide/validation.md)
 const f = new URL('../public/archive/tally.json', import.meta.url);
 if (existsSync(f)) {
   const t = readTally(JSON.parse(readFileSync(f, 'utf8'))), fams = Object.fromEntries(t.sources.map((x) => [x.id, x.family]));
   const g = t.rvOf('GJ 436'), sg = rvSummary(g, fams);
   check('tally: GJ 436 is in the HIRES, HARPS and CARMENES archives', g && g['hires-talor2019'] && g['harps-rvbank2024'] && g['carmenes-dr1'], g && Object.keys(g).join(', '));
-  check('tally: its distinct floor is at most the search\'s 667 unique and at least the 645 of its three instruments', sg.distinct >= 645 && sg.distinct <= 667, `${sg.distinct} of ${sg.listed} listed`);
+  check('tally: its distinct floor is at most the search\'s 808 unique (2026-12-07, with DACE and Gaia DR4) and at least the 645 of HIRES, HARPS and CARMENES', sg.distinct >= 645 && sg.distinct <= 808, `${sg.distinct} of ${sg.listed} listed`);
   const w = t.spectraOf('WASP-39 b');
   check('tally: WASP-39 b has published transmission spectra', w && w.transmission > 10 && w.instruments.some((x) => /NIRSpec/.test(x)), w && `${w.transmission} transmission, ${w.emission} emission`);
   const raw = JSON.parse(readFileSync(f, 'utf8')), rows = tallyTable(raw, { minRV: 100, minSpectra: 10 });
