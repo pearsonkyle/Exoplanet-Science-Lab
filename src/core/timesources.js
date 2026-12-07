@@ -98,8 +98,13 @@ export function timeTags(row) {
 // Papers of the NASA archive's table whose epochs are fits to the Kepler or TESS photometry (the pipelines and the
 // Kepler-wide reanalyses): their times are the same photons as the per-transit catalogues
 const PS_DATA = [[/KOI Table|Morton et al\. 2016|Holczer et al\. 2016|Gajdo.{0,8} et al\. 2019|Rowe et al\. 201[45]|Thompson et al\. 2018|Burke et al\. 2014|Mazeh et al\. 2013/i, 'Kepler'], [/ExoFOP|TESS Project Candidates|Guerrero et al\. 2021/i, 'TESS']];
-// tags out, then any angle bracket left over (a tag split by another one), entities other than &amp; out, &amp; last
-const unHtml = (x) => String(x || '').replace(/<[^>]*>/g, '').replace(/[<>]/g, '').replace(/&(?!amp;)[a-z]+;/g, '').replace(/&amp;/g, '&').trim();
+// the text of an HTML fragment (the archive's paper names): a scan drops everything from '<' to '>' and every angle
+// bracket, then entities other than &amp; go and &amp; is decoded last
+const unHtml = (x) => {
+  let out = '', inTag = false;
+  for (const ch of String(x || '')) { if (ch === '<') inTag = true; else if (ch === '>') inTag = false; else if (!inTag) out += ch; }
+  return out.replace(/&(?!amp;)[a-z]+;/g, '').replace(/&amp;/g, '&').trim();
+};
 
 /**
  * The NASA archive's mid-transit times (CSV of TIMING_SOURCES' nea-ps query): one per paper and planet, as rows of
