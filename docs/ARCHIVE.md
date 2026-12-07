@@ -111,7 +111,9 @@ test hosts) and a per-transit SNR of depth / σ · √(0.8 T14 / 2 min): **41,20
 **Reduced products** (`data-src/tess/out/<planet>.json`, `tools/tess/tess_times.mjs`): the shape, every time with its
 diagnostics and flags, and each window's flattened flux (t, f, σ). Measured: 15.5 kB per transit (WASP-12 b: 1.88 MB
 for 121, 0.43 MB gzipped; 2-min cadence, T14 3 h), about 4 kB gzipped. For the survey: about 0.7 GB as JSON, 0.2 GB
-gzipped; the times alone (`esl_tess_times.csv`) about 70 bytes a transit, 3 to 4 MB.
+gzipped; the times alone (`esl_tess_times.csv`) about 70 bytes a transit, 3 to 4 MB. Measured after the every-host
+and TOI runs (2026-12-07): 9,505 products, 3.78 GB as JSON, 917 MB gzipped (median 54 kB, largest 4.2 MB), of which
+the 5,887 TOI products are 648 MB; the estimate above counted good transits only, the products keep every window.
 
 **Where they are kept** (the owner chose the data repository, 2026-12-07): `tess/` of
 `pearsonkyle/Exoplanet-Science-Lab-data`, with `esl_tess_times.csv` and `products/<planet>.json.gz` plus
