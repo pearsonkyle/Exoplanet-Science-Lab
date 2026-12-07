@@ -17,6 +17,7 @@
 // example = { id, kinds, title, sub, python (see above), and one of: preset (+ synth, free), load(), sessionFile (+ adjust) }
 
 import { parseLightCurve, parseRV, combineEpochs } from '../core/data.js';
+import { readTimingIndex, timingOf, timingRows } from '../core/timesources.js';
 
 const LD_TESS_HD80606 = [0.49387060813646527, -0.07294561715247563, 0.4578497817617948, -0.21582471000247333];   // ExoTETHyS, the values distributed with EXOTIC's sample data
 const U = (a, b) => ({ type: 'uniform', a, b });
@@ -34,6 +35,7 @@ const NOTES = {
   'hd80606-rv': 'Velocities only: the period, eccentricity, argument of periastron and planet mass are free. Press Run on the Fit tab. The velocity compilation is the file distributed with EXOTIC’s sample data.',
   'hd80606-joint': 'Transit, velocities and five mid-times share one orbit (a/R★ from Kepler’s law). The bounds on P, e, ω and the mass are the velocity-only fit (the previous example) ± 5σ. The light curve and velocities are the files distributed with EXOTIC’s sample data.',
   'toy1873': 'Synthetic: the light curves and velocities simulated by EXOTIC’s examples/multi_planet, modelled on TOI-1873 (the real data are the “TOI-1873” example). The three masses, the stellar trend and the jitter are free; the ephemerides are held. Tick Rp/R★, P, i or T mid on the Fit tab to open it up.',
+  'decay-archive': 'Real data. The Timing tab holds every published mid-transit time of WASP-12 b the site keeps (public/timing/: Ivshina & Winn 2022 with the times they compiled from the literature, Wang et al. 2024, both from TESS and ground-based papers), each transit once, with the quadratic ephemeris selected. Expect dP/dt near −29 ms/yr with χ²/dof near 1; Wang et al. 2024 give −30.19 ± 0.92 ms/yr (docs/guide/validation.md). The NASA archive’s per-paper reference epochs are left out: they are fits to several transits and pull the result away.',
   'decay': 'Real data. The Timing tab holds 457 mid-transit times of WASP-12 b (Exoplanet Watch, ExoClock and the Exoplanet Transit Database, as compiled in EXOTIC’s sample data), with the quadratic ephemeris selected. χ²/dof is far above 1, so the quoted uncertainty of dP/dt is too small by about the square root of that.',
   'ephemeris': 'Simulated: 40 mid-transit times written as an exercise in EXOTIC’s sample data (they run to 2028; the observatory labels are made up). Points more than 3σ from a first fit are often clipped: remove rows with ✕ to do that.',
   'toi1873': 'Real data. TESS (13 sectors, detrended by EXOTIC, 10-minute bins around every transit) and 37 NEID velocities. b and c are confirmed; d is a candidate with three transits 900.19 d apart, so its period is 900.19 d / N with N = 1, 2, 3, 4 or 7 (the aliases the TESS coverage allows), and N is sampled: the posterior gives each alias its probability. Radius, inclination, period, mid-time and mass of each planet, the limb darkening and the NEID jitter are free; a/R★ follows from Kepler’s law, orbits are circular, crossing or Hill-unstable orbits are excluded. Compare with the published two-planet pyaneti fit in the Methods page’s Reproducibility table.',
@@ -170,6 +172,17 @@ export const EXAMPLES = [
       const letter = sess.planets[0].letter;
       return { ...sess, timing: rows.map((r) => ({ t: Number(r[0]), e: Number(r[1]), kind: 'transit', planet: letter, src: r[2] })), timingOrder: 2, tab: 'timing',
         note: NOTES['decay'] };
+    },
+  },
+  {
+    id: 'decay-archive', note: NOTES['decay-archive'], kinds: ['ephemeris'], title: 'Orbital decay of WASP-12 b from the published times', sub: 'every published mid-transit time, TESS and the literature, each transit once',
+    python: 'esl.find_transit_times("WASP-12 b") then esl.fit_ephemeris(..., order=2)  (python/examples/09_wasp12_decay.py)',
+    async load(get, ctx) {
+      const sess = await ctx.catalogSession('WASP-12 b', ['ephemeris']);
+      const raw = JSON.parse(await get('timing/index.json')), e = readTimingIndex(raw).find('WASP-12 b');
+      const times = timingOf(raw, JSON.parse(await get(`timing/s${e.shard}.json`)), e.name).filter((r) => r.source !== 'nea-ps');
+      const letter = sess.planets[0].letter;
+      return { ...sess, timing: timingRows(times).map((r) => ({ t: r.t, e: r.e, kind: 'transit', planet: letter, src: r.src })), timingOrder: 2, tab: 'timing', note: NOTES['decay-archive'] };
     },
   },
   {

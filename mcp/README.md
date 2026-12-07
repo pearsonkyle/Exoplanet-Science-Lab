@@ -138,6 +138,32 @@ hot Jupiter) is measured in `docs/guide/validation.md`, "Retrieval". A file with
 bins that meet halfway between its wavelengths. Two descriptions of the same data are compared by running both and
 subtracting ln Z.
 
+### Archive radial velocities
+
+`find_radial_velocities` searches every public radial-velocity archive at a planet's host (by `name`, or `ra`, `dec`
+and optionally `pmra`, `pmdec`): Keck/HIRES, HARPS and Lick through VizieR and ESO's TAP service (network), and the
+copies of DACE, CARMENES DR1, Gaia DR4 and the NASA archive's published curves in this checkout's `public/rv/`. The
+search follows the star's proper motion, so fast-moving stars are found, and counts each exposure once when several
+archives publish it (the same code as the page's *Find radial velocities* and Python's `esl.find_radial_velocities`,
+`src/core/rvarchive.js`). It writes the chosen sets (`sets`, `min_points`, `whole`) to a CSV in the workspace,
+with the papers and the archives' credits as comment lines, and returns a table of every set found: points, unique
+points, span, paper. `load: true` loads the file into the session and keeps each set's provenance there (saved with
+the session). An archive that fails is reported as such; the others still count.
+
+`archive_holdings` reads the per-planet tally kept with the site (`public/archive/tally.json`, rebuilt monthly by
+`tools/archive/build_tally.mjs`; `src/core/archivetally.js`): for each catalogue planet, the host's velocities per
+archive (`rv_distinct`, a floor: the largest archive of each instrument; `rv_listed`, every archive added; the span)
+and the planet's published spectra (transmission, emission, points, papers, instruments). Filters `names` (planets or
+hosts, any spacing), `min_rv`, `min_spectra`, `limit` (default 50). It answers offline and is the way to choose a
+batch before `find_radial_velocities` counts each one exactly. `min_times` keeps planets with that many timed transits.
+
+`find_transit_times` reads the site's copy of published mid-transit times (`public/timing/`, rebuilt monthly by
+`tools/timing/build_timing.mjs`; `src/core/timesources.js`): Ivshina & Winn 2022 (TESS and the literature), Wang et
+al. 2024 (TESS), Holczer et al. 2016 (Kepler) and the NASA archive's reference epoch of each paper (left out unless
+`include_papers`). Every time is BJD_TDB; a transit two catalogues measured from the same data, or from the same paper,
+counts once (`whole: true` keeps both). It writes `timing/<planet>.csv` (time, error, source per row; the catalogues and
+papers as # lines) and with `load: true` sets the timing list, so `fit_ephemeris` follows.
+
 ## What differs from the web app
 
 - Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.

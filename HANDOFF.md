@@ -59,7 +59,23 @@ refers to. State as of 2026-11-16, end of the seventh working round.
   one call for hosts in `atmoapi.js` (`retrieveAtmosphere`). Page `/analyze/retrieval/` (`src/retrieval/`: a worker
   of its own that Stop ends, a client both this page and the Atmosphere page's fit use; walk-through
   `docs/guide/retrieval.md`; browser check with scripted dialogues `test/retrieval_check.py`).
-- `rvsources.js`: radial velocities from VizieR (HIRES, HARPS RVBank, Lick).
+- `rvsources.js`: radial velocities from archives, calibrated on load (times to BJD_TDB, one set per zero point): VizieR
+  (HIRES: Butler 2017, Tal-Or 2019, the CLS with APF and Lick; HARPS RVBank 2020 and 2024; Lick: Fischer 2014), ESO's
+  HARPS catalogue (TAP), and bundles kept with the site in `public/rv/<id>/` (DACE, CARMENES DR1, Gaia DR4 epochs, the
+  NASA archive's published curves), built by `tools/rv/build_*.mjs` from `data-src/` (DACE: `tools/dace/clone_dace.py`).
+  `rvunique.js` finds the same exposure in several archives (clock offset measured, then one-to-one pairing) and keeps
+  it once, from the better-ranked reduction. Bundle positions are Gaia DR3 at 2016.0 with proper motions
+  (`tools/rv/gaia_pm.py`); the cone follows each star's track 1990-2035. VizieR and ESO lists are asked along the
+  host's 1990-2030 track too, when the catalogue gives a proper motion (GJ 436: 156 -> 667 unique velocities).
+  `rvarchive.js` (`archiveVelocities`, `pickSets`, `velocityCsv`) is that search as plain JSON for scripts: the
+  page, the MCP tool `find_radial_velocities` and Python's `esl.find_radial_velocities` (batch example
+  `python/examples/08_archive_batch.py`, checks `python/tests/test_archive_rv.py`) share it.
+  `archivetally.js` reads `public/archive/tally.json` (`tools/archive/build_tally.mjs`, monthly): per catalogue planet the
+  host's velocities per archive and the planet's published spectra, for the Search page's *RV obs.* and *Spectra*
+  columns, the MCP tool `archive_holdings` and `esl.archive_holdings`. Plan for more kinds: `docs/ARCHIVE.md`.
+  `timesources.js` (published mid-transit times: Ivshina & Winn 2022, Wang et al. 2024, Holczer et al. 2016, the NASA
+  archive's per-paper epochs; `public/timing/` from `tools/timing/build_timing.mjs`) feeds the Timing tab's Published
+  times, `find_transit_times` (MCP, Python) and the tally's *Times* column.
 - `ephemeris.js`, `periodogram.js`, `ldest.js`, `ldspec.js`, `derive.js`, `catalog.js`, `sources/`, `relations.js`,
   `astro.js`, `observability.js`, `horizon.js`, `data.js` (with time-standard conversion), `pyentry.js`, `pyshim.js`.
 
@@ -87,6 +103,11 @@ Next: a real ZWO run, plate solving in Run, mount and filter-wheel control (Alpa
 
 ## Not verified
 
+- Data repository (`tools/data/README.md`): `sources.mjs` publish and fetch were tested against a local stand-in
+  for GitHub (packing, SHA-256, retry, skip when unchanged, repair of a corrupted file, byte-identical result), and
+  `init_data_repo.sh` against a local bare repository. Nothing has been uploaded to the real data repository yet,
+  and `.github/workflows/archives.yml` has never run on GitHub (it was invalid YAML until 2026-12-06). Still to
+  decide: whether HITRAN CIA, Verner's `phfit2.f` and the PHOENIX spectra may be published (`redistribute: check`).
 - Retrieval page: no conversation with a real language model on its tools (the dialogues in
   `test/retrieval_check.py` are scripted), eclipse and night-side spectra were not driven through the page's
   controls, no published spectrum was fitted, and at a phone's width it was only looked at once (375 px: nothing overflows the
@@ -110,6 +131,11 @@ Next: a real ZWO run, plate solving in Run, mount and filter-wheel control (Alpa
   in Node and pytest only, not with a session exported by a real browser from the photometry page.
 - The assistant with any model other than the owner's gemma4-e4b (vLLM); the MCP server inside a desktop client.
 - `tools/build_esl_catalog.py` with downloads (only `--no-download`).
+- Gaia XP in the SED fit (`src/core/xp.js`): the archive path (DataLink XP_CONTINUOUS, the exact covariance) was never
+  run live: DataLink answered 503 on 2026-12-06. VizieR's path ran live (page, MCP, Python). When DataLink answers, run
+  `node -e "import('./src/core/xp.js').then(async X=>console.log(await X.fetchXp({source_id:'1779546757669063552'},{fetch,sampling:require('./public/stellar/xp_dr3_sampling.json')})))"`
+  and check `covariance: 'exact'` and that the flux equals `test/data/xp/bench_hd209458.tsv`; if DataLink zips the
+  answer or names columns differently, `parseCsvRows` and Python's `gaia_xp` need the change.
 
 **Quest checklist** (Observe → VR, https or localhost): menu readable below the horizon; point at a bright star, the
 name appears, trigger opens its card; thumbstick left/right runs time, up/down changes the star limit, click pauses;
@@ -184,7 +210,7 @@ follows the phone; Android Chrome Passthrough chip.
 `.venv-phase` (starry, jaxoplanet, batman), `.venv-nbody` (REBOUND 5.2.2, TTVFast), `.venv-lk` (lightkurve 2.6, wotan 2.1, patsy, fbpca: TPF and
 light-curve references; downloads cached in ~/.cache/esl-lk), `.venv-terrain` (numpy,
 pyproj, Pillow), `.venv-py` (the Python package and pytest), `.venv-rt` (petitRADTRANS 3.4.0, exo_k, pyfastchem, colour-science, h5py: the atmosphere references and
-the opacity build; set-up in `tools/opacity/README.md`; source files, about 10 GB with the study's, in `data-src/`, ignored), and the owner's conda environment
+the opacity build; set-up in `tools/opacity/README.md`; source files, about 10 GB with the study's, in `data-src/`, ignored), `.venv-dace` (requests: the DACE clone, `tools/dace/README.md`; the copy, about 0.5 GB, in `data-src/dace/`), and the owner's conda environment
 `/Users/kpearson/miniconda3/envs/exotic` (EXOTIC 4.3.1; read only, nothing installed). The JWST test files
 (207 MB) go in `test/data/jwst/` (ignored; URLs in `test/make_spectroscopy_reference.py`). Long headless runs
 should use a built copy (`npx vite build --outDir /tmp/esl-dist`, `python3 -m http.server 8899 -d /tmp/esl-dist`,

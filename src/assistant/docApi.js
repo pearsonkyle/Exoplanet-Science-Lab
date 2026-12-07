@@ -226,9 +226,14 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
       if (first) for (const p of actParams()) if (p.base === 'mplanet' && !freeEntry(p.key)) { const pr = priors()[p.key] || (priors()[p.key] = defaultPrior(p.key)); doc.fit.free.push({ key: p.key, label: p.label, unit: p.unit || '', prior: { ...pr } }); }
       return doc.data.radial_velocity.map((x) => ({ name: x.name, points: x.time.length }));
     },
+    /** Attach provenance to loaded velocity sets by name ({ name: source }), as the page keeps it for archive sets. */
+    setRVSources(map) {
+      for (const r of doc.data.radial_velocity) if (map[r.name]) r.source = { ...map[r.name] };
+      return doc.data.radial_velocity.filter((r) => r.source).map((r) => r.name);
+    },
     setTimings(text) {
       const p = parseTimings(text), L = doc.planets[shown()].letter, first = doc.planets[0].letter;
-      push(); doc.data.timing = [...(doc.data.timing || []).filter((r) => (r.planet || first) !== L || r.kind === 'eclipse'), ...p.rows.map((r) => ({ planet: L, kind: 'transit', time: r.t, err: r.e, source: 'provided' }))];
+      push(); doc.data.timing = [...(doc.data.timing || []).filter((r) => (r.planet || first) !== L || r.kind === 'eclipse'), ...p.rows.map((r) => ({ planet: L, kind: 'transit', time: r.t, err: r.e, source: r.src || 'provided' }))];
       return { times: p.rows.length };
     },
     showPlanet(letter) { const i = doc.planets.findIndex((x) => x.letter === letter); if (i < 0) throw new Error(`no planet ${letter}`); doc.ui = { ...(doc.ui || {}), planet: sfxOf(i) }; },

@@ -101,19 +101,44 @@ function ownChecks(rec) {
   return runChecks(q, { transit: !!rec.v.transit, massProv: /sin/i.test(rec.v.massKind || '') ? 'Msini' : rec.v.massKind ? 'Mass' : '' });
 }
 
-export function renderDetail(el, row, { units, eph = 'best', now = Date.now() / 86400000 + 2440587.5, fetchJson, onClose }) {
+/** What the public archives hold for the planet and its host (src/core/archivetally.js), counted monthly. */
+function archiveBlock(row, a, labels, built) {
+  if (!a) return '';
+  const q = encodeURIComponent(row.name);
+  let h = `<h3>In the archives</h3>`;
+  if (a.rv && a.rv.listed) {
+    const rows = Object.entries(a.rvBy).sort((x, y) => y[1].n - x[1].n).map(([id, r]) => {
+      const yrs = Number.isFinite(r.first) && Number.isFinite(r.last) && r.last > r.first ? `${jdYear(r.first)}–${jdYear(r.last)}` : '';
+      return `<tr><td>${esc(labels[id] || id)}</td><td>${r.n.toLocaleString('en')}</td><td>${yrs}</td><td title="${esc(r.star || '')}">${esc(String(r.star || '').split(' / ')[0])}</td></tr>`;
+    }).join('');
+    h += `<p class="d-note">Radial velocities of ${esc(row.host || 'the host')}: at least <b>${a.rv.distinct.toLocaleString('en')}</b> distinct (${a.rv.listed.toLocaleString('en')} listed by ${a.rv.archives} archive${a.rv.archives > 1 ? 's' : ''}; the same exposure is often in several). <a href="../analyze/?planet=${q}&rv=find">Search and load them</a>, each exposure once.</p>` +
+      `<div class="d-tablewrap"><table class="d-arch"><thead><tr><th>Archive</th><th>Velocities</th><th>Years</th><th>Listed as</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  } else h += `<p class="d-note">No radial velocities of ${esc(row.host || 'the host')} in the archives searched.</p>`;
+  if (a.tt) {
+    const by = Object.entries(a.tt.by).map(([k, n]) => `${esc(labels['times:' + k] || k)} ${n.toLocaleString('en')}`).join(', ');
+    h += `<p class="d-note">Mid-transit times: <b>${a.tt.unique.toLocaleString('en')}</b> transits with a published time${a.tt.tess != null ? ` (TESS ${a.tt.tess.toLocaleString('en')}, Kepler ${a.tt.kepler.toLocaleString('en')}, literature ${a.tt.literature.toLocaleString('en')}${a.tt.papers ? `; and ${a.tt.papers} papers’ reference epochs` : ''})` : ''}, ${jdYear(a.tt.first)}–${jdYear(a.tt.last)} (${a.tt.listed.toLocaleString('en')} listed: ${by}). <a href="../analyze/?planet=${q}&tt=find">Load them on the Timing tab</a>.</p>`;
+  }
+  if (a.sp) {
+    h += `<p class="d-note">Published spectra: <b>${a.sp.transmission}</b> transmission, <b>${a.sp.emission}</b> emission${a.sp.other ? `, ${a.sp.other} other` : ''} (${a.sp.points.toLocaleString('en')} points, ${a.sp.papers} paper${a.sp.papers > 1 ? 's' : ''}): ${esc(a.sp.instruments.join(', '))}. <a href="https://exoplanetarchive.ipac.caltech.edu/cgi-bin/atmospheres/nph-firefly?atmospheres" target="_blank" rel="noopener">NASA archive's atmospheric spectroscopy</a></p>`;
+  }
+  return h + (built ? `<p class="d-note small">Counted ${esc(built)}; recounted monthly.</p>` : '');
+}
+const jdYear = (jd) => Math.floor(2000 + (jd - 2451544.5) / 365.25);
+
+export function renderDetail(el, row, { units, eph = 'best', now = Date.now() / 86400000 + 2440587.5, fetchJson, onClose, archive = null, archiveLabels = {}, archiveBuilt = null }) {
   const q = encodeURIComponent(row.name), m = row.match;
   const pos = Number.isFinite(row.v.ra) && Number.isFinite(row.v.dec) ? `${hms(row.v.ra)} ${dms(row.v.dec)} (J2000, ${esc(label(row.src.ra))})` : 'no coordinates';
   const names = row.cats.map((c) => `<span class="tag ${c}">${SOURCES.find((s) => s.id === c).short}</span> <a href="${esc(SOURCES.find((s) => s.id === c).planetUrl(row.recs[c]))}" target="_blank" rel="noopener">${esc(row.recs[c].name)}</a>`).join(' · ');
   const used = [...new Set(Object.values(row.est).map((e) => e.rel))];
   let html = `<div class="d-head"><h2>${esc(row.name)}</h2><button class="d-close" type="button" aria-label="Close details">✕</button></div>` +
     `<div class="d-sub">${esc(row.v.status || '')}${row.v.method ? ' · ' + esc(row.v.method) : ''}${row.v.year ? ' · ' + row.v.year : ''}${row.v.facility ? ' · ' + esc(row.v.facility) : ''}<br>${row.host ? 'Host ' + esc(row.host) + (row.v.sptype ? ' (' + esc(row.v.sptype) + ')' : '') + ' · ' : ''}${pos}<br>${names}</div>` +
-    `<div class="d-links"><a class="btn primary" href="../analyze/?planet=${q}">Analyze</a><a class="btn" href="../plan/?planet=${q}">Plan</a><a class="btn" href="${esc(skyLink(row))}" title="The Observe page with this star marked, its card open and the view turned to it">Sky view</a></div>`;
+    `<div class="d-links"><a class="btn primary" href="../analyze/?planet=${q}">Analyze</a><a class="btn" href="../analyze/?planet=${q}&rv=find" title="Open the planet in the analyzer and search every public radial-velocity archive at its star (HIRES, HARPS, Lick, DACE, CARMENES, Gaia DR4, published curves); each exposure counted once">Radial velocities</a><a class="btn" href="../plan/?planet=${q}">Plan</a><a class="btn" href="${esc(skyLink(row))}" title="The Observe page with this star marked, its card open and the view turned to it">Sky view</a></div>`;
   if (m) {
     html += `<p class="d-note">Matched between catalogues ${m.stage === 'name' ? 'by name' : m.stage === 'alias' ? 'by an alternate name' : m.stage === 'host+letter' ? 'by host name and planet letter' : 'by position and period (no name agrees)'}` +
       `${Number.isFinite(m.sep) ? `; positions ${m.sep < 1 / 60 ? (m.sep * 3600).toFixed(1) + '″' : m.sep < 1 ? (m.sep * 60).toFixed(1) + '′' : m.sep.toFixed(1) + '°'} apart` : ''}${Number.isFinite(m.dper) ? `; periods differ by ${m.dper < 1e-6 ? 'less than 1 ppm' : (100 * m.dper).toPrecision(2) + '%'}` : ''}.</p>`;
     for (const f of m.flags) html += `<div class="d-flag">${esc(f)}</div>`;
   }
+  html += archiveBlock(row, archive, archiveLabels, archiveBuilt);
   if (row.diff.tmid) html += `<div class="d-flag">Mid-transit times: the archive ephemeris propagated ${Math.abs(row.diff.tmid.epochs)} orbits to exoplanet.eu's epoch misses it by ${row.diff.tmid.minutes.toFixed(0)} min${row.diff.tmid.nsigma ? ` (${row.diff.tmid.nsigma.toFixed(1)} σ)` : ''}.</div>`;
   html += `<h3>Values${row.cats.length > 1 ? ': NASA archive and exoplanet.eu' : ''}</h3>` + (row.cats.length > 1 ? '<p class="d-note">Each catalogue\'s own value ± its error. ≠ marks a difference beyond 3σ of the combined errors (and beyond a size floor); the highlighted cell is the one the table shows.</p>' : '') + compareTable(row, units, now) + ephTable(row, eph, now);
   if (used.length) html += '<h3>Relations used for the estimates</h3><ul class="d-cite">' + used.map((id) => { const R = RELATIONS[id]; return `<li><b>${esc(R.name)}</b>. ${esc(R.cite)}. ${esc(R.formula)}. Valid: ${esc(R.valid)}.</li>`; }).join('') + '</ul>';

@@ -103,6 +103,13 @@ export const EXPLAIN = {
     physics: ['The anomaly is the velocity of the light the planet hides, weighted by limb darkening.', 'Highly eccentric planets like this one are thought to have been pushed onto tilted orbits by a distant companion.'],
     more: 'rm',
   },
+  'decay-archive': {
+    see: 'Every published mid-transit time of WASP-12 b, from TESS and fourteen years of papers, each transit counted once. A constant period would put them on a straight line; they curve.',
+    try: [{ label: 'The O − C diagram', does: 'Each time minus the linear prediction, coloured by catalogue: the curvature is the orbit shrinking.', run: (api) => tab(api, 'timing') }],
+    read: 'The quadratic ephemeris’s dP/dt is the decay rate; it agrees with Wang et al. 2024 (−30.2 ± 0.9 ms/yr). χ²/dof near 1 says the published error bars are about right. Tick “include papers’ reference epochs” under Published times to see why those are left out: χ² triples.',
+    physics: ['A planet so close to its star raises a tidal bulge; the lag of that bulge slowly takes angular momentum from the orbit.', 'The same TESS transit measured by two teams is one measurement: counting it twice would shrink the error bars without new information.'],
+    more: 'timing',
+  },
   decay: {
     see: 'Fifteen years of mid-transit times of WASP-12 b. A constant period would make them fall on a straight line; they curve.',
     try: [

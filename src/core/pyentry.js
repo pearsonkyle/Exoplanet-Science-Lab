@@ -360,7 +360,16 @@ export function createApi({ modules, tables = {}, stamp = {} }) {
     starLoaded: () => !!atmo.star,
     starLoad(b64) { atmo.star = modules.stellarspec.parseStellar(fromBase64(b64)); return true; },
     starBands: () => Object.entries(modules.passbands.PASSBANDS).map(([name, b]) => ({ name, survey: b.survey, system: b.system, zp: b.zp })),
-    starFit(obs, opts = {}) { if (!atmo.star) throw new Error('the stellar spectra are not loaded'); const { samples, ...r } = modules.sed.fitSed(atmo.star, obs, opts); return plain(r); },
+    /** Gaia XP (src/core/xp.js): xpLoad(the table of stellar/xp_dr3_sampling.json) once; then starFit's opts.xpRow, the Gaia archive's
+     * xp_continuous_mean_spectrum row of the star, becomes opts.xp with its exact covariance (opts.xp: a sampled spectrum as it is). */
+    xpLoaded: () => !!atmo.xpSampling,
+    xpLoad(sampling) { atmo.xpSampling = sampling; return true; },
+    starFit(obs, opts = {}) {
+      if (!atmo.star) throw new Error('the stellar spectra are not loaded');
+      const o = { ...opts };
+      if (o.xpRow) { if (!atmo.xpSampling) throw new Error('the XP sampling table is not loaded (xpLoad)'); o.xp = { source_id: String(o.xpRow.source_id), ...modules.xp.xpFromContinuous(atmo.xpSampling, o.xpRow) }; delete o.xpRow; }
+      const { samples, ...r } = modules.sed.fitSed(atmo.star, obs, o); return plain(r);
+    },
 
     /** Call any export of any core module: invoke('kepler.eventTimes', [params]). Typed arrays come back as lists. */
     invoke(path, args = []) { const f = resolvePath(path); return typeof f === 'function' ? f(...args) : f; },
@@ -402,13 +411,23 @@ export function createApi({ modules, tables = {}, stamp = {} }) {
       if (!L || !L.rows || !L.rows.length) return null;
       const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows, use = opts.use || 'all';
       const system = systemFromRows(rows, { use });
-      return { host: L.host, planet: L.planet, planets: L.planets, snapshot: L.snapshot || index.date, system: plain(system), session: sessionFromCatalog(system, L.snapshot || index.date) };
+      return { host: L.host, planet: L.planet, planets: L.planets, ra: L.system && Number.isFinite(L.system.ra) ? L.system.ra : null, dec: L.system && Number.isFinite(L.system.dec) ? L.system.dec : null, pmra: L.system && Number.isFinite(L.system.sy_pmra) ? L.system.sy_pmra : null, pmdec: L.system && Number.isFinite(L.system.sy_pmdec) ? L.system.sy_pmdec : null, snapshot: L.snapshot || index.date, system: plain(system), session: sessionFromCatalog(system, L.snapshot || index.date) };
     },
     /** Names in the catalogue that match a query (autocomplete). */
     async search(ctx, query, opts = {}) {
       const key = opts.key || 'default';
       if (!jobs.lookup.index.has(key)) jobs.lookup.index.set(key, await loadIndex(ctx.fetchJson));
       return searchNames(jobs.lookup.index.get(key), query, opts.limit || 12);
+    },
+    /**
+     * Radial velocities of the archives at (ra, dec): src/core/rvarchive.js archiveVelocities. The host fetches: every
+     * request is a URL (VizieR, ESO TAP) or 'site:<path>' (the site's bundles, rv/<id>/...); it answers with the text as a
+     * JSON string. opts: { ra, dec, pmra, pmdec, radius, sources, bundles = true }.
+     */
+    async findRV(ctx, opts = {}) {
+      const { archiveVelocities } = modules.rvarchive;
+      return archiveVelocities({ ra: opts.ra, dec: opts.dec, pmra: opts.pmra ?? null, pmdec: opts.pmdec ?? null, radius: opts.radius ?? 10, sources: opts.sources || null, retryWait: 0,
+        fetchText: (u) => ctx.fetchJson(u), fetchSite: opts.bundles === false ? null : (p) => ctx.fetchJson('site:' + p) });
     },
     /** Any export of any core module that returns a promise or takes a fetch function: the string "$fetchJson" in args is replaced by one. */
     async invoke(ctx, path, args = []) { const f = resolvePath(path); return f(...args.map((a) => (a === '$fetchJson' ? ctx.fetchJson : a))); },

@@ -1,0 +1,40 @@
+#
+#   VizieR Astronomical Server vizier.cfa.harvard.edu
+#    Date: 2026-12-06T16:33:21 [V7.6.1]
+#   In case of problem, please report to:	cds-question@unistra.fr
+#
+#
+#Coosys	J2000:	eq_FK5 J2000
+#INFO	service_protocol=ASU	  IVOID of the protocol through which the data was retrieved
+#INFO	request_date=2026-12-06T16:33:21	  Query execution date
+#INFO	request=https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J%2FA%2BA%2F683%2FA125%2Ftable1&-c=344.367540%20%2B20.769096&-c.rs=10&-out=Target&-out.add=_r&-sort=_r	  Full request URL
+#INFO	contact=cds-question@unistra.fr	  Email or URL to contact publisher
+#INFO	server_software=VizieR/7.6.1	  Software version
+#INFO	publisher=CDS	  Data centre that produced the VOTable
+#INFO	MaxTuples=50000	
+#INFO	-c=344.367540+20.769096,rs=10.	
+#Constraint -sort=_r
+
+#RESOURCE=yCat_36830125
+#Name: J/A+A/683/A125
+#Title: HARPS radial velocity database (Perdelwitz+, 2024)
+#INFO	ivoid=ivo://cds.vizier/j/a+a/683/a125	    IVOID of underlying data collection
+#INFO	data_ivoid=ivo://cds.vizier/j/a+a/683/a125	    IVOID of underlying data collection
+#INFO	creator=Perdelwitz V.	    First author or institution
+#INFO	cites=bibcode:2024A&A...683A.125P	    Article or Data origin sources
+#INFO	journal=A&A	    Journal name
+#INFO	original_date=2024	    Year of the article publication
+#INFO	reference_url=https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/683/A125	    Dataset landing page
+#INFO	citation=doi:10.26093/cds/vizier.36830125	    Dataset identifier that can be used for citation
+#INFO	publication_date=2026-04-20	    Date of first publication in the data centre
+#INFO	rights_uri=https://cds.unistra.fr/vizier-org/licences_vizier.html	    Licence URI
+#Table	J_A_A_683_A125_table1:
+#Name: J/A+A/683/A125/table1
+#Title: Stellar Parameters
+#Column	_r	(F6.3)	Distance from center (344.36754000000+20.76909600000)[FK5/J2000]	[ucd=pos.angDistance]
+#Column	Target	(a14)	Target name	[ucd=meta.id;meta.main]
+_r	Target
+arcsec	
+------	--------------
+ 3.350	GJ882
+

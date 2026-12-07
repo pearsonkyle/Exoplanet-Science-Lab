@@ -14,12 +14,17 @@
 // What photometry does and does not constrain: theta and Teff well (given A_V); log g and [Fe/H] hardly at all, so
 // give them priors when a spectroscopic value exists; A_V is degenerate with Teff for hot stars. One grid of models
 // only: no averaging over several grids as AstroARIADNE does (Vines & Jenkins 2022).
+// A Gaia XP spectrum (src/core/xp.js) can be added: the model at the observer, smoothed to XP's resolution, against
+// its 2 nm samples, with the covariance of xp.js and one more sampled parameter, the amplitude of XP's calibration
+// systematics (which also takes up the mismatch of the model atmospheres); the spectrum's points are not given the
+// magnitudes' excess scatter.
 import { MiniNest } from './nested.js';
 import { stellarFlux, bolometric, tailShape } from './stellarspec.js';
 import { extinctionF99 } from './extinction.js';
 import { planckSI } from './phasecurve.js';
 import { PASSBANDS } from './passbands.js';
 import { C } from './derive.js';
+import { xpOperator, xpPoints, prepareXp, xpLogLike } from './xp.js';
 
 const C_UM = 2.99792458e14, MAS = Math.PI / 180 / 3600 / 1000, PC = 3.0856775814913673e16, RSUN = C.Rsun, LSUN = 3.828e26;   // the solar radius is the site's one value (derive.js); L_sun is the IAU 2015 nominal, as relations.js
 const TAIL = 48, TAIL_END = 40;   // bins added beyond the grid, to 40 micron (WISE W4 ends near 28)
@@ -81,20 +86,25 @@ const gauss = (u) => {   // inverse normal CDF (Acklam), |error| < 1.2e-9
  *   priors: { plx: [mas, err] (optional; without it only theta is found, not the radius),
  *             teff: [lo, hi] (the grid's range), logg: [value, sigma] | null (uniform over the grid),
  *             feh: [value, sigma] | null (uniform over the grid), avMax (0.2 mag; 0 fixes A_V = 0) }
- *   { rv = 3.1, floor = 0.02 (mag, added in quadrature to every error), nlive = 300, seed = 42, maxCalls = 4e5 }
+ *   { rv = 3.1, floor = 0.02 (mag, added in quadrature to every error), nlive = 300, seed = 42, maxCalls = 4e5,
+ *     xp: a Gaia XP sampled spectrum { wl [nm], flux, err [W m^-2 nm^-1], cov? (n*n, exact; else the errors), source_id? },
+ *     xpRange: [360, 1000] nm (for G < 8 the RP side stops at 850 nm; G is the obs band "Gaia G" when there is one) }
  * Returns { parameters: { teff, logg, feh, theta_mas, av, scatter_mag, plx_mas?, rstar?, lum?, dist_pc?, fbol }: each
  *           { median, lo, hi } (16th and 84th percentiles) and best,
  *           bands: [{ band, pivot, mag, err, model, residual }] at the best point, chi2 (with the fitted scatter),
  *           spectrum: { wl, flux [W m^-2 micron^-1 at the observer] } at the best point,
  *           logZ, converged, ncalls, warnings, sampler: { logZ, logZerr, ess, niter, ncalls, nlive, insertionP, efficiency, stopReason },
  *           posterior: { ndim, n, samples, weights, names, labels } in the quantities of `parameters` (for drawCorner),
- *           samples: { names, values: Float64Array(n * k), weights } as sampled }.
+ *           samples: { names, values: Float64Array(n * k), weights } as sampled,
+ *           xp (when one was given): { source_id, wl, flux, err, model (at the best point), used (indices of the points fitted), chi2, n, range } }.
  */
-export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive = 300, seed = 42, maxCalls = 4e5 } = {}) {
+export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive = 300, seed = 42, maxCalls = 4e5, xp = null, xpRange = [360, 1000] } = {}) {
   if (!obs || obs.length < 3) throw new Error('an SED fit needs at least three magnitudes');
   for (const o of obs) if (!Number.isFinite(o.mag) || !(o.err >= 0)) throw new Error(`${o.band}: a magnitude and its error are needed`);
   const P = prepareSed(grid, obs, { rv }), g = grid, tR = priors.teff || [g.teff[0], g.teff[g.teff.length - 1]], avMax = priors.avMax ?? 0.2, plx = priors.plx || null;
-  const names = ['teff', 'logg', 'feh', 'logtheta', 'av', 'lnscatter', ...(plx ? ['plx'] : [])], d = names.length, m = new Float64Array(obs.length);
+  const gmag = obs.find((o) => o.band === 'Gaia G' && o.use !== false)?.mag ?? null, XPd = xp ? prepareXp(xp, xpPoints(xp, { range: xpRange, gmag })) : null, XPop = xp ? xpOperator(P.edges, xp.wl) : null, xm = xp ? new Float64Array(xp.wl.length) : null;
+  if (XPd && XPd.m < 20) throw new Error(`only ${XPd.m} points of the XP spectrum lie in ${xpRange[0]}-${xpRange[1]} nm`);
+  const names = ['teff', 'logg', 'feh', 'logtheta', 'av', 'lnscatter', ...(plx ? ['plx'] : []), ...(xp ? ['lnxpsys'] : [])], d = names.length, m = new Float64Array(obs.length), jx = d - 1;
   // a first guess of theta from the reddest band, to centre its prior (six decades wide)
   const guess = sedMagnitudes(P, { teff: 0.5 * (tR[0] + tR[1]), theta: 1 }).mags, jr = obs.reduce((b, o, j) => (P.bands[j].band.pivot > P.bands[b].band.pivot ? j : b), 0), lt0 = 0.2 * (guess[jr] - obs[jr].mag);
   const transform = (u, t) => {
@@ -103,10 +113,12 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
     t[2] = priors.feh ? Math.min(g.feh[g.feh.length - 1], Math.max(g.feh[0], priors.feh[0] + priors.feh[1] * gauss(u[2]))) : g.feh[0] + u[2] * (g.feh[g.feh.length - 1] - g.feh[0]);
     t[3] = lt0 - 1 + 2 * u[3]; t[4] = avMax * u[4]; t[5] = Math.log(1e-3) + u[5] * Math.log(0.5 / 1e-3);
     if (plx) t[6] = Math.max(1e-6, plx[0] + plx[1] * gauss(u[6]));
+    if (xp) t[jx] = Math.log(0.003) + u[jx] * Math.log(0.3 / 0.003);   // log-uniform, 0.3 % to 30 % (CALSPEC standards: 1.8 %)
   };
   const loglike = (t) => {
-    sedMagnitudes(P, { teff: t[0], logg: t[1], feh: t[2], theta: Math.pow(10, t[3]), av: t[4] }, m); const s2 = Math.exp(2 * t[5]); let L = 0;
+    const at = sedMagnitudes(P, { teff: t[0], logg: t[1], feh: t[2], theta: Math.pow(10, t[3]), av: t[4] }, m), s2 = Math.exp(2 * t[5]); let L = 0;
     for (let j = 0; j < obs.length; j++) { const v = obs[j].err ** 2 + floor * floor + s2, r = obs[j].mag - m[j]; L -= 0.5 * (r * r / v + Math.log(2 * Math.PI * v)); }
+    if (xp) L += xpLogLike(XPd, XPop.apply(at.flux, xm), Math.exp(t[jx])).logL;
     return Number.isFinite(L) ? L : -1e300;
   };
   const ns = new MiniNest({ ndim: d, loglike, transform, nlive, seed, maxCalls, names });
@@ -117,7 +129,7 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
   const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0; const q = [0.16, 0.5, 0.84], out = []; let k = 0; for (const i of idx) { c += res.weights[i]; while (k < 3 && c >= q[k]) { out.push(v[i]); k++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
   const fbolOf = (t) => bolometric(stellarFlux(g, { teff: t[0], logg: t[1], feh: t[2] }), t[0]) * (0.5 * Math.pow(10, t[3]) * MAS) ** 2;
   const fb = new Float64Array(n); { let last = null, lastV = 0; for (let i = 0; i < n; i++) { const t = res.samples.subarray(i * d, i * d + d); if (res.weights[i] < 1e-9 && last != null) { fb[i] = lastV; continue; } fb[i] = lastV = fbolOf(t); last = i; } }
-  const defs = { teff: [(t) => t[0], best[0]], logg: [(t) => t[1], best[1]], feh: [(t) => t[2], best[2]], theta_mas: [(t) => Math.pow(10, t[3]), Math.pow(10, best[3])], av: [(t) => t[4], best[4]], scatter_mag: [(t) => Math.exp(t[5]), Math.exp(best[5])] };
+  const defs = { teff: [(t) => t[0], best[0]], logg: [(t) => t[1], best[1]], feh: [(t) => t[2], best[2]], theta_mas: [(t) => Math.pow(10, t[3]), Math.pow(10, best[3])], av: [(t) => t[4], best[4]], scatter_mag: [(t) => Math.exp(t[5]), Math.exp(best[5])], ...(xp ? { xp_sys: [(t) => Math.exp(t[jx]), Math.exp(best[jx])] } : {}) };
   const parameters = {}; for (const [k, [f, b]] of Object.entries(defs)) { const [lo, median, hi] = quant(col(f)); parameters[k] = { median, lo, hi, best: b }; }
   { const [lo, median, hi] = quant(fb); parameters.fbol = { median, lo, hi, best: fbolOf(best) }; }
   if (plx) {
@@ -130,25 +142,30 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
   const bands = obs.map((o, j) => { const r = o.mag - at.mags[j]; chi2 += (r * r) / (o.err ** 2 + floor * floor + s2); return { band: o.band, pivot: P.bands[j].band.pivot, mag: o.mag, err: o.err, model: at.mags[j], residual: r }; });
   // the posterior in the quantities one reads (not the sampled logs), for corner plots and tables: one row per sample
   const cols = [['teff', 'Teff (K)', (t) => t[0]], ['theta_mas', 'θ (mas)', (t) => Math.pow(10, t[3])], ...(plx ? [['rstar', 'R (R☉)', (t) => (0.5 * Math.pow(10, t[3]) * MAS * (1000 / t[6]) * PC) / RSUN], ['lum', 'L (L☉)', null]] : []),
-    ...(avMax > 0 ? [['av', 'A_V (mag)', (t) => t[4]]] : []), ['logg', 'log g', (t) => t[1]], ['feh', '[Fe/H]', (t) => t[2]], ['scatter_mag', 'scatter (mag)', (t) => Math.exp(t[5])]];
+    ...(avMax > 0 ? [['av', 'A_V (mag)', (t) => t[4]]] : []), ['logg', 'log g', (t) => t[1]], ['feh', '[Fe/H]', (t) => t[2]], ['scatter_mag', 'scatter (mag)', (t) => Math.exp(t[5])], ...(xp ? [['xp_sys', 'XP systematics', (t) => Math.exp(t[jx])]] : [])];
   const pv = new Float64Array(n * cols.length);
   for (let i = 0; i < n; i++) { const t = res.samples.subarray(i * d, i * d + d); cols.forEach(([, , f], c) => { pv[i * cols.length + c] = f ? f(t) : (4 * Math.PI * ((1000 / t[6]) * PC) ** 2 * fb[i]) / LSUN; }); }
   const posterior = { ndim: cols.length, n, samples: pv, weights: res.weights, names: cols.map((c) => c[0]), labels: cols.map((c) => c[1]) };
   const sampler = { logZ: res.logZ, logZerr: res.logZerr, ess: res.ess, niter: res.niter, ncalls: res.ncalls, nlive: res.nlive, insertionP: res.insertionP, efficiency: res.efficiency, stopReason: res.stopReason, converged: res.converged, method: res.mode };
   const warnings = [...(res.warnings || [])];
   for (const [k, a] of [['teff', tR]]) if (parameters[k].median - a[0] < 0.02 * (a[1] - a[0]) || a[1] - parameters[k].median < 0.02 * (a[1] - a[0])) warnings.push('The temperature sits at the edge of the model grid: the star may lie outside it.');
+  let xpOut; if (xp) {
+    const model = Array.from(XPop.apply(at.flux, xm)), r = xpLogLike(XPd, Float64Array.from(model), Math.exp(best[jx]));
+    xpOut = { source_id: xp.source_id ?? null, wl: Array.from(xp.wl), flux: Array.from(xp.flux), err: Array.from(xp.err), model, used: Array.from(XPd.idx), chi2: r.chi2, n: XPd.m, range: [xp.wl[XPd.idx[0]], xp.wl[XPd.idx[XPd.m - 1]]] };
+    if (parameters.xp_sys.median > 0.06) warnings.push(`The XP spectrum departs from the model by about ${(100 * parameters.xp_sys.median).toFixed(0)} % (Gaia's calibration alone: about 2 %): the model atmospheres may not fit this star, or the spectrum is blended or the star variable.`);
+  }
   if (parameters.scatter_mag.median > 0.1) warnings.push(`The magnitudes scatter by ${parameters.scatter_mag.median.toFixed(2)} mag about the model, more than photometry should: a band may be saturated, blended or variable, or the star is not a single photosphere.`);
-  return { parameters, bands, chi2, spectrum: { wl: Array.from(P.wl), flux: Array.from(at.flux) }, logZ: res.logZ, logZerr: res.logZerr, converged: res.converged, ncalls: res.ncalls, warnings, sampler, posterior, samples: { names, values: res.samples, weights: res.weights } };
+  return { parameters, bands, chi2, spectrum: { wl: Array.from(P.wl), flux: Array.from(at.flux) }, logZ: res.logZ, logZerr: res.logZerr, converged: res.converged, ncalls: res.ncalls, warnings, sampler, posterior, samples: { names, values: res.samples, weights: res.weights }, ...(xp ? { xp: xpOut } : {}) };
 }
 
-const TEX_ROWS = [['teff', '$T_{\\rm eff}$', 'K', 0], ['theta_mas', '$\\theta$', 'mas', 4], ['rstar', '$R_\\star$', '$R_\\odot$', 3], ['lum', '$L_\\star$', '$L_\\odot$', 3], ['fbol', '$F_{\\rm bol}$', 'W\\,m$^{-2}$', -1], ['dist_pc', '$d$', 'pc', 2], ['av', '$A_V$', 'mag', 3], ['logg', '$\\log g$', 'cgs', 2], ['feh', '[Fe/H]', 'dex', 2], ['scatter_mag', 'excess scatter', 'mag', 3]];
+const TEX_ROWS = [['teff', '$T_{\\rm eff}$', 'K', 0], ['theta_mas', '$\\theta$', 'mas', 4], ['rstar', '$R_\\star$', '$R_\\odot$', 3], ['lum', '$L_\\star$', '$L_\\odot$', 3], ['fbol', '$F_{\\rm bol}$', 'W\\,m$^{-2}$', -1], ['dist_pc', '$d$', 'pc', 2], ['av', '$A_V$', 'mag', 3], ['logg', '$\\log g$', 'cgs', 2], ['feh', '[Fe/H]', 'dex', 2], ['scatter_mag', 'excess scatter', 'mag', 3], ['xp_sys', 'XP systematics', 'fraction', 3]];
 /**
  * The result of fitSed as LaTeX: a table of the parameters (median, +, -, prior) and one of the magnitudes with the
  * model's. priors: as given to fitSed. Returns a string with two table environments.
  */
 export function sedLatex(result, name = 'the star', priors = {}) {
-  const p = result.parameters, s = result.sampler || {}, esc = (t) => String(t).replace(/([&%_#])/g, '\\$1');
-  const prior = (k) => (k === 'logg' ? (priors.logg ? `$\\mathcal{N}(${priors.logg[0]}, ${priors.logg[1]})$` : 'uniform over the grid') : k === 'feh' ? (priors.feh ? `$\\mathcal{N}(${priors.feh[0]}, ${priors.feh[1]})$` : 'uniform over the grid') : k === 'av' ? `$\\mathcal{U}(0, ${priors.avMax})$` : ['rstar', 'lum', 'dist_pc', 'fbol'].includes(k) ? 'derived' : k === 'teff' ? 'uniform' : k === 'theta_mas' || k === 'scatter_mag' ? 'log-uniform' : '');
+  const p = result.parameters, s = result.sampler || {}, esc = (t) => String(t).replace(/[\\&%_#]/g, (c) => (c === '\\' ? '\\textbackslash{}' : '\\' + c));
+  const prior = (k) => (k === 'logg' ? (priors.logg ? `$\\mathcal{N}(${priors.logg[0]}, ${priors.logg[1]})$` : 'uniform over the grid') : k === 'feh' ? (priors.feh ? `$\\mathcal{N}(${priors.feh[0]}, ${priors.feh[1]})$` : 'uniform over the grid') : k === 'av' ? `$\\mathcal{U}(0, ${priors.avMax})$` : ['rstar', 'lum', 'dist_pc', 'fbol'].includes(k) ? 'derived' : k === 'teff' ? 'uniform' : k === 'theta_mas' || k === 'scatter_mag' ? 'log-uniform' : k === 'xp_sys' ? 'log-uniform, 0.003 to 0.3' : '');
   const rows = TEX_ROWS.filter(([k]) => p[k] && !(k === 'av' && !(priors.avMax > 0))).map(([k, sym, unit, d]) => {
     const v = p[k], e = d < 0 ? Math.floor(Math.log10(v.median)) : 0, f = 10 ** e, dg = d < 0 ? 3 : d;
     const num = `${(v.median / f).toFixed(dg)}^{+${((v.hi - v.median) / f).toFixed(dg)}}_{-${((v.median - v.lo) / f).toFixed(dg)}}`;
@@ -156,8 +173,9 @@ export function sedLatex(result, name = 'the star', priors = {}) {
   });
   const bands = result.bands.map((b) => `${esc(b.band)} & ${b.pivot.toFixed(3)} & $${b.mag.toFixed(3)} \\pm ${b.err.toFixed(3)}$ & ${b.model.toFixed(3)} & $${b.residual >= 0 ? '+' : ''}${b.residual.toFixed(3)}$ \\\\`);
   const lnz = Number.isFinite(s.logZ) ? `$\\ln Z = ${s.logZ.toFixed(2)} \\pm ${(s.logZerr ?? 0).toFixed(2)}$, ` : '';
+  const xpNote = result.xp ? `; and the Gaia DR3 XP spectrum${result.xp.source_id ? ` of source ${result.xp.source_id}` : ''}, ${result.xp.n} points from ${result.xp.range[0]} to ${result.xp.range[1]} nm, against the model smoothed to its resolution, with correlated calibration systematics of fitted amplitude` : '';
   return [`% ${name}: spectral energy distribution fit, Exoplanet Science Lab`, '\\begin{table}', '\\centering',
-    `\\caption{Stellar parameters of ${esc(name)} from its spectral energy distribution (PHOENIX-ACES models; median and 16th--84th percentiles; nested sampling, ${lnz}${result.bands.length} magnitudes, $\\chi^2 = ${result.chi2.toFixed(1)}$).}`,
+    `\\caption{Stellar parameters of ${esc(name)} from its spectral energy distribution (PHOENIX-ACES models; median and 16th--84th percentiles; nested sampling, ${lnz}${result.bands.length} magnitudes, $\\chi^2 = ${result.chi2.toFixed(1)}$${xpNote}).}`,
     '\\begin{tabular}{lcc}', '\\hline', 'Parameter & Value & Prior \\\\', '\\hline', ...rows, '\\hline', '\\end{tabular}', '\\end{table}', '',
     '\\begin{table}', '\\centering', `\\caption{Photometry of ${esc(name)} and the best-fitting model.}`, '\\begin{tabular}{lcccc}', '\\hline',
     'Band & $\\lambda_{\\rm pivot}$ ($\\mu$m) & Observed (mag) & Model (mag) & O$-$C (mag) \\\\', '\\hline', ...bands, '\\hline', '\\end{tabular}', '\\end{table}', ''].join('\n');

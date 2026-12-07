@@ -107,6 +107,22 @@ class Engine:
                 self._spectral = True
 
 
+def _fetch_all(fetch: Optional[FetchFn], names: List[str]) -> List[Any]:
+    """[(True, text) or (False, message)] for each name, fetched in parallel threads when there are several."""
+    def one(name: str) -> Any:
+        try:
+            if fetch is None:
+                raise RuntimeError("this call cannot read files")
+            return True, fetch(name)
+        except Exception as exc:  # noqa: BLE001 - reported to the core
+            return False, exc
+    if len(names) < 2:
+        return [one(n) for n in names]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(16, len(names))) as pool:
+        return list(pool.map(one, names))
+
+
 class _Embedded(Engine):
     """An engine inside this process, without an event loop: jobs advance one slice per poll."""
 
@@ -132,13 +148,12 @@ class _Embedded(Engine):
                     msg = json.loads(self._fn("ESL.poll", job))
                     if "error" in msg and "done" not in msg:
                         raise CoreError(msg["error"])
-                    for req in msg["requests"]:
-                        try:
-                            if fetch is None:
-                                raise RuntimeError("this call cannot read files")
-                            self._fn("ESL.resolve", req["id"], fetch(req["name"]))
-                        except Exception as exc:  # the core turns it into its own error
-                            self._fn("ESL.reject", req["id"], f"{req['name']}: {exc}")
+                    # several requests at once (an archive search asks a dozen services): fetch them in parallel
+                    for req, (ok, val) in zip(msg["requests"], _fetch_all(fetch, [r["name"] for r in msg["requests"]])):
+                        if ok:
+                            self._fn("ESL.resolve", req["id"], val)
+                        else:  # the core turns it into its own error
+                            self._fn("ESL.reject", req["id"], f"{req['name']}: {val}")
                     if on_progress:
                         for p in msg["progress"]:
                             on_progress(p)

@@ -150,6 +150,7 @@ table.res.rvarch tr.sec td { white-space: normal; letter-spacing: .06em; line-he
 table.res.rvarch tr.sec a { text-transform: none; letter-spacing: 0; }
 table.res .rvsrc { color: var(--faint); font-size: 10px; }
 .rvfind { margin: 4px 0 8px; }
+.rvfind .rvsum { margin: 10px 0 6px; font-size: 13px; color: var(--text); }
 .lbl.hz { color: #8ff0b8cc; }
 /* Look ▸ Data along the orbit: what the dots on the orbit are, above the playback bar on the right */
 .cov-legend { position: absolute; right: 12px; bottom: 58px; display: flex; flex-direction: column; gap: 3px; padding: 6px 9px; border-radius: 6px; background: #000a; font: 11px var(--mono); color: #dbe7f3; text-shadow: 0 0 3px #000; }

@@ -108,3 +108,11 @@
 @media (pointer: coarse) { .atmpage textarea.latexbox { font-size: 16px; } }
 /* a wide screen: the card of the fit table is as wide as the table, not the column (it left two thirds of the card empty) */
 @media (min-width: 981px) { .atmpage .card.pad6:has(> #paramTable) { width: fit-content; max-width: 100%; padding: 10px 14px; } }
+/* the Star page's result table on a phone: what was measured otherwise goes under the quantity, not in a sixth column */
+.atmpage #resTable .known-narrow { display: none; }
+.atmpage #resTable .nowrap, .atmpage #resTable td:nth-child(n+2):nth-child(-n+4) { white-space: nowrap; }
+.atmpage #resTable .known-src { display: block; color: var(--dim); font-size: 11px; line-height: 1.3; }
+@media (max-width: 600px) {
+  .atmpage #resTable .known-narrow { display: block; color: var(--dim); font-size: 11px; line-height: 1.3; margin-top: 2px; }
+  .atmpage #resTable tr > :last-child { display: none; }
+}

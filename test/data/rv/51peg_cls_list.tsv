@@ -1,0 +1,40 @@
+#
+#   VizieR Astronomical Server vizier.cfa.harvard.edu
+#    Date: 2026-12-06T16:09:53 [V7.6.1]
+#   In case of problem, please report to:	cds-question@unistra.fr
+#
+#
+#Coosys	J2000:	eq_FK5 J2000
+#INFO	service_protocol=ASU	  IVOID of the protocol through which the data was retrieved
+#INFO	request_date=2026-12-06T16:09:53	  Query execution date
+#INFO	request=https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J%2FApJS%2F255%2F8%2Ftable2&-c=344.367540%20%2B20.769096&-c.rs=10&-out=CPS&-out.add=_r&-sort=_r	  Full request URL
+#INFO	contact=cds-question@unistra.fr	  Email or URL to contact publisher
+#INFO	server_software=VizieR/7.6.1	  Software version
+#INFO	publisher=CDS	  Data centre that produced the VOTable
+#INFO	MaxTuples=50000	
+#INFO	-c=344.367540+20.769096,rs=10.	
+#Constraint -sort=_r
+
+#RESOURCE=yCat_22550008
+#Name: J/ApJS/255/8
+#Title: The California Legacy Survey. I. Planet catalog (Rosenthal+, 2021)
+#INFO	ivoid=ivo://cds.vizier/j/apjs/255/8	    IVOID of underlying data collection
+#INFO	data_ivoid=ivo://cds.vizier/j/apjs/255/8	    IVOID of underlying data collection
+#INFO	creator=Rosenthal L.J.	    First author or institution
+#INFO	cites=bibcode:2021ApJS..255....8R	    Article or Data origin sources
+#INFO	journal=ApJS	    Journal name
+#INFO	original_date=2021	    Year of the article publication
+#INFO	reference_url=https://cdsarc.cds.unistra.fr/viz-bin/cat/J/ApJS/255/8	    Dataset landing page
+#INFO	citation=doi:10.26093/cds/vizier/bb-7z-8	    Dataset identifier that can be used for citation
+#INFO	publication_date=2026-09-14	    Date of first publication in the data centre
+#INFO	rights_uri=https://cds.unistra.fr/vizier-org/licences_vizier.html	    Licence URI
+#Table	J_ApJS_255_8_table2:
+#Name: J/ApJS/255/8/table2
+#Title: Stellar catalog
+#Column	_r	(F5.2)	Distance from center (344.36754+20.76910)[FK5/J2000]	[ucd=pos.angDistance]
+#Column	CPS	(a9)	Abbreviated California Planet Search identifier	[ucd=meta.id;meta.main]
+_r	CPS
+arcsec	
+-----	---------
+ 3.35	217014
+
