@@ -73,7 +73,9 @@ Seven tools are the server's own, apart from the session (they read the tables a
   eccentricity free and compare K with Trifonov et al. 2018."*
 - `archive_holdings`: what the archives hold for each catalogue planet, counted monthly: radial velocities of the
   host per archive (at least how many distinct, and how many listed in all) and published transmission and emission
-  spectra (NASA Exoplanet Archive), with filters (`names`, `min_rv`, `min_spectra`, `limit`). Offline. Try: *"Which
+  spectra (NASA Exoplanet Archive) and published mid-transit times (`transit_times`, each transit with an individual
+  time once, split into TESS, Kepler and literature; papers' reference epochs apart), with filters (`names`, `min_rv`,
+  `min_spectra`, `min_times`, `limit`). Offline. Try: *"Which
   planets have over 200 velocities and 10 published spectra? Fit the orbits of the first three."*
 - `find_transit_times`: a planet's published mid-transit times (TESS, Kepler, the literature; BJD_TDB), each transit
   once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list. Offline. Try:

@@ -58,6 +58,9 @@ export const PAGES = [
   ['star', 'analyze/star/', null, []],
   ['analyze-start', 'analyze/', null, []],
   ['analyze', 'analyze/?skipintro', null, []],
+  // published mid-transit times: loaded from the Search link, and the WASP-12 b decay example
+  ['analyze-timing-published', 'analyze/?planet=WASP-12%20b&tt=find', "!!window.__esl && window.__esl.S.timing && window.__esl.S.timing.rows.length > 100", []],
+  ['analyze-decay-archive', 'analyze/?skipintro', "!!(window.__esl && window.__esl.loadExample)", ["window.__esl.loadExample(window.__esl.examples.find((e) => e.id === 'decay-archive'))", 'void 0', 'void 0', 'void 0', 'void 0', 'void 0']],
   ['observe', 'observe/', null, []],
   ['observe-run', 'observe/run/', null, []],
   ['methods', 'methods/', "document.documentElement.dataset.methods === 'ready'", []],

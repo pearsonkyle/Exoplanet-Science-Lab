@@ -22,6 +22,8 @@ jobs:
         with: { python-version: '3.12' }
       - run: npm ci
       - run: npm run build
+      - name: Methods document and its generated files are current (the page throws on a broken entry)
+        run: node tools/build_methods_md.mjs --check
       - run: DOCS_BASE=/docs/ npm run docs:build
       - name: Quick science tests
         if: ${{ !inputs.full }}

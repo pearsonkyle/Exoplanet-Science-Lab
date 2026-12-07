@@ -82,13 +82,17 @@ export function buildTimingTab(el, app) {
   if (!T.rows.length) el.append(h('div', { class: 'empty' }, 'No times yet. Paste a list, open a file, or load the simulated example below.'));
   else {
     const tb = h('tbody');
-    const list = sol ? sol.rows : T.rows;
+    const list = sol ? sol.rows : T.rows, withSrc = list.some((r) => r.src);
     list.forEach((r, i) => {
       const oc = sol && sol.lin ? (r.t - sol.lin.model(sol.epochs[i])) * 1440 : null;
       const rm = h('button', { class: 'chip small', title: 'Remove this time', 'aria-label': 'Remove time ' + r.t, onclick: () => setRows(T.rows.filter((x) => x !== r)) }, '✕');
-      tb.append(h('tr', { title: r.src || '' }, h('td', {}, sol ? String(sol.epochs[i]) : '—'), h('td', {}, r.t.toFixed(5)), h('td', {}, (r.e * 1440).toFixed(2)), h('td', {}, oc === null ? '—' : (oc >= 0 ? '+' : '−') + Math.abs(oc).toFixed(2)), h('td', {}, rm)));
+      // the source on screen (catalogue and data; the paper and any note in its title): a tooltip alone is out of reach on
+      // a touch screen and for a screen reader
+      const src = withSrc ? h('td', { class: 'tsrc', title: r.src || '' }, r.src ? r.src.split(': ')[0] : '—') : null;
+      tb.append(h('tr', { title: r.src || '' }, h('td', {}, sol ? String(sol.epochs[i]) : '—'), h('td', {}, r.t.toFixed(5)), h('td', {}, (r.e * 1440).toFixed(2)), h('td', {}, oc === null ? '—' : (oc >= 0 ? '+' : '−') + Math.abs(oc).toFixed(2)), src, h('td', {}, rm)));
     });
-    el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res timing' }, h('thead', { html: '<tr><th>Epoch</th><th>T mid</th><th>± min</th><th>O − C min</th><th></th></tr>' }), tb)));
+    // a long list scrolls in its own box (header kept), so the ephemeris and the O − C plot stay near the top of the tab
+    el.append(h('div', { class: list.length > 12 ? 'tablewrap tall' : 'tablewrap', ...(list.length > 12 ? { tabindex: '0', role: 'region', 'aria-label': `${list.length} mid-transit times, scrollable` } : {}) }, h('table', { class: 'res timing' }, h('thead', { html: `<tr><th>Epoch</th><th>T mid</th><th>± min</th><th>O − C min</th>${withSrc ? '<th>Source</th>' : ''}<th></th></tr>` }), tb)));
     if (sol && !sol.given) el.append(h('p', { class: 'note', html: `Epochs are counted from the first time using the System period, P = ${per} d.` + (sol.maxFrac > 0.2 ? ` <span style="color:var(--warn)">One time sits ${sol.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong: improve the period or give the epochs explicitly.</span>` : '') }));
   }
 
