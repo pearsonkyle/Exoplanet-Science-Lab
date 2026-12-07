@@ -41,6 +41,10 @@ s = esl.lookup("GJ 436 b", use="rv").session
 s.data.radial_velocity = sets
 ```
 
+`esl.lookup` also opens a planet the NASA archive's snapshot does not list, from the Exoplanet Encyclopaedia's
+(`.catalogue == "exoplanet.eu"`; HD 31221 b, WASP-143 b). `TransitTimes.pick()` warns when a planet has only papers'
+reference epochs (`pick(papers=True)` uses them).
+
 [`python/examples/08_archive_batch.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/08_archive_batch.py)
 runs this over a list of planets: one Keplerian fit each (period, mid-transit time, mass, eccentricity, a jitter per
 set), a folder per planet with the velocities, the session (opens on the site) and a report, and one

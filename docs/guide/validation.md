@@ -326,6 +326,47 @@ the TESS count from 7,723 to 7,955:
   the archive's. ExoClock and Exoplanet Watch are not included yet; when they are, only their ground-based
   (amateur) times, never their TESS reductions (docs/ARCHIVE.md).
 
+### Names across the tools
+
+Every planet the archive tally lists (`archive_holdings`, the Search page) must be one the next tool accepts. Two
+sweeps check this offline (issue #38 and its audit, 2026-12-07):
+
+- `tools/audit/name_sweep.mjs` (7 s; `test/namesweep.test.mjs`) runs the 8,892 tallied planets through the name
+  look-ups. 6,500 resolve in the NASA snapshot and 2,392 only in the Exoplanet Encyclopaedia's, which gives each a
+  position and a session. All 3,219 with individual times reach their times with a period. 1,350 have a TESS survey
+  product, all present in the products index (19 under a TOI name, e.g. HD 31221 b as TOI-4597.01). 4,862 hosts were
+  checked for known transits: 6 transiting planets have no mid-transit time in the snapshot (circumbinary, SWEEPS), so
+  they have no ephemeris to mask. That is noted, not counted as a fault.
+- `mcp/sweep.mjs` (91 s; one planet in 25 in `mcp/test.mjs`) calls the MCP tools themselves on every planet:
+  - `lookup_planet` on all 6,470 catalogue planets;
+  - `archive_holdings` on all 8,892 tallied planets;
+  - `find_transit_times` with `load` on all 8,722 timed planets;
+  - `fit_ephemeris` on one in ten.
+
+  A result with an error, or with NaN, Infinity or undefined in it, counts as a problem.
+
+What they found, now fixed:
+
+- The tally counted 13 Encyclopaedia entries twice: entries named as a NASA host ("Kepler-1751", "Luhman 16 A") and
+  "X b" written for the archive's "X B b" (TOI-7394 b). With the 55 Cnc Ab kind found earlier, the count went from
+  9,992 to 8,892.
+- `lookup_planet` failed on 8 directly imaged planets whose rows name no stellar reference (G 196-3 b, CI Tau c):
+  `systemFromRows` now returns a star with whatever values the planet's solution carries.
+- `find_transit_times` with `load` failed on the 1,706 planets whose only times are papers' reference epochs: it now
+  says so and points to `include_papers`. The Timing tab gave "0 published times" and emptied the list; it now
+  explains, and leaves the list as it was.
+- Where all the times are of one transit (K2-170 c: two papers' epochs of the same transit), `fitEphemeris` says that
+  instead of "are they all the same?".
+- A planet only the Encyclopaedia lists could not be opened. The page (URL, start page), `lookup_planet` and
+  `esl.lookup` now take it from the Encyclopaedia's snapshot (`encyclopaediaRows` in `src/core/catalog.js`: its
+  values in the archive's columns, then the same `systemFromRows`) and say so.
+  - Check against hand values: HD 31221 b has Rp/R★ = 1.32 R_J / 1.55 R☉ = 0.087514 and a/R★ =
+    0.0618 au / 1.55 R☉ = 8.5735, both reproduced.
+  - Every timed, confirmed planet outside the NASA snapshot (29 with more than three transits) is in the
+    Encyclopaedia. Only TOI candidates still get an empty session with the timing catalogue's period.
+
+Browser check: `test/catalog_names_check.py` (desktop and phone; 20 checks).
+
 ### Our own TESS times (ESL TESS survey)
 
 `tools/tess/tess_times.mjs` measures every TESS transit of a planet itself (`src/core/tesstimes.js`; checks in

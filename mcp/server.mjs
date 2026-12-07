@@ -343,6 +343,8 @@ async function findTimes(args, { files, api, tools }) {
   if (!e) throw new Error(`no published mid-transit times of ${want} in the site's copy (built ${raw.built}); archive_holdings with min_times lists the planets that have them`);
   const all = timingOf(raw, JSON.parse(readFileSync(resolve(PUBLIC, `timing/s${e.shard}.json`), 'utf8')), e.name), use = args.include_papers ? all : all.filter((r) => r.source !== 'nea-ps');
   const kept = use.filter((r) => args.whole || r.unique), by = {};
+  // only papers' reference epochs (a fit to several transits each): say so instead of writing an empty file
+  if (!kept.length && all.length) throw new Error(`${e.name} has no individual mid-transit time in the site's copy, only ${all.length} paper${all.length > 1 ? 's\'' : '\'s'} reference epoch${all.length > 1 ? 's' : ''} (each often a fit to several transits): call again with include_papers=true to use ${all.length > 1 ? 'them' : 'it'}`);
   for (const r of kept) { const k = `${r.source}:${r.data}`; by[k] = (by[k] || 0) + 1; }
   let name = args.file || `timing/${slugOf(e.name)}.csv`;
   const w = await files.write(name, timingCsv(e.name, use, { whole: !!args.whole }));
@@ -361,7 +363,13 @@ async function findTimes(args, { files, api, tools }) {
     const s2 = api.state(), K = (n) => timingKey(n || ''), here = [`${s2.name} ${s2.showing}`, s2.name].some((n) => K(n) === K(e.name)) || (e.host && K(s2.name) === K(e.host));
     if (!here) {
       const lk = await tools.call('lookup_planet', { name: e.name });
-      if (lk.ok) out.session = `started from the catalogue (lookup_planet ${e.name})`;
+      if (lk.ok) {
+        out.session = `started from the catalogue (lookup_planet ${e.name})`;
+        // a catalogue without a mid-transit time (the Encyclopaedia's often): the first published one, so epochs count from it
+        let mt = null; try { mt = JSON.parse(lk.text).mid_transit; } catch { /* keep */ }
+        const first = kept.length ? Math.min(...kept.map((r) => r.t)) : null;
+        if (!(mt > 2e6) && first) { await tools.call('set_parameters', { values: { tmid: first } }); out.session += `; the catalogue gives no mid-transit time, so the first published one (${first}) was set`; }
+      }
       else {
         const ns = await tools.call('new_session', { name: e.host || e.name.replace(/\s+[b-z]$|\.\d+$/, '') });
         if (!ns.ok) throw new Error(`written to ${w.name}, but no session could be started for ${e.name}: ${ns.text}`);

@@ -5,6 +5,7 @@ Each function hands its arguments to the JavaScript core and returns numpy array
 from __future__ import annotations
 
 import os
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
@@ -312,7 +313,8 @@ def _fetcher(where: str):
         base = where if where.endswith("/") else where + "/"
 
         def get(name: str) -> str:
-            with urllib.request.urlopen(base + name, timeout=30) as r:     # noqa: S310 - the user's catalogue URL
+            # urljoin resolves "../catalog-eu/planets.json" (the Encyclopaedia's snapshot beside the catalogue)
+            with urllib.request.urlopen(urllib.parse.urljoin(base, name), timeout=30) as r:     # noqa: S310 - the user's catalogue URL
                 return r.read().decode("utf-8")
         return get
     root = Path(where)
@@ -330,12 +332,14 @@ class CatalogSystem(Model):
     pmra: Optional[float] = Field(default=None, description="proper motion in RA, mas/yr (times cos dec)")
     pmdec: Optional[float] = None
     snapshot: Optional[str] = None
+    catalogue: str = Field(default="nasa", description='"nasa" (the NASA Exoplanet Archive) or "exoplanet.eu" for a planet only the Exoplanet Encyclopaedia lists')
     system: Dict[str, Any] = Field(description="systemFromRows(): star, planets with values, sources, checks, alternatives, priors")
     session: Session = Field(description="values filled in, nothing free; each planet carries suggested_priors")
 
 
 def lookup(name: str, catalog: Optional[Union[str, Path]] = None, use: str = "all") -> Optional[CatalogSystem]:
-    """Parameters of a planet or host from the NASA Exoplanet Archive snapshot the web application uses.
+    """Parameters of a planet or host from the NASA Exoplanet Archive snapshot the web application uses (or, for a
+    planet the archive does not list, the Exoplanet Encyclopaedia's; ``catalogue`` says which).
 
     For each planet the reference with the most complete and self-consistent set is chosen (``chooseParameters``),
     gaps are filled and labelled, and wide priors are suggested. ``use``: "transit", "rv", "ephemeris" or "all".
@@ -505,6 +509,10 @@ class TransitTimes(Model):
         per-paper reference epochs unless ``papers``, without the flagged ones (time system not stated, outliers)
         unless ``flagged``."""
         use = [r for r in self.times if (whole or r["unique"]) and (papers or r["source"] != "nea-ps") and (flagged or not r["flag"])]
+        if not use and not papers and any(r["source"] == "nea-ps" for r in self.times):
+            import warnings
+            warnings.warn(f"{self.planet} has no individual mid-transit time, only papers' reference epochs (each often a fit to "
+                          "several transits): pick(papers=True) to use them", stacklevel=2)
         use.sort(key=lambda r: r["t"])
         return (np.array([r["t"] for r in use]), np.array([r["e"] for r in use]),
                 [f'{r["source"]}:{r["data"]}' + (f':{r["paper"] or r["ref"]}' if r["data"] == "literature" else "") for r in use])

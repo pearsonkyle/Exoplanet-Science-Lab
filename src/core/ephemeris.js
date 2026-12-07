@@ -38,6 +38,9 @@ export function fitEphemeris(epochs, times, errs, order = 1) {
   if (times.length !== n || errs.length !== n) throw new Error('epochs, times and errors must have the same length');
   if (n < k) throw new Error(`need at least ${k} mid-transit times for a ${order === 1 ? 'linear' : 'quadratic'} ephemeris`);
   for (let i = 0; i < n; i++) if (!(errs[i] > 0) || !Number.isFinite(times[i]) || !Number.isFinite(epochs[i])) throw new Error('every time needs a finite value and a positive uncertainty');
+  // a period needs times of at least `k` different transits (papers' reference epochs are often all of one transit)
+  const distinct = new Set(epochs).size;
+  if (distinct < k) throw new Error(`the ${n} times are of ${distinct === 1 ? 'one transit' : `${distinct} transits`}: a ${order === 1 ? 'linear' : 'quadratic'} ephemeris needs times of at least ${k} different transits`);
   // centre and scale
   let sw = 0, swe = 0, emin = Infinity, emax = -Infinity;
   for (let i = 0; i < n; i++) { const w = 1 / (errs[i] * errs[i]); sw += w; swe += w * epochs[i]; emin = Math.min(emin, epochs[i]); emax = Math.max(emax, epochs[i]); }

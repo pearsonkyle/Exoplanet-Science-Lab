@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "2e9fa3aa0269e377",
+ "sourceHash": "5abd79c2527def47",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1789024,
-   "sha256": "1824828a2fe881464364d2374505f39242cf998bcba42b456d1e94c551570a42"
+   "bytes": 1793445,
+   "sha256": "3f6deac937d2dfea94a3cc0cf9f3534a24ffe7da13d9994857ee20e6aabd2afe"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -307,6 +307,7 @@
   "catalog": [
    "arsKepler",
    "chooseParameters",
+   "encyclopaediaRows",
    "impactParameter",
    "loadIndex",
    "loggFromMR",

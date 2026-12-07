@@ -78,3 +78,26 @@ def test_transit_times_name_the_survey_product_and_period():
     tt = esl.find_transit_times("HD 31221 b", site=str(PUBLIC))
     assert tt.tess_product == "TOI-4597.01" and abs(tt.period - 4.6663) < 1e-3
     assert esl.find_transit_times("WASP-12 b", site=str(PUBLIC)).tess_product == "WASP-12 b"
+
+
+@pytest.mark.skipif(not (PUBLIC / "timing" / "index.json").exists(), reason="the timing copy is not in this checkout")
+def test_a_planet_with_only_papers_epochs_says_so():
+    # 16 Cyg B b: one paper's reference epoch and no individual transit time
+    tt = esl.find_transit_times("16 Cyg B b", site=str(PUBLIC))
+    with pytest.warns(UserWarning, match="papers=True"):
+        t, _, _ = tt.pick()
+    assert len(t) == 0 and len(tt.pick(papers=True)[0]) == 1
+    # two papers' epochs of the same transit: no period from them, and the error says why
+    t, e, _ = esl.find_transit_times("K2-170 c", site=str(PUBLIC)).pick(papers=True)
+    with pytest.raises(Exception, match="one transit"):
+        esl.fit_ephemeris(t, e, period=12.400047, t_ref=float(t.min()))
+
+
+@pytest.mark.skipif(not (PUBLIC / "catalog-eu" / "planets.json").exists(), reason="the Encyclopaedia snapshot is not in this checkout")
+def test_lookup_falls_back_to_the_encyclopaedia():
+    # HD 31221 b is not in the NASA snapshot; Rp/R* = 1.32 R_Jup / 1.55 R_Sun = 0.087514 (exoplanet.eu values)
+    s = esl.lookup("HD 31221 b", catalog=str(PUBLIC / "catalog"))
+    assert s is not None and s.catalogue == "exoplanet.eu" and s.host == "HD 31221" and abs(s.ra - 73.704) < 1e-3
+    assert abs(s.session.planets[0].parameters.rprs - 0.087514) < 2e-5
+    assert esl.lookup("WASP-12 b", catalog=str(PUBLIC / "catalog")).catalogue == "nasa"
+    assert esl.lookup("Nowhere-9 b", catalog=str(PUBLIC / "catalog")) is None

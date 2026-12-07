@@ -33,7 +33,8 @@ import { fitEphemeris, assignEpochs } from './ephemeris.js';
 import { timingPeriodogram } from './periodogram.js';
 import { deriveSystem } from './derive.js';
 import { eventTimes } from './kepler.js';
-import { loadIndex, lookupHost, searchNames, systemFromRows } from './catalog.js';
+import { loadIndex, lookupHost, searchNames, systemFromRows, encyclopaediaRows } from './catalog.js';
+import EU_SOURCE from './sources/eu.js';
 import { resampleIndices, makeRng } from './stats.js';
 import { pythonScriptFor, markdownReportFor, latexTablesFor } from './exportScript.js';
 
@@ -408,7 +409,16 @@ export function createApi({ modules, tables = {}, stamp = {} }) {
       const key = opts.key || 'default';
       if (!jobs.lookup.index.has(key)) jobs.lookup.index.set(key, await loadIndex(ctx.fetchJson));
       const index = jobs.lookup.index.get(key), L = await lookupHost(index, name, ctx.fetchJson);
-      if (!L || !L.rows || !L.rows.length) return null;
+      if (!L || !L.rows || !L.rows.length) {
+        // a planet only the Exoplanet Encyclopaedia lists (the archive tally counts them): its snapshot sits beside the catalogue
+        if (!jobs.lookup.eu.has(key)) { let rec = null; try { const j = await ctx.fetchJson('../catalog-eu/planets.json'); rec = { records: EU_SOURCE.records(j).records, date: j.date }; } catch { rec = null; } jobs.lookup.eu.set(key, rec); }
+        const eu = jobs.lookup.eu.get(key), E = eu && encyclopaediaRows(eu.records, name);
+        if (!E) return null;
+        const system = systemFromRows(E.planet ? E.rows.filter((r) => r.pl_name === E.planet) : E.rows, { use: opts.use || 'all' }), session = sessionFromCatalog(system, eu.date);
+        session.title = `${system.host} from the Exoplanet Encyclopaedia (exoplanet.eu) snapshot of ${eu.date}`;
+        session.notes = `Not in the NASA Exoplanet Archive's snapshot: values from the Exoplanet Encyclopaedia, one per quantity without its paper; Rp/R* and a/R* follow from its radii and semi-major axis.`;
+        return { host: E.host, planet: E.planet, planets: E.planets, ra: Number.isFinite(E.system.ra) ? E.system.ra : null, dec: Number.isFinite(E.system.dec) ? E.system.dec : null, pmra: null, pmdec: null, snapshot: eu.date, catalogue: 'exoplanet.eu', system: plain(system), session };
+      }
       const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows, use = opts.use || 'all';
       const system = systemFromRows(rows, { use });
       return { host: L.host, planet: L.planet, planets: L.planets, ra: L.system && Number.isFinite(L.system.ra) ? L.system.ra : null, dec: L.system && Number.isFinite(L.system.dec) ? L.system.dec : null, pmra: L.system && Number.isFinite(L.system.sy_pmra) ? L.system.sy_pmra : null, pmdec: L.system && Number.isFinite(L.system.sy_pmdec) ? L.system.sy_pmdec : null, snapshot: L.snapshot || index.date, system: plain(system), session: sessionFromCatalog(system, L.snapshot || index.date) };
@@ -432,7 +442,7 @@ export function createApi({ modules, tables = {}, stamp = {} }) {
     /** Any export of any core module that returns a promise or takes a fetch function: the string "$fetchJson" in args is replaced by one. */
     async invoke(ctx, path, args = []) { const f = resolvePath(path); return f(...args.map((a) => (a === '$fetchJson' ? ctx.fetchJson : a))); },
   };
-  jobs.lookup.index = new Map();
+  jobs.lookup.index = new Map(); jobs.lookup.eu = new Map();
 
   /** A session (docs/FORMAT.md) from systemFromRows: values, their uncertainties as notes, suggested priors listed but nothing free. */
   function sessionFromCatalog(system, snapshot) {

@@ -185,13 +185,31 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
     !hd.isError && hr.tess_product === 'TOI-4597.01' && !tw.isError && td.planet === 'TOI-4597.01' && td.windows === 2, tw.isError ? tw.text : `${hr.planet}: tess_product ${hr.tess_product}; ${td.windows} windows of ${td.planet}`);
   await call('lookup_planet', { name: 'WASP-12 b' });
   const w143 = await call('find_transit_times', { name: 'WASP-143 b', load: true }), wd = w143.data || {}, st = await call('get_state'), eph = await call('fit_ephemeris', {}), ed = eph.data || {};
-  const P = parseFloat(String((ed.linear || {}).period || (ed.linear || {}).per || '').replace('−', '-'));
-  check('find_transit_times with load for a planet the snapshot does not have (WASP-143 b): its own session with the catalogue\'s period, not the open one; fit_ephemeris runs',
-    !w143.isError && /not in the catalogue snapshot/.test(wd.session || '') && st.data && st.data.system === 'WASP-143' && !eph.isError && ed.linear && ed.linear.dof === wd.times_written - 2 && /^3\.7788/.test(ed.linear.period_d),
+  check('find_transit_times with load for a planet only the Exoplanet Encyclopaedia lists (WASP-143 b): its own session from the Encyclopaedia, not the open one; fit_ephemeris runs',
+    !w143.isError && /lookup_planet WASP-143 b/.test(wd.session || '') && st.data && st.data.system === 'WASP-143' && !eph.isError && ed.linear && ed.linear.dof === wd.times_written - 2 && /^3\.7788/.test(ed.linear.period_d),
     w143.isError ? w143.text : `${wd.times_written} times; ${wd.session}; ephemeris ${eph.isError ? eph.text : JSON.stringify(ed.linear || ed).slice(0, 120)}`);
+  const toi = await call('find_transit_times', { name: 'TOI-1001.01', load: true }), od = toi.data || {}, st2 = await call('get_state'), eph2 = await call('fit_ephemeris', {});
+  check('find_transit_times with load for a TOI the catalogue cannot open: an empty session with the timing catalogue\'s period; fit_ephemeris runs',
+    !toi.isError && /empty session/.test(od.session || '') && st2.data && st2.data.system === 'TOI-1001' && !eph2.isError && /^1\.93/.test(((eph2.data || {}).linear || {}).period_d || ''), toi.isError ? toi.text : `${od.session}; ${eph2.text.slice(0, 160)}`);
+  const hdl = await call('lookup_planet', { name: 'HD 31221 b' }), hl = hdl.data || {};
+  // Rp/R* = 1.32 R_Jup / 1.55 R_Sun = 0.08751 and a/R* = 0.0618 au / 1.55 R_Sun = 8.574 (IAU nominal radii): the Encyclopaedia's values
+  const ars = await call('get_state'), arsV = ((ars.data || {}).parameters || []).find((p) => p.key === 'ars');
+  check('lookup_planet opens a planet only the Exoplanet Encyclopaedia lists (HD 31221 b), says so, and derives Rp/R* and a/R* from its radii and semi-major axis',
+    !hdl.isError && hl.loaded === 'HD 31221' && /Encyclopaedia/.test(hl.note) && Math.abs(hl.rprs - 0.08751) < 2e-4 && arsV && Math.abs(arsV.value - 8.574) < 0.01, hdl.isError ? hdl.text : `rprs ${hl.rprs}, ars ${arsV && arsV.value}; ${hl.note.slice(0, 90)}`);
+  const img = await call('lookup_planet', { name: 'G 196-3 b' }), none = await call('lookup_planet', { name: 'Nowhere-9 b' });
+  check('lookup_planet: a directly imaged planet with no stellar reference opens (defaults for the star); a name in neither catalogue is refused clearly',
+    !img.isError && (img.data || {}).loaded === 'G 196-3' && none.isError && /neither the NASA archive/.test(none.text), img.isError ? img.text : none.text.slice(0, 120));
+  const p16 = await call('find_transit_times', { name: '16 Cyg B b' }), p16b = await call('find_transit_times', { name: '16 Cyg B b', include_papers: true, file: 'timing/16cyg.csv' });
+  await call('find_transit_times', { name: 'K2-170 c', include_papers: true, load: true }); const k2 = await call('fit_ephemeris', {});
+  check('find_transit_times: a planet with only papers\' reference epochs says to use include_papers (16 Cyg B b); two epochs of one transit give a clear ephemeris error (K2-170 c)',
+    p16.isError && /include_papers=true/.test(p16.text) && !p16b.isError && p16b.data.times_written === 1 && k2.isError && /of one transit/.test(k2.text), `${p16.text.slice(0, 100)} | ${k2.text.slice(0, 100)}`);
   const cnc = await call('find_radial_velocities', { name: '55 Cnc A', sources: ['nea-literature'], file: 'rv/55cnc.csv' }), cd = cnc.data || {};
   check('find_radial_velocities: a star the snapshot names otherwise (55 Cnc A, as the tally does) is placed from the Exoplanet Encyclopaedia, and says so',
     !cnc.isError && Math.abs(cd.ra - 133.149) < 0.01 && Math.abs(cd.dec - 28.331) < 0.01 && /Encyclopaedia/.test(cd.position || ''), cnc.isError ? cnc.text : `${cd.star} at ${cd.ra}, ${cd.dec}: ${(cd.sets || []).length} sets; ${cd.position}`);
+}
+{ // every planet through the tools, one in 25 (node mcp/sweep.mjs runs them all, about 90 s)
+  const out = execFileSync(process.execPath, [join(HERE, 'sweep.mjs'), '--every', '25'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+  check('sweep: lookup_planet, archive_holdings, find_transit_times and fit_ephemeris on one planet in 25 answer without errors or non-finite numbers', /problems \{\}/.test(out.at(-1) || ''), out.at(-1));
 }
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }

@@ -83,7 +83,11 @@ Eight tools are the server's own, apart from the session (they read the tables a
 - `find_transit_times`: a planet's published mid-transit times (TESS, Kepler, the literature; BJD_TDB), each transit
   once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list, opening the
   planet's session first when another system is open (from the catalogue, or, for a planet the snapshot does not have,
-  an empty one with the timing catalogue's period, so `fit_ephemeris` can follow). Offline. Try:
+  an empty one with the timing catalogue's period, so `fit_ephemeris` can follow). A planet whose only times are
+  papers' reference epochs is refused with a pointer to `include_papers`. Offline.
+- `lookup_planet` opens a planet the NASA archive's snapshot does not list from the Exoplanet Encyclopaedia's (its
+  note says so; Rp/R* and a/R* follow from the Encyclopaedia's radii and semi-major axis). `node mcp/sweep.mjs` runs
+  `lookup_planet`, `archive_holdings`, `find_transit_times` and `fit_ephemeris` on every planet (about 90 s). Try:
   *"Load WASP-12 b's published transit times, fit a quadratic ephemeris and compare dP/dt with Wang et al. 2024."*
 - `tess_windows`: the ESL TESS survey's own light curve of a planet, the flattened TESS windows its mid-transit times
   were measured on, from the data repository (network); written to a CSV, `load: true` loads it as the light curve,

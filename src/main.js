@@ -45,7 +45,8 @@ import { saveExperiment, listExperiments, getExperiment, deleteExperiment } from
 import { EXAMPLES } from './ui/examples.js';
 import { parseTimings } from './core/ephemeris.js';
 import { expandSpectral, bandTable } from './core/ldspec.js';
-import { initIntro, provenanceTable, checkList, sessionFromCatalog, sessionFromTOI, parseTOIName } from './ui/intro.js';
+import { initIntro, provenanceTable, checkList, sessionFromCatalog, sessionFromTOI, sessionFromEncyclopaedia, parseTOIName } from './ui/intro.js';
+import EU_SOURCE from './core/sources/eu.js';
 import TOI_SOURCE from './core/sources/toi.js';
 import { loadIndex, lookupHost, systemFromRows } from './core/catalog.js';
 import { createFallbackViz } from './viz/fallback2d.js';
@@ -747,7 +748,9 @@ async function catalogSession(name, kinds) {
   if (!L || !L.rows || !L.rows.length) {
     // not a known planet: a TESS candidate (TOI-1234.01) from the TOI snapshot, clearly labelled as one
     if (parseTOIName(name)) { const sess = await toiSession(name); if (sess) return sess; throw new Error(`${name} is not in the TOI snapshot`); }
-    throw new Error(`${name} is not in the catalog snapshot`);
+    // a planet only the Exoplanet Encyclopaedia lists (archive_holdings and the Search page count them)
+    const eu = await euSession(name, kinds); if (eu) return eu;
+    throw new Error(`${name} is in neither the NASA archive's catalog snapshot nor the Exoplanet Encyclopaedia's`);
   }
   // keep only the named planet when one was asked for
   const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
@@ -773,6 +776,14 @@ async function hostPosition() {
     return { ra: S.star.ra, dec: S.star.dec };
   } catch { return null; }
 }
+/** A planet of the Exoplanet Encyclopaedia's snapshot (src/ui/intro.js sessionFromEncyclopaedia), or null. */
+let euRecords = null;
+async function euSession(name, kinds) {
+  if (!euRecords) { const j = await siteJson(new URL(EU_SOURCE.file, ROOT), 'The Exoplanet Encyclopaedia snapshot'); euRecords = { ...EU_SOURCE.records(j), date: j.date }; }
+  return sessionFromEncyclopaedia(euRecords.records, name, euRecords.date, kinds);
+}
+/** A TOI or an Encyclopaedia planet, for the start page when the catalogue does not have the name. */
+async function otherSession(name, kinds) { return parseTOIName(name) ? toiSession(name) : euSession(name, kinds); }
 /** A TOI as a candidate system (src/ui/intro.js sessionFromTOI), from the TOI snapshot that Plan and Observe read. */
 let toiRecords = null;
 async function toiSession(name) {
@@ -1378,9 +1389,9 @@ function buildSystemTab() {
     const src = S.sources, pl = src.planets.find((x) => x.letter === (S.planets.find((q) => q.sfx === S.pl) || {}).letter) || src.planets[0];
     const bad = pl.checks.filter((c) => c.status !== 'ok').length;
     el.append(h('details', { class: 'sources' }, h('summary', {}, `Parameter sources · ${pl.reference.label}` + (bad ? ` · ${bad} check${bad > 1 ? 's' : ''} to look at` : ' · checks pass')),
-      h('p', { class: 'note' }, `NASA Exoplanet Archive snapshot of ${src.snapshot}. These were the starting values; the sliders and fits have moved on from them.`),
+      h('p', { class: 'note' }, `${src.catalogue === 'exoplanet.eu' ? 'Exoplanet Encyclopaedia (exoplanet.eu)' : 'NASA Exoplanet Archive'} snapshot of ${src.snapshot}. These were the starting values; the sliders and fits have moved on from them.`),
       provenanceTable(h, pl.values, ['per', 'tmid', 'rprs', 'ars', 'inc', 'ecc', 'omega', 'mplanet', 'K', 't14', 'b']), checkList(h, pl.checks),
-      provenanceTable(h, src.star.values, ['teff', 'logg', 'feh', 'rstar', 'mstar'])));
+      provenanceTable(h, (src.star || {}).values || {}, ['teff', 'logg', 'feh', 'rstar', 'mstar'])));
   }
 
   const lawSel = h('select', { 'aria-label': 'Limb darkening law', onchange: (e) => changeLaw(e.target.value) }, Object.entries(LD_LAWS).map(([k, v]) => h('option', { value: k, selected: k === S.ldLaw }, v.label)));
@@ -2826,7 +2837,7 @@ async function init() {
   if (!window.__esl.project) window.__esl.project = projectHandle();
   lcPlot.onScrub = (t) => { S.t = t; S.playing = false; $('#play').textContent = '▶'; };
   setupLCToolbar(); setupResizer();
-  const intro = initIntro({ h, examples: EXAMPLES, loadExample, applySession, fetchCatalog,
+  const intro = initIntro({ h, examples: EXAMPLES, loadExample, applySession, fetchCatalog, otherSession,
     // the first time the start page is left, offer the walk through the page
     onClose: () => { let done = true; try { done = !!localStorage.getItem('esl.tour.done'); } catch { /* storage unavailable */ } if (!done && !new URLSearchParams(location.search).has('skipintro')) setTimeout(runTour, 400); }, listSaved: listExperiments, openSaved, deleteSaved: deleteExperiment,
     importFile: async (file) => { importSession(JSON.parse(await file.text())); flash('Session loaded'); } });

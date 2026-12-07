@@ -230,6 +230,8 @@ function publishedBlock(app, T, setRows, fail) {
       const all = timingOf(raw, await app.siteJson(`timing/s${e.shard}.json`), e.name), use = papers.checked ? all : all.filter((r) => r.source !== 'nea-ps');
       const rows = timingRows(use), by = {};
       for (const r of use) if (r.unique) { const k = (timingSourceById(r.source) || {}).short || r.source; by[k] = (by[k] || 0) + 1; }
+      // only papers' reference epochs: say so and leave the list as it is (replacing it with nothing would lose it)
+      if (!rows.length) { out.textContent = all.length ? `${e.name} has no individual mid-transit time in the site's copy, only ${all.length} paper${all.length > 1 ? 's\'' : '\'s'} reference epoch${all.length > 1 ? 's' : ''} (each often a fit to several transits): tick "include papers' reference epochs" to load ${all.length > 1 ? 'them' : 'it'}.` : `No published mid-transit times of ${e.name} in the site's copy.`; return; }
       const flagged = rows.filter((r) => r.flag).length;
       const add = rows.map(({ t, e: err, src, flag }) => ({ t, e: err, epoch: null, src: flag ? `${src} (${flag})` : src }));
       out.textContent = ''; pubNote = null;
