@@ -140,8 +140,13 @@ directly. Raw light curves stay at MAST; the products name every file they used.
 - measured on this Mac: TrES-2 (11 sectors) 17 s from MAST to times, 5 s of it API and download (~4 MB/s);
   fitting costs 0.08 to 0.45 s a transit (TOI-519 b to WASP-12 b; longer transits and more points cost more);
 - so about 1 h of download and 3 to 4 h of fitting in one process (about 55,000 windows: the 41,000 timeable
-  transits and the weaker ones of the same planets, which are measured and mostly marked bad), 4 to 5 h in all;
-  no parallel workers yet;
+  transits and the weaker ones of the same planets, which are measured and mostly marked bad), 4 to 5 h in all
+  was the estimate; the first 38 hosts of the real run took about 45 s each (more sectors, longer transits and
+  FFI light curves than the four test hosts), so about 13 h in one process;
+- `--shard k/n` splits the hosts over n processes (every n-th host from the k-th); each writes only its own
+  products, and the CSV is rebuilt from `data-src/tess/out/` when a run ends (`--csv` does only that). Fitting is
+  single-threaded and MAST serves several downloads at once, so n processes on n cores should take about 13/n h
+  (not yet measured);
 - MAST: two API requests and one download per light curve; no account needed.
 
 Until `data-src/tess/esl_tess_times.csv` is in the data repository (the `data-src/` that the monthly refresh,
@@ -175,7 +180,7 @@ it can be rerun:
 
 - Transit mid-times into the tally and the data repository (step 1 above); the Timing tab reads them.
 - TESS is counted and sized (above); the pipeline runs on four planets (`docs/guide/validation.md`, "Our own TESS
-  times"). Next: choose the store, then the full batch (about 5 hours). Kepler, K2 and CHEOPS counts still to do.
+  times"). Next: choose the store, then the full batch (about 13 h in one process; `--shard` to split it). Kepler, K2 and CHEOPS counts still to do.
 - Format version 2 of the tally (per-kind records) once a third kind is added; `readTally` reads both.
 - The first survey release: archive-RV orbits of every planet with at least 50 distinct velocities (1,063
   planets by the current tally; 403 with 200 or more), from the batch script, with its session files.

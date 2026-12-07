@@ -362,7 +362,25 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
 - *Errors on real data*: a straight-line ephemeris through each planet's own good times has χ²/dof 1.03 (WASP-12 b),
   0.89 (HAT-P-7 b), 1.21 (TrES-2 b; one sector, 40, has a pull scatter of 1.9) and 0.66 (TOI-519 b: errors are only
   ever scaled up, so a faint star's pipeline errors that are too large stay so). Median β is 1.00 for all four.
-- Not checked: the QLP path (none of the four needed it; QLP's own quality flags are read with lightkurve's TESS
+- *The first batch failures* (7 of the first 38 hosts of `--all`; each has a check in `test/tesstimes.test.mjs`, and
+  the hosts were measured again from MAST):
+  Gaia-1 b and Gaia-2 b have no a/R★ or Rp/R★ in the archive: now filled from Kepler's law with the star's mass and
+  radius and from the depth (`fillGeometry`; checked against the Earth's 215.0 and by inverting `durationT14`), 21 of
+  22 and 27 of 27 times good, median errors 1.85 and 0.59 min. 55 Cnc's QLP sector 45 has no flux: that light curve
+  is left out with its reason and the host's five others measured (127 of 129 good). CoRoT-10 b's 2007 ephemeris is
+  221 min off in TESS's years (the catalogue's own error carried forward is ±128 min): the offset is found by a box
+  scan of the unmasked flattened flux (`ephemerisOffset`) and the windows moved; our time of the 2024 transit equals
+  the TESS-epoch time in the NASA archive to 0.3 min (error 6.0 min). CoRoT-3 b (a box 212 min off at 3.4σ once the
+  box's own scatter at control phases is used, where the catalogue claims ±10 min) is not moved and has no good time.
+  AU Mic: its spots made a box of white-noise SNR 66 at −386 min for AU Mic c, which the control-phase scale (31) and
+  the per-transit test reject; the fine grid of `fitMidTime` now widens with errors scaled up by χ²ᵣ (all of AU Mic b's
+  times were at the grid's edge), and 5 of AU Mic b's 7 times are good, but its limb darkening (1.63, −0.83) shows the
+  spots are fitted, not modelled: AU Mic's times are not to be trusted yet. The "sector 1751" TESS-SPOC files are
+  real (SECTOR = 1751 in the header, January 2026); of light curves covering the same days only the better-ranked
+  one is now kept (none overlapped in these hosts). Not checked against a reference: GJ 9827 (15 of 47, 0 of 15 and 3 of
+  10 good; the planets are small, so most transits are below the signal cut).
+- Not checked: the QLP path against a reference (Gaia-1 b's sectors 6 and 33 are QLP, and its times there pass the
+  ephemeris clip with the SPOC ones, but no other reduction of them was compared; QLP's own quality flags are read with lightkurve's TESS
   bitmask); planets whose transits overlap another planet's (the window is divided by the other's model, untested on
   real data); 20-s light curves (SPOC's 2-min ones are preferred, same photons); hosts with large TTVs (the shape is
   refitted on a quadratic ephemeris, so a TTV of several minutes would smear it slightly).
