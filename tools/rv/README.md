@@ -10,7 +10,7 @@ velocities and errors in m/s, one set per zero point, notes saying what was done
 |---|---|---|---|
 | `nea` | `build_nea.mjs` | `nea-rv/`: the NASA Exoplanet Archive's 1,071 RV tables (`wget_RADIAL.bat`), its hosts (`hosts.csv`), Sesame positions of the other stars (`nea_positions.py`) | 1.3 MB |
 | `carmenes` | `build_carmenes.mjs` | `carmenes/`: VizieR J/A+A/670/A139 table 1, one DR1 file per star from the CAB archive | 0.6 MB |
-| `gaia` | `build_gaia.mjs` (`fetch` first) | `gaia-rv/`: DR3 → DR4 ids (TAP), DataLink epoch files | see `index.json` |
+| `gaia` | `build_gaia.mjs` (`fetch` first) | `gaia-rv/`: DR3 → DR4 ids (TAP), epoch files from DataLink or, with `fetch --bulk`, from the bulk repository's VOParquet files by HTTP range (`gaia_bulk.mjs`) | see `index.json` |
 | `dace` | `build_dace.mjs` | `dace/`: the clone of `tools/dace/clone_dace.py` | see `index.json` |
 
 Each builder writes `data-src/<dir>/stars.csv`; `python3 -I tools/rv/gaia_pm.py <dir>/stars.csv <dir>/gaia.csv`

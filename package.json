@@ -22,6 +22,8 @@
     "three": "^0.160.0"
   },
   "devDependencies": {
+    "hyparquet": "^1.34.3",
+    "hyparquet-compressors": "^1.1.4",
     "iwer": "^2.8.0",
     "markdown-it-mathjax3": "^4.3.2",
     "vite": "^6.4.6",

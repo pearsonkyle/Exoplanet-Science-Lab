@@ -195,13 +195,14 @@ export function timesCount(rows) {
 
 /**
  * Read the index of the site's copy (public/timing/index.json): { built, sources, find(name) -> entry | null, planets() }.
- * An entry: { name, host, shard, n, unique, sources: { id: n }, count: timesCount of its rows }.
+ * An entry: { name, host, shard, n, unique, candidate (a TESS Object of Interest, not a confirmed planet), sources: { id: n },
+ * count: timesCount of its rows }.
  */
 export function readTimingIndex(j) {
   if (!j || j.format !== TIMING_FORMAT) throw new Error('not a mid-transit time index');
   const byKey = new Map(), list = [];
-  for (const [name, host, shard, n, unique, srcs, cnt] of j.planets) {
-    const e = { name, host, shard, n, unique, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])),
+  for (const [name, host, shard, n, unique, srcs, cnt, cand] of j.planets) {
+    const e = { name, host, shard, n, unique, candidate: !!cand, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])),
       count: cnt ? { transits: cnt[0] + cnt[1] + cnt[2], tess: cnt[0], kepler: cnt[1], literature: cnt[2], papers: cnt[3] } : null };
     list.push(e); byKey.set(timingKey(name), e);
   }

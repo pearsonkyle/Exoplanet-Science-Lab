@@ -218,7 +218,7 @@ function publishedBlock(app, T, setRows, fail) {
       const flagged = rows.filter((r) => r.flag).length;
       const add = rows.map(({ t, e: err, src, flag }) => ({ t, e: err, epoch: null, src: flag ? `${src} (${flag})` : src }));
       setRows(append ? [...T.rows, ...add.filter((r) => !T.rows.some((x) => Math.abs(x.t - r.t) < 1e-7))] : add, '');
-      app.flash(`${rows.length} published times of ${e.name} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
+      app.flash(`${rows.length} ${e.candidate ? 'times' : 'published times'} of ${e.name}${e.candidate ? ', a TESS Object of Interest (a candidate, not a confirmed planet)' : ''} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
     } catch (err) { fail('Could not read the published times: ' + err.message); out.textContent = ''; }
   };
   // the ESL TESS survey's own windows of this planet (src/core/tessproducts.js): fetched from the data repository and

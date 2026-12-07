@@ -385,6 +385,78 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
   real data); 20-s light curves (SPOC's 2-min ones are preferred, same photons); hosts with large TTVs (the shape is
   refitted on a quadratic ephemeris, so a TTV of several minutes would smear it slightly).
 
+### Transit search (periodogram)
+
+`transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`, no page uses it yet) is a
+transit periodogram after github.com/pearsonkyle/Exoplanet-Transit-Periodogram (a limb-darkened template fitted by
+linear least squares, its SNR the statistic), with these parts for real data: per-segment white noise from first
+differences; β(D), the correlated-noise factor on the transit's own time scale (MAD of binned means at four bin
+offsets; Pont et al. 2006, Winn et al. 2008), in every SNR; box scans by cumulative sums over binned folds, durations
+from the period and stellar density; SDE against a running median in log period; refinement with the template;
+vetting (odd/even, depth consistency, one transit carrying over half the SNR², the SNR with the strongest transit
+left out); aliases P/2, P/3, 2P decided by the transits themselves; for seasons years apart, a per-season
+(incoherent) spectrum, coherent refinement of its peaks, long periods from pairs of single events, and the cycle
+count across the gap (P ± kP²/span) refitted and the alternatives within Δχ² = 9 named. A signal is accepted when
+min(SNR, 1.5 × robust SNR) ≥ 7.1 and, under twice that, SDE ≥ 7.
+
+Checks (`test/transitsearch.test.mjs`, 12; reference `test/make_transitsearch_reference.py`, astropy 6.0.1):
+- *Against astropy's BoxLeastSquares* (one sector, a 1,000 ppm box at 3.7 d, 1,000 ppm white noise, astropy's
+  durations): peak at 3.7017 d (astropy 3.7005), depth 942 ppm (980), white-noise SNR 21.3 (22.1); σ from first
+  differences 996.8 ppm against the global 996.4; β 1.00 to 1.04 in white noise. The full search: 3.69937 d, T0
+  within 0.007 d of astropy's, nothing else.
+- *Realistic SNR*: 120 light curves with AR(1) correlated noise (400 ppm, 2 h) on 1,000 ppm white noise, depth fitted
+  at the true ephemeris: real scatter of the depths 148 ppm, predicted (white × β) 146, white noise alone 49. In 12
+  noise-only light curves no planet was found, while 12 of 12 best peaks would have passed SNR 7.1 with white-noise
+  errors.
+- *Aliases*: from 2P and from P/2 the search returns P (2.9000 d both ways); the search itself reports 2.90019 d.
+- *A single 4 ppt dip* (alone SNR ≈ 35): not reported; best peak SNR 13.4, robust SNR 2.9, flagged.
+- *Three planets* (900, 1,200, 1,800 ppm; 1.73, 4.31, 9.12 d; two sectors): all three, nothing else, 6 s.
+- *Two seasons 1,100 d apart*: 4.213704 d (true 4.2137), no other cycle count within Δχ² = 9; two transits a season
+  3,000 d apart (9.137 d, ρ★ 0.3): the true count found (9.13697 d) and the next one (9.16491 d, SNR 25.8 against 26.0)
+  named. Before the mid-time was held at the middle of the data during refinement, two of three such light curves
+  ended one cycle off.
+- *Workers*: the spectrum in four frequency ranges, merged, equals the whole (14,283 periods).
+
+**TOI-270** (three confirmed planets; 7 SPOC sectors over 2,660 d, 137,264 points, β 1.00 to 1.16): found c 5.66049 d
+SNR 83.1, d 11.37969 d SNR 51.5, b 3.36016 d SNR 25.8, nothing else; 50 s on 8 threads (4 iterations of 132,926 trial
+periods, three seasons). d against the archive's 11.38194 d, which is stale: Kaye et al. 2022 give 11.37957 d; refitted
+from the archive's ephemeris the archive's d has SNR 17.2 and inconsistent depths, i.e. the wrong cycle count.
+
+**TOIs** (14 SPOC planet candidates, Tmag 9.5 to 15.3, ExoFOP's sectors; `--sectors`, P ≤ 30 d, two signals sought;
+ExoFOP's "Planet SNR" is from the pipeline run that alerted the TOI, which the table does not identify, so the
+comparison is approximate):
+
+| TOI | Tmag | P (d) | ExoFOP SNR | ours | robust | β | |
+|---|---|---|---|---|---|---|---|
+| 4318.01 | 10.4 | 1.13436 | 8.0 | 8.0 | 7.7 | 1.00 | |
+| 4508.01 | 11.8 | 3.46728 | 9.4 | 12.9 | 12.2 | 1.00 | |
+| 2075.01 | 11.1 | 4.79819 | 9.0 | 11.0 | 10.2 | 1.07 | |
+| 6683.01 | 15.3 | 3.85667 | 12.6 | 13.8 | 12.7 | 1.05 | |
+| 4576.01 | 10.2 | 10.48352 | 12.3 | 14.8 | 13.1 | 1.45 | three sectors a year apart |
+| 3175.01 | 13.7 | 1.65464 | 20.8 | 30.3 | 29.4 | 1.14 | |
+| 2389.01 | 13.4 | 2.33724 | 24.7 | 29.4 | 28.3 | 1.12 | |
+| 309.01 | 12.4 | 6.15735 | 37.7 | 49.6 | 44.0 | 1.04 | |
+| 4077.01 | 12.9 | 5.56807 | 27.4 | 36.7 | 34.3 | 1.15 | |
+| 6027.01 | 13.9 | 2.84013 | 30.9 | 40.5 | 37.6 | 1.62 | |
+| 2782.01 | 13.4 | 4.86826 | 75.0 | 86.3 | 80.8 | 1.27 | and a second signal, 6.51687 d, SNR 79.2, 3.8% deep, odd/even 3.3σ: not a TOI; not checked |
+| 7703.01 | 12.1 | 2.15221 | 174.4 | 190.6 | 184.8 | 1.00 | |
+| 370.01 | 13.5 | 4.04637 | 52.7 | 73.1 | 69.8 | 1.18 | |
+| 4228.01 | 13.5 | 6.01675 | 12.9 | 19.4 | 16.7 | 1.30 | ExoFOP 6.0222 d (QLP sector 7, SPOC 61, 4 years apart): not one of our cycle counts; our fit at ExoFOP's ephemeris SNR 15.3 |
+| 2123.01 | 9.5 | — | 18.8 | 6.5 at its ephemeris | 4.5 | 2.95 | not found: the star's correlated noise on 2 to 8 h is 2.5 to 4.6 times white after our flattening |
+
+13 of 14 at ExoFOP's period (one off by 0.09%, see the table), ours 1.0 to 1.46 times ExoFOP's SNR (median 1.22). Ours
+is the SNR of the depth with its error inflated by β, so it is the lower of the two only where β is large (TOI-2123);
+elsewhere ExoFOP's values are probably from fewer sectors (not checked). The first run of this batch found three more
+problems, now fixed and tested: a single event (robust SNR 3.3) was accepted as a second planet (acceptance now uses the
+robust SNR); TOI-4576.01 (SNR 14.8 at its ephemeris) was missed because the coherent refinement of a per-season peak
+looked only one coarse step either side and noise pairs from the long-period pair search outranked it (now the peak's
+whole width, and peaks taken by SDE, the pairs' SDE against all pair trains); a synthetic SNR-72 planet was rejected
+for SDE 6.7, its harmonics filling the spectrum (the SDE gate now stops at twice the SNR threshold).
+
+Not checked: the flattening against SPOC's (TOI-2123 suggests a shorter window or a GP would find more); detection
+completeness by injection on real light curves; periods over 30 d on real data (the pair search is tested only on
+synthetic light curves); single-transit candidates (by design never reported).
+
 ### Periodic signals in the timing residuals
 
 Under the O − C plot the Timing tab runs `timingPeriodogram` (`src/core/periodogram.js`): a generalised
@@ -1675,6 +1747,14 @@ Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
   55.50 +0.15 −0.16 m/s (−0.89σ from Butler's); GJ 436 b from the 97 usable CARMENES DR1 velocities alone:
   17.28 ± 0.38 m/s against 17.38 ± 0.17 (Lanotte et al. 2014; −0.24σ); τ Boo b from Gaia DR4's 33 epochs alone:
   457 ± 62 m/s against 470.2 ± 10.0 from the 123 Lick velocities of Howard & Fulton 2016 fitted the same way (−0.21σ).
+- *DACE's bundle alone* (the full clone, `python/examples/08_archive_batch.py --sources dace`, free P, T mid, Mp,
+  √e cos ω, √e sin ω, one offset and jitter per set, 200 live points; 2026-12-07): GJ 436 b from 676 velocities in 6
+  sets: K = 17.38 ± 0.20 m/s, e = 0.154 ± 0.009, against 17.38 ± 0.17 (Lanotte et al. 2014; 0.0σ) and e = 0.152
+  (Trifonov et al. 2018); HD 189733 b from 475 velocities in 6 sets: 203.7 ± 1.6 m/s against 201.96 +1.07 −1.47
+  (Triaud et al. 2009, from HARPS spectra DACE also serves; +0.9σ; the transit's Rossiter–McLaughlin points are not
+  masked). Not converged: 51 Peg b from 1,345 velocities in 11 sets (HARPS both eras, ESPRESSO, SOPHIE three modes,
+  ELODIE, Hamilton twice, APF, HIRES): 16 free parameters used up the 1,000,000 likelihood calls at 200 and at 600
+  live points; the point it reached, K = 55.87 m/s, is near Butler et al. 2006's 55.94 ± 0.69 but has no valid error.
 - *Time scales*, measured on the same exposures in two archives (the clock offset of two sets is the densest cluster
   of all their time differences within 5 min, `src/core/rvunique.js`): ESO's pipeline and the RVBank 2024 give
   BJD_UTC (51 Peg: the RVBank 2020, on TDB, and the 2024 release are 67.19 s apart before conversion, 0 s after;
@@ -1708,7 +1788,7 @@ Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
   NGC 2423-3 left out: no position resolved on 2026-12-06, SIMBAD being down). CARMENES DR1: 343 stars, 17,049
   velocities, 0.6 MB (18 of the 361 listed have no public file). Positions are Gaia DR3 at 2016.0 with proper motions
   for 523 and 342 of them (`tools/rv/gaia_pm.py`), and a star is found along its track from 1990 to 2035 (Barnard's
-  star from its J2000 position, 166″ from Gaia's). DACE: 9,665 stars, 17,300 sets, 471,726 velocities in 67 shards, 16.4 MB (built 2026-12-07 from the full clone, `tools/dace/clone_dace.py`); 9,388 stars have Gaia DR3 positions and proper motions, the other 277 (mostly LMC and 2MASS names without a Gaia match) keep DACE's own position. Gaia DR4's epoch velocities are not copied yet: the archive answered HTTP 503 on 2026-12-07; `public/rv/` has no `gaia-rv` bundle until it does.
+  star from its J2000 position, 166″ from Gaia's). DACE: 9,665 stars, 17,300 sets, 471,726 velocities in 67 shards, 16.4 MB (built 2026-12-07 from the full clone, `tools/dace/clone_dace.py`); 9,388 stars have Gaia DR3 positions and proper motions, the other 277 (mostly LMC and 2MASS names without a Gaia match) keep DACE's own position. Gaia DR4: 3,439 stars, 112,525 epoch velocities in 21 shards, 5.3 MB (built 2026-12-07). The archive's DataLink answered HTTP 503, and epoch velocities are not in its TAP tables, so asynchronous TAP cannot reach them; they come from the bulk repository's RvsEpochParametersSingle VOParquet files (2,160 files by HEALPix region, `tools/rv/gaia_bulk.mjs`): each wanted star's rows read with HTTP range requests (hyparquet), 966 files in 25 min, 978 region extracts (23 MB) kept in the data repository's `gaia-rv/epoch/` (Git LFS). Bulk against DataLink for the two stars DataLink served earlier: 51 Peg's 60 and τ Boo's 33 velocities equal to 1.8e-3 and 8.4e-4 m/s (`ESL_LIVE=1 node test/rvbundle.test.mjs`).
 - *Fast-moving stars.* VizieR and ESO list stars at the epoch of their own catalogue (J2000, or the exposure), so a
   10″ cone at Gaia's 2016 position misses a star moving 1″/yr. With a proper motion (the catalogue's `sy_pmra`,
   `sy_pmdec`) each list is asked around the 2010 position with the radius widened by 20 years of motion, and the

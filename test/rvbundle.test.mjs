@@ -9,6 +9,7 @@ import { parseIPAC, tableTimes, familyOf } from '../tools/rv/build_nea.mjs';
 import { parseDR1 } from '../tools/rv/build_carmenes.mjs';
 import { readTarget, daceSets, daceFamily } from '../tools/rv/build_dace.mjs';
 import { parseEpochs, GAIA_JD0 } from '../tools/rv/build_gaia.mjs';
+import { regionPath, readFileList, regionOf, epochsFromFile } from '../tools/rv/gaia_bulk.mjs';
 import { tcbToTdb } from '../src/core/timescale.js';
 import { parseRVTable, parseEsoRV } from '../src/core/rvsources.js';
 import { clockOffset } from '../src/core/rvunique.js';
@@ -153,6 +154,24 @@ let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'o
     const out = await findRadialVelocities({ ra: 344.36754, dec: 20.769096, fetchSite, fetchText: async () => { throw new Error('offline'); }, sources: [sourceById('nea-literature')] });
     const r = out[0];
     check('site copy: 51 Peg found offline among the NASA archive’s published curves', r.status === 'found' && r.sets.length >= 1 && r.sets.every((s) => s.provenance.bibcode), `${r.status} ${r.star}: ${r.sets.map((s) => `${s.name} ${s.n}`).join(', ')}`);
+  }
+}
+// ---- Gaia DR4 epochs from the bulk files (tools/rv/gaia_bulk.mjs), used while DataLink answers 503 ----
+{
+  // the region of a source from its id: against the source_id range of the file region=0010 (its Parquet statistics,
+  // read 2026-12-07: 36028973114873216 to 45035931851009408) and the regions where 51 Peg's and tau Boo's rows were found
+  const regions = readFileList('./data/region=0010/sector_001/a.parquet\t1\n./data/region=0011/sector_001/b.parquet\t1\n./data/region=432/sector_001/c.parquet\t1\n./data/region=202/sector_001/d.parquet\t1\n./data/region=B333/sector_001/e.parquet\t1\n');
+  check('Gaia bulk: a source_id gives its region (HEALPix level 12 from source_id >> 35, base pixel then base-4 digits)', regionOf(regions, '36028973114873216') === '0010' && regionOf(regions, '45035931851009408') === '0010' && regionOf(regions, '2835207319109249920') === '432' && regionOf(regions, '1244571953471006720') === '202' && regionPath('2835207319109249920').length === 13,
+    `51 Peg ${regionPath('2835207319109249920')}, tau Boo ${regionPath('1244571953471006720')}`);
+  if (process.env.ESL_LIVE) {
+    const fxt = (f) => readFileSync(new URL('./data/rv/' + f, import.meta.url), 'utf8');
+    const all = readFileList(await (await fetch('https://gaia-dr4.eu-1.cdn77-storage.com/Gaia/gdr4/Spectroscopy/RvsEpochParametersSingle/_data_file_sizes.txt')).text());
+    for (const [id, fx] of [['2835207319109249920', '51peg'], ['1244571953471006720', 'taubooa']]) {
+      let csv = ''; for (const f of all.get(regionOf(all, id))) { const x = await epochsFromFile(f, new Set([id])); if (x.rows) csv = x.csv; }
+      const a = parseEpochs(csv).get(id), b = parseEpochs(fxt(`${fx}_gaia_dr4_epochs.csv`)).get(id);
+      const dv = Math.max(...a.v.map((v, i) => Math.abs(v - b.v[i]))), same = a.t.length === b.t.length && a.t.every((t, i) => t === b.t[i]);
+      check(`live: Gaia bulk file = DataLink for ${fx} (same epochs and times, velocities within 0.01 m/s)`, same && dv < 0.01 && a.rejectedT.length === b.rejectedT.length, `${a.t.length} epochs, max |dv| ${dv.toExponential(2)} m/s`);
+    }
   }
 }
 process.exit(ok ? 0 : 1);

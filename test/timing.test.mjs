@@ -61,10 +61,15 @@ if (existsSync(new URL('index.json', dir))) {
   const n = raw.planets.reduce((a, p) => a + p[3], 0), nu = raw.planets.reduce((a, p) => a + p[4], 0);
   check('copy: counts per planet add up to the counts per catalogue', raw.sources.reduce((a, s) => a + s.times, 0) === n && raw.sources.reduce((a, s) => a + s.times_unique, 0) === nu, `${raw.planets.length} planets, ${n} times, ${nu} unique`);
   const c = raw.count, ivw = raw.sources.filter((x) => x.id !== 'nea-ps').reduce((a, x) => a + x.times_unique, 0);
-  const perPlanet = raw.planets.reduce((a, p) => a + p[6][0] + p[6][1] + p[6][2], 0);
-  check('copy: transits with an individual time = TESS + Kepler + literature = the catalogues\' unique times (papers\' epochs apart)',
-    c.transits === c.tess + c.kepler + c.literature && c.transits === ivw && perPlanet === c.transits && c.kepler === raw.sources.find((x) => x.id === 'holczer2016').times_unique,
+  const cc = raw.count_candidates || { candidates: 0, transits: 0 }, isC = (p) => p[7] === 1;
+  const perPlanet = raw.planets.filter((p) => !isC(p)).reduce((a, p) => a + p[6][0] + p[6][1] + p[6][2], 0);
+  check('copy: transits with an individual time = TESS + Kepler + literature = the catalogues\' unique times (papers\' epochs apart; TOI candidates counted apart)',
+    c.transits === c.tess + c.kepler + c.literature && c.transits + cc.transits === ivw && perPlanet === c.transits && c.kepler === raw.sources.find((x) => x.id === 'holczer2016').times_unique,
     `${c.transits} transits (TESS ${c.tess}, Kepler ${c.kepler}, literature ${c.literature}); ${c.papers} papers' epochs`);
+  // TESS Objects of Interest: flagged candidates, every time ours (ESL TESS), none a confirmed planet's
+  const cands = ix.planets().filter((e) => e.candidate);
+  check('copy: TOI candidates are flagged, named TOI-n.nn, timed only by the ESL TESS survey, and counted apart (a planet the archive itself names TOI-n.nn, as TOI-216.01, stays confirmed)', cands.length === cc.candidates && cands.every((e) => /^TOI-\d+\.\d\d$/.test(e.name) && Object.keys(e.sources).join() === 'esl-tess') && !cands.some((e) => e.sources['nea-ps']),
+    `${cands.length} candidates, ${cc.transits} transits`);
   // WASP-12 b: the decay of its orbit from the per-transit times
   const w = of('WASP-12 b').filter((r) => r.unique && r.source !== 'nea-ps').sort((a, b) => a.t - b.t), wt = w.map((r) => r.t);
   const { epochs } = assignEpochs(wt, 1.0914203, wt[0]), q = fitEphemeris(epochs, wt, w.map((r) => r.e), 2);

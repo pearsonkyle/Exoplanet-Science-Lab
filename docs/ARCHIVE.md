@@ -158,6 +158,14 @@ Before running it: choose the store; decide whether planets whose transits are a
 are not selected by `--all`, but a selected host's other planets are measured); check QLP light curves on a few hosts
 (none of the four test hosts needed QLP); then rebuild `public/timing/` (`build_timing.mjs --offline`) and the tally.
 
+**Every host and the TOIs** (December 2026): `--every` measures every host with a TESS light curve in MAST's
+inventory (3,513, the 1,028 of `--all` among them); in four shards it ran at about 11 hosts a minute (580 hosts in
+the first 51 min). `--toi` then measures ExoFOP's open candidates (PC, APC and undispositioned with an ephemeris):
+5,060 on 4,950 hosts, leaving out 1,431 confirmed (in the archive under their names), 1,420 false positives and false
+alarms, 81 without an ephemeris and 191 whose period equals a confirmed planet's on the same star within 0.5%. Their
+products carry `candidate: true`; `build_timing.mjs` lists them as candidates (`count_candidates`, never in `count`),
+and the Timing tab says so.
+
 ## From counts to the ESL survey
 
 The survey is a table of results we computed ourselves, the same way for every planet, with the inputs recorded so
