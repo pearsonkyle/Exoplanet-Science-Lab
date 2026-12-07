@@ -4,8 +4,8 @@
 // -30.19 ± 0.92 ms/yr).
 import { existsSync, readFileSync } from 'node:fs';
 import { makeTransit } from '../src/core/transit.js';
-import { rng } from '../src/core/lcprep.js';
-import { measureTimes, betaFactor, flagTimes } from '../src/core/tesstimes.js';
+import { rng, durationT14, flatten } from '../src/core/lcprep.js';
+import { measureTimes, betaFactor, flagTimes, fitMidTime, fillGeometry, ephemerisOffset, overlapping } from '../src/core/tesstimes.js';
 import { parseEslTess, uniqueTimes, timesCount, readTimingIndex, timingOf, TIMING_SOURCES } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
 
@@ -55,6 +55,58 @@ function inject(seed, { n = 60, sigma = 0.0025, red = 0, cad = 120 / 86400, edit
   check('flags: partial transit flagged and kept; no-signal window and a 20-min outlier marked bad; the rest clean',
     /partial/.test(row(7).flags.join()) && !row(7).bad.length && row(12).bad.length > 0 && /ephemeris/.test(row(20).bad.join()) && fr.filter((x) => x.bad.length || x.flags.length).length === 3,
     `E7 ${row(7).flags.join()}; E12 ${row(12).bad.join()}; E20 ${row(20).bad.join()}`);
+}
+
+// ---- the batch's failures (tools/tess/tess_times.mjs --all, first 38 hosts), one check each ----
+{
+  // Gaia-1 b, Gaia-2 b: the archive has no a/R★; the shape could not be evaluated (a null detail, "reading 'chi2'")
+  const kp = fillGeometry({ per: 365.25, t14: 0.5, rprs: 0.01 }, { mass: 1, rad: 1 });
+  check("fillGeometry: a/R★ from Kepler's law (the Earth: 215.0)", Math.abs(kp.ars - 215.03) < 0.2 && /Kepler/.test(kp.derived.join()), kp.ars.toFixed(2));
+  const k = 0.1, ars = 8, b = 0.3, inc = (Math.acos(b / ars) * 180) / Math.PI, per = 3, t14 = durationT14(per, k, ars, inc);
+  const dg = fillGeometry({ per, t14, rprs: k, inc });
+  check('fillGeometry: a/R★ from the duration, inverting durationT14 (8 with b = 0.3)', Math.abs(dg.ars - ars) < 0.01 && dg.inc === inc, `${dg.ars.toFixed(4)}; derived ${dg.derived.join(', ')}`);
+  const dp = fillGeometry({ per, t14, depth: 0.0121 });
+  check('fillGeometry: Rp/R★ from the depth, i from b = 0.5 when nothing else is given; given values kept', Math.abs(dp.rprs - 0.11) < 1e-9 && Math.abs(Math.cos((dp.inc * Math.PI) / 180) * dp.ars - 0.5) < 1e-9 && fillGeometry({ per, t14, rprs: k, ars, inc }).derived.length === 0, dp.derived.join(', '));
+  let msg = '';
+  try { measureTimes(inject(6, { n: 4 }).wins, { ...P, ars: undefined }); } catch (err) { msg = err.message; }
+  check('a planet with no a/R★ given to measureTimes: a clear error, not a null dereference', /a\/R★ undefined/.test(msg) && !/reading/.test(msg), msg);
+
+  // AU Mic b: a spotted star, the posterior wider than the fine grid once the errors were scaled up (chi2r ≫ 1), every
+  // time flagged "posterior at the grid edge"
+  const { wins, truth } = inject(7, { n: 6, sigma: 0.0025, edit: (w) => ({ ...w, e: Float64Array.from(w.e, (v) => v / 4) }) });
+  const fm = wins.map((w) => fitMidTime(w, { ...P, ld0: P.ld[0], ld1: P.ld[1], tmid: 0 }, { t14: P.t14, exptime: w.exptime }));
+  check('errors 4× too small (chi2r ≈ 16): the fine grid widens with them, no time at the grid edge, pulls near 1', fm.every((r) => !r.edge && r.scale > 3) && fm.every((r, i) => Math.abs(r.tc - truth[i]) / r.e < 4),
+    fm.map((r, i) => `${((r.tc - truth[i]) / r.e).toFixed(2)}`).join(' ') + `; scale ${fm[0].scale.toFixed(2)}`);
+
+  // CoRoT-10 b: the catalogue's ephemeris (2007) 3.6 h off in 2022 (a TESS-epoch time in the NASA archive agrees); the
+  // windows missed the transits and the shape collapsed (CoRoT-3 b's Rp/R★ fell to 0.005 the same way)
+  const Q = { per: 4.2568, tmid: 2459700.1, t14: 3.7 / 24 }, off = 3.5 / 24, R = rng(11), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R());
+  const tt = [], ff = [], cad = 600 / 86400;
+  const mm = makeTransit({ per: Q.per, tmid: Q.tmid + off, rprs: 0.066, ars: 7.9, inc: 86, ecc: 0, omega: 90, ld: [0.4, 0.2], ldLaw: 'quadratic' });
+  for (let x = Q.tmid - 2; x < Q.tmid + 25; x += cad) { tt.push(x); ff.push(mm(x) * (1 + 0.002 * Math.sin(x / 1.7)) + 0.0012 * g()); }
+  const T = Float64Array.from(tt), fl = flatten(T, Float64Array.from(ff), { window: 3 * Q.t14 }).flat, E = new Float64Array(T.length).fill(0.0012);
+  const o = ephemerisOffset(T, fl, E, Q), o0 = ephemerisOffset(T, fl, E, { ...Q, tmid: Q.tmid + off });
+  check('ephemerisOffset: a 3.5-h late ephemeris found (within 10 min) and moved; none when the prediction is right', o.moved && Math.abs(o.shift - off) * 1440 < 10 && !o0.moved,
+    `shift ${(o.shift * 1440).toFixed(1)} min (SNR ${o.snr.toFixed(1)}, ${o.snr0.toFixed(1)} at the prediction); right ephemeris: moved ${o0.moved}, best ${(o0.best * 1440).toFixed(1)} min`);
+  // AU Mic c: another planet's transit inside the scanned range was taken for this one's (moved by -386 min)
+  const ob = { per: Q.per * 2.37, tmid: Q.tmid - 2.5 / 24, t14: Q.t14 }, mb = makeTransit({ per: ob.per, tmid: ob.tmid, rprs: 0.08, ars: 14, inc: 89, ecc: 0, omega: 90, ld: [0.4, 0.2], ldLaw: 'quadratic' });
+  const fB = Float64Array.from(T, (x) => mb(x) + 0.0012 * g()), oB = ephemerisOffset(T, fB, E, { ...Q, tmid: Q.tmid + Q.per * 0 }, { others: [ob] }), oN = ephemerisOffset(T, fB, E, Q);
+  check("ephemerisOffset: another planet's transit near the prediction is not taken for this planet's", !oB.moved, `with the other planet masked: moved ${oB.moved}; without: moved ${oN.moved} by ${(oN.shift * 1440).toFixed(0)} min`);
+  // and AU Mic c itself: one deep dip (a spot, a gap's edge) in one of the transits, none of them shifted
+  const fS = Float64Array.from(T, (x, i) => fl[i] * 0 + 1 + 0.0012 * g() - (Math.abs(x - (Q.tmid + 2 * Q.per - 0.2)) < Q.t14 / 2 ? 0.01 : 0));
+  const oS = ephemerisOffset(T, fS, E, Q);
+  check('ephemerisOffset: a deep dip in one transit window only is not a shifted ephemeris', !oS.moved && oS.snr > 7, `best ${(oS.best * 1440).toFixed(0)} min, SNR ${oS.snr.toFixed(1)}, deeper in ${Math.round(oS.agree * oS.transits)} of ${oS.transits}`);
+  const weak = (amp) => flatten(T, Float64Array.from(T, (x) => 1 + (mm(x) - 1) * amp + 0.0012 * g()), { window: 3 * Q.t14 }).flat, fw = weak(0.27);
+  const oT = ephemerisOffset(T, fw, E, { ...Q, sigma: 10 / 1440 }), oL = ephemerisOffset(T, fw, E, { ...Q, sigma: 125 / 1440 });
+  check("ephemerisOffset: a weak offset (SNR 5 to 7) is taken within 3σ of the catalogue's prediction, not beyond it", oL.moved && !oT.moved && oT.snr >= 5 && oT.snr < 7,
+    `SNR ${oT.snr.toFixed(1)}: catalogue ±125 min moved ${oL.moved}, ±10 min moved ${oT.moved}`);
+  const flatNoise = Float64Array.from(T, () => 1 + 0.0012 * g());
+  check('ephemerisOffset: no transit in the data, nothing moved', !ephemerisOffset(T, flatNoise, E, Q).moved);
+
+  // "sector 1751" TESS-SPOC files: a sector number MAST really gives (SECTOR = 1751 in the header, Jan 2026); kept unless
+  // it covers days a better-ranked light curve covers
+  check('overlapping: the worse-ranked of two light curves on the same days dropped, the longer kept on a tie, disjoint ones kept',
+    JSON.stringify(overlapping([{ start: 0, end: 27, rank: 2 }, { start: 1, end: 26, rank: 0 }, { start: 30, end: 57, rank: 3 }, { start: 60, end: 70, rank: 1 }, { start: 59, end: 71, rank: 1 }])) === '[0,3]');
 }
 
 // ---- the timing source: our times rank above the catalogues' TESS times ----

@@ -94,6 +94,7 @@ export function fitShape(wins, shape0, opts = {}) {
   let x = new Array(keys.length).fill(0), best = { f: cost(x) }, evals = 0;
   for (let r = 0; r < (opts.restarts ?? 6); r++) { const o = nelderMead(cost, x, 1, opts.maxEvals ?? 3000, 1e-8); evals += o.evals; if (o.f <= best.f) { best = o; x = o.x; } }
   const th = toTheta(best.x), d = prob.detail(th), values = { ...base };
+  if (!d) throw new Error(`transit shape could not be evaluated (Rp/R★ ${base.rprs}, a/R★ ${base.ars}, i ${base.inc}): a geometry value is missing or impossible`);
   keys.forEach((k, i) => (values[k] = th[i])); values.tmid += TREF;
   return { values, chi2: d.chi2, n: data.t.length, evals };
 }
@@ -119,11 +120,18 @@ export function fitMidTime(win, shape, opts = {}) {
   // coarse: ±0.3 T14 (or 1 h) around the prediction; fine: ±10 sigma around the peak
   let prob = mk(1); const c0 = win.tc - TREF, half0 = Math.min(0.3 * t14, 1 / 24);
   let g = stats(grid(prob, c0, half0, 241));
-  const fine = (p, s) => stats(grid(p, s.best, Math.max(10 * s.sd, 2 * (2 * half0) / 240), 301));
+  // the fine grid spans ±10 sigma of the posterior; when the posterior still reaches its ends (the width was taken from a
+  // narrower posterior: before the errors were scaled, or a coarse grid that held it in one step), it is widened, up to
+  // the coarse grid's own half-width
+  const fine = (p, s, k = 1) => {
+    let half = Math.max(10 * s.sd * k, 2 * (2 * half0) / 240), r = stats(grid(p, s.best, half, 301));
+    for (let i = 0; i < 6 && r.edge && half < half0; i++) { half = Math.min(half0, half * 3); r = stats(grid(p, r.best, half, 301)); }
+    return r;
+  };
   let st = fine(prob, g);
   // errors scaled to a reduced chi-square of one (a1, slope and Tc fitted)
   const d0 = prob.detail([st.best]), chi2r = d0.chi2 / Math.max(1, n - 3), k = opts.errScale === false ? 1 : Math.sqrt(Math.max(1, chi2r));
-  if (k > 1) { prob = mk(k); st = fine(prob, st); }
+  if (k > 1) { prob = mk(k); st = fine(prob, st, k); }
   const dd = prob.detail([st.best]), res = Float64Array.from(win.f, (v, i) => v - dd.model[i]);
   const cad = (win.t[n - 1] - win.t[0]) / Math.max(1, n - 1), beta = opts.beta === false ? 1 : betaFactor(win.t, res, opts.cadence ?? cad);
   const xs = Float64Array.from(win.t, (v) => v), dchi2 = chi2Line(xs.map((v) => v - win.tc), win.f, win.e) - d0.chi2;
@@ -191,4 +199,105 @@ export function measureTimes(wins, planet, opts = {}) {
   }
   flagTimes(rows, { t14: planet.t14, cadence: exps[0] });
   return { shape: S.values, chi2: S.chi2, n: S.n, rows };
+}
+
+// ---- inputs from the catalogue ------------------------------------------------------------------------------------
+
+/**
+ * A planet's transit geometry from what the catalogue gives (the archive leaves Rp/R★ or a/R★ empty for some planets,
+ * Gaia-1 b and Gaia-2 b among them). p: { per (d), t14 (d), rprs?, ars?, inc?, b?, depth? (fraction) }; star: { mass (M☉),
+ * rad (R☉) }. Rp/R★ from the depth when missing; a/R★ from Kepler's law with the star's mass and radius, else from the
+ * duration, a/R★ = sqrt(((1 + k)^2 - b^2) / sin^2(pi T14 / P) + b^2) (circular orbit; b given, else 0.5), or with i given
+ * a/R★ = (1 + k) / sqrt(sin^2(pi T14 / P) sin^2 i + cos^2 i);
+ * i from b, else from a/R★ with b = 0.5. Returns { rprs, ars, inc, derived: [what was filled] } (values that were given
+ * are kept).
+ */
+export function fillGeometry(p, star = {}) {
+  const out = { rprs: p.rprs, ars: p.ars, inc: p.inc, derived: [] }, fin = Number.isFinite;
+  if (!(out.rprs > 0)) { out.rprs = Math.sqrt(Math.max(1e-4, p.depth > 0 ? p.depth : 0.01)); out.derived.push('Rp/R★ from the depth'); }
+  if (!(out.ars > 1)) {
+    if (star.mass > 0 && star.rad > 0 && p.per > 0) {
+      const G = 6.674e-11, Ms = 1.989e30, Rs = 6.957e8, P = p.per * 86400;
+      out.ars = Math.cbrt((G * star.mass * Ms * P * P) / (4 * Math.PI * Math.PI)) / (star.rad * Rs); out.derived.push("a/R★ from Kepler's law");
+    } else if (p.t14 > 0 && p.per > 0) {
+      const s = Math.sin((Math.PI * p.t14) / p.per), k = out.rprs;
+      if (out.inc > 0 && out.inc < 90 && !fin(p.b)) {   // i given: sin(pi T14 / P) sin i = sqrt((1 + k)^2 - b^2) / (a/R★), b = (a/R★) cos i
+        const si = Math.sin((out.inc * Math.PI) / 180), ci = Math.cos((out.inc * Math.PI) / 180);
+        out.ars = (1 + k) / Math.sqrt(s * s * si * si + ci * ci);
+      } else { const b = fin(p.b) ? p.b : 0.5; out.ars = Math.sqrt(Math.max(0, ((1 + k) ** 2 - b * b) / (s * s)) + b * b); }
+      out.derived.push('a/R★ from the duration');
+    }
+  }
+  if (!(out.inc > 0 && out.inc <= 90)) {
+    const b = fin(p.b) ? p.b : 0.5; out.inc = out.ars > 1 ? (Math.acos(Math.min(1, b / out.ars)) * 180) / Math.PI : 88; out.derived.push(`i from b = ${b}`);
+  }
+  return out;
+}
+
+/**
+ * How far the transits sit from the catalogue's prediction (an old ephemeris carried years forward: CoRoT-10 b's 2007
+ * one is about 3.6 h early in 2022 and 2024, as a TESS-epoch time in the NASA archive confirms). A box of the transit's duration and depth slid over ±maxShift around every predicted
+ * transit of flux flattened without a transit mask; returns { shift (days, add to tmid), snr (at the best shift), snr0
+ * (at the prediction), both divided by scale (the box's scatter at control phases between transits, at least 1), moved:
+ * whether the shift is taken } — taken only when the best box is clearly better (snr at
+ * least `need` and 3 above snr0), more than a quarter of T14 away, and deeper than its surroundings by more than 1σ in at
+ * least three quarters of the transits (two at least) taken one by one (noise alone passes 16% of them). Also returns
+ * scale, need, agree (that fraction) and transits.
+ * The box SNR must reach 5 when the shift is within 3 sigma of the catalogue's prediction (planet.sigma: its 1-sigma
+ * error at these epochs, days), 7 otherwise; the scan reaches max(1.5 T14, 4 sigma), at most 0.45 P.
+ * t, f, e: the flattened light curve (f ≈ 1). planet: { per, tmid, t14, sigma? }. others: the star's other planets ({ per, tmid,
+ * t14 }); points within 0.75 T14 of their predicted transits are left out (AU Mic c's box otherwise found AU Mic b).
+ */
+export function ephemerisOffset(t, f, e, planet, { maxShift = null, step = null, others = [] } = {}) {
+  const { per, tmid, t14 } = planet, sig = planet.sigma > 0 ? planet.sigma : null, ms = maxShift ?? Math.min(0.45 * per, Math.max(1.5 * t14, sig ? 4 * sig : 0)), dt = step ?? t14 / 24;
+  // every point with its offset from the nearest predicted transit (the other planets' transits left out)
+  const ph = [], ff = [], ww = [], ep = [];
+  for (let i = 0; i < t.length; i++) {
+    if (!(Number.isFinite(t[i]) && Number.isFinite(f[i]) && e[i] > 0)) continue;
+    if (others.some((q) => { const y = t[i] - q.tmid; return Math.abs(y - Math.round(y / q.per) * q.per) < 0.75 * q.t14; })) continue;
+    const x = t[i] - tmid; ph.push(x - Math.round(x / per) * per); ff.push(f[i]); ww.push(1 / (e[i] * e[i])); ep.push(Math.round(x / per));
+  }
+  const near = ph.filter((d) => Math.abs(d) <= ms + 1.5 * t14).length;
+  if (near < 20) return { shift: 0, best: 0, snr: 0, snr0: 0, scale: 1, agree: 0, transits: 0, moved: false };
+  const box = (c, only = null) => {   // weighted mean deficit inside the box against the points just outside it (within one T14)
+    let si = 0, wi = 0, so = 0, wo = 0;
+    for (let i = 0; i < ph.length; i++) { if (only !== null && ep[i] !== only) continue; const a = Math.abs(ph[i] - c); if (a < t14 / 2) { si += ww[i] * ff[i]; wi += ww[i]; } else if (a < 1.5 * t14) { so += ww[i] * ff[i]; wo += ww[i]; } }
+    if (!(wi > 0 && wo > 0)) return NaN;
+    return (so / wo - si / wi) / Math.sqrt(1 / wi + 1 / wo);
+  };
+  // the scale of the box statistic where no transit is: the same box at control phases between the transits. White
+  // noise gives a scatter of 1; a spotted star's residuals more (AU Mic: its spots, left by the unmasked flattening,
+  // made a box of white-noise SNR 66 at -386 min, in four of five transits). Without room for controls (short periods),
+  // 1.
+  const ctl = [];
+  for (let c = ms + 2.5 * t14; c <= per / 2 - 1.5 * t14; c += t14 / 2) for (const s of [c, -c]) { const v = box(s); if (v === v) ctl.push(v); }
+  let scale = 1;
+  if (ctl.length >= 8) { const sorted = [...ctl].sort((x, y) => x - y), m = sorted[sorted.length >> 1], dev = ctl.map((v) => Math.abs(v - m)).sort((x, y) => x - y); scale = Math.max(1, 1.4826 * dev[dev.length >> 1]); }
+  const snr0 = (box(0) || 0) / scale; let best = 0, snr = snr0;
+  for (let c = -ms; c <= ms + 1e-12; c += dt) { const v = box(c) / scale; if (v > snr) { snr = v; best = c; } }
+  // each transit on its own at the best shift, more than 1 (scaled) sigma deep: one deep event (a flare's dip, a gap's
+  // edge) makes a high box in one transit; a real offset shows in most of them (noise alone passes 16%)
+  const eps = [...new Set(ep.filter((x, i) => Math.abs(ph[i] - best) < 1.5 * t14))], each = eps.map((n) => box(best, n) / scale).filter((v) => v === v);
+  const agree = each.length ? each.filter((v) => v > 1).length / each.length : 0;
+  // the threshold: SNR 5 for a shift the catalogue's own uncertainty allows (within 3 sigma), 7 beyond it or unknown
+  // (CoRoT-10 b: 216 min at the catalogue's ±125 min, taken; CoRoT-3 b: a box 212 min off at ±10 min needs 7)
+  const need = sig && Math.abs(best) <= 3 * sig ? 5 : 7;
+  const moved = Math.abs(best) > t14 / 4 && snr >= need && snr >= snr0 + 3 && each.length >= 2 && agree >= 0.75;
+  return { shift: moved ? best : 0, best, snr, snr0, scale, need, agree, transits: each.length, moved };
+}
+
+/**
+ * Light curves of one star that overlap in time (TESS-SPOC files numbered outside the sectors, such as "s1751", hold
+ * days a regular sector also covers): which to leave out so no photons count twice. ranges: [{ start, end, rank }]
+ * (lower rank is better). Returns the indices to drop: of two overlapping by more than a tenth of the shorter, the
+ * worse-ranked (the shorter on a tie).
+ */
+export function overlapping(ranges) {
+  const drop = new Set(), order = ranges.map((r, i) => i).sort((a, b) => ranges[a].rank - ranges[b].rank || (ranges[b].end - ranges[b].start) - (ranges[a].end - ranges[a].start));
+  const kept = [];
+  for (const i of order) {
+    const r = ranges[i], clash = kept.some((j) => { const q = ranges[j], o = Math.min(r.end, q.end) - Math.max(r.start, q.start); return o > 0.1 * Math.min(r.end - r.start, q.end - q.start); });
+    if (clash) drop.add(i); else kept.push(i);
+  }
+  return [...drop].sort((a, b) => a - b);
 }
