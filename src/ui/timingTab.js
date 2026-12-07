@@ -12,7 +12,7 @@ import { timingPeriodogram } from '../core/periodogram.js';
 import { drawPeriodogram } from './periodogramplot.js';
 import { saveFile, canvasToPNG, canvasToPDF } from './export.js';
 import { readTimingIndex, timingOf, timingRows, timingSourceById } from '../core/timesources.js';
-import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_DATA_REPO } from '../core/tessproducts.js';
+import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_DATA_REPO, productOddEven } from '../core/tessproducts.js';
 
 /** Digits after the point that show two significant figures of the uncertainty. */
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
@@ -206,8 +206,21 @@ export function buildTimingTab(el, app) {
 /** A demonstration list: 14 earlier transits over up to ten years from the System ephemeris, 30 to 90 s errors. */
 // ---- published times: the site's copy (public/timing/, src/core/timesources.js) --------------------------------
 let timingIndex = null;
+// what the last load said about this planet (the odd/even test, times left out): the tab is rebuilt when times load,
+// so it is kept here and shown again while the same planet is on show
+let pubNote = null;
+const sg = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}σ`;
+/** The odd/even test of the ESL TESS survey's windows in words: a warning when odd and even transits differ. */
+function oddEvenNote(h, oe, nOdd, nEven) {
+  const bad = Math.abs(oe.depth_sigma) > 3 || Math.abs(oe.dt_sigma) > 3;
+  return h('p', { class: 'note callout' + (bad ? ' warn' : ''), role: 'status' }, h('b', {}, 'Odd/even test (ESL TESS survey): '),
+    `odd − even depth ${sg(oe.depth_sigma)}, mid-times ${sg(oe.dt_sigma)} (${nOdd} odd, ${nEven} even transits). `,
+    bad ? 'Odd and even transits differ by more than 3σ: possibly an eclipsing binary at twice the period, or eclipses that are not half an orbit apart. Check before fitting.' : 'They agree, as a planet\'s do.');
+}
 function publishedBlock(app, T, setRows, fail) {
-  const { h } = app, out = h('div', { class: 'note', id: 'timingpub' }), papers = h('input', { type: 'checkbox', id: 'timingpapers' });
+  const { h } = app, out = h('div', { class: 'note', id: 'timingpub' }), papers = h('input', { type: 'checkbox', id: 'timingpapers' }), key = app.names().join('|');
+  const keep = (make) => { pubNote = { key, make: [...(pubNote && pubNote.key === key ? pubNote.make : []), make] }; out.append(make()); };
+  if (pubNote && pubNote.key === key) for (const make of pubNote.make) out.append(make());
   const find = async (append) => {
     out.textContent = 'Reading the published times…';
     try {
@@ -219,6 +232,8 @@ function publishedBlock(app, T, setRows, fail) {
       for (const r of use) if (r.unique) { const k = (timingSourceById(r.source) || {}).short || r.source; by[k] = (by[k] || 0) + 1; }
       const flagged = rows.filter((r) => r.flag).length;
       const add = rows.map(({ t, e: err, src, flag }) => ({ t, e: err, epoch: null, src: flag ? `${src} (${flag})` : src }));
+      out.textContent = ''; pubNote = null;
+      if (e.oddEven) keep(() => oddEvenNote(h, e.oddEven, e.oddEven.odd, e.oddEven.even));   // before the rows: they rebuild the tab
       setRows(append ? [...T.rows, ...add.filter((r) => !T.rows.some((x) => Math.abs(x.t - r.t) < 1e-7))] : add, '');
       app.flash(`${rows.length} ${e.candidate ? 'times' : 'published times'} of ${e.name}${e.candidate ? ', a TESS Object of Interest (a candidate, not a confirmed planet)' : ''} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
     } catch (err) { fail('Could not read the published times: ' + err.message); out.textContent = ''; }
@@ -231,9 +246,14 @@ function publishedBlock(app, T, setRows, fail) {
       const got = await fetchTessProduct(app.names(), (url, as) => app.external(url, as));
       if (!got) { out.textContent = `No ESL TESS product of ${app.names()[0]} yet: the survey measures planets whose single transits reach a signal-to-noise of 7 in TESS (docs/ARCHIVE.md).`; return; }
       const p = got.product, good = tessWindows(p), all = !good.t.length;
-      app.loadLightCurve(tessWindowsCsv(p, { good: !all }), `${p.planet} · TESS windows (ESL)`);
       const w = all ? tessWindows(p, { good: false }) : good;
-      out.textContent = '';
+      out.textContent = ''; pubNote = null;
+      // why times were left out ('detection under 3σ', low signal, ...), and the odd/even test of the windows
+      const why = {}; for (const x of p.times) for (const k of x.bad || []) why[k] = (why[k] || 0) + 1;
+      if (Object.keys(why).length) keep(() => h('p', { class: 'note' }, h('b', {}, `${p.times.filter((x) => x.bad && x.bad.length).length} of ${p.times.length} TESS times marked bad: `), Object.entries(why).map(([k, n]) => `${k} ${n}`).join(', ') + '. A transit detected under 3σ (its Δχ² against a flat line, errors scaled to a reduced χ² of one and for correlated noise) is not used.'));
+      const oe = productOddEven(p);
+      if (oe) keep(() => oddEvenNote(h, oe, oe.odd.n, oe.even.n));
+      app.loadLightCurve(tessWindowsCsv(p, { good: !all }), `${p.planet} · TESS windows (ESL)`);   // after the notes: it rebuilds the tab
       app.flash(`${p.planet}: ${w.windows} TESS transit windows (${w.t.length.toLocaleString('en')} points, sectors ${[...new Set(p.files.map((f) => f.sector))].join(', ')}) loaded as the light curve` + (all ? '; every transit was marked bad by the survey (flares, gaps or low signal), so all are shown: look before fitting' : good.left_out ? `; ${good.left_out} with a bad time left out` : '') + `. From ${TESS_DATA_REPO}, product of ${p.built}.`);
     } catch (err) { fail('Could not read the ESL TESS products: ' + err.message); out.textContent = ''; }
   };

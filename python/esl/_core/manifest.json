@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "6fd7f74961fe7f9f",
+ "sourceHash": "df2ec39be67c67b2",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1754703,
-   "sha256": "3616ba6e5366294b9e56d7f09d8a3b27f1fd12e57f76c870be33039b6f641bbb"
+   "bytes": 1787800,
+   "sha256": "dd7f068c37e6b6d4402bda9231d92936c0f5e2b391e416781bf16880a36d732c"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -92,6 +92,7 @@
   "src/core/rvarchive.js",
   "src/core/rvsources.js",
   "src/core/rvunique.js",
+  "src/core/searchapi.js",
   "src/core/sed.js",
   "src/core/sequence.js",
   "src/core/session.js",
@@ -1161,6 +1162,28 @@
    "matchExposures",
    "matchNights"
   ],
+  "searchapi": [
+   "MAST_DOWNLOAD",
+   "MAST_INVOKE",
+   "SEARCH_API_VERSION",
+   "base64Bytes",
+   "characterizeSignal",
+   "foldSignal",
+   "knownTransits",
+   "lcRank",
+   "mastRequests",
+   "pickLightCurves",
+   "prepareForSearch",
+   "searchLightCurve",
+   "searchLightCurveAsync",
+   "searchWindow",
+   "signalSummary",
+   "singleSector",
+   "tessFileClass",
+   "tessPartFromFits",
+   "thinSpectrum",
+   "verdictOf"
+  ],
   "sed": [
    "fitSed",
    "magnitudeToFlux",
@@ -1303,12 +1326,14 @@
    "TESS_PRODUCT_BASES",
    "fetchTessProduct",
    "gunzipText",
+   "productOddEven",
    "readTessIndex",
    "readTessProduct",
    "sha256Hex",
    "tessProductFile",
    "tessWindows",
-   "tessWindowsCsv"
+   "tessWindowsCsv",
+   "transitSnr"
   ],
   "tesstimes": [
    "betaFactor",
@@ -1388,14 +1413,17 @@
    "betaFrom",
    "boxSpectrum",
    "centralDuration",
+   "characterize",
    "finishSpectrum",
    "fitAt",
    "maskSignal",
    "noiseModel",
+   "oddEvenTest",
    "prepareSearch",
    "refine",
    "resolveAlias",
    "seasons",
+   "secondaryEclipse",
    "spectrumOptions",
    "spectrumRanges",
    "template",

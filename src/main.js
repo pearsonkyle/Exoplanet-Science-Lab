@@ -657,7 +657,8 @@ function applySession(sess) {
   const first = sess.planets[0].letter, sfxOf = (letter) => (letter === first ? '' : letter);
   const scoped = (key) => key;   // session keys already use "name@letter", with the first planet unscoped
   S.preset = 'session'; S.name = sess.name; S.star = { ...sess.star }; S.ldLaw = sess.ldLaw; S.band = sess.band || S.band;
-  S.planets = sess.planets.map((p) => ({ sfx: sfxOf(p.letter), letter: p.letter })); S.pl = ''; S.kepler = !!sess.kepler; S.phase = sess.phase ? { ...sess.phase } : null;
+  // alias: a TOI's own name (TOI-319.01), for the published times
+  S.planets = sess.planets.map((p) => ({ sfx: sfxOf(p.letter), letter: p.letter, ...(p.alias ? { alias: p.alias } : {}) })); S.pl = ''; S.kepler = !!sess.kepler; S.phase = sess.phase ? { ...sess.phase } : null;
   // one time reference for everything: the light curve's, or the day of the earliest date in the session
   const dates = [...sess.rv.map((d) => d.t[0]), ...sess.timing.map((r) => r.t), ...sess.planets.map((p) => p.values.tmid)].filter((x) => x > 1e5);
   const tRef = sess.lc ? sess.lc.tRef || 0 : Number.isFinite(sess.tRefHint) && sess.tRefHint > 0 ? sess.tRefHint : dates.length ? Math.floor(sess.rv.length ? Math.min(...sess.rv.map((d) => d.t[0])) : sess.planets[0].values.tmid) : 0;
@@ -797,7 +798,7 @@ function exportSession(withResult = true) {
     name: S.name, title: S.title || planetLabel(), notes: S.note || '',
     star: { ...S.star },
     limb_darkening: { law: S.ldLaw, mode: S.ldMode, band: S.band, band_custom: [...S.bandCustom], coefficients: LD_LAWS[S.ldLaw].names.map((_, i) => S.values['ld' + i]) },
-    planets: S.planets.map((p) => { const prm = {}, pq = usesSqrtE(p.sfx) ? planetValues(S.values, p.sfx) : null; for (const f of PLANET_FIELDS) { const v = pq && (f === 'ecc' || f === 'omega') ? pq[f] : S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = f === 'tmid' ? v + tRef : v; } for (const f of MOON_FIELDS) { const v = S.values[moonKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } if (hasPhase(p.sfx)) for (const f of PHASE_FIELDS) { const v = S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } return { letter: p.letter, parameters: prm }; }),
+    planets: S.planets.map((p) => { const prm = {}, pq = usesSqrtE(p.sfx) ? planetValues(S.values, p.sfx) : null; for (const f of PLANET_FIELDS) { const v = pq && (f === 'ecc' || f === 'omega') ? pq[f] : S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = f === 'tmid' ? v + tRef : v; } for (const f of MOON_FIELDS) { const v = S.values[moonKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } if (hasPhase(p.sfx)) for (const f of PHASE_FIELDS) { const v = S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } return { letter: p.letter, ...(p.alias ? { alias: p.alias } : {}), parameters: prm }; }),
     ...(S.phase ? { phase: phaseSpec() } : {}), ...(S.nbody ? { nbody: { ...S.nbody, epoch: S.nbody.epoch + tRef } } : {}),
     kepler: S.kepler, time_reference: tRef,
     data: {
@@ -843,7 +844,7 @@ function importSession(doc, { title } = {}) {
   const ui = doc.ui || {}, fit = doc.fit, first = doc.planets[0].letter;
   applySession({
     name: doc.name, title: title || doc.title || doc.name, star: { ...doc.star }, ldLaw: ld.law === 'squareroot' ? 'sqrt' : ld.law || 'quadratic', ld: ld.coefficients || null, band: ld.band,
-    planets: doc.planets.map((p) => ({ letter: p.letter, values: { ...p.parameters } })), kepler: !!doc.kepler, phase: doc.phase || null, nbody: doc.nbody || null, lc, exptimeMin: L ? L.exposure_min : undefined,
+    planets: doc.planets.map((p) => ({ letter: p.letter, ...(p.alias ? { alias: p.alias } : {}), values: { ...p.parameters } })), kepler: !!doc.kepler, phase: doc.phase || null, nbody: doc.nbody || null, lc, exptimeMin: L ? L.exposure_min : undefined,
     rv: (doc.data.radial_velocity || []).map((r) => ({ name: r.name, t: Float64Array.from(r.time), v: Float64Array.from(r.velocity), e: Float64Array.from(r.velocity_err), ...(r.source ? { source: { ...r.source } } : {}) })),
     timing: (doc.data.timing || []).map((r) => ({ t: r.time, e: r.err, kind: r.kind, planet: r.planet || first, src: r.source })), timingOrder: ui.timing_order,
     extra: { ...(fit.fixed || {}) }, use: fit.use, free: fit.free.map((f) => f.key), priors: { ...(fit.priors || {}), ...Object.fromEntries(fit.free.map((f) => [f.key, f.prior])) },
@@ -1774,7 +1775,9 @@ function loadText(text, name, msgEl) {
     S.exptimeMin = p.meta.exptimeMin || cadenceMin(p);   // no exposure in the file: assume the cadence
     if (p.meta.priors && Object.keys(p.meta.priors).some((k) => k.startsWith('ld'))) S.ldLaw = 'nonlinear';
     resetPriors(activeParams(S.ldLaw, true).map((x) => x.key));
-    S.t = S.values.tmid; S.planets = [{ sfx: '', letter: 'b' }]; S.pl = ''; S.use = { ...S.use, lc: true }; S.view = 'lc'; buildPanels(); refresh(true);
+    // the first planet stays (with its TOI name, unless the file names another planet)
+    const alias = !p.meta.planet && S.planets[0] && S.planets[0].alias;
+    S.t = S.values.tmid; S.planets = [{ sfx: '', letter: 'b', ...(alias ? { alias } : {}) }]; S.pl = ''; S.use = { ...S.use, lc: true }; S.view = 'lc'; buildPanels(); refresh(true);
   } catch (err) { if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = 'var(--bad)'; } else throw err; }
 }
 
@@ -2075,7 +2078,7 @@ function buildTiming() { timingRedraw = buildTimingTab($('#tab-timing'), { S, h,
   siteJson: (path) => siteJson(new URL(path, ROOT), 'The published mid-transit times'),
   external: (url, as) => fetchOr(url, { what: 'the ESL data repository (GitHub)', as: as === 'json' ? 'json' : 'arrayBuffer', timeout: 60000 }),
   loadLightCurve: (text, name) => { S.parseOpts = { time: 'auto', flux: 'auto' }; loadText(text, name, null); },
-  names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [`${S.name} ${p.letter}`, S.name, planetLabel()]; } });
+  names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [...(p.alias ? [p.alias] : []), `${S.name} ${p.letter}`, S.name, planetLabel()]; } });
   buildDynamics($('#tab-timing'), dynamicsApp());
   undoButtons();
 }

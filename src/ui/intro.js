@@ -65,7 +65,7 @@ export function sessionFromTOI(records, name, snapshot) {
     const ars = Math.cbrt((G * mstar * Msun * P * P) / (4 * Math.PI * Math.PI)) / (rstar * Rsun), t14 = v.t14 > 0 ? v.t14 : null;
     const b2 = t14 ? (1 + k) ** 2 - (ars * Math.sin((Math.PI * t14) / per)) ** 2 : 0.25, b = Math.sqrt(Math.max(0, Math.min(b2, (1 + k - 0.05) ** 2)));
     const inc = (Math.acos(Math.min(1, b / ars)) * 180) / Math.PI, L = letters[planets.length], key = (f) => (planets.length ? `${f}@${L}` : f);
-    planets.push({ letter: L, values: { rprs: Number(k.toFixed(5)), ars: Number(ars.toFixed(3)), inc: Number(inc.toFixed(3)), per, tmid: v.tmid, ecc: 0, omega: 90 } });
+    planets.push({ letter: L, alias: r.name, values: { rprs: Number(k.toFixed(5)), ars: Number(ars.toFixed(3)), inc: Number(inc.toFixed(3)), per, tmid: v.tmid, ecc: 0, omega: 90 } });
     free.push(key('rprs'), key('inc'), key('tmid'));
     if (e0 && r.e.per) priors[key('per')] = { type: 'normal', a: per, b: Math.max(1e-6, 0.5 * (r.e.per[0] + r.e.per[1])) };
     notes.push(`${r.name} (planet ${L}): ${r.v.status}, TIC ${r.info.tic}`);

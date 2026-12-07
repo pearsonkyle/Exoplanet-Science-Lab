@@ -82,8 +82,20 @@ Eight tools are the server's own, apart from the session (they read the tables a
   *"Load WASP-12 b's published transit times, fit a quadratic ephemeris and compare dP/dt with Wang et al. 2024."*
 - `tess_windows`: the ESL TESS survey's own light curve of a planet, the flattened TESS windows its mid-transit times
   were measured on, from the data repository (network); written to a CSV, `load: true` loads it as the light curve,
-  and the survey's shape and times come back with it. Try: *"Load our TESS windows of HAT-P-7 b and fit the transit
-  shape."*
+  and the survey's shape and times come back with it, with why each bad time is bad (a transit detected under 3σ is
+  bad) and the odd/even test of the windows. `find_transit_times` returns that test too (`odd_even_tess`) when the
+  survey has measured the planet. Try: *"Load our TESS windows of HAT-P-7 b and fit the transit shape."*
+- `transit_search`: searches a star's TESS light curves for transiting planets (`tic` or `name`, from MAST, one light
+  curve per sector; or a light curve `file` in the workspace, or the session's): each sector flattened, a periodogram
+  with the correlated noise in its signal-to-noise, each signal measured again with its transits masked from the
+  trend, and vetted for an eclipsing binary (odd and even transits fitted apart: depths and mid-times in σ; a
+  secondary eclipse at any phase, deeper than a fifth of the transit means a star). Signals are matched to the star's
+  planets and TOIs, which are also refitted at their own ephemerides. Writes `search/<target>/` (the result, the
+  spectrum, a fold per signal, the flattened light curve); `load: true` loads that light curve. Network for MAST.
+  Try: *"Search TOI-270's sectors 3 to 5 for transits and tell me which signals are planets."*
+- `transit_characterize`: one ephemeris vetted (a TOI, a candidate, a signal of the search: `period` and `t0`, or
+  `name` of a catalogue planet or TOI), the star's other planets masked: the same tests, each transit's depth, a
+  verdict and the fold. Try: *"Is TOI-2302.01 an eclipsing binary?"*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

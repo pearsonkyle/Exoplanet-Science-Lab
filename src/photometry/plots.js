@@ -28,12 +28,14 @@ const fmt = (v, step) => { const d = Math.max(0, Math.min(8, Math.ceil(-Math.log
 /**
  * One panel.
  * @param p { x, series: [{ y, color, kind: 'dots' | 'line' | 'err', size, err, mask (Uint8Array: 0 = draw faint), label }],
- *            xLabel, yLabel, title, xOffset (subtracted from x for the labels), yPad }
+ *            xLabel, yLabel, title, xOffset (subtracted from x for the labels), yPad, xLog (a logarithmic x axis),
+ *            marks: [{ x, color }] (vertical lines) }
  */
 /** A legend entry: the series' mark before its name, so the legend does not rest on colour alone. */
 const key = (s) => (s.kind === 'line' ? '— ' : '■ ') + s.label;
 export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
+  if (p.xLog) p = { ...p, x: Float64Array.from(p.x, (v) => (v > 0 ? Math.log10(v) : NaN)), xOffset: 0, marks: (p.marks || []).map((m) => ({ ...m, x: Math.log10(m.x) })) };
   const mL = 62, mR = 10, mT = p.title ? 20 : 8, mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < p.x.length; i++) { const v = p.x[i]; if (v === v) { if (v < x0) x0 = v; if (v > x1) x1 = v; } }
@@ -47,9 +49,17 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   ctx.strokeStyle = th.grid; ctx.fillStyle = th.text; ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
   for (const v of ty.ticks) { const y = Math.round(Y(v)) + 0.5; ctx.beginPath(); ctx.moveTo(mL, y); ctx.lineTo(mL + pw, y); ctx.stroke(); ctx.fillText(fmt(v, ty.step), mL - 6, y); }
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (const v of tx.ticks) { const x = Math.round(X(v + xo)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(fmt(v, tx.step), x, mT + ph + 4); }
+  if (p.xLog) {
+    // 1, 2, 5 of each decade (1 alone when the decades are many)
+    const many = x1 - x0 > Math.max(2, pw / 120);
+    for (let d = Math.floor(x0); d <= Math.ceil(x1); d++) for (const m of many ? [1] : [1, 2, 5]) {
+      const v = d + Math.log10(m); if (v < x0 || v > x1) continue;
+      const x = Math.round(X(v)) + 0.5, val = Math.pow(10, d) * m; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(val >= 1 ? String(Math.round(val)) : val.toPrecision(1), x, mT + ph + 4);
+    }
+  } else for (const v of tx.ticks) { const x = Math.round(X(v + xo)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(fmt(v, tx.step), x, mT + ph + 4); }
   ctx.strokeStyle = th.frame; ctx.strokeRect(mL + 0.5, mT + 0.5, pw, ph);
   ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip();
+  for (const m of p.marks || []) { if (!Number.isFinite(m.x)) continue; const x = Math.round(X(m.x)) + 0.5; ctx.strokeStyle = m.color || th.warn; ctx.globalAlpha = 0.7; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
   for (const s of p.series) {
     if (s.kind === 'line') {
       ctx.strokeStyle = s.color; ctx.lineWidth = s.size || 1.5; ctx.beginPath(); let pen = false;

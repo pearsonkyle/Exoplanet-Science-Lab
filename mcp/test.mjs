@@ -12,6 +12,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { parseLightCurve, parseRV, combineEpochs } from '../src/core/data.js';
 import { FORMAT } from '../src/core/session.js';
 import { toolsFor } from '../src/assistant/toolspec.js';
+import { synth } from '../test/transitsearch_data.mjs';
+import { centralDuration } from '../src/core/transitsearch.js';
 
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const HERE = dirname(fileURLToPath(import.meta.url)), rd = (p) => readFileSync(join(HERE, '../public/examples', p), 'utf8');
@@ -54,7 +56,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 8 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 10 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -194,6 +196,30 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('atmosphere_retrieve says when it has not converged, and refuses a missing file, an unknown parameter, a file that is not a spectrum and a path outside the workspace', !short.isError && short.data.converged === false && /NOT converged/.test(short.data.warning) && bad.every((r) => r.isError) && /no file/.test(bad[0].text) && /no retrieval parameter/.test(bad[1].text) && /outside/.test(bad[3].text),
     `${short.data ? short.data.models_computed : '?'} models allowed: converged ${short.data ? short.data.converged : '?'}; ${bad.map((r) => r.text.slice(10, 60)).join(' | ')}`);
 }
+{ // the transit search on a light curve in the workspace: a planet, then an eclipsing binary at half its period
+  const toCsv = ({ t, f }) => '# time_bjd_tdb,flux,flux_err\n' + Array.from(t, (x, i) => `${(2459000 + x).toFixed(6)},${f[i].toFixed(6)},0.001`).join('\n') + '\n';
+  const S2 = [[0, 27], [27.5, 54]], P = { per: 4.31, t0: 1.9, depth: 1500e-6, dur: centralDuration(4.31) * 0.9 };
+  writeFileSync(join(ws, 'planet_lc.csv'), toCsv(synth({ seed: 61, sectors: S2, planets: [P] })));
+  const D = centralDuration(5.6) * 0.8;
+  writeFileSync(join(ws, 'eb_lc.csv'), toCsv(synth({ seed: 81, sectors: S2, planets: [{ per: 5.6, t0: 1, depth: 3000e-6, dur: D }, { per: 5.6, t0: 3.8, depth: 1800e-6, dur: D }] })));
+  const s1 = await call('transit_search', { file: 'planet_lc.csv', max_planets: 2 }, { timeout: 600000 }), d1 = s1.data || {}, f1 = (d1.found || [])[0] || {};
+  const fold = d1.files && existsSync(join(ws, d1.files.folds[0])) ? readFileSync(join(ws, d1.files.folds[0]), 'utf8').trim().split('\n') : [];
+  check('transit_search: a 1500 ppm planet in a workspace file is found at its period, a planet candidate; the spectrum, fold and flattened light curve are written',
+    !s1.isError && d1.found.length === 1 && Math.abs(f1.period / P.per - 1) < 1e-3 && f1.verdict === 'planet candidate' && Math.abs(f1.depth_ppm / 1500 - 1) < 0.2 && fold.length > 20 && existsSync(join(ws, d1.files.spectrum)) && existsSync(join(ws, d1.files.light_curve)),
+    s1.isError ? s1.text : d1.reading);
+  const c1 = await call('transit_characterize', { file: 'planet_lc.csv', period: P.per, t0: 2459000 + P.t0, signal: 'X b' }), cd = c1.data || {};
+  const s2 = await call('transit_search', { file: 'eb_lc.csv', max_planets: 1, flat: true }, { timeout: 600000 }), f2 = ((s2.data || {}).found || [])[0] || {};
+  const c2 = await call('transit_characterize', { file: 'eb_lc.csv', period: 2.8, t0: 2459001, flat: true }), cd2 = c2.data || {};
+  const nope = [await call('transit_characterize', { file: 'planet_lc.csv' }), await call('transit_search', { file: 'nothing.csv' }), await call('transit_search', { file: '../x.csv' })];
+  check('transit_characterize: the planet passes odd/even and the secondary search; the binary found at half its period is called an eclipsing binary by odd/even; no ephemeris, a missing file and a path outside the workspace are refused',
+    !c1.isError && cd.verdict === 'planet candidate' && Math.abs(cd.odd_even.depth_sigma) < 3 && existsSync(join(ws, cd.files.fold)) && f2.verdict === 'eclipsing binary?' && !c2.isError && cd2.verdict === 'eclipsing binary?' && Math.abs(cd2.odd_even.depth_sigma) > 5 && nope.every((r) => r.isError),
+    c1.isError ? c1.text : `planet: odd/even depth ${cd.odd_even.depth_sigma}σ, time ${cd.odd_even.dt_sigma}σ; binary: ${f2.verdict}, odd/even depth ${cd2.odd_even && cd2.odd_even.depth_sigma}σ; ${nope.map((r) => r.text.slice(0, 40)).join(' | ')}`);
+  if (process.env.ESL_NET) { // MAST: TOI-270's three planets in sectors 3-5
+    const live = await call('transit_search', { name: 'TOI-270', sectors: [3, 4, 5] }, { timeout: 900000 }), ld = live.data || {};
+    const names = new Set((ld.found || []).filter((s) => s.known).map((s) => s.known.name));
+    check('transit_search on MAST (ESL_NET): TOI-270\'s three planets found in sectors 3-5 and matched to the catalogue', !live.isError && ['b', 'c', 'd'].every((k) => [...names].some((n) => new RegExp(`TOI-270 ${k}$`).test(n))), live.isError ? live.text : ld.reading);
+  }
+}
 await client.close();
 
 // streamable HTTP
@@ -203,7 +229,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 8 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 10 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

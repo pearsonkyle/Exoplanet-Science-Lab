@@ -100,7 +100,33 @@ p = esl.tess_product("HAT-P-7 b")                  # None when the survey has no
 t, flux, err = p.light_curve()                     # BJD_TDB; windows of bad times left out (good=False keeps them)
 lc = esl.read_light_curve(p.to_csv())              # the same file the Timing tab loads
 tt, terr = p.good_times()
+p.bad_reasons()                                    # {'low signal': 3, 'detection under 3σ': 2, ...}
+p.odd_even()                                       # odd and even windows' depths and O − C, in σ
+esl.find_transit_times("TOI-319.01").odd_even      # the same test from the catalogue: flagged, 13σ in depth
 ```
+
+A time is bad when its transit is detected under 3σ (its Δχ² against a flat line, the window's errors scaled to a
+reduced χ² of one and for correlated noise), among other reasons. Over 3σ in either odd/even difference, an eclipsing
+binary at twice the period is possible.
+
+## Searching for transits
+
+`esl.transit_search` searches a light curve for transiting planets and vets each signal for an eclipsing binary; the
+same code as the Photometry page's *Search for transits* and the MCP tool `transit_search`:
+
+```python
+lc = esl.tess_light_curves("TOI-270", sectors=[3, 4, 5])   # MAST: one light curve per sector, with the star's planets and TOIs
+res = esl.transit_search(lc)                               # or esl.transit_search(t, flux) with your own arrays
+print(res.table())                                         # period, depth, SNR, odd/even in σ, verdict, matched name
+v = esl.characterize_transit(lc, signal="TOI-270 d")       # one ephemeris (or period=, t0=), the other planets masked
+v.verdict, v.odd_even, v.secondary
+res.plot("toi270_search.png")
+```
+
+[`python/examples/10_search_and_vet.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/10_search_and_vet.py)
+goes from a name to the search, the vetting of each signal, the survey's TESS times and their odd/even test, an
+ephemeris and a Lomb-Scargle search of the timing residuals (TOI-270 c's vary by about 13 minutes: c and d are near
+the 2:1 resonance).
 
 ## From a clone
 

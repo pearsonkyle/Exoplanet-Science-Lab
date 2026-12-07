@@ -1,7 +1,7 @@
 // The photometry page's long-light-curve mode: several sectors (quarters, campaigns) of TESS / Kepler / K2 light curves or
 // target pixel files, shown stitched, and "Prepare for transit fitting" (src/photometry/prep.js): known transits masked from
 // the catalogue's ephemerides (or typed), a per-sector biweight flatten, EXOTIC's clip, a window cut around every transit,
-// and the hand-off to the analyzer. UI only; the science is in prep.js and src/core/lcprep.js.
+// and the hand-off to the analyzer; and the transit search with its eclipsing-binary tests (src/photometry/searchcard.js). UI only; the science is in prep.js and src/core/lcprep.js.
 import { renderPanel, fitCanvas, PHOT_THEME } from './plots.js';
 import { loadIndex, lookupHost, systemFromRows } from '../core/catalog.js';
 import { toiRecords } from './mast.js';
@@ -9,6 +9,7 @@ import { preparedCsv, windowCsvs } from './prep.js';
 import { makeZip } from '../core/zip.js';
 import { medianOf } from '../core/photometry.js';
 import { siteJson } from '../site/net.js';
+import { createSearchCard } from './searchcard.js';
 
 /**
  * @param ctx { P, h, $, call (worker), setStatus, siteRoot, download, el (the section), name () }
@@ -17,10 +18,11 @@ import { siteJson } from '../site/net.js';
 export function createSeries(ctx) {
   const { P, h, $, el } = ctx, S = P.series = P.series || { parts: [], info: {}, planets: [], prep: null, opts: { window: 'auto', pad: 1.5, clipSigma: 4, trimMinutes: 30, binTo: 0, durations: 2.5 } };
   const fmt = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '—');
+  const search = createSearchCard({ S, h, $, call: (m, p) => ctx.call(m, p), download: (...a) => ctx.download(...a), stem: () => ctx.stem(), render: () => render(), setStatus: (id, t, c) => ctx.setStatus(id, t, c) });
   const segName = (p) => (p.mission === 'TESS' ? `S${p.sector}` : p.mission === 'K2' ? `C${p.campaign}` : p.quarter != null ? `Q${p.quarter}` : p.name);
 
   function show(parts, info = {}) {
-    S.parts = parts; S.info = { ...S.info, ...info }; S.prep = null;
+    S.parts = parts; S.info = { ...S.info, ...info }; S.prep = null; search.R.res = null; search.R.vet = null;
     render();
     if (!S.planets.length && (S.info.tic || S.info.name)) lookup().catch(() => {});
   }
@@ -35,7 +37,7 @@ export function createSeries(ctx) {
     el.append(h('h2', {}, `${S.info.name || 'Light curves'}: ${parts.length} ${parts.length === 1 ? 'part' : 'parts'}, ${n.toLocaleString()} cadences`),
       h('div', { class: 'card tried' }, h('div', { class: 'scroll xscroll' }, table)),
       h('div', { class: 'card', style: 'margin-top:10px;padding:6px' }, cRaw),
-      prepCard(), h('div', { id: 'serRes' }));
+      prepCard(), h('div', { id: 'serRes' }), search.card());
     drawRaw(cRaw);
     if (S.prep) renderPrep();
   }
@@ -152,7 +154,8 @@ export function createSeries(ctx) {
     const R = S.prep;
     return { parts: S.parts.map((p) => ({ name: p.name, mission: p.mission, segment: segName(p), source: p.source, cadence_s: p.exptime, points: p.t.length, aperture: p.aperture || null, flux: p.fluxColumn || null, correction: p.correction || null })),
       planets: S.planets.map((p) => ({ name: p.name, per: p.per, tmid: p.tmid, t14_h: Number.isFinite(p.t14) ? +(24 * p.t14).toFixed(3) : null, mask: p.use !== false, source: p.source })), options: S.opts,
+      search: search.state(),
       prepared: R ? { points: R.n, windows: R.windows.length, per_sector: R.perPart.map((p) => (p.skipped ? { name: p.name, skipped: p.skipped } : { name: p.name, window_d: p.window, scatter_ppm: Math.round(p.scatterPpm), cdpp_before_ppm: +p.cdppRaw.toFixed(1), cdpp_after_ppm: +p.cdppFlat.toFixed(1), clipped: p.clipped, trimmed: p.trimmed })), overlaps: R.windows.filter((w) => w.overlaps.length).map((w) => `${w.planet} E${w.epoch}: ${w.overlaps.join(', ')}`) } : null };
   }
-  return { show, render, lookup, prepare, send, handoff, state, S };
+  return { show, render, lookup, prepare, send, handoff, state, S, search };
 }

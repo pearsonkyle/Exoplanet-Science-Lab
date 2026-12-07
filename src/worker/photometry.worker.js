@@ -3,11 +3,14 @@
 //              | { type: 'candidate', id, buffer, mask, cfg } | { type: 'gp', id, lc, opts } | { type: 'sff', id, lc, opts } | { type: 'regress', id, lc, spec, opts } | { type: 'stop' }
 //              | { type: 'parts', id, items: [{ buffer, name, kind: 'lc' | 'tpf' }], opts }: light-curve files and TPFs to parts (src/photometry/prep.js)
 //              | { type: 'prep', id, parts, planets, opts }: prepare parts for transit fitting | { type: 'pld', id, buffer, mask, good, opts }: K2 PLD of one TPF
+//              | { type: 'search', id, parts, opts }: the transit search (src/core/searchapi.js searchLightCurveAsync)
+//              | { type: 'characterize', id, parts, signal, opts }: one ephemeris vetted (characterizeSignal)
 // Messages out: { type: 'progress', id, ... } | { type: 'done', id, result } | { type: 'error', id, message }
 import { runStack, runTpf, tpfCandidate, gpDetrend, sffRun, masterFrame, regressDetrend, k2Pld, k2Thrusters } from '../photometry/pipeline.js';
 import { partFromLcFits, partFromTpf, prepareParts } from '../photometry/prep.js';
 import { openFits, readTargetPixelFile } from '../core/fits.js';
 import { cdpp } from '../core/lcprep.js';
+import { searchLightCurveAsync, characterizeSignal } from '../core/searchapi.js';
 
 let stop = false;
 self.onmessage = async (ev) => {
@@ -51,6 +54,14 @@ self.onmessage = async (ev) => {
       if (!r) throw new Error('The PLD fit failed (too few pixels or cadences).');
       const med = r.corrected.slice().sort((a, b) => a - b)[r.corrected.length >> 1];
       self.postMessage({ type: 'done', id: m.id, result: { good, corrected: Float64Array.from(r.corrected, (v) => v / med), cdppBefore: cdpp(r.time, r.flux), cdppAfter: cdpp(r.time, r.corrected), ncols: r.ncols, names: r.names, clipped: r.clipped, thrusters: th ? { dropped: m.good.length - good.length, fromQuality: th.fromQuality, fromCentroid: th.fromCentroid } : null, ms: performance.now() - t0, kind: 'pld', order: (m.opts && m.opts.order) ?? 3 } });
+    } else if (m.type === 'search') {
+      stop = false;
+      const lc = { parts: m.parts.map((p) => ({ name: p.name, t: p.t, f: p.f, e: p.e, sector: p.sector })) };
+      const res = await searchLightCurveAsync(lc, { ...m.opts, onProgress: (q) => self.postMessage({ type: 'progress', id: m.id, stage: 'search', found: q.found ? { per: q.found.per, depth: q.found.depth, snr: q.found.snr } : null, stop: !!q.stop, done: q.done, total: q.total }) });
+      self.postMessage({ type: 'done', id: m.id, result: res });
+    } else if (m.type === 'characterize') {
+      const lc = { parts: m.parts.map((p) => ({ name: p.name, t: p.t, f: p.f, e: p.e, sector: p.sector })) };
+      self.postMessage({ type: 'done', id: m.id, result: characterizeSignal(lc, m.signal, m.opts || {}) });
     } else if (m.type === 'gp') {
       self.postMessage({ type: 'done', id: m.id, result: gpDetrend(m.lc, m.opts) });
     }

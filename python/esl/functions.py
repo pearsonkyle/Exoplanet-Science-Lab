@@ -495,6 +495,8 @@ class TransitTimes(Model):
     built: str
     times: List[Dict[str, Any]]
     sources: List[Dict[str, Any]] = Field(default_factory=list)
+    candidate: bool = Field(False, description="a TESS Object of Interest, not a confirmed planet")
+    odd_even: Optional[Dict[str, Any]] = Field(None, description="the ESL TESS survey's odd/even test: depth_sigma, dt_sigma, odd, even (windows), flagged (over 3σ)")
 
     def pick(self, *, papers: bool = False, whole: bool = False, flagged: bool = True):
         """``(t, err, labels)`` arrays of the times to fit: unique ones (``whole`` for all), without the NASA archive's
@@ -541,7 +543,9 @@ def find_transit_times(name: str, *, site: Optional[str] = None, timeout: float 
         raise ValueError(f"no published mid-transit times of {name} in the site's copy (built {index['built']}); archive_holdings(min_times=1) lists the planets that have them")
     shard = _site_json(root, f"timing/s{e[2]}.json", timeout)
     times = core.invoke("timesources.timingOf", index, shard, e[0])
-    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"])
+    vt = e[8] if len(e) > 8 and e[8] else None
+    oe = {"depth_sigma": vt[0], "dt_sigma": vt[1], "odd": vt[2], "even": vt[3], "flagged": abs(vt[0]) > 3 or abs(vt[1]) > 3} if vt else None
+    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"], candidate=bool(len(e) > 7 and e[7]), odd_even=oe)
 
 
 def _timing_key(s: str) -> str:
@@ -593,6 +597,20 @@ class TessProduct(Model):
         """``(t, err)`` arrays of the mid-transit times not marked bad (BJD_TDB, days)."""
         use = [x for x in self.times if not x.get("bad")]
         return np.array([x["bjd_tdb"] for x in use]), np.array([x["err"] for x in use])
+
+    def odd_even(self) -> Optional[Dict[str, Any]]:
+        """The odd/even test of an eclipsing binary on the windows: a depth factor and mean O − C for odd and for even
+        epochs, their differences in σ (``depth_sigma``, ``dt_sigma``; over 3: an eclipsing binary at twice the period
+        is possible) and ``flags``. None with fewer than two good windows of either parity."""
+        return core.invoke("tessproducts.productOddEven", self.product)
+
+    def bad_reasons(self) -> Dict[str, int]:
+        """How many times were marked bad for each reason ('detection under 3σ', ...)."""
+        out: Dict[str, int] = {}
+        for x in self.times:
+            for k in x.get("bad") or []:
+                out[k] = out.get(k, 0) + 1
+        return out
 
 
 def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: float = 60) -> Optional[TessProduct]:

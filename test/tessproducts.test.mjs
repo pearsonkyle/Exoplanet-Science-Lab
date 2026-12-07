@@ -7,7 +7,10 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { readTessIndex, readTessProduct, tessWindows, tessWindowsCsv, tessProductFile, fetchTessProduct, sha256Hex, BTJD, TESS_PRODUCT_BASES } from '../src/core/tessproducts.js';
+import { readTessIndex, readTessProduct, tessWindows, tessWindowsCsv, tessProductFile, fetchTessProduct, sha256Hex, BTJD, TESS_PRODUCT_BASES, transitSnr, productOddEven } from '../src/core/tessproducts.js';
+import { transitModel } from '../src/core/transit.js';
+import { flagTimes } from '../src/core/tesstimes.js';
+import { rng } from '../src/core/lcprep.js';
 import { parseLightCurve } from '../src/core/data.js';
 
 let ok = true;
@@ -58,5 +61,39 @@ if (process.env.ESL_LIVE) {
     check('live: the data repository serves the index and a product, with CORS for any page, and the checksum holds', r.headers.get('access-control-allow-origin') === '*' && ixl.planets().length > 0 && w12 && w12.product.times.length > 100,
       `${ixl.planets().length} planets in the index of ${ixl.built}; WASP-12 b ${w12 && w12.product.times.length} times`);
   } catch (err) { check('live: the data repository serves the products', false, err.message); }
+}
+// ---- quality of the survey's times: the 3σ detection cut ----
+{
+  // Δχ² 36 is 6σ against the raw errors; with a reduced χ² of 2 and β 1.5 it is 6 / (√2 × 1.5) = 2.8σ
+  check('transitSnr: √Δχ² with the errors scaled as the time\'s (√χ²r, β); a reduced χ² under one is not used to sharpen it', Math.abs(transitSnr({ dchi2: 36, chi2r: 2, beta: 1.5 }) - 6 / (Math.SQRT2 * 1.5)) < 1e-12 && transitSnr({ dchi2: 36, chi2r: 0.8, beta: 1 }) === 6,
+    `${transitSnr({ dchi2: 36, chi2r: 2, beta: 1.5 }).toFixed(2)}σ`);
+  const rows = [36, 36, 36, 36, 36].map((d, i) => ({ epoch: i, tc: 10 + 2 * i, e: 0.001, coverage: 1, before: 100, after: 100, overlaps: [], dchi2: d, chi2r: i === 2 ? 2 : 1, beta: i === 2 ? 1.5 : 1, edge: false, exptime: 120 / 86400 }));
+  flagTimes(rows, { t14: 0.1, cadence: 120 / 86400 });
+  check('flagTimes: a time whose transit is detected under 3σ once the errors are scaled is left out (\'detection under 3σ\'); the others stay', rows[2].bad.join() === 'detection under 3σ' && rows.filter((r) => !r.bad.length).length === 4, rows.map((r) => r.bad.join() || 'good').join(', '));
+}
+
+// ---- the odd/even test of a product ----
+{
+  // a planet of 1% depth on a 2-d orbit, 40 windows of 2-min data, 1000 ppm noise; the even eclipses scaled by `k`,
+  // the odd ones shifted by `shift` days
+  const shape = { rprs: 0.1, ars: 8, inc: 89, ecc: 0, omega: 90, per: 2, ld0: 0.4, ld1: 0.2 };
+  const make = (seed, k = 1, shift = 0) => {
+    const R = rng(seed), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R()), times = [], windows = [];
+    for (let E = 0; E < 40; E++) {
+      const tc = 1500 + 2 * E + (E % 2 ? shift : 0), t = []; for (let x = tc - 0.25; x < tc + 0.25; x += 2 / 1440) t.push(x);
+      const m = transitModel(t, { ...shape, tmid: tc, ldLaw: 'quadratic', ld: [0.4, 0.2] }, null, { exptime: 120 / 86400, supersample: 1 });
+      windows.push({ epoch: E, sector: 1, t, f: t.map((_, i) => 1 - (E % 2 ? 1 : k) * (1 - m[i]) + 1e-3 * g()), e: t.map(() => 1e-3) });
+      times.push({ epoch: E, bjd_tdb: tc + BTJD + 2e-4 * g(), err: 2e-4, beta: 1, chi2r: 1, exptime_s: 120, oc_min: ((E % 2 ? shift : 0) + 2e-4 * g()) * 1440, bad: [] });
+    }
+    return { shape, times, windows };
+  };
+  const eb = productOddEven(make(1, 0.9)), ecc = productOddEven(make(2, 1, 6 / 1440)), pl = [];
+  for (let s = 0; s < 60; s++) { const x = productOddEven(make(100 + s)); pl.push(x); }
+  const rms = (v) => Math.sqrt(v.reduce((a, b) => a + b * b, 0) / v.length), dS = pl.map((x) => x.depth_sigma), tS = pl.map((x) => x.dt_sigma);
+  check('product odd/even: even eclipses 10% shallower flagged by depth; odd ones 6 min late flagged by time; planets (60) unit scatter, none flagged',
+    eb.flags.some((x) => /depths differ/.test(x)) && ecc.flags.some((x) => /times offset/.test(x)) && Math.abs(rms(dS) - 1) < 0.25 && Math.abs(rms(tS) - 1) < 0.25 && pl.every((x) => !x.flags.length),
+    `binary: depths ${eb.depth_sigma.toFixed(1)}σ (odd ${eb.odd.scale.toFixed(3)}, even ${eb.even.scale.toFixed(3)}); eccentric: ${ecc.dt_min.toFixed(1)} min ${ecc.dt_sigma.toFixed(1)}σ; planets rms ${rms(dS).toFixed(2)}, ${rms(tS).toFixed(2)}`);
+  const one = make(3); one.times.forEach((x) => { if (x.epoch % 2) x.bad = x.epoch === 1 ? [] : ['low signal']; });
+  check('product odd/even: not tested with one good window of a parity (the scatter of one cannot be told)', productOddEven(one) === null);
 }
 process.exit(ok ? 0 : 1);

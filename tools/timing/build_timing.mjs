@@ -100,6 +100,9 @@ const flags = [], flagIx = new Map(), flagOf = (f) => { if (!flagIx.has(f)) { fl
 const refs = [], refIx = new Map(), refOf = (r) => { if (!refIx.has(r)) { refIx.set(r, refs.length); refs.push(r); } return refIx.get(r); };
 const srcIx = Object.fromEntries(TIMING_SOURCES.map((s, i) => [s.id, i]));
 const names = [...per.keys()].sort((a, b) => a.localeCompare(b)), shards = [], index = [];
+// the odd/even test of the ESL TESS survey's products (tools/tess/vet_products.mjs), by planet
+const vetFile = join(REPO, 'data-src/tess/vetting.json'), vetting = new Map();
+if (existsSync(vetFile)) { const V = JSON.parse(readFileSync(vetFile, 'utf8')); for (const [k, v] of Object.entries(V.planets)) vetting.set(timingKey(k), v); }
 let cur = null, total = 0, totalU = 0; const count = { transits: 0, tess: 0, kepler: 0, literature: 0, papers: 0 }, countC = { candidates: 0, transits: 0, tess: 0, kepler: 0, literature: 0, papers: 0 };
 const r6 = (x) => Number(x.toFixed(6)), sig = (x) => Number(x.toPrecision(3));
 for (const name of names) {
@@ -111,7 +114,8 @@ for (const name of names) {
   const u = all.filter((r) => r.unique).length, bySrc = {};
   for (const r of all) bySrc[r.source] = (bySrc[r.source] || 0) + 1;
   const c = timesCount(all);
-  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n]), [c.tess, c.kepler, c.literature, c.papers], p.candidate ? 1 : 0]);
+  const vt = vetting.get(timingKey(name));
+  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n]), [c.tess, c.kepler, c.literature, c.papers], p.candidate ? 1 : 0, vt ? vt.slice(0, 4) : 0]);
   total += all.length; totalU += u;
   if (p.candidate) { countC.candidates++; for (const k in c) countC[k] += c[k]; } else for (const k in c) count[k] += c[k];
 }
@@ -120,7 +124,7 @@ let bytes = 0;
 shards.forEach((s, i) => { const t = JSON.stringify({ planets: s.planets, refs: s.refs, flags: s.flags }); bytes += t.length; put(join(OUT, `s${i}.json`), t); });
 const idx = {
   format: TIMING_FORMAT, version: TIMING_VERSION, built: new Date().toISOString().slice(0, 10),
-  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data (a paper’s reference epoch: any time of that transit). planets: [name, host, shard, times, unique, [[source, n]], [TESS, Kepler, literature, papers’ epochs] unique, 1 for a TESS Object of Interest (a candidate, not a confirmed planet)]; count is of the confirmed planets, count_candidates of the TOIs. Built by tools/timing/build_timing.mjs.',
+  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data (a paper’s reference epoch: any time of that transit). planets: [name, host, shard, times, unique, [[source, n]], [TESS, Kepler, literature, papers’ epochs] unique, 1 for a TESS Object of Interest (a candidate, not a confirmed planet), the odd/even test of the ESL TESS survey\'s product ([depth σ, time σ, odd windows, even windows]; 0 when none)]; count is of the confirmed planets, count_candidates of the TOIs. Built by tools/timing/build_timing.mjs.',
   count, count_candidates: countC, sources: sources.map((s) => ({ ...s, times_unique: 0 })), planets: index,
   dropped, unmatched: Object.fromEntries(Object.entries(unmatched).map(([k, v]) => [k, [...v].sort()])),
 };
