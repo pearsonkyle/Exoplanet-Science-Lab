@@ -118,6 +118,7 @@ table.res th { text-align: right; font: 500 10px var(--sans); color: var(--faint
 table.res th:first-child, table.res td:first-child { text-align: left; font-family: var(--sans); }
 table.res td { text-align: right; padding: 4px 3px; border-top: 1px solid var(--line); white-space: nowrap; }
 table.res td sup, table.res td sub { font-size: 9.5px; color: var(--dim); }
+table.res td.tsrc { text-align: left; font-family: var(--sans); color: var(--dim); white-space: normal; min-width: 4.6em; max-width: 11em; line-height: 1.25; }
 table.res td:first-child { white-space: normal; }
 table.res tr.der td { color: var(--post-text); }
 #corner { width: 100%; display: block; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
@@ -187,6 +188,8 @@ body.resizing-v #lccanvas, body.resizing #lccanvas, body.resizing-v #viz, body.r
 .seg button:disabled { opacity: .4; cursor: default; }
 .copyset { display: inline-flex; gap: 6px; }
 .tablewrap { overflow-x: auto; }
+.tablewrap.tall { max-height: min(22em, 55vh); overflow-y: auto; border-bottom: 1px solid var(--line); overscroll-behavior: contain; }
+.tablewrap.tall thead th { position: sticky; top: 0; background: var(--panel, var(--bg)); z-index: 1; }
 table.res tr.runrow { cursor: pointer; }
 table.res tr.runrow:hover td, table.res tr.runrow:focus-visible td { background: color-mix(in srgb, var(--model) 7.1%, transparent); }
 table.res tr.runrow.active td { background: color-mix(in srgb, var(--post) 12.2%, transparent); }
@@ -569,3 +572,4 @@ table.res tr:focus-visible { outline-offset: -2px; }
 .args input.bad { border-color: var(--bad); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bad) 60%, transparent); }
 /* touch: 16 px in the menus of the transport strip, so iOS Safari does not zoom the page when one opens */
 @media (pointer: coarse) { #app select.chip.small { font-size: 16px; } }
+@media (pointer: coarse) { table.res.timing td .chip.small { min-width: 40px; } }

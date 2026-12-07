@@ -152,6 +152,10 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   const none = await call('find_transit_times', { name: 'Not A Planet 9' }), hold = await call('archive_holdings', { min_times: 300, limit: 3 });
   check('find_transit_times: WASP-12 b\'s published times, each transit once, loaded; fit_ephemeris finds the decay (Wang et al. 2024: -30.19 ± 0.92 ms/yr)', !tt.isError && d.planet === 'WASP-12 b' && d.times_written >= 180 && d.left_out.same_transit_same_data > 30 && /Ivshina/.test(csv) && /^# bjd_tdb,err_days,source$/m.test(csv) && !eph.isError && dP < -25 && dP > -33 && none.isError && !hold.isError && hold.data.rows.every((r) => r.transit_times >= 300),
     tt.isError ? tt.text : `${d.times_written} times (${JSON.stringify(d.by_catalogue_and_data)}); dP/dt ${q.dPdt_ms_per_year} ms/yr`);
+  const w12 = await call('archive_holdings', { names: ['WASP-12 b'] }), wr = ((w12.data || {}).rows || [])[0] || {};
+  check('archive_holdings counts the transits find_transit_times writes, split TESS / Kepler / literature, papers\' epochs apart',
+    !w12.isError && wr.transit_times === d.times_written && wr.transit_times === wr.transit_times_tess + wr.transit_times_kepler + wr.transit_times_literature && wr.transit_epochs_papers >= 0,
+    w12.isError ? w12.text : `${wr.transit_times} transits: TESS ${wr.transit_times_tess}, Kepler ${wr.transit_times_kepler}, literature ${wr.transit_times_literature}; papers' epochs ${wr.transit_epochs_papers}`);
 }
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }

@@ -84,7 +84,9 @@ tt.to_csv("wasp12_times.csv")                      # with the catalogues and pap
 
 [`python/examples/09_wasp12_decay.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/09_wasp12_decay.py)
 compares the result with Wang et al. 2024. `esl.archive_holdings(min_times=200)` lists the planets with that many timed
-transits.
+transits. Its `transit_times` counts transits with an individual time, each once (189 for WASP-12 b, the times `pick()`
+returns), split as `transit_times_tess`, `transit_times_kepler` and `transit_times_literature`; papers' reference
+epochs of transits with no other time are `transit_epochs_papers`, not counted as transits.
 
 ## From a clone
 

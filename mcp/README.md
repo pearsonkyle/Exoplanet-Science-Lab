@@ -155,7 +155,10 @@ the session). An archive that fails is reported as such; the others still count.
 archive (`rv_distinct`, a floor: the largest archive of each instrument; `rv_listed`, every archive added; the span)
 and the planet's published spectra (transmission, emission, points, papers, instruments). Filters `names` (planets or
 hosts, any spacing), `min_rv`, `min_spectra`, `limit` (default 50). It answers offline and is the way to choose a
-batch before `find_radial_velocities` counts each one exactly. `min_times` keeps planets with that many timed transits.
+batch before `find_radial_velocities` counts each one exactly. Mid-transit times: `transit_times` (transits with an
+individual time, each once; the same 189 for WASP-12 b that `find_transit_times` writes), split as
+`transit_times_tess`, `transit_times_kepler`, `transit_times_literature`, with papers' reference epochs of transits
+that have no other time as `transit_epochs_papers`; `min_times` keeps planets with that many timed transits.
 
 `find_transit_times` reads the site's copy of published mid-transit times (`public/timing/`, rebuilt monthly by
 `tools/timing/build_timing.mjs`; `src/core/timesources.js`): Ivshina & Winn 2022 (TESS and the literature), Wang et
