@@ -45,7 +45,10 @@ def test_published_transit_times_each_transit_once(tmp_path):
     text = tt.to_csv(tmp_path / "w12.csv")
     assert "# bjd_tdb,err_days,source" in text and "Ivshina" in text
     rows = esl.archive_holdings("WASP-12 b", site=str(PUBLIC))
-    assert rows[0]["transit_times"] == 189 and rows[0]["transit_times_by"]["ivshina2022"] > 100
+    # the transits the timing copy counts for it (189 from the catalogues; 228 with our own TESS times, esl-tess)
+    import json
+    entry = next(p for p in json.loads(TIMING.read_text())["planets"] if p[0] == "WASP-12 b")
+    assert rows[0]["transit_times"] == sum(entry[6][:3]) >= 189 and rows[0]["transit_times_by"]["ivshina2022"] > 100
     assert rows[0]["transit_times"] == rows[0]["transit_times_tess"] + rows[0]["transit_times_kepler"] + rows[0]["transit_times_literature"]
     assert all(r["transit_times"] >= 300 for r in esl.archive_holdings(min_times=300, limit=5, site=str(PUBLIC)))
     with pytest.raises(ValueError, match="no published mid-transit times"):

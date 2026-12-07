@@ -124,6 +124,10 @@ check('load_light_curve with "planet" takes the system from the catalogue', r.ok
 await call('add_planet', { parameters: { per: 9 } }); const two = api.state().planets.join(); await call('set_limb_darkening', { law: 'linear' }); await call('remove_planet', { letter: 'c' });
 check('planets are added and removed, the law changed, through the session document', two === 'b,c' && api.state().planets.join() === 'b' && api.state().limbDarkening.law === 'linear');
 files.add('t.csv', pub('examples/ephemeris/wasp12_decay_times.csv')); await call('lookup_planet', { name: 'WASP-12 b' }); await call('set_timings', { file: 't.csv' });
+{ // a timing CSV's label may hold a year ("Ivshina 2022 · TESS"): it is not an epoch column, and rows without one still read
+  const pv = ops.previewTimings('# bjd_tdb,err_days,source\n2459000.100000,0.000500,"Ivshina 2022 · TESS"\n2459001.191400,0.000500,"ESL TESS · TESS"\n2459002.282800,0.000500,"Wang 2024 · TESS"\n');
+  check('previewTimings: a year inside a label is not a column (labelled rows with and without one read alike)', pv.times === 3 && pv.parsed.rows.every((x) => x.epoch === null && x.e === 0.0005), JSON.stringify(pv.parsed.rows.map((x) => x.epoch)));
+}
 r = await call('fit_ephemeris'); const pg = await call('timing_periodogram');
 check('timing: ephemeris with its reading, periodogram with the page\'s verdict', r.ok && /strongly preferred/.test(r.data.reading) && pg.ok && pg.data.verdict.length > 50 && pg.data.peaks.length > 0);
 r = await call('simulate_light_curve', { noise_ppm: 300, n_epochs: 2 }); const dd = await call('describe_data');

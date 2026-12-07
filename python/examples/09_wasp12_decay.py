@@ -2,9 +2,10 @@
 each transit once), as in the web page's example "Orbital decay of WASP-12 b from the published times".
 
 Should print (docs/guide/validation.md, "Published mid-transit times"):
-    189 times from 2008 to 2021 (Ivshina & Winn 2022 with the literature they compiled, Wang et al. 2024)
-    dP/dt = -28.6 +- 1.0 ms/yr, chi2/dof 1.06, against Wang et al. 2024's -30.19 +- 0.92 ms/yr
-    with the NASA archive's per-paper reference epochs added: dP/dt pulled to about -26, chi2/dof about 3
+    228 times from 2008 to 2023 (the site's own TESS times, esl-tess, and the literature Ivshina & Winn 2022 compiled;
+    without esl-tess: 189 times to 2021 from Ivshina & Winn and Wang et al. 2024, dP/dt -28.6 +- 1.0)
+    dP/dt = -31.1 +- 0.8 ms/yr, chi2/dof 1.12, against Wang et al. 2024's -30.19 +- 0.92 ms/yr
+    with the NASA archive's per-paper reference epochs added: dP/dt pulled to about -28, chi2/dof about 2.6
 """
 import numpy as np
 

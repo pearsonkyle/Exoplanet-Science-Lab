@@ -1647,15 +1647,15 @@ For each bundled example: where the data come from and under what terms, what wa
 
 #### Orbital decay of WASP-12 b from the published mid-transit times (real data; the example decay-archive, fitted when it opens: no stored posterior)
 
-- Data: Every published mid-transit time of WASP-12 b in the site’s copy (public/timing/, tools/timing/build_timing.mjs), each transit once: Ivshina & Winn 2022 (ApJS 259, 62; VizieR J/ApJS/259/62, their TESS times and the literature times they compiled, with each paper’s bibcode) and Wang et al. 2024 (ApJS 270, 14; VizieR J/ApJS/270/14, TESS times of transits Ivshina & Winn did not have). The NASA archive’s reference epoch of each paper is left out.
+- Data: Every published mid-transit time of WASP-12 b in the site’s copy (public/timing/, tools/timing/build_timing.mjs), each transit once: the site’s own TESS times (esl-tess: every transit of six SPOC sectors measured by tools/tess/tess_times.mjs; docs/guide/validation.md, “Our own TESS times”), and Ivshina & Winn 2022 (ApJS 259, 62; VizieR J/ApJS/259/62) for the literature times they compiled, with each paper’s bibcode. Their TESS times and Wang et al. 2024’s (ApJS 270, 14; VizieR J/ApJS/270/14) are the same transits and count once, as ours. The NASA archive’s reference epoch of each paper is left out.
 - Terms: VizieR catalogue data (CDS terms, https://cds.unistra.fr/vizier-org/licences_vizier.html); TESS data are public (MAST). Cite Ivshina & Winn 2022, Wang et al. 2024 and the papers in the times’ labels.
 - Cite: [Ivshina & Winn 2022](#ref-ivshina2022); [Wang et al. 2024](#ref-wang2024)
-- Outcome: 189 times from 2008 to 2021 give dP/dt = −28.64 ± 0.98 ms/yr with χ²/dof 1.06, 1.2σ from Wang et al. 2024; the quadratic ephemeris is preferred by ΔBIC 855. With the archive’s per-paper reference epochs of transits no catalogue times added (198 times) χ²/dof rises to 2.7 and dP/dt moves to −26.1: they are fits to several transits, not single times
+- Outcome: 228 times from 2008 to 2023 (121 TESS times ours) give dP/dt = −31.13 ± 0.82 ms/yr with χ²/dof 1.12, 0.8σ from Wang et al. 2024; the quadratic ephemeris is preferred by ΔBIC 1426. With the catalogues’ TESS times instead (189 times to 2021): −28.64 ± 0.98, χ²/dof 1.06. With the archive’s per-paper reference epochs added (237 times) χ²/dof rises to 2.6 and dP/dt moves to −28.4: they are fits to several transits, not single times
 - Regenerate: `node test/timing.test.mjs; cd python/examples && python 09_wasp12_decay.py`
 
 | Quantity | This code | Published or reference | Source of the comparison value |
 | --- | --- | --- | --- |
-| dP/dt [ms/yr] | −28.64 ± 0.98 | −30.19 ± 0.92 (Wang et al. 2024, VizieR J/ApJS/270/14/table2) | test/timing.test.mjs |
+| dP/dt [ms/yr] | −31.13 ± 0.82 | −30.19 ± 0.92 (Wang et al. 2024, VizieR J/ApJS/270/14/table2) | test/timing.test.mjs |
 
 #### Kepler-88 (KOI-142), the non-transiting planet c weighed by the transit timing of b (real data) (`kepler88.json`)
 

@@ -287,15 +287,17 @@ built), and the calendar column for upcoming transits is the listed time read as
 
 ### Published mid-transit times
 
-`public/timing/` (`tools/timing/build_timing.mjs`, `src/core/timesources.js`; built 2026-12-06) holds 286,289
-mid-transit times of 4,903 catalogue planets. Counted once per transit, 262,210 transits have an individual time:
-7,723 from TESS, 250,735 from Kepler and 3,752 from the literature (ground and other telescopes); 9,677 papers'
+`public/timing/` (`tools/timing/build_timing.mjs`, `src/core/timesources.js`; built 2026-12-07) holds 286,716
+mid-transit times of 4,903 catalogue planets. Counted once per transit, 262,442 transits have an individual time:
+7,955 from TESS, 250,735 from Kepler and 3,752 from the literature (ground and other telescopes); 9,674 papers'
 reference epochs fall on transits with no other time and are counted apart, since they are fits rather than single
-measurements (`test/timing.test.mjs`, 18 checks). The catalogues' TESS times are kept as their own count because our
-own TESS reductions are to replace them:
+measurements (`test/timing.test.mjs`, 18 checks). TESS times are counted apart because our own TESS reductions
+(`esl-tess`, next section) replace the catalogues' on every transit they measure; so far for four planets, which brought
+the TESS count from 7,723 to 7,955:
 
 | Catalogue | Times read | On catalogue planets | Note |
 |---|---|---|---|
+| ESL TESS survey (`esl-tess`, ours) | 427 | 427 on 4 | ranked first; 2 transits the pipeline marked bad are left out, so a catalogue's time of them would still count |
 | Ivshina & Winn 2022 (J/ApJS/259/62) | 8,667 | 8,667 on 382 | TESS (4,915) and the literature times they compiled, with bibcodes |
 | Wang et al. 2024 (J/ApJS/270/14) | 7,069 | 7,069 on 326 | TESS only: their times match Ivshina & Winn's TESS times of the same transits (median 0.46 min), so those count once |
 | Holczer et al. 2016 (J/ApJS/225/9) | 295,156 | 250,735 on 1,906 | Kepler; the 693 KOIs left are candidates and false positives (no planet name in the archive's `keplernames`) |
@@ -304,13 +306,17 @@ own TESS reductions are to replace them:
 - *Time systems*: HJD_TDB to BJD_TDB against astropy 6.0.1 within 0.019 s at four positions and dates
   (`test/make_timing_reference.py`); BJD_UTC gains TDB − UTC; "BJD", "JD" and no stated scale are kept as given and
   flagged on every row (25,816 of the archive's rows say only "BJD": most are the Kepler pipeline's, which is TDB).
-- *WASP-12 b* from its 189 unique per-transit times (2008–2021): dP/dt = −28.64 ± 0.98 ms/yr, χ²/dof 1.06, ΔBIC 855,
-  against Wang et al. 2024's −30.19 ± 0.92 (1.2σ). Adding the archive's 9 per-paper reference epochs of transits no catalogue times gives
-  −26.14 with χ²/dof 2.73: those epochs are fits to several transits and are left out by default (the Timing tab, the MCP tool and
+- *WASP-12 b* from its 228 unique per-transit times (2008–2023, the TESS ones ours): dP/dt = −31.13 ± 0.82 ms/yr,
+  χ²/dof 1.12, against Wang et al. 2024's −30.19 ± 0.92 (0.8σ). With the catalogues' TESS times instead (189 times,
+  2008–2021) it was −28.64 ± 0.98, χ²/dof 1.06 (1.2σ). Adding the archive's 9 per-paper reference epochs of transits no catalogue times gives
+  −28.37 with χ²/dof 2.62 (−26.14 and 2.73 with the catalogues' TESS times): those epochs are fits to several transits and are left out by default (the Timing tab, the MCP tool and
   Python have a switch). The example `decay-archive` and `python/examples/09_wasp12_decay.py` reproduce it.
 - *Kepler against TESS* (no data shared): a linear ephemeris from Holczer's Kepler times carried about 11 years
-  forward predicts TrES-2 b's TESS transits within 0.07 ± 0.08 min (0.8σ). HAT-P-7 b's TESS transits come
-  3.69 ± 0.13 min late, where Wang et al. 2024's period change (+18.3 ± 4.1 ms/yr) predicts 2.93 ± 0.65 min (1.1σ).
+  forward predicts TrES-2 b's TESS transits (104, ours, 2019–2024) within 0.14 ± 0.09 min (1.6σ; 0.07 ± 0.08 with the
+  catalogues' 47). HAT-P-7 b's TESS transits (110, ours) come 4.27 ± 0.14 min late, where Wang et al. 2024's period
+  change (+18.3 ± 4.1 ms/yr) predicts 3.25 ± 0.72 min (1.4σ); the catalogues' 66 times of 2019–2022 gave 3.69 ± 0.13
+  against 2.89 (1.2σ). The prediction is 1/2 (dP/dt) T²/P averaged over the TESS times with their weights: taken at the
+  middle of the TESS span, as before 2026-12-07, it is 10% low once the times spread over five years.
   HAT-P-11 b's come −0.73 ± 0.19 min early (3.8σ): not explained here (Holczer's errors may be small, or the
   period changes; Wang et al. list it as constant).
 - Not checked: literature times that are themselves reanalyses of Kepler or TESS photometry are tagged by their paper,
@@ -319,6 +325,47 @@ own TESS reductions are to replace them:
   planets matched by their other names (TrES-2 Ab = TrES-2 b) only where a name or a name without the star's letter is
   the archive's. ExoClock and Exoplanet Watch are not included yet; when they are, only their ground-based
   (amateur) times, never their TESS reductions (docs/ARCHIVE.md).
+
+### Our own TESS times (ESL TESS survey)
+
+`tools/tess/tess_times.mjs` measures every TESS transit of a planet itself (`src/core/tesstimes.js`; checks in
+`test/tesstimes.test.mjs`, 12). Per host: MAST's light curves, one per sector (SPOC 2 min, else 20 s, else TESS-SPOC,
+else QLP); the photometry page's preparation (`prepareParts`: lightkurve's default quality mask, the post-gap trim, a
+4σ clip with transits protected, a biweight of 3 T14 with every planet's transits masked); windows of ±3 T14; one
+transit shape fitted to all windows (each window's normalisation and slope integrated out, quadratic limb darkening
+with a Gaussian prior of 0.1 about the bundled PHOENIX TESS-band values); then each mid-time as the mean and standard
+deviation of its own marginal posterior on a grid (shape fixed), with the window's errors scaled to χ²ᵣ = 1 and the
+result widened by the time-averaging β of its residuals; the shape refitted once with the windows moved by a quadratic
+ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESYS and TIMEREF checked on every file).
+
+- *Injected transits* (WASP-12 b's shape, 2-min cadence, 2,500 ppm per point, a 1-min sinusoidal TTV and a slope per
+  window): over 180 transits the pulls (measured − true) / σ have mean −0.06 and standard deviation 1.00; the shape
+  comes back within 1% in Rp/R★ and 3% in a/R★. With red noise (AR(1), φ = 0.9) the median β is 1.7 and the pulls
+  keep a standard deviation of 1.2, against 2.1 with the white-noise errors alone. A partial transit is flagged and
+  kept; a window with no transit and a time moved by 20 minutes are marked bad.
+- Two corrections came out of these checks: moving each window by its own measured time before refitting the shape
+  aligned the noise and biased a/R★ high by 3% (now a quadratic ephemeris), and Nelder–Mead needs six restarts to
+  settle the shape. The outlier clip uses a robust (median) scale; with χ²/dof a 20-minute outlier hid itself.
+- *WASP-12 b* (6 SPOC sectors, 121 transits, none rejected, median error 0.73 min): every one of Ivshina & Winn 2022's
+  40 TESS transits matched, ours − theirs +0.013 ± 0.020 min, median |Δ| 0.08 min, their errors 0.71 min against our
+  0.73; Wang et al. 2024's 81: −0.067 ± 0.055 min, median |Δ| 0.35 min (Ivshina & Winn and Wang agree at 0.46 min),
+  their errors 0.36 min, half of ours and of Ivshina & Winn's for the same transits. 40 transits (sectors 71 and 72)
+  are in neither catalogue. dP/dt with our times in place of the catalogues': −31.13 ± 0.82 ms/yr (above).
+- *TrES-2 b* (10 SPOC sectors and sector 14 from TESS-SPOC's 30-min light curve, 104 of 106 transits): Ivshina &
+  Winn's 28 matched, +(−0.012 ± 0.022) min, median |Δ| 0.10 min, the same errors (0.72 min). The two left out are
+  partial transits at gaps (low signal). The FFI sector's 11 times have pulls of standard deviation 0.96 about the
+  ephemeris (median error 0.98 min against 0.66 to 0.76 for 2-min sectors).
+- *HAT-P-7 b* (10 SPOC sectors, 110 transits): Wang et al.'s 66 matched, ours − theirs −0.17 ± 0.10 min, median |Δ|
+  0.56 min; our median error 0.96 min, theirs 0.48 (again half). Ivshina & Winn have no TESS times of it.
+- *TOI-519 b* (Tmag 14.4, an M dwarf; 5 SPOC sectors, 92 transits, median error 0.97 min): no catalogue has
+  per-transit TESS times of it; the one paper epoch on one of its transits differs from ours by 0.12 min.
+- *Errors on real data*: a straight-line ephemeris through each planet's own good times has χ²/dof 1.03 (WASP-12 b),
+  0.89 (HAT-P-7 b), 1.21 (TrES-2 b; one sector, 40, has a pull scatter of 1.9) and 0.66 (TOI-519 b: errors are only
+  ever scaled up, so a faint star's pipeline errors that are too large stay so). Median β is 1.00 for all four.
+- Not checked: the QLP path (none of the four needed it; QLP's own quality flags are read with lightkurve's TESS
+  bitmask); planets whose transits overlap another planet's (the window is divided by the other's model, untested on
+  real data); 20-s light curves (SPOC's 2-min ones are preferred, same photons); hosts with large TTVs (the shape is
+  refitted on a quadratic ephemeris, so a TTV of several minutes would smear it slightly).
 
 ### Periodic signals in the timing residuals
 
