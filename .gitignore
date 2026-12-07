@@ -1,131 +1,29 @@
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-bin/
-build/
-develop-eggs/
+node_modules/
 dist/
-downloads/
-eggs/
-.eggs/
-lib/
-lib64/
-parts/
-sdist/
-target/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-.hypothesis/
-.pytest_cache/
-
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
 *.log
-local_settings.py
-db.sqlite3
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# PyBuilder
-target/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# pyenv
-.python-version
-
-# celery beat schedule file
-celerybeat-schedule
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
-.env
-.venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
-
-# Spyder project settings
-.spyderproject
-.spyproject
-
-# Rope project settings
-.ropeproject
-
-# mkdocs documentation
-/site
-
-# mypy
-.mypy_cache/
-
-# real-time svg files
-/fe/images/svg/*.svg
-
-# os / system / installation files
-**/.DS_Store
-**/installers/
-
-# sample / output data
-**/sample-data*/
-**/figures*/
-**/eaComp.txt
-**/eaConf.txt
-**/eaExt.txt
-
-# IDE
-.idea
-**/Pipfile*
-
-# Local extra files
-*.swp
-eaConf.json
-get-pip.py
-newfits.fits
-eaConf.json
+.DS_Store
+__pycache__/
+*.cpuprofile
+# large generated tables: commit the compact src/data/ld_table.js, not the raw download cache
+ld_table.json
+.ldtk/
+.venv/
+.venv*/
+test-results/
+# python package: build outputs. The generated JS bundle (python/esl/_core) IS committed, so that
+# pip install from git works without Node; rebuild it with npm run build:python when src/core changes.
+python/examples/output/
+.pytest_cache/
+python/dist/
+python/build/
+mcp/node_modules/
+# public JWST x1dints files for test/spectroscopy.test.mjs (207 MB; URLs in test/make_spectroscopy_reference.py)
+test/data/jwst/
+# documentation site: build output and the pages generated from the code (npm run docs:gen)
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/reference/
+docs/guide/examples.md
+/.vitepress/
+# ExoMolOP and other opacity source files for tools/opacity/ (several GB; URLs in tools/opacity/README.md)
+data-src/

@@ -1,0 +1,102 @@
+# Monthly refresh of the catalogues, the radial-velocity archive copies and the per-planet archive tally
+# (tools/rv/README.md, tools/archive/).
+#
+# The raw copies live in a separate repository with Git LFS (DATA_REPO below; set up once with
+# tools/rv/init_data_repo.sh). This job checks them out into data-src/, fetches what is new from each archive within
+# a time budget (tools/rv/refresh.mjs), pushes the raw copies back, and, when the rebuilt bundles pass their tests,
+# opens a pull request here with the new public/rv/. A run that runs out of time simply continues next month (every
+# fetch is resumable). Needs one secret: ARCHIVE_DATA_TOKEN, a fine-grained token with "Contents: read and write" on
+# the data repository only.
+name: Archive copies (monthly)
+
+on:
+  schedule:
+    - cron: '17 4 2 * *'          # 04:17 UTC on the 2nd of every month
+  workflow_dispatch:
+    inputs:
+      dace_hours:
+        description: Hours for the DACE update (the job stops at 6 h in all)
+        default: '3.5'
+      skip:
+        description: Steps to skip (comma-separated; catalogs, nea, carmenes, gaia, dace, timing, tally)
+        default: ''
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: archives
+  cancel-in-progress: false
+
+env:
+  DATA_REPO: pearsonkyle/Exoplanet-Science-Lab-data
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the archive copies
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DATA_REPO }}
+          token: ${{ secrets.ARCHIVE_DATA_TOKEN }}
+          path: data-src
+          lfs: false
+      # LFS downloads count against the data repository's monthly quota (10 GiB on a free account): keep the objects
+      # in the Actions cache and download only those that changed since the last run
+      - name: List the LFS objects
+        run: git -C data-src lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-ids
+      - name: Restore the LFS objects
+        uses: actions/cache@v4
+        with:
+          path: data-src/.git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Fetch the LFS objects not in the cache
+        run: git -C data-src lfs pull
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - run: python -m pip install requests pandas numpy
+      - name: Refresh (fetch, build, test)
+        id: refresh
+        continue-on-error: true
+        run: node tools/rv/refresh.mjs --hours 5.1 --dace-hours "${{ inputs.dace_hours || '3.5' }}" --python python --skip "${{ inputs.skip || '' }}"
+      - name: "Push the raw copies (also after a partial run: every fetch resumes from them)"
+        if: always()
+        working-directory: data-src
+        run: |
+          git config user.name "esl-archive-bot"
+          git config user.email "esl-archive-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "Archive copies refreshed $(date -u +%Y-%m-%d)" -m "$(cat MANIFEST.json 2>/dev/null | head -c 3000)"
+          git push
+      - name: Pull request with the rebuilt bundles
+        if: steps.refresh.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "esl-archive-bot"
+          git config user.email "esl-archive-bot@users.noreply.github.com"
+          git add public/rv public/timing public/archive public/catalog public/catalog-table public/catalog-eu public/esl-catalog
+          if git diff --cached --quiet; then echo "bundles unchanged"; exit 0; fi
+          branch="archives/$(date -u +%Y-%m-%d)"
+          git checkout -b "$branch"
+          git commit -m "Catalogues, archive copies and tally refreshed $(date -u +%Y-%m-%d)"
+          git push -u origin "$branch"
+          gh pr create --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            --title "Catalogues and archive copies, $(date -u +%Y-%m)" \
+            --body "Monthly refresh by .github/workflows/archives.yml. The bundles, the catalogue and the tally passed test/rvbundle.test.mjs, test/eslcatalog.test.mjs, test/timing.test.mjs and test/archivetally.test.mjs. What changed: data-src/MANIFEST.json of ${DATA_REPO} (copied below).
+
+          \`\`\`json
+          $(cat data-src/MANIFEST.json | head -c 6000)
+          \`\`\`"
+      - name: Fail the run when a step of the refresh failed
+        if: steps.refresh.outcome != 'success'
+        run: exit 1

@@ -1,0 +1,138 @@
+{
+  "about": "Source files the build tools read and that do not change: published as release assets of the data repository (tools/data/README.md). The archive copies that change monthly (dace, nea-rv, carmenes, gaia-rv) are in that repository's git history with Git LFS instead. redistribute: yes = licence or terms allow copies; check = no licence stated, published only with --include after the owner has decided.",
+  "repo": "pearsonkyle/Exoplanet-Science-Lab-data",
+  "sources": [
+    {
+      "id": "exomol-ktables",
+      "path": "data-src/exomol",
+      "match": "*.ktable.petitRADTRANS.h5",
+      "pack": "files",
+      "what": "ExoMolOP k-tables, R = 1000, 0.3-50 micron, twelve species",
+      "origin": "https://www.exomol.com/db/ (paths in tools/opacity/README.md)",
+      "licence": "CC BY-SA 4.0",
+      "redistribute": "yes",
+      "credit": "Chubb et al. 2021, A&A 646, A21 (ExoMolOP), and the paper of each line list (in each file's DOI attribute)",
+      "used_by": "tools/opacity/build_opacity.py -> public/opacity/*.eslo"
+    },
+    {
+      "id": "exomol-xsec",
+      "path": "data-src/exomol",
+      "match": "*.xsec.TauREx.h5",
+      "pack": "files",
+      "what": "ExoMolOP cross-sections, R = 15000, H2O CO2 CO CH4",
+      "origin": "https://www.exomol.com/db/ (same folders as the k-tables)",
+      "licence": "CC BY-SA 4.0",
+      "redistribute": "yes",
+      "credit": "Chubb et al. 2021, A&A 646, A21",
+      "used_by": "tools/opacity/study.py (the resolution study only)"
+    },
+    {
+      "id": "hitran-cia",
+      "path": "data-src/hitran-cia",
+      "match": "*.cia",
+      "pack": "tar",
+      "what": "HITRAN collision-induced absorption: H2-H2, H2-He, N2-N2, N2-CH4, N2-H2",
+      "origin": "https://hitran.org/data/CIA/main/",
+      "licence": "none stated",
+      "redistribute": "check",
+      "credit": "Karman et al. 2019, Icarus 328, 160; Richard et al. 2012, JQSRT 113, 1276",
+      "used_by": "tools/opacity/build_opacity.py -> public/opacity/H2-H2.eslo, H2-He.eslo, N2-*.eslo"
+    },
+    {
+      "id": "tholin",
+      "path": "data-src/tholin",
+      "match": "*",
+      "pack": "tar",
+      "what": "Titan tholin optical constants (Khare et al. 1984) from the compilation of Kitzmann & Heng 2018",
+      "origin": "https://github.com/NewStrangeWorlds/LX-MIE",
+      "licence": "GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.txt), the LX-MIE repository's",
+      "redistribute": "yes",
+      "credit": "Khare et al. 1984, Icarus 60, 127; Kitzmann & Heng 2018, MNRAS 475, 94",
+      "used_by": "tools/opacity/build_optical.py -> src/core/optical.js"
+    },
+    {
+      "id": "fastchem",
+      "path": "data-src/fastchem",
+      "match": "*",
+      "pack": "tar",
+      "what": "FastChem equilibrium constants (logK.dat) and Asplund et al. 2021 abundances",
+      "origin": "https://github.com/NewStrangeWorlds/FastChem (input/)",
+      "licence": "GPL-3.0 (https://www.gnu.org/licenses/gpl-3.0.txt), the FastChem repository's",
+      "redistribute": "yes",
+      "credit": "Stock et al. 2018, MNRAS 479, 865; Kitzmann et al. 2024, MNRAS 527, 7263; Asplund et al. 2021, A&A 653, A141",
+      "used_by": "tools/chem/build_chem.py -> public/chem/equilibrium.eslc"
+    },
+    {
+      "id": "verner",
+      "path": "data-src/verner",
+      "match": "*",
+      "pack": "tar",
+      "what": "Verner's photoionisation cross-section fits (phfit2.f, version 2, 1996)",
+      "origin": "https://www.pa.uky.edu/~verner/photo.html",
+      "licence": "none stated",
+      "redistribute": "check",
+      "credit": "Verner & Yakovlev 1995, A&AS 109, 125; Verner et al. 1996, ApJ 465, 487",
+      "used_by": "coefficients copied into src/core/ionization.js (potassium)"
+    },
+    {
+      "id": "phoenix-ldtk",
+      "path": "~/.ldtk",
+      "match": "*",
+      "pack": "tar",
+      "what": "PHOENIX-ACES specific-intensity spectra as LDTK caches them (vis-lowres, visir-lowres)",
+      "origin": "https://phoenix.astro.physik.uni-goettingen.de/ (fetched by LDTK through tools/build_ld_table.py)",
+      "licence": "none stated",
+      "redistribute": "check",
+      "credit": "Husser et al. 2013, A&A 553, A6; Parviainen & Aigrain 2015, MNRAS 453, 3821 (LDTK)",
+      "used_by": "tools/build_ld_table.py, tools/stellar/build_spectra.py -> public/stellar/phoenix.esls; test/make_sed_reference.py"
+    },
+    {
+      "id": "svo-passbands",
+      "path": "data-src/svo",
+      "match": "*",
+      "pack": "tar",
+      "what": "Passband profiles (VOTables) of the SVO Filter Profile Service",
+      "origin": "https://svo2.cab.inta-csic.es/theory/fps/ (URLs in tools/stellar/build_passbands.py)",
+      "licence": "free use with acknowledgement",
+      "redistribute": "yes",
+      "credit": "Rodrigo, Solano & Bayo 2012 (IVOA note); Rodrigo & Solano 2020; and the acknowledgement the SVO Filter Profile Service page asks for",
+      "used_by": "tools/stellar/build_passbands.py -> src/core/passbands.js"
+    },
+    {
+      "id": "calspec",
+      "path": "data-src/calspec",
+      "match": "*",
+      "pack": "tar",
+      "what": "HST CALSPEC flux standards and the Gaia XP spectra matched to them (xp_*.tsv, xp_*.json)",
+      "origin": "https://archive.stsci.edu/hlsps/reference-atlases/cdbs/current_calspec/; VizieR I/355",
+      "licence": "public (STScI); Gaia data CC BY-SA 3.0 IGO",
+      "redistribute": "yes",
+      "credit": "Bohlin et al. 2014, PASP 126, 711; Gaia Collaboration, De Angeli et al. 2023, A&A 674, A2",
+      "used_by": "test/make_xp_reference.py -> test/xp_reference.json"
+    },
+    {
+      "id": "gaia-xp-sampling",
+      "path": "data-src/xp",
+      "match": "*",
+      "pack": "tar",
+      "what": "Gaia DR3 XP sampling matrices and merge weights (VizieR I/355/xpsamp, xpmerge)",
+      "origin": "https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=I/355",
+      "licence": "CC BY-SA 3.0 IGO (ESA Gaia)",
+      "redistribute": "yes",
+      "credit": "Gaia Collaboration, De Angeli et al. 2023, A&A 674, A2; Montegriffo et al. 2023, A&A 674, A3",
+      "used_by": "tools/stellar/build_xp_sampling.mjs -> public/stellar/xp_dr3_sampling.json"
+    },
+    {
+      "id": "jwst-wasp39-g395h",
+      "path": "test/data/jwst",
+      "match": "*.fits",
+      "pack": "files",
+      "what": "WASP-39 b, JWST NIRSpec G395H x1dints, ERS 1366 (six segments)",
+      "origin": "https://mast.stsci.edu/ (URLs at the top of test/make_spectroscopy_reference.py)",
+      "licence": "public (MAST, past the proprietary period)",
+      "redistribute": "yes",
+      "credit": "JWST Transiting Exoplanet Community ERS team; Alderson et al. 2023, Nature 614, 664",
+      "used_by": "test/spectroscopy.test.mjs, test/spectroscopy_tools_check.py --jwst"
+    }
+  ]
+}

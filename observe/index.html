@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Observe · Exoplanet Science Lab</title>
+<meta name="description" content="The sky from where you are: stars, planets, satellites and the stars that have planets, at any time.">
+<meta name="esl-root" content="../">
+<!-- the site theme before first paint (src/site/theme.js) -->
+<script>try{var t=localStorage.getItem('esl.theme');if(t&&t!=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<!-- opened as a file: browsers do not run the site's modules from file://; say how to open it (docs/guide/getting-started.md) -->
+<script>if(location.protocol==='file:')addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='position:fixed;inset:auto 12px 12px 12px;z-index:999;padding:14px 16px;border-radius:8px;background:#1a2133;color:#dfe6f3;border:1px solid #ffb454;font:14px/1.5 system-ui;max-width:640px';d.innerHTML='<b>This page needs a local web server.</b> Browsers do not run the site\u2019s scripts from a file. In the folder that holds it, run <code>npx serve</code> or <code>python3 -m http.server</code> and open the address it prints (for example http://localhost:8000/).';document.body.appendChild(d)})</script>
+<link rel="stylesheet" href="../src/site/site.css">
+<link rel="stylesheet" href="../src/sky/sky.css">
+</head>
+<body class="skypage">
+<header id="sitebar" data-active="observe"></header>
+<main id="sky">
+  <canvas id="gl" aria-label="The sky"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+
+  <div class="sky-top">
+    <button id="locBtn" class="chip" title="Observing location">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>
+      <span>Location</span>
+    </button>
+    <div id="find" class="find" role="combobox" aria-expanded="false" aria-owns="findList" aria-haspopup="listbox">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>
+      <input id="findInput" type="search" placeholder="Find a planet, star or host" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Find a target in the sky" aria-controls="findList" aria-autocomplete="list">
+      <ul id="findList" class="findlist" role="listbox" hidden></ul>
+    </div>
+    <span class="grow"></span>
+    <button id="filterBtn" class="chip" title="What is drawn: the stars with planets by discovery method and by their own values, and the layers" aria-controls="filterPanel" aria-expanded="false"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span class="lbl">Filter</span><span class="badge" hidden></span></button>
+    <button id="tonightBtn" class="chip" title="Tonight's transits, the next and previous target, the stars with planets that are up">Tonight</button>
+    <button id="vrBtn" class="chip" title="Stand inside the sky in a VR headset (WebXR). To leave: Exit VR on the floating menu, or hold B/Y for a second">VR</button>
+    <button id="ptBtn" class="chip" title="The sky over the camera image, on devices with WebXR passthrough" hidden>Passthrough</button>
+    <button id="arBtn" class="chip" title="Follow where the phone points" hidden>AR</button>
+  </div>
+
+  <div id="locPanel" class="panel" hidden>
+    <h3>Observing location</h3>
+    <div class="fields">
+      <label>Latitude <input id="lat" type="number" min="-90" max="90" step="any" inputmode="decimal"> <small>north positive</small></label>
+      <label>Longitude <input id="lon" type="number" min="-180" max="180" step="any" inputmode="decimal"> <small>east positive</small></label>
+    </div>
+    <div class="row"><button id="locSave" class="btn primary">Set</button><button id="locGeo" class="btn">Use my position</button></div>
+    <p id="locMsg" class="note" aria-live="polite"></p>
+    <label title="How high your eye (or the telescope) is above the ground: the terrain horizon is computed from there">Height above the ground, m <input id="eye" type="number" min="0" max="500" step="0.5" inputmode="decimal"></label>
+    <p class="note">The position is kept in this browser only (localStorage). Nothing is sent to a server.</p>
+  </div>
+
+  <div id="info" class="panel info" hidden>
+    <button class="x" id="infoClose" aria-label="Close">×</button>
+    <div id="cardHead" class="card-head" title="Tap to fold or unfold"></div>
+    <div id="cardLive" class="grid card-live"></div>
+    <div id="cardActions" class="card-actions"></div>
+    <div id="cardTransit" class="card-transit"></div>
+    <div id="cardBody" class="card-body"></div>
+  </div>
+  <div id="filterPanel" class="panel filter" role="dialog" aria-label="Filter" hidden>
+    <div class="fhead"><h3>Filter</h3><span id="fSum" class="fsum"></span><button class="btn" data-f="reset" title="Every kind of star with planets, no limits">Reset</button></div>
+    <section><h4><span>Found by <small title="How many of these stars are above the horizon now">· up now</small></span><button id="fHosts" class="linklike" data-f="hosts"></button></h4>
+      <div id="discList" class="disc-list" role="group" aria-label="Show the stars whose planets were found by"></div>
+      <div class="row"><button class="btn" data-disc="all">All kinds</button><button class="btn" data-disc="none">None</button></div></section>
+    <section><h4><span>Host stars</span><small id="fCount"></small></h4>
+      <div class="frange"><span class="k" title="V magnitude; T (TESS) for stars that only have candidates">Magnitude</span><input id="fMagMin" type="number" inputmode="decimal" step="0.5" min="-2" max="20" placeholder="brightest"><i>to</i><input id="fMagMax" type="number" inputmode="decimal" step="0.5" min="-2" max="20" placeholder="faintest"></div>
+      <div class="frange"><span class="k" title="Effective temperature of the star, kelvin">Temperature K</span><input id="fTeffMin" type="number" inputmode="decimal" step="100" min="500" max="60000" placeholder="from"><i>to</i><input id="fTeffMax" type="number" inputmode="decimal" step="100" min="500" max="60000" placeholder="to"></div>
+      <div class="frow"><span class="k" title="Spectral class: the archive's spectral type, else from the temperature (Pecaut &amp; Mamajek 2013)">Type</span><div id="fSpec" class="fspec" role="group" aria-label="Spectral classes"></div></div>
+      <div class="frange"><span class="k" title="Distance from the Sun, parsecs (1 pc = 3.26 light years)">Distance pc</span><input id="fDistMin" type="number" inputmode="decimal" step="10" min="0" max="100000" placeholder="from"><i>to</i><input id="fDistMax" type="number" inputmode="decimal" step="10" min="0" max="100000" placeholder="to"></div>
+      <div class="frow"><span class="k">Planets</span><select id="fPl" aria-label="Number of planets and candidates"><option value="0">any number</option><option value="2">2 or more</option><option value="3">3 or more</option><option value="4">4 or more</option><option value="5">5 or more</option></select></div>
+      <div class="ftog"><button class="tg" data-f="transiting" aria-pressed="false" title="A planet or TESS candidate of the star transits">Transiting</button><button class="tg" data-f="transitTonight" aria-pressed="false" title="A transit (of a planet of a shown kind) whose middle is in tonight's dark hours, Sun below −12°">Transit tonight</button></div>
+      <div class="frow"><span class="k">Unknown values</span><select id="fUnk" aria-label="Stars without the value"><option value="1">kept</option><option value="0">left out</option></select></div>
+      <p id="fNote" class="note"></p></section>
+    <section><h4><span>Show on the sky</span></h4>
+      <div id="layers" class="layers" role="toolbar" aria-label="Layers"></div>
+      <label>Faintest stars drawn <small id="magLabel"></small><input id="magOffset" type="range" min="-4" max="3" step="0.5" value="0" aria-label="Limiting magnitude, relative to the automatic one"></label></section>
+    <p id="fDiscNote" class="note"></p>
+  </div>
+  <div id="tonightPanel" class="panel tonight" hidden>
+    <h3>Target</h3>
+    <div class="row tg"><button class="btn" data-act="prev" aria-label="Previous target" title="Previous target (P)">◀</button><button id="tgName" class="btn name" data-act="showTarget" title="Show the marked target">No target</button><button class="btn" data-act="next" aria-label="Next target" title="Next target (N)">▶</button></div>
+    <h3>Transits tonight</h3>
+    <div id="tonightList" class="tonight-list"></div>
+    <p class="note">Whole transits of stars brighter than magnitude 13 (V; T for TESS candidates, marked TOI), above 30° with the Sun below −12°, in the night the clock is in. <span id="tonightNote"></span></p>
+    <h3 class="vis-h">Stars with planets up</h3>
+    <div class="fields tvis">
+      <label>Up <select id="visWhen"><option value="either">now or tonight</option><option value="now">now</option><option value="tonight">in tonight's dark hours</option></select></label>
+      <label>Sort by <select id="visSort"><option value="alt">altitude now</option><option value="maxalt">highest tonight</option><option value="transit">transit tonight</option><option value="mag">brightest</option><option value="planets">most planets</option><option value="name">name</option></select></label>
+      <label>Above <select id="visMinAlt"><option value="0">the horizon</option><option value="20">20°</option><option value="30">30°</option><option value="45">45°</option></select></label>
+    </div>
+    <p id="visFilt" class="note"></p>
+    <div id="visList" class="vis-list"></div>
+    <p id="visNote" class="note"></p>
+    <p class="note">Keys: N and P step through targets, [ and ] change the faintest stars. In a headset the same list is on the menu.</p>
+  </div>
+  <div id="xrOverlay" class="xr-overlay" hidden><span class="note">Tap the sky or the menu. To line the sky up: menu, “Point &amp; set”.</span><button id="xrExit" class="chip">Exit</button></div>
+  <div class="sky-corner">
+    <div id="terrainNote" class="terrain-note" hidden>
+      <button id="terrainMore" class="linklike" aria-expanded="false">Terrain: Mapzen, USGS and others</button>
+      <div id="terrainSources" class="panel terrain-sources" hidden></div>
+    </div>
+  </div>
+  <div id="status" class="status" role="status" hidden></div>
+
+  <div id="arBar" class="arbar" hidden>
+    <span class="note">Compass off? Put the cross on one of these and tap it:</span>
+    <span id="arTargets" class="targets"></span>
+    <button id="arReset" class="chip">Reset</button>
+    <button id="arExit" class="chip">Exit AR</button>
+  </div>
+
+  <div id="timePanel" class="panel timepanel" hidden>
+    <h3>Date and time</h3>
+    <label>Local date and time <input id="dt" type="datetime-local" step="1"></label>
+    <label>Time of day <input id="tod" type="range" min="0" max="1439" step="1"></label>
+    <div class="fields">
+      <label>Play at <select id="rate"><option value="night">the night in 40 s</option><option value="1" selected>real time</option><option value="60">1 min / s</option><option value="600">10 min / s</option><option value="3600">1 hour / s</option><option value="21600">6 hours / s</option><option value="86400">1 day / s</option></select></label>
+      <label>Step by <select id="step"><option value="60000">1 minute</option><option value="600000">10 minutes</option><option value="3600000" selected>1 hour</option><option value="86400000">1 day</option><option value="86164090.5">1 sidereal day</option><option value="604800000">1 week</option></select></label>
+    </div>
+    <div class="fields">
+      <label>Third line <select id="scale" title="Time scale of the readout's third line"></select></label>
+    </div>
+    <p class="note">Drag the clock sideways to scrub. Times are in this browser's time zone; “Now” is this computer's clock corrected by <button type="button" id="skyclock" class="eslclock"></button></p>
+  </div>
+
+  <div id="nightBar" class="nightbar" hidden>
+    <button id="nightPlay" class="chip" title="Run from sunset to sunrise (and across the transit) in 40 seconds">Play the night</button>
+    <div class="nightwrap"><canvas id="nightCanvas" aria-label="The night: twilight, the altitude of the target and the transit window. Drag to change the time."></canvas></div>
+    <div id="nightLabel" class="nightlabel"></div>
+  </div>
+
+  <footer class="sky-bar">
+    <div class="timebox">
+      <button id="back" class="tbtn" title="Step back"></button>
+      <button id="play" class="tbtn" title="Pause"></button>
+      <button id="fwd" class="tbtn" title="Step forward"></button>
+      <button id="now" class="tbtn text" title="Return to the present, in real time">Now</button>
+      <div id="readout" class="readout" role="button" tabindex="0" title="Drag to scrub time, tap for more">
+        <div class="l1"><span id="clock">--:--:--</span></div>
+        <div class="l2"><span id="date"></span></div>
+        <div class="l3"><span id="utc"></span></div>
+      </div>
+    </div>
+  </footer>
+</main>
+<script type="module" src="../src/site/nav.js"></script>
+<script type="module" src="../src/sky/main.js"></script>
+</body>
+</html>

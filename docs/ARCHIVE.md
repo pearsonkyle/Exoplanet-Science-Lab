@@ -1,0 +1,194 @@
+# The archive tally and the ESL survey: plan
+
+Status as of 2026-12-06 (TESS measured and the timing pipeline started the same day). What exists, and how to extend it from counting what the archives hold to a self-consistent
+survey of our own fits.
+
+## What exists
+
+`public/archive/tally.json` (812 kB), rebuilt monthly by `tools/archive/build_tally.mjs` inside the archive refresh
+(`tools/rv/refresh.mjs`, `.github/workflows/archives.yml`); read by `src/core/archivetally.js`, which the Search page
+(columns *RV obs.* and *Spectra*, and the "In the archives" block of a planet's detail), the MCP tool
+`archive_holdings` and Python's `esl.archive_holdings` share.
+
+| Kind | Counted from | Per | Now |
+|---|---|---|---|
+| Radial velocities | the ten archives of `src/core/rvsources.js` (VizieR: HIRES ×3, HARPS RVBank ×2, Lick; ESO's HARPS catalogue; the site's DACE, CARMENES and NASA-archive copies) | host, per archive: count, first and last time, the archive's star name | 499,313 listed on 1,219 hosts |
+| Published spectra | NASA Exoplanet Archive, `spectra` table | planet: transmission, emission, other, points, papers, instruments | 1,898 spectra of 293 planets |
+| Mid-transit times | `public/timing/`: our own TESS times (`esl-tess`, four planets so far), Ivshina & Winn 2022, Wang et al. 2024 (TESS), Holczer et al. 2016 (Kepler), the NASA archive's per-paper epochs | planet: transits with an individual time (each once; TESS, Kepler and literature apart), papers' epochs apart, times listed, per catalogue, first and last | 286,716 times of 4,903 planets; 262,442 transits (TESS 7,955, Kepler 250,735, literature 3,752), 9,674 papers' epochs |
+
+Counts are what archives list. The same exposure is in several archives, so the tally gives a floor of distinct
+exposures (the largest archive of each instrument family) beside the sum; the Analyze page's search counts them
+exactly. The monthly run also keeps the raw catalogue snapshots (NASA archive `ps`, `pscomppars`, TOI; exoplanet.eu)
+as `catalogs/<YYYY-MM>/` and the tally's inputs as `tally/` in the data repository.
+
+## Kinds to add, in order
+
+Each is a new key of the tally (format version 2: `planets[i].kinds = { rv, spectra, ... }`, every kind
+`{ n, sources: { id: n }, first, last }` plus its own fields), a column on the Search page, and a filter in
+`tallyTable`. Counting comes first for every kind; copying the data is a separate decision (next section).
+
+1. **Transit and eclipse mid-times.** Done for the catalogues (2026-12-06): Ivshina & Winn 2022, Wang et al. 2024,
+   Holczer et al. 2016 and the NASA archive's `ps` epochs, copied in full (`public/timing/`, 10.5 MB in 91 shards).
+   Next, in the owner's order: ExoClock (its `planets_json` already gives counts per planet: 38,437 observations of
+   776 planets; the individual times are on its pages only as O − C, so ask the project for a table), then Exoplanet
+   Watch. Only their ground-based (amateur) times are taken: their TESS reductions are left out when read, since
+   our own TESS pipeline will measure every TESS transit (the catalogues' TESS times are counted apart, `tess`, so
+   the pipeline's can replace them). Repeated reductions of the same transit by one network count once (same
+   transit, same observer's data); an ExoClock and an Exoplanet Watch time of one transit are both kept only when
+   they are different observations. The per-paper literature times of VizieR's ~70 single-system tables (WASP-12,
+   WASP-4, Kepler TTV systems) can be added as further `TIMING_SOURCES`, deduplicated by bibcode. Eclipse times
+   (Patra 2017, Turner 2021 for WASP-12) need a `kind`.
+2. **Space photometry available.** MAST: TESS sectors with 2-min / 20-s SPOC light curves and with FFI products
+   (QLP, TESS-SPOC), Kepler quarters (long and short cadence), K2 campaigns, CHEOPS visits (public ones). TESS is
+   counted and sized (next section, `tools/tess/mast_inventory.mjs`: one `Mast.Caom.Filtered` request per 400 TIC ids,
+   then the product lists); Kepler, K2 and CHEOPS are still to do. Copy nothing raw.
+3. **Magnitudes and stellar spectra.** Per host: which surveys of the Star page's set have photometry (the SED fit's
+   VizieR queries, `src/core/starcat.js`, in bulk through CDS XMatch), whether Gaia DR3 has an XP spectrum
+   (`has_xp_continuous`), Gaia RVS spectrum. Counts and flags only; the Star page fetches the values when used.
+4. **Time-series spectroscopy.** MAST JWST and HST programmes per planet (instrument, mode, visits, proprietary
+   until), and the reduced spectra already counted from the NASA archive. Pointers only.
+5. **ESL products** (below): our own fits per planet and kind.
+
+## What we store, by size
+
+The kinds differ by orders of magnitude, so they are kept differently:
+
+| Tier | Example | Size for the catalogue | Kept |
+|---|---|---|---|
+| Counts and pointers | the tally | ~1 MB | on the site (`public/archive/`), monthly |
+| Small series | velocities, mid-times, published spectra | 10–100 MB raw | full copies in the data repository (LFS), calibrated bundles on the site (`public/rv/` is 6.9 MB) |
+| Photometry | TESS light curves | measured 2026-12-06 (next section): 38 GB for one light curve per host and sector, 2.8 TB with the pixel files and reports; 0.6 GB of windows of ±3 transit durations around the transits worth timing, our products about 0.2 GB gzipped | not copied raw: MAST stays the source. We keep our reduced products (detrended windows around each event, per-event fits) as release assets or an external store, and their checksums in git |
+| Multiwavelength time series | JWST/HST spectro-photometry | 100× the photometry per visit | pointers and our extracted spectra and fits only |
+
+The data repository's LFS budget (10 GiB storage on a free account) is the limit that decides the third tier: raw
+photometry does not fit and must not go there. Candidates for the reduced products, to choose before the pipeline
+runs: GitHub release assets of the data repository (2 GiB a file, no total quota), Zenodo (versioned DOIs, 50 GB a
+record), or object storage with a CDN. Zenodo gives each survey release a citable DOI, which the survey needs anyway.
+
+## TESS photometry, measured (2026-12-06)
+
+What MAST holds for the transiting planets of the archive snapshot (`public/catalog-table/nea.json`, `tran_flag`):
+3,703 hosts, 3,700 with a TIC id, 3,513 of them with at least one TESS light curve. `tools/tess/mast_inventory.mjs`
+lists the observations (64,546; 60,387 of one sector) and the files of each with their real sizes; the product lists
+are slow (about 3,000 observations in ten minutes), so 9,000 observations (23,659 files) are measured and the rest are
+sized by the median of their class and sector; rerunning the tool resumes from `data-src/tess/` and replaces the
+estimates. Nothing raw is copied.
+
+**Four test hosts, measured file by file** (`--hosts WASP-12,HAT-P-7,TrES-2,TOI-519`):
+
+| Host | Tmag | Sectors with a light curve | Light curves used (one per sector) | Everything MAST lists | Transits measured |
+|---|---|---|---|---|---|
+| WASP-12 | 11.1 | 6 (20, 43–45, 71–72; all SPOC 2 min, 71–72 also 20 s) | 11.1 MB | 1.10 GB | 121 |
+| HAT-P-7 | 10.0 | 10 (SPOC 2 min) | 19.6 MB | 2.22 GB | 110 |
+| TrES-2 | 10.9 | 11 (10 SPOC 2 min, sector 14 TESS-SPOC 30 min only) | 19.6 MB | 2.39 GB | 106 |
+| TOI-519 | 14.4 | 5 (SPOC 2 min) | 9.5 MB | 0.72 GB | 92 |
+
+Per file: a SPOC 2-min light curve is 1.9 MB, its pixel file 46 MB, a 20-s light curve 11 MB and its pixel file 275 MB,
+the one-sector validation reports 5 to 30 MB; TESS-SPOC light curves 0.15 to 1.2 MB (pixels 3 to 28 MB), QLP 0.08 to
+0.7 MB. The 20-s and pixel files are 95% of the volume and the pipeline needs neither.
+
+**All 3,700 hosts** (sizes of 9,000 observations measured, the rest estimated):
+
+| Product | Files | Hosts | Size |
+|---|---|---|---|
+| SPOC 2 min light curves | 18,697 | 3,450 | 36.6 GB |
+| SPOC 20 s light curves | 4,036 | 1,032 | 48.0 GB |
+| TESS-SPOC light curves (30 min, 10 min, 200 s) | 18,686 | 3,395 | 14.4 GB |
+| QLP light curves | 18,948 | 2,324 | 7.5 GB |
+| Pixel files (SPOC 2 min, 20 s, TESS-SPOC) | 41,360 | 3,500 | 2,429 GB |
+| SPOC validation reports | 23,532 | 3,018 | 242 GB |
+| **One light curve per host and sector** (SPOC 2 min, else 20 s, else TESS-SPOC, else QLP) | 23,858 | 3,513 | **38.1 GB** |
+
+The light curve kept per sector: SPOC 2 min for 18,697 host-sectors, TESS-SPOC for 2,058, QLP for 3,103.
+
+**Transits.** About 168,000 transits fall in those sectors (each planet's period, 90% of each sector's 27.4 days; the
+four test hosts predict 455 and gave 429). Most are too shallow to time one by one. With the noise per 2-min point
+from Tmag, σ² = (1080 ppm)² (F + 0.096 F²), F = 10^(0.4 (Tmag − 10)) (fitted to the pipeline's own windows of the four
+test hosts) and a per-transit SNR of depth / σ · √(0.8 T14 / 2 min): **41,200 transits on 1,109 planets reach SNR 7**
+(31,700 reach 15). The catalogues hold 7,723 TESS times of 338 planets. Those 1,109 planets are on 1,028 hosts with
+7,740 host-sectors, 13.0 GB of light curves.
+
+**Reduced products** (`data-src/tess/out/<planet>.json`, `tools/tess/tess_times.mjs`): the shape, every time with its
+diagnostics and flags, and each window's flattened flux (t, f, σ). Measured: 15.5 kB per transit (WASP-12 b: 1.88 MB
+for 121, 0.43 MB gzipped; 2-min cadence, T14 3 h), about 4 kB gzipped. For the survey: about 0.7 GB as JSON, 0.2 GB
+gzipped; the times alone (`esl_tess_times.csv`) about 70 bytes a transit, 3 to 4 MB.
+
+**Where they are kept** (the owner chose the data repository, 2026-12-07): `tess/` of
+`pearsonkyle/Exoplanet-Science-Lab-data`, with `esl_tess_times.csv` and `products/<planet>.json.gz` plus
+`products/index.json` (SHA-256 of every file) as plain git, not Git LFS, written by `tools/tess/pack_products.mjs`.
+Plain git because the site fetches a planet's windows from raw.githubusercontent.com (jsDelivr as the fallback):
+both serve any page with `Access-Control-Allow-Origin: *`, while an LFS file comes back as its pointer and a release
+asset cannot be fetched by a page (tested 2026-12-07). The Timing tab's "Load our TESS transit windows", the MCP tool
+`tess_windows` and Python's `esl.tess_product` read them through `src/core/tessproducts.js`; the monthly refresh
+checks the data repository out as `data-src/`, so `build_timing.mjs` keeps `esl-tess`. The MAST inventories
+(`caom_*.json`, `inventory.json`) are in LFS; the raw light curves and the uncompressed `out/` are not kept. A survey
+release can still go to Zenodo for a DOI.
+
+The options considered (numbers above):
+
+| Store | Fits? | For | Against |
+|---|---|---|---|
+| Zenodo | 0.2 GB in one record (limit 50 GB) | a DOI per survey release, which the survey needs to be cited; versioned | uploads by hand or API token; not a CDN for the site |
+| Release assets of the data repository | one asset per release (2 GiB limit a file) | already used for `data-src/` (`tools/data/sources.mjs`, checksums in git) | no DOI; assets are replaced, not versioned |
+| Object storage with a CDN | any | the site could fetch a planet's windows to plot them | a bill and a key to manage |
+
+The first recommendation was Zenodo for the products; the data repository won because the site can read it
+directly. Raw light curves stay at MAST; the products name every file they used.
+
+**The full batch** (`node tools/tess/tess_times.mjs --all`, resumable: planets with a product are skipped):
+- 1,028 hosts, 7,740 light curves, 13.0 GB downloaded and deleted host by host (peak disk under 100 MB);
+- measured on this Mac: TrES-2 (11 sectors) 17 s from MAST to times, 5 s of it API and download (~4 MB/s);
+  fitting costs 0.08 to 0.45 s a transit (TOI-519 b to WASP-12 b; longer transits and more points cost more);
+- so about 1 h of download and 3 to 4 h of fitting in one process (about 55,000 windows: the 41,000 timeable
+  transits and the weaker ones of the same planets, which are measured and mostly marked bad), 4 to 5 h in all
+  was the estimate; the first 38 hosts of the real run took about 45 s each (more sectors, longer transits and
+  FFI light curves than the four test hosts), so about 13 h in one process;
+- `--shard k/n` splits the hosts over n processes (every n-th host from the k-th); each writes only its own
+  products, and the CSV is rebuilt from `data-src/tess/out/` when a run ends (`--csv` does only that). Fitting is
+  single-threaded and MAST serves several downloads at once, so n processes on n cores should take about 13/n h
+  (not yet measured);
+- MAST: two API requests and one download per light curve; no account needed.
+
+Until `data-src/tess/esl_tess_times.csv` is in the data repository (the `data-src/` that the monthly refresh,
+`.github/workflows/archives.yml`, checks out), that refresh rebuilds `public/timing/` without `esl-tess` and the four
+planets fall back to the catalogues' TESS times (the tests follow the copy's counts, so they still pass). The file is
+in this checkout only.
+
+Before running it: choose the store; decide whether planets whose transits are all below SNR 7 are skipped (now they
+are not selected by `--all`, but a selected host's other planets are measured); check QLP light curves on a few hosts
+(none of the four test hosts needed QLP); then rebuild `public/timing/` (`build_timing.mjs --offline`) and the tally.
+
+**Every host and the TOIs** (December 2026): `--every` measures every host with a TESS light curve in MAST's
+inventory (3,513, the 1,028 of `--all` among them); in four shards it ran at about 11 hosts a minute (580 hosts in
+the first 51 min). `--toi` then measures ExoFOP's open candidates (PC, APC and undispositioned with an ephemeris):
+5,060 on 4,950 hosts, leaving out 1,431 confirmed (in the archive under their names), 1,420 false positives and false
+alarms, 81 without an ephemeris and 191 whose period equals a confirmed planet's on the same star within 0.5%. Their
+products carry `candidate: true`; `build_timing.mjs` lists them as candidates (`count_candidates`, never in `count`),
+and the Timing tab says so.
+
+## From counts to the ESL survey
+
+The survey is a table of results we computed ourselves, the same way for every planet, with the inputs recorded so
+it can be rerun:
+
+1. **A pipeline per kind, run in batches**: the archive RV fit (`python/examples/08_archive_batch.py` is the first
+   one), a TESS/Kepler light-curve fit (download from MAST, detrend, fit each event and the joint transit; the
+   analyzer's `buildProblem` through Python or Node), mid-time series into ephemerides, SED fits of the hosts.
+2. **Each result is a session file** (`docs/FORMAT.md`) with the provenance of every dataset (archive id, set id,
+   bibcode, the tally's build date) and a hash of the data, so a result says exactly which inputs it used and is
+   stale when the tally shows new data for that planet.
+3. **The tally gains an `esl` kind**: per planet, which fits exist (kind, date, software version, data hash, converged
+   or not, ln Z). The Search page then shows "in the archives" beside "fitted by ESL", and a planet whose archive
+   count has grown since its fit is queued for refitting.
+4. **The survey table** is built from those sessions only (never mixed with catalogue values), versioned and
+   released with a DOI, with the method fixed per release (priors, limb darkening, e free, jitter per set). The
+   Search page can offer it as a third catalogue beside the NASA archive and exoplanet.eu.
+
+## Next steps
+
+- Transit mid-times into the tally and the data repository (step 1 above); the Timing tab reads them.
+- TESS is counted and sized (above); the pipeline runs on four planets (`docs/guide/validation.md`, "Our own TESS
+  times"). Next: choose the store, then the full batch (about 13 h in one process; `--shard` to split it). Kepler, K2 and CHEOPS counts still to do.
+- Format version 2 of the tally (per-kind records) once a third kind is added; `readTally` reads both.
+- The first survey release: archive-RV orbits of every planet with at least 50 distinct velocities (1,063
+  planets by the current tally; 403 with 200 or more), from the batch script, with its session files.
