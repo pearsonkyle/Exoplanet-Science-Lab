@@ -167,6 +167,13 @@ al. 2024 (TESS), Holczer et al. 2016 (Kepler) and the NASA archive's reference e
 counts once (`whole: true` keeps both). It writes `timing/<planet>.csv` (time, error, source per row; the catalogues and
 papers as # lines) and with `load: true` sets the timing list, so `fit_ephemeris` follows.
 
+`tess_windows` reads the ESL TESS timing survey's product of a planet (`src/core/tessproducts.js`) from the data
+repository `pearsonkyle/Exoplanet-Science-Lab-data` (`tess/products/`, plain git; raw.githubusercontent.com, then
+jsDelivr), checked against the SHA-256 in its index, and writes the flattened windows (±3 transit durations) as
+`tess/<planet>.csv` (time_bjd_tdb, flux, flux_err); `load: true` loads it as the light curve. Windows of times the
+survey marked bad are left out unless `good: false`. It returns the sectors and pipelines, the survey's transit shape
+and its times. `ESL_TESS_PRODUCTS` (a folder or web address) reads them from elsewhere.
+
 ## What differs from the web app
 
 - Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.

@@ -1,11 +1,11 @@
 // Starts the MCP server and drives it through the SDK's client: lists the tools, runs EXOTIC's three-planet
 // example as a session end to end (the session is built as in test/session.test.mjs), reads the result files
 // back, and checks that no path leaves the workspace.   node mcp/test.mjs   (about a minute)
-import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, existsSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -16,6 +16,16 @@ import { toolsFor } from '../src/assistant/toolspec.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const HERE = dirname(fileURLToPath(import.meta.url)), rd = (p) => readFileSync(join(HERE, '../public/examples', p), 'utf8');
 const ws = mkdtempSync(join(tmpdir(), 'esl-mcp-'));
+// an ESL TESS product (tools/tess/pack_products.mjs) the server reads instead of the data repository (ESL_TESS_PRODUCTS)
+const tessDir = mkdtempSync(join(tmpdir(), 'esl-mcp-tess-'));
+{
+  const win = (epoch, tc) => { const t = [], f = [], e = []; for (let i = 0; i < 60; i++) { const x = tc - 0.12 + i * 0.004; t.push(x); f.push(Math.abs(x - tc) < 0.05 ? 0.985 : 1); e.push(0.0008); } return { epoch, sector: 20, t, f, e }; };
+  mkdirSync(join(tessDir, 'out'));
+  writeFileSync(join(tessDir, 'out/WASP-12_b.json'), JSON.stringify({ format: 'esl-tess-times', version: 'esl-tess 0.1', built: '2026-12-07', planet: 'WASP-12 b', host: 'WASP-12', tic: 86396382, method: 'synthetic', shape: { rprs: 0.117 },
+    files: [{ sector: 20, author: 'SPOC', cadence: 120, name: 'x.fits' }], times: [0, 1, 2].map((k) => ({ epoch: k, bjd_tdb: 2458850 + 1.0914 * k, err: 0.0005, sector: 20, bad: k === 2 ? ['low signal'] : [] })),
+    windows: [0, 1, 2].map((k) => win(k, 1850 + 1.0914 * k)) }));
+  execFileSync(process.execPath, [join(HERE, '../tools/tess/pack_products.mjs'), '--src', tessDir], { stdio: 'pipe' });
+}
 
 // the three-planet session, as test/session.test.mjs builds it
 const sys = JSON.parse(rd('toy1873/multi_system.json')), LD = [0.49387060813646527, -0.07294561715247563, 0.4578497817617948, -0.21582471000247333];
@@ -39,12 +49,12 @@ writeFileSync(join(tmpdir(), 'esl-mcp-outside.txt'), 'secret');
 try { symlinkSync(join(tmpdir(), 'esl-mcp-outside.txt'), join(ws, 'link.txt')); } catch { /* no symlinks here */ }
 
 const client = new Client({ name: 'esl-mcp-test', version: '0' });
-await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(HERE, 'server.mjs'), '--workspace', ws], stderr: 'ignore' }));
+await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(HERE, 'server.mjs'), '--workspace', ws], stderr: 'ignore', env: { ...process.env, ESL_TESS_PRODUCTS: join(tessDir, 'products') } }));
 const call = async (name, args = {}, opts) => { const r = await client.callTool({ name, arguments: args }, undefined, opts); const text = r.content[0].text; let data = null; try { data = JSON.parse(text); } catch { /* an error sentence */ } return { text, data, isError: !!r.isError, table: r.content[1] ? r.content[1].text : '' }; };
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 7 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 8 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -152,6 +162,11 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   const none = await call('find_transit_times', { name: 'Not A Planet 9' }), hold = await call('archive_holdings', { min_times: 300, limit: 3 });
   check('find_transit_times: WASP-12 b\'s published times, each transit once, loaded; fit_ephemeris finds the decay (Wang et al. 2024: -30.19 ± 0.92 ms/yr)', !tt.isError && d.planet === 'WASP-12 b' && d.times_written >= 180 && d.left_out.same_transit_same_data > 30 && /Ivshina/.test(csv) && /^# bjd_tdb,err_days,source$/m.test(csv) && !eph.isError && dP < -25 && dP > -33 && none.isError && !hold.isError && hold.data.rows.every((r) => r.transit_times >= 300),
     tt.isError ? tt.text : `${d.times_written} times (${JSON.stringify(d.by_catalogue_and_data)}); dP/dt ${q.dPdt_ms_per_year} ms/yr`);
+  const tw = await call('tess_windows', { name: 'WASP-12 b', load: true }), td = tw.data || {}, tcsv = td.file && existsSync(join(ws, td.file)) ? readFileSync(join(ws, td.file), 'utf8') : '';
+  const tnone = await call('tess_windows', { name: 'Not A Planet 9' });
+  check('tess_windows: the ESL TESS product of WASP-12 b (checksum checked), the window of a bad time left out, written and loaded as the light curve',
+    !tw.isError && td.planet === 'WASP-12 b' && td.windows === 2 && td.left_out_bad === 1 && td.points === 120 && /^time_bjd_tdb,flux,flux_err$/m.test(tcsv) && td.load_result && tnone.isError,
+    tw.isError ? tw.text : `${td.points} points in ${td.windows} windows from ${td.source}; loaded: ${JSON.stringify(td.load_result).slice(0, 80)}`);
   const w12 = await call('archive_holdings', { names: ['WASP-12 b'] }), wr = ((w12.data || {}).rows || [])[0] || {};
   check('archive_holdings counts the transits find_transit_times writes, split TESS / Kepler / literature, papers\' epochs apart',
     !w12.isError && wr.transit_times === d.times_written && wr.transit_times === wr.transit_times_tess + wr.transit_times_kepler + wr.transit_times_literature && wr.transit_epochs_papers >= 0,
@@ -188,7 +203,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 7 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 8 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

@@ -7,7 +7,8 @@ import pytest
 
 import esl
 
-PUBLIC = Path(__file__).resolve().parents[2] / "public"
+ROOT = Path(__file__).resolve().parents[2]
+PUBLIC = ROOT / "public"
 pytestmark = pytest.mark.skipif(not (PUBLIC / "archive" / "tally.json").exists(), reason="the archive tally is not in this checkout")
 
 
@@ -53,3 +54,34 @@ def test_published_transit_times_each_transit_once(tmp_path):
     assert all(r["transit_times"] >= 300 for r in esl.archive_holdings(min_times=300, limit=5, site=str(PUBLIC)))
     with pytest.raises(ValueError, match="no published mid-transit times"):
         esl.find_transit_times("Not A Planet 9", site=str(PUBLIC))
+
+
+def test_tess_product_from_the_data_repository_layout(tmp_path):
+    """esl.tess_product reads a packed product (tools/tess/pack_products.mjs) and checks its SHA-256; the windows read
+    back as a light curve; a planet the survey has not measured is None."""
+    import json
+    import subprocess
+    out = tmp_path / "out"
+    out.mkdir()
+    win = lambda k, tc: {"epoch": k, "sector": 20, "t": [tc - 0.1 + i * 0.004 for i in range(50)],
+                         "f": [0.99 if abs(-0.1 + i * 0.004) < 0.04 else 1.0 for i in range(50)], "e": [0.001] * 50}
+    (out / "Test-1_b.json").write_text(json.dumps({
+        "format": "esl-tess-times", "version": "esl-tess 0.1", "built": "2026-12-07", "planet": "Test-1 b", "host": "Test-1",
+        "method": "synthetic", "shape": {"rprs": 0.1}, "files": [{"sector": 20, "author": "SPOC", "cadence": 120, "name": "x.fits"}],
+        "times": [{"epoch": 0, "bjd_tdb": 2458850.0, "err": 5e-4, "bad": []}, {"epoch": 1, "bjd_tdb": 2458852.0, "err": 5e-4, "bad": ["low signal"]}],
+        "windows": [win(0, 1850.0), win(1, 1852.0)]}))
+    subprocess.run(["node", str(ROOT / "tools/tess/pack_products.mjs"), "--src", str(tmp_path)], check=True, capture_output=True)
+    p = esl.tess_product("test1b", bases=[str(tmp_path / "products") + "/"])
+    t, f, e = p.light_curve()
+    assert p.planet == "Test-1 b" and len(t) == 50 and abs(t[0] - (2457000 + 1849.9)) < 1e-9
+    tt, err = p.good_times()
+    assert list(tt) == [2458850.0]
+    lc = esl.read_light_curve(p.to_csv())
+    assert len(lc.time) == 50
+    assert esl.tess_product("Other-9 b", bases=[str(tmp_path / "products") + "/"]) is None
+    bad = tmp_path / "products" / "Test-1_b.json.gz"
+    b = bytearray(bad.read_bytes())
+    b[-9] ^= 0xFF
+    bad.write_bytes(bytes(b))
+    with pytest.raises(RuntimeError, match="checksum"):
+        esl.tess_product("Test-1 b", bases=[str(tmp_path / "products") + "/"])

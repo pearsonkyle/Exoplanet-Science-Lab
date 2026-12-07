@@ -1708,7 +1708,7 @@ Checks (`test/rvsources.test.mjs`, `test/rvbundle.test.mjs`):
   NGC 2423-3 left out: no position resolved on 2026-12-06, SIMBAD being down). CARMENES DR1: 343 stars, 17,049
   velocities, 0.6 MB (18 of the 361 listed have no public file). Positions are Gaia DR3 at 2016.0 with proper motions
   for 523 and 342 of them (`tools/rv/gaia_pm.py`), and a star is found along its track from 1990 to 2035 (Barnard's
-  star from its J2000 position, 166″ from Gaia's). GAIA_COPY. DACE_COPY.
+  star from its J2000 position, 166″ from Gaia's). DACE: 9,665 stars, 17,300 sets, 471,726 velocities in 67 shards, 16.4 MB (built 2026-12-07 from the full clone, `tools/dace/clone_dace.py`); 9,388 stars have Gaia DR3 positions and proper motions, the other 277 (mostly LMC and 2MASS names without a Gaia match) keep DACE's own position. Gaia DR4's epoch velocities are not copied yet: the archive answered HTTP 503 on 2026-12-07; `public/rv/` has no `gaia-rv` bundle until it does.
 - *Fast-moving stars.* VizieR and ESO list stars at the epoch of their own catalogue (J2000, or the exposure), so a
   10″ cone at Gaia's 2016 position misses a star moving 1″/yr. With a proper motion (the catalogue's `sy_pmra`,
   `sy_pmdec`) each list is asked around the 2010 position with the radius widened by 20 years of motion, and the

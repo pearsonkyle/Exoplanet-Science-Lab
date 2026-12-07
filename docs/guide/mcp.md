@@ -55,7 +55,7 @@ and the mid-transit time, and write the report."*
 
 ## Stars, atmospheres and archive velocities
 
-Seven tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
+Eight tools are the server's own, apart from the session (they read the tables and archive copies in the checkout's
 `public/` folder and are not in the shared tool reference; `mcp/README.md` describes them):
 
 - `star_fit`: a star's temperature, angular diameter, radius and luminosity from catalogue magnitudes.
@@ -80,6 +80,10 @@ Seven tools are the server's own, apart from the session (they read the tables a
 - `find_transit_times`: a planet's published mid-transit times (TESS, Kepler, the literature; BJD_TDB), each transit
   once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list. Offline. Try:
   *"Load WASP-12 b's published transit times, fit a quadratic ephemeris and compare dP/dt with Wang et al. 2024."*
+- `tess_windows`: the ESL TESS survey's own light curve of a planet, the flattened TESS windows its mid-transit times
+  were measured on, from the data repository (network); written to a CSV, `load: true` loads it as the light curve,
+  and the survey's shape and times come back with it. Try: *"Load our TESS windows of HAT-P-7 b and fit the transit
+  shape."*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

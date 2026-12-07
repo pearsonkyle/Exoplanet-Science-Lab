@@ -113,7 +113,18 @@ diagnostics and flags, and each window's flattened flux (t, f, σ). Measured: 15
 for 121, 0.43 MB gzipped; 2-min cadence, T14 3 h), about 4 kB gzipped. For the survey: about 0.7 GB as JSON, 0.2 GB
 gzipped; the times alone (`esl_tess_times.csv`) about 70 bytes a transit, 3 to 4 MB.
 
-**Where to keep them** (the owner's choice; numbers above):
+**Where they are kept** (the owner chose the data repository, 2026-12-07): `tess/` of
+`pearsonkyle/Exoplanet-Science-Lab-data`, with `esl_tess_times.csv` and `products/<planet>.json.gz` plus
+`products/index.json` (SHA-256 of every file) as plain git, not Git LFS, written by `tools/tess/pack_products.mjs`.
+Plain git because the site fetches a planet's windows from raw.githubusercontent.com (jsDelivr as the fallback):
+both serve any page with `Access-Control-Allow-Origin: *`, while an LFS file comes back as its pointer and a release
+asset cannot be fetched by a page (tested 2026-12-07). The Timing tab's "Load our TESS transit windows", the MCP tool
+`tess_windows` and Python's `esl.tess_product` read them through `src/core/tessproducts.js`; the monthly refresh
+checks the data repository out as `data-src/`, so `build_timing.mjs` keeps `esl-tess`. The MAST inventories
+(`caom_*.json`, `inventory.json`) are in LFS; the raw light curves and the uncompressed `out/` are not kept. A survey
+release can still go to Zenodo for a DOI.
+
+The options considered (numbers above):
 
 | Store | Fits? | For | Against |
 |---|---|---|---|
@@ -121,9 +132,8 @@ gzipped; the times alone (`esl_tess_times.csv`) about 70 bytes a transit, 3 to 4
 | Release assets of the data repository | one asset per release (2 GiB limit a file) | already used for `data-src/` (`tools/data/sources.mjs`, checksums in git) | no DOI; assets are replaced, not versioned |
 | Object storage with a CDN | any | the site could fetch a planet's windows to plot them | a bill and a key to manage |
 
-Recommended: the times CSV in the data repository with the catalogue snapshots (it is small and `build_timing.mjs`
-reads it), the per-planet products as one gzipped tarball per survey release on Zenodo, and their SHA-256 in git
-(`tools/data/sources.json` style). Raw light curves stay at MAST; the products name every file they used.
+The first recommendation was Zenodo for the products; the data repository won because the site can read it
+directly. Raw light curves stay at MAST; the products name every file they used.
 
 **The full batch** (`node tools/tess/tess_times.mjs --all`, resumable: planets with a product are skipped):
 - 1,028 hosts, 7,740 light curves, 13.0 GB downloaded and deleted host by host (peak disk under 100 MB);

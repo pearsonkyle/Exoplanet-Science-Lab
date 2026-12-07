@@ -88,6 +88,20 @@ transits. Its `transit_times` counts transits with an individual time, each once
 returns), split as `transit_times_tess`, `transit_times_kepler` and `transit_times_literature`; papers' reference
 epochs of transits with no other time are `transit_epochs_papers`, not counted as transits.
 
+## Our TESS light curves
+
+The ESL TESS timing survey measures every TESS transit of the planets whose single transits reach a signal-to-noise
+of 7 (`tools/tess/tess_times.mjs`); its times are the `esl-tess` source above. `esl.tess_product` reads a planet's
+product from the data repository (`pearsonkyle/Exoplanet-Science-Lab-data`, `tess/products/`), checked against its
+SHA-256: the transit shape, every time with its diagnostics, and the flattened windows it was measured on.
+
+```python
+p = esl.tess_product("HAT-P-7 b")                  # None when the survey has not measured the planet
+t, flux, err = p.light_curve()                     # BJD_TDB; windows of bad times left out (good=False keeps them)
+lc = esl.read_light_curve(p.to_csv())              # the same file the Timing tab loads
+tt, terr = p.good_times()
+```
+
 ## From a clone
 
 ```sh

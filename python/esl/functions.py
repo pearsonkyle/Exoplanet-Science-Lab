@@ -555,6 +555,86 @@ def _timing_entry(index: Dict[str, Any], name: str):
     return next((e for e in index["planets"] if _timing_key(e[0]) in keys), None)
 
 
+TESS_PRODUCT_BASES = (
+    "https://raw.githubusercontent.com/pearsonkyle/Exoplanet-Science-Lab-data/main/tess/products/",
+    "https://cdn.jsdelivr.net/gh/pearsonkyle/Exoplanet-Science-Lab-data@main/tess/products/",
+)
+
+
+class TessProduct(Model):
+    """One planet of the ESL TESS timing survey (:func:`tess_product`): ``shape`` (the joint transit fit), ``times``
+    (every mid-transit time, BJD_TDB, with its diagnostics; ``bad`` lists why a time is not used), ``files`` (the MAST
+    light curves used) and ``windows`` (the flattened flux of each window of ±3 transit durations, TESS time)."""
+
+    planet: str
+    host: Optional[str] = None
+    built: str
+    url: str
+    shape: Dict[str, Any] = Field(repr=False)
+    times: List[Dict[str, Any]] = Field(repr=False)
+    files: List[Dict[str, Any]] = Field(repr=False)
+    product: Dict[str, Any] = Field(repr=False)
+
+    def light_curve(self, *, good: bool = True):
+        """``(t, flux, err)`` arrays of the windows (t in BJD_TDB), without the windows of bad times unless ``good``
+        is False."""
+        w = core.invoke("tessproducts.tessWindows", self.product, {"good": good})
+        return np.array(w["t"]), np.array(w["f"]), np.array(w["e"])
+
+    def to_csv(self, path: Any = None, *, good: bool = True) -> str:
+        """The windows as the light-curve file the web page and ``read_light_curve`` read (time_bjd_tdb, flux,
+        flux_err; what they are as # lines)."""
+        text = core.invoke("tessproducts.tessWindowsCsv", self.product, {"good": good})
+        if path is not None:
+            Path(path).write_text(text, encoding="utf-8")
+        return text
+
+    def good_times(self):
+        """``(t, err)`` arrays of the mid-transit times not marked bad (BJD_TDB, days)."""
+        use = [x for x in self.times if not x.get("bad")]
+        return np.array([x["bjd_tdb"] for x in use]), np.array([x["err"] for x in use])
+
+
+def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: float = 60) -> Optional[TessProduct]:
+    """A planet's product of the ESL TESS timing survey, from the data repository
+    (``pearsonkyle/Exoplanet-Science-Lab-data``, ``tess/products/``; read from raw.githubusercontent.com, else
+    jsDelivr), checked against the SHA-256 in its index. ``None`` when the survey has not measured the planet. The
+    same file the web page's Timing tab loads ("Load our TESS transit windows") and the MCP tool ``tess_windows``
+    writes.
+
+    >>> p = esl.tess_product("WASP-12 b")
+    >>> t, f, e = p.light_curve()
+    >>> tt, err = p.good_times()"""
+    import gzip
+    import hashlib
+    import json as _json
+    last: Optional[Exception] = None
+    for base in (bases or TESS_PRODUCT_BASES):
+        base = base if base.endswith("/") else base + "/"
+        try:
+            def get(url: str) -> bytes:
+                if not url.startswith(("http://", "https://")):
+                    return Path(url).read_bytes()
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the data repository
+                    return r.read()
+            index = _json.loads(get(base + "index.json").decode("utf-8"))
+            if index.get("format") != "esl-tess-products":
+                raise ValueError("not an index of ESL TESS products")
+            key = _timing_key(name)
+            e = next((x for x in index["planets"] if _timing_key(x[0]) in (key, key + "b")), None)
+            if e is None:
+                return None
+            raw = get(base + e[2])
+            if hashlib.sha256(raw).hexdigest() != e[4]:
+                raise ValueError(f"the product of {e[0]} does not match its checksum")
+            p = _json.loads(gzip.decompress(raw).decode("utf-8"))
+            return TessProduct(planet=p["planet"], host=p.get("host"), built=p["built"], url=base + e[2], shape=p["shape"],
+                               times=p["times"], files=p["files"], product=p)
+        except Exception as err:  # noqa: BLE001 - the next mirror
+            last = err
+    raise RuntimeError(f"the ESL TESS products could not be read ({last})")
+
+
 # ---- everything else --------------------------------------------------------------------------------------------
 
 class _Core:
