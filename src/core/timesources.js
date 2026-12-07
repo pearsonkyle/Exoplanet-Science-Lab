@@ -197,14 +197,16 @@ export function timesCount(rows) {
  * Read the index of the site's copy (public/timing/index.json): { built, sources, find(name) -> entry | null, planets() }.
  * An entry: { name, host, shard, n, unique, candidate (a TESS Object of Interest, not a confirmed planet), oddEven (the
  * odd/even test of the ESL TESS survey's product, tessproducts.productOddEven: { depth_sigma, dt_sigma, odd, even
- * (windows), flagged (either over 3σ: an eclipsing binary at twice the period?) } or null), sources: { id: n },
+ * (windows), flagged (either over 3σ: an eclipsing binary at twice the period?) } or null), per (the catalogue's
+ * period, days, or null), tessProduct (the name of the ESL TESS survey's product of the planet, which may be another
+ * of its names, as a TOI's; or null), sources: { id: n },
  * count: timesCount of its rows }.
  */
 export function readTimingIndex(j) {
   if (!j || j.format !== TIMING_FORMAT) throw new Error('not a mid-transit time index');
   const byKey = new Map(), list = [];
-  for (const [name, host, shard, n, unique, srcs, cnt, cand, vt] of j.planets) {
-    const e = { name, host, shard, n, unique, candidate: !!cand, oddEven: vt ? { depth_sigma: vt[0], dt_sigma: vt[1], odd: vt[2], even: vt[3], flagged: Math.abs(vt[0]) > 3 || Math.abs(vt[1]) > 3 } : null, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])),
+  for (const [name, host, shard, n, unique, srcs, cnt, cand, vt, per, tp] of j.planets) {
+    const e = { name, host, shard, n, unique, candidate: !!cand, per: Number.isFinite(per) ? per : null, tessProduct: tp ? (tp === 1 ? name : tp) : null, oddEven: vt ? { depth_sigma: vt[0], dt_sigma: vt[1], odd: vt[2], even: vt[3], flagged: Math.abs(vt[0]) > 3 || Math.abs(vt[1]) > 3 } : null, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])),
       count: cnt ? { transits: cnt[0] + cnt[1] + cnt[2], tess: cnt[0], kepler: cnt[1], literature: cnt[2], papers: cnt[3] } : null };
     list.push(e); byKey.set(timingKey(name), e);
   }

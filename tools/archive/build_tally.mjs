@@ -61,6 +61,11 @@ function catalogue() {
     const pn = r[iN], sn = r[iS]; if (!pn || have.has(nameKey(pn))) continue;
     // a host the archive has under the same name, or one of the encyclopaedia's alternate names for it
     let hi = byKey.get(nameKey(sn)); if (hi === undefined && r[iSA]) for (const a of String(r[iSA]).split(',')) { hi = byKey.get(nameKey(a)); if (hi !== undefined) break; }
+    // the same planet under the encyclopaedia's name for a star the archive names without the component (55 Cnc Ab is
+    // the archive's 55 Cnc b; TOI-1203 Ab is TOI-1203 b): the archive's planet, not a second one
+    if (hi === undefined) { const k = byKey.get(nameKey(String(sn || '').replace(/\s+A$/, ''))); if (k !== undefined) hi = k; }
+    const letter = (String(pn).match(/\s*A?([b-z])$/) || [])[1];
+    if (hi !== undefined && letter && have.has(nameKey(`${hosts[hi].name} ${letter}`))) continue;
     if (hi === undefined && sn) { hi = hosts.length; hosts.push({ name: sn, ra: Number(r[iR]), dec: Number(r[iD]), epoch: 2000, from: 'eu' }); byKey.set(nameKey(sn), hi); }
     planets.push({ name: pn, host: hi === undefined ? null : hosts[hi].name, from: 'eu' }); have.add(nameKey(pn));
   }

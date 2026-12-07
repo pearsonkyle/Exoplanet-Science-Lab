@@ -75,10 +75,15 @@ Eight tools are the server's own, apart from the session (they read the tables a
   host per archive (at least how many distinct, and how many listed in all) and published transmission and emission
   spectra (NASA Exoplanet Archive) and published mid-transit times (`transit_times`, each transit with an individual
   time once, split into TESS, Kepler and literature; papers' reference epochs apart), with filters (`names`, `min_rv`,
-  `min_spectra`, `min_times`, `limit`). Offline. Try: *"Which
+  `min_spectra`, `min_times`, `limit`); `tess_product` names the ESL TESS survey's product of the planet when there is
+  one (the name `tess_windows` finds it under, sometimes the planet's TOI name). The tally counts the NASA archive's
+  planets and the Exoplanet Encyclopaedia's others; `find_radial_velocities` places a star the NASA snapshot lacks from
+  the Encyclopaedia (J2000, no proper motion: it says so). Offline. Try: *"Which
   planets have over 200 velocities and 10 published spectra? Fit the orbits of the first three."*
 - `find_transit_times`: a planet's published mid-transit times (TESS, Kepler, the literature; BJD_TDB), each transit
-  once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list. Offline. Try:
+  once, written to a CSV with the catalogues and papers to cite; `load: true` sets the timing list, opening the
+  planet's session first when another system is open (from the catalogue, or, for a planet the snapshot does not have,
+  an empty one with the timing catalogue's period, so `fit_ephemeris` can follow). Offline. Try:
   *"Load WASP-12 b's published transit times, fit a quadratic ephemeris and compare dP/dt with Wang et al. 2024."*
 - `tess_windows`: the ESL TESS survey's own light curve of a planet, the flattened TESS windows its mid-transit times
   were measured on, from the data repository (network); written to a CSV, `load: true` loads it as the light curve,

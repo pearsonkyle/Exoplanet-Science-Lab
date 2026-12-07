@@ -243,7 +243,10 @@ function publishedBlock(app, T, setRows, fail) {
   const tessWindowsLoad = async () => {
     out.textContent = 'Reading the ESL TESS products from the data repository…';
     try {
-      const got = await fetchTessProduct(app.names(), (url, as) => app.external(url, as));
+      // the survey may hold the planet under another of its names (a TOI's: HD 31221 b is TOI-4597.01)
+      timingIndex ??= app.siteJson('timing/index.json').then((raw) => ({ raw, ix: readTimingIndex(raw) }));
+      const ix = await timingIndex.then((x) => x.ix).catch(() => null), te = ix && app.names().map((n) => ix.find(n)).find(Boolean);
+      const got = await fetchTessProduct(te && te.tessProduct ? [te.tessProduct, ...app.names()] : app.names(), (url, as) => app.external(url, as));
       if (!got) { out.textContent = `No ESL TESS product of ${app.names()[0]} yet: the survey measures planets whose single transits reach a signal-to-noise of 7 in TESS (docs/ARCHIVE.md).`; return; }
       const p = got.product, good = tessWindows(p), all = !good.t.length;
       const w = all ? tessWindows(p, { good: false }) : good;

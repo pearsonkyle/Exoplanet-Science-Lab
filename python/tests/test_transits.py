@@ -70,3 +70,11 @@ def test_known_transits_of_a_toi_host():
     assert k.tic and k.rho and k.rho > 1 and {"TOI-270 b", "TOI-270 c", "TOI-270 d"} <= names
     assert all(x["period"] > 0 and x["t0"] > 2450000 for x in k.known)
     assert esl.known_transits(tic=k.tic, site=str(PUBLIC)).host == k.host
+
+
+@pytest.mark.skipif(not (PUBLIC / "timing" / "index.json").exists(), reason="the timing copy is not in this checkout")
+def test_transit_times_name_the_survey_product_and_period():
+    # issue #38: the ESL TESS survey measured HD 31221 b as TOI-4597.01
+    tt = esl.find_transit_times("HD 31221 b", site=str(PUBLIC))
+    assert tt.tess_product == "TOI-4597.01" and abs(tt.period - 4.6663) < 1e-3
+    assert esl.find_transit_times("WASP-12 b", site=str(PUBLIC)).tess_product == "WASP-12 b"

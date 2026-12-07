@@ -114,8 +114,12 @@ for (const name of names) {
   const u = all.filter((r) => r.unique).length, bySrc = {};
   for (const r of all) bySrc[r.source] = (bySrc[r.source] || 0) + 1;
   const c = timesCount(all);
-  const vt = vetting.get(timingKey(name));
-  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n]), [c.tess, c.kepler, c.literature, c.papers], p.candidate ? 1 : 0, vt ? vt.slice(0, 4) : 0]);
+  // the ESL TESS survey's product of this planet: under the planet's name, or under another of its names (a TOI's,
+  // TOI-4597.01 for HD 31221 b), which tess_windows and the Timing tab then ask for
+  const esl = sets.get('esl-tess'), tessName = !esl ? null : esl.some((r) => timingKey(r.name) === timingKey(name)) ? name : esl[0].name;
+  const vt = vetting.get(timingKey(name)) || (tessName ? vetting.get(timingKey(tessName)) : null);
+  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n]), [c.tess, c.kepler, c.literature, c.papers], p.candidate ? 1 : 0, vt ? vt.slice(0, 4) : 0,
+    Number.isFinite(p.per) ? Number(p.per.toPrecision(10)) : null, tessName && tessName !== name ? tessName : tessName ? 1 : 0]);
   total += all.length; totalU += u;
   if (p.candidate) { countC.candidates++; for (const k in c) countC[k] += c[k]; } else for (const k in c) count[k] += c[k];
 }
@@ -124,7 +128,7 @@ let bytes = 0;
 shards.forEach((s, i) => { const t = JSON.stringify({ planets: s.planets, refs: s.refs, flags: s.flags }); bytes += t.length; put(join(OUT, `s${i}.json`), t); });
 const idx = {
   format: TIMING_FORMAT, version: TIMING_VERSION, built: new Date().toISOString().slice(0, 10),
-  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data (a paper’s reference epoch: any time of that transit). planets: [name, host, shard, times, unique, [[source, n]], [TESS, Kepler, literature, papers’ epochs] unique, 1 for a TESS Object of Interest (a candidate, not a confirmed planet), the odd/even test of the ESL TESS survey\'s product ([depth σ, time σ, odd windows, even windows]; 0 when none)]; count is of the confirmed planets, count_candidates of the TOIs. Built by tools/timing/build_timing.mjs.',
+  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data (a paper’s reference epoch: any time of that transit). planets: [name, host, shard, times, unique, [[source, n]], [TESS, Kepler, literature, papers’ epochs] unique, 1 for a TESS Object of Interest (a candidate, not a confirmed planet), the odd/even test of the ESL TESS survey\'s product ([depth σ, time σ, odd windows, even windows]; 0 when none), the catalogue\'s period (days, or null), the ESL TESS survey\'s product (0 none, 1 under this name, or the name it is under)]; count is of the confirmed planets, count_candidates of the TOIs. Built by tools/timing/build_timing.mjs.',
   count, count_candidates: countC, sources: sources.map((s) => ({ ...s, times_unique: 0 })), planets: index,
   dropped, unmatched: Object.fromEntries(Object.entries(unmatched).map(([k, v]) => [k, [...v].sort()])),
 };

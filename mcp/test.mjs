@@ -26,6 +26,10 @@ const tessDir = mkdtempSync(join(tmpdir(), 'esl-mcp-tess-'));
   writeFileSync(join(tessDir, 'out/WASP-12_b.json'), JSON.stringify({ format: 'esl-tess-times', version: 'esl-tess 0.1', built: '2026-12-07', planet: 'WASP-12 b', host: 'WASP-12', tic: 86396382, method: 'synthetic', shape: { rprs: 0.117 },
     files: [{ sector: 20, author: 'SPOC', cadence: 120, name: 'x.fits' }], times: [0, 1, 2].map((k) => ({ epoch: k, bjd_tdb: 2458850 + 1.0914 * k, err: 0.0005, sector: 20, bad: k === 2 ? ['low signal'] : [] })),
     windows: [0, 1, 2].map((k) => win(k, 1850 + 1.0914 * k)) }));
+  // HD 31221 b, measured by the survey as TOI-4597.01 (issue #38)
+  writeFileSync(join(tessDir, 'out/TOI-4597.01.json'), JSON.stringify({ format: 'esl-tess-times', version: 'esl-tess 0.1', built: '2026-12-07', planet: 'TOI-4597.01', host: 'TOI-4597', tic: 1, method: 'synthetic', shape: { rprs: 0.05 }, candidate: true,
+    files: [{ sector: 43, author: 'SPOC', cadence: 120, name: 'y.fits' }], times: [0, 1].map((k) => ({ epoch: k, bjd_tdb: 2459476.53 + 4.666 * k, err: 0.003, sector: 43, bad: [] })),
+    windows: [0, 1].map((k) => win(k, 9476.53 + 4.666 * k)) }));
   execFileSync(process.execPath, [join(HERE, '../tools/tess/pack_products.mjs'), '--src', tessDir], { stdio: 'pipe' });
 }
 
@@ -147,7 +151,7 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('find_radial_velocities online: 51 Peg from HIRES, HARPS and Lick with every repeated exposure left out (or, offline, the archives say they could not be reached)', !on.isError && (online ? od.sets_written >= 8 && od.points_written > 900 && od.sets.some((s) => s.unique < s.points) : od.sources.filter((s) => s.status === 'error').length >= 5),
     on.isError ? on.text : online ? `${od.sets.length} sets from ${od.sources.filter((s) => s.status === 'found').length} archives; ${od.sets_written} written, ${od.points_written} unique points` : 'offline');
   const bad = await call('find_radial_velocities', { name: 'Not A Star 123' }), bad2 = await call('find_radial_velocities', { ra: 10, dec: 10, sources: ['nope'] });
-  check('an unknown star or archive is refused with a reason', bad.isError && /not in the catalogue/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
+  check('an unknown star or archive is refused with a reason', bad.isError && /catalogue snapshot/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
 }
 { // what the archives hold per planet (public/archive/tally.json, counted monthly)
   const one = await call('archive_holdings', { names: ['gj436b'] }), r = ((one.data || {}).rows || [])[0] || {};
@@ -173,6 +177,21 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('archive_holdings counts the transits find_transit_times writes, split TESS / Kepler / literature, papers\' epochs apart',
     !w12.isError && wr.transit_times === d.times_written && wr.transit_times === wr.transit_times_tess + wr.transit_times_kepler + wr.transit_times_literature && wr.transit_epochs_papers >= 0,
     w12.isError ? w12.text : `${wr.transit_times} transits: TESS ${wr.transit_times_tess}, Kepler ${wr.transit_times_kepler}, literature ${wr.transit_times_literature}; papers' epochs ${wr.transit_epochs_papers}`);
+}
+{ // issue #38: names the tally gives that the other tools did not know; times of a planet not in the snapshot; a TESS product under a TOI name
+  const hd = await call('archive_holdings', { names: ['HD 31221 b'] }), hr = ((hd.data || {}).rows || [])[0] || {};
+  const tw = await call('tess_windows', { name: 'HD 31221 b' }), td = tw.data || {};
+  check('tess_windows finds a product the survey holds under the planet\'s TOI name (HD 31221 b is TOI-4597.01); archive_holdings names it',
+    !hd.isError && hr.tess_product === 'TOI-4597.01' && !tw.isError && td.planet === 'TOI-4597.01' && td.windows === 2, tw.isError ? tw.text : `${hr.planet}: tess_product ${hr.tess_product}; ${td.windows} windows of ${td.planet}`);
+  await call('lookup_planet', { name: 'WASP-12 b' });
+  const w143 = await call('find_transit_times', { name: 'WASP-143 b', load: true }), wd = w143.data || {}, st = await call('get_state'), eph = await call('fit_ephemeris', {}), ed = eph.data || {};
+  const P = parseFloat(String((ed.linear || {}).period || (ed.linear || {}).per || '').replace('−', '-'));
+  check('find_transit_times with load for a planet the snapshot does not have (WASP-143 b): its own session with the catalogue\'s period, not the open one; fit_ephemeris runs',
+    !w143.isError && /not in the catalogue snapshot/.test(wd.session || '') && st.data && st.data.system === 'WASP-143' && !eph.isError && ed.linear && ed.linear.dof === wd.times_written - 2 && /^3\.7788/.test(ed.linear.period_d),
+    w143.isError ? w143.text : `${wd.times_written} times; ${wd.session}; ephemeris ${eph.isError ? eph.text : JSON.stringify(ed.linear || ed).slice(0, 120)}`);
+  const cnc = await call('find_radial_velocities', { name: '55 Cnc A', sources: ['nea-literature'], file: 'rv/55cnc.csv' }), cd = cnc.data || {};
+  check('find_radial_velocities: a star the snapshot names otherwise (55 Cnc A, as the tally does) is placed from the Exoplanet Encyclopaedia, and says so',
+    !cnc.isError && Math.abs(cd.ra - 133.149) < 0.01 && Math.abs(cd.dec - 28.331) < 0.01 && /Encyclopaedia/.test(cd.position || ''), cnc.isError ? cnc.text : `${cd.star} at ${cd.ra}, ${cd.dec}: ${(cd.sets || []).length} sets; ${cd.position}`);
 }
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }

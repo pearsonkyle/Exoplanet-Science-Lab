@@ -2,7 +2,7 @@
 // the counts summed. References: the haversine separation against a hand computation, the 0.60" of Butler et al. 2017's
 // GJ 436 entry from its track (test/rvsources.test.mjs), and the exact unique count of the Analyze page's search.
 import { existsSync, readFileSync } from 'node:fs';
-import { angSep, movedBy, matchHosts, readTally, rvSummary, nameKey, tallyTable, TALLY_FORMAT } from '../src/core/archivetally.js';
+import { angSep, movedBy, matchHosts, readTally, rvSummary, nameKey, tallyTable, TALLY_FORMAT, encyclopaediaStar } from '../src/core/archivetally.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 
 // one degree of declination is 3600"; 1 deg of RA at dec 60 is 1800" (small-angle, to 1e-6 relative)
@@ -51,8 +51,24 @@ if (existsSync(f)) {
   check('tally: WASP-12 b counts the transits the decay fit uses (TESS + literature, papers\' epochs apart), as the timing copy does',
     w1.transit_times === tc[0] + tc[1] + tc[2] && w1.transit_times >= 189 && w1.transit_times === w1.transit_times_tess + w1.transit_times_kepler + w1.transit_times_literature && w1.transit_times_kepler === 0 && w1.transit_epochs_papers > 0,
     `${w1.transit_times} transits: TESS ${w1.transit_times_tess}, literature ${w1.transit_times_literature}; ${w1.transit_epochs_papers} papers' epochs`);
+  // issue #38: the encyclopaedia's names of planets the archive has (55 Cnc Ab is 55 Cnc b) are not counted twice
+  const dup = tallyTable(raw, { names: ['55 Cnc'] }).map((r) => r.planet), allNames = new Set(raw.planets.map((p) => p[0]));
+  check('tally: a planet the encyclopaedia names after its star\'s component (55 Cnc Ab, K2-32 Ab, TOI-1203 Ab) is the archive\'s planet, not a second one',
+    dup.includes('55 Cnc e') && !dup.some((n) => /^55 Cnc A[b-f]$/.test(n)) && !allNames.has('K2-32 Ab') && !allNames.has('TOI-1203 Ab') && allNames.has('HD 74014 b'), `${raw.planets.length} planets; 55 Cnc: ${dup.join(', ')}`);
   check('tallyTable: minTimes keeps planets with that many timed transits', tt.length > 10 && tt.every((r) => r.transit_times >= 200), `${tt.length} planets with 200 or more`);
 } else console.log('skip the built tally: public/archive/tally.json not here');
+// a star the NASA snapshot does not hold, or holds under another name, from the Exoplanet Encyclopaedia's copy (issue #38)
+{
+  const euFile = new URL('../public/catalog-eu/planets.json', import.meta.url);
+  if (existsSync(euFile)) {
+    const eu = JSON.parse(readFileSync(euFile, 'utf8')), at = (n) => encyclopaediaStar(eu, n);
+    const c = at('55 Cnc A'), cb = at('55 Cnc Ab'), rho = at('rho1 Cnc'), h = at('HD 74014'), w = at('WASP-143 b');
+    // 55 Cnc: RA 08h52m35.8s, Dec +28°19'51" (SIMBAD, J2000)
+    check('encyclopaediaStar: a star, a planet, another name; J2000 position (55 Cnc against SIMBAD within 2"); none for an unknown name',
+      c && cb && rho && c.star === '55 Cnc A' && cb.star === c.star && rho.star === c.star && angSep(c.ra, c.dec, 133.1492, 28.3308) < 2 && h && h.star === 'HD 74014' && w && w.planets.includes('WASP-143 b') && at('Not A Star 9') === null,
+      `55 Cnc A at ${c && c.ra.toFixed(4)}, ${c && c.dec.toFixed(4)}; HD 74014 at ${h && h.ra.toFixed(3)}, ${h && h.dec.toFixed(3)}`);
+  } else console.log('skip encyclopaediaStar: public/catalog-eu/planets.json not here');
+}
 let threw = false; try { readTally({ format: 'x' }); } catch { threw = true; }
 check('readTally refuses other files', threw && TALLY_FORMAT === 'esl-archive-tally');
 process.exit(ok ? 0 : 1);

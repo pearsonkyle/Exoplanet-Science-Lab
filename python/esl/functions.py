@@ -497,6 +497,8 @@ class TransitTimes(Model):
     sources: List[Dict[str, Any]] = Field(default_factory=list)
     candidate: bool = Field(False, description="a TESS Object of Interest, not a confirmed planet")
     odd_even: Optional[Dict[str, Any]] = Field(None, description="the ESL TESS survey's odd/even test: depth_sigma, dt_sigma, odd, even (windows), flagged (over 3σ)")
+    period: Optional[float] = Field(None, description="the catalogue's period, days (for fit_ephemeris)")
+    tess_product: Optional[str] = Field(None, description="the name of the ESL TESS survey's product of the planet (tess_product reads it), which may be its TOI name")
 
     def pick(self, *, papers: bool = False, whole: bool = False, flagged: bool = True):
         """``(t, err, labels)`` arrays of the times to fit: unique ones (``whole`` for all), without the NASA archive's
@@ -545,7 +547,8 @@ def find_transit_times(name: str, *, site: Optional[str] = None, timeout: float 
     times = core.invoke("timesources.timingOf", index, shard, e[0])
     vt = e[8] if len(e) > 8 and e[8] else None
     oe = {"depth_sigma": vt[0], "dt_sigma": vt[1], "odd": vt[2], "even": vt[3], "flagged": abs(vt[0]) > 3 or abs(vt[1]) > 3} if vt else None
-    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"], candidate=bool(len(e) > 7 and e[7]), odd_even=oe)
+    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"], candidate=bool(len(e) > 7 and e[7]), odd_even=oe,
+                        period=e[9] if len(e) > 9 else None, tess_product=(e[10] if isinstance(e[10], str) else e[0]) if len(e) > 10 and e[10] else None)
 
 
 def _timing_key(s: str) -> str:
@@ -626,6 +629,15 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
     import gzip
     import hashlib
     import json as _json
+    # the survey may hold the planet under another of its names (a TOI's: HD 31221 b is TOI-4597.01): the timing index says
+    names = [name]
+    try:
+        tindex = _site_json(site_location(), "timing/index.json", timeout)
+        te = _timing_entry(tindex, name)
+        if te is not None and len(te) > 10 and te[10]:
+            names = ([te[10]] if isinstance(te[10], str) else [te[0]]) + names
+    except Exception:  # noqa: BLE001 - no site: the name as given
+        pass
     last: Optional[Exception] = None
     for base in (bases or TESS_PRODUCT_BASES):
         base = base if base.endswith("/") else base + "/"
@@ -638,8 +650,8 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
             index = _json.loads(get(base + "index.json").decode("utf-8"))
             if index.get("format") != "esl-tess-products":
                 raise ValueError("not an index of ESL TESS products")
-            key = _timing_key(name)
-            e = next((x for x in index["planets"] if _timing_key(x[0]) in (key, key + "b")), None)
+            keys = {k for n in names for k in (_timing_key(n), _timing_key(n) + "b")}
+            e = next((x for x in index["planets"] if _timing_key(x[0]) in keys), None)
             if e is None:
                 return None
             raw = get(base + e[2])
