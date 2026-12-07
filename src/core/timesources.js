@@ -25,7 +25,7 @@ export const TIMING_SOURCES = [
   { id: 'holczer2016', short: 'Holczer 2016', label: 'Holczer et al. 2016: Kepler mid-transit times of 2,599 KOIs (long cadence)',
     vizier: 'J/ApJS/225/9/table3', columns: 'KOI,N,tn,O-C,e_O-C,Out,Over', bibcode: '2016ApJS..225....9H', reference: 'Holczer, T., Mazeh, T., Nachmani, G., et al. 2016, ApJS, 225, 9', data: 'Kepler' },
   { id: 'nea-ps', short: 'NASA archive', label: 'NASA Exoplanet Archive, Planetary Systems table: the mid-transit time each paper gives (its reference epoch, often a fit to several transits)',
-    kind: 'tap', bibcode: null, reference: 'NASA Exoplanet Archive, Planetary Systems (ps) table, pl_tranmid of every reference', data: 'papers, Kepler and TESS pipelines',
+    kind: 'tap', epochs: true, bibcode: null, reference: 'NASA Exoplanet Archive, Planetary Systems (ps) table, pl_tranmid of every reference', data: 'papers, Kepler and TESS pipelines',
     query: 'select pl_name,pl_tranmid,pl_tranmiderr1,pl_tranmiderr2,pl_tsystemref,pl_refname,pl_pubdate from ps where pl_tranmid is not null' },
 ];
 export const timingSourceById = (id) => TIMING_SOURCES.find((s) => s.id === id) || null;
@@ -129,15 +129,17 @@ export function parseNeaTranmid(text, { position = () => null } = {}) {
  * period (days). A row is marked unique:false when a better-ranked catalogue holds a time of the same transit (nearest
  * whole orbit, within a tenth of a period) measured on the same data (a tag in common: both TESS, both Kepler, or the
  * same paper). Two papers on one transit are both kept: they are separate observations, or separate analyses the
- * catalogue chose to list. Returns the rows of every set, in time order, with `source` and `unique` added.
+ * catalogue chose to list. A paper's reference epoch (a source with `epochs`, the NASA archive's table) is a fit, often to
+ * the same photons: on a transit that already has a time it is not unique, whatever its tags. Returns the rows of
+ * every set, in time order, with `source` and `unique` added.
  */
 export function uniqueTimes(sets, per) {
   const kept = [], out = [];
   for (const { source, rows } of sets) {
-    const mine = [];
+    const mine = [], epochs = !!(timingSourceById(source) || {}).epochs;
     for (const r of rows) {
       const tags = timeTags(r);
-      const dup = per > 0 && kept.some((k) => Math.abs(k.t - r.t) < 0.1 * per && [...tags].some((x) => k.tags.has(x)));
+      const dup = per > 0 && kept.some((k) => Math.abs(k.t - r.t) < 0.1 * per && (epochs || [...tags].some((x) => k.tags.has(x))));
       const o = { ...r, source, unique: !dup }; out.push(o); if (!dup) mine.push({ t: r.t, tags });
     }
     kept.push(...mine);
@@ -145,17 +147,34 @@ export function uniqueTimes(sets, per) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+/**
+ * How many transits have a time, from uniqueTimes' rows: { transits (individual mid-transit times, each transit once:
+ * TESS + Kepler + literature), tess, kepler, literature (ground and other telescopes, as the papers give them),
+ * papers (reference epochs of papers on transits with no other time; not individual measurements) }. Our own TESS
+ * reductions will replace the catalogues' `tess` count, so it is kept apart.
+ */
+export function timesCount(rows) {
+  const c = { transits: 0, tess: 0, kepler: 0, literature: 0, papers: 0 };
+  for (const r of rows) {
+    if (!r.unique) continue;
+    if ((timingSourceById(r.source) || {}).epochs) { c.papers++; continue; }
+    c.transits++; c[r.data === 'TESS' ? 'tess' : r.data === 'Kepler' ? 'kepler' : 'literature']++;
+  }
+  return c;
+}
+
 // ---- the site's copy ------------------------------------------------------------------------------------------
 
 /**
  * Read the index of the site's copy (public/timing/index.json): { built, sources, find(name) -> entry | null, planets() }.
- * An entry: { name, host, shard, n, unique, sources: { id: n } }.
+ * An entry: { name, host, shard, n, unique, sources: { id: n }, count: timesCount of its rows }.
  */
 export function readTimingIndex(j) {
   if (!j || j.format !== TIMING_FORMAT) throw new Error('not a mid-transit time index');
   const byKey = new Map(), list = [];
-  for (const [name, host, shard, n, unique, srcs] of j.planets) {
-    const e = { name, host, shard, n, unique, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])) };
+  for (const [name, host, shard, n, unique, srcs, cnt] of j.planets) {
+    const e = { name, host, shard, n, unique, sources: Object.fromEntries(srcs.map(([k, m]) => [j.sources[k].id, m])),
+      count: cnt ? { transits: cnt[0] + cnt[1] + cnt[2], tess: cnt[0], kepler: cnt[1], literature: cnt[2], papers: cnt[3] } : null };
     list.push(e); byKey.set(timingKey(name), e);
   }
   return { built: j.built, sources: j.sources, find: (name) => byKey.get(timingKey(name)) || null, planets: () => list };

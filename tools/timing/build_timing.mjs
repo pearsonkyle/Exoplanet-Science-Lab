@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VIZIER_MIRRORS, asuURL, parseASU, parseCSV } from '../../src/core/rvsources.js';
-import { TIMING_FORMAT, TIMING_VERSION, TIMING_SOURCES, parseNeaTranmid, parseTimingTable, timingKey, uniqueTimes, TIMING_DATA } from '../../src/core/timesources.js';
+import { TIMING_FORMAT, TIMING_VERSION, TIMING_SOURCES, parseNeaTranmid, parseTimingTable, timingKey, uniqueTimes, timesCount, TIMING_DATA } from '../../src/core/timesources.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = join(REPO, 'data-src/timing'), PUB = join(REPO, 'public'), OUT = join(PUB, 'timing');
 const OFFLINE = process.argv.includes('--offline');
@@ -91,7 +91,7 @@ const flags = [], flagIx = new Map(), flagOf = (f) => { if (!flagIx.has(f)) { fl
 const refs = [], refIx = new Map(), refOf = (r) => { if (!refIx.has(r)) { refIx.set(r, refs.length); refs.push(r); } return refIx.get(r); };
 const srcIx = Object.fromEntries(TIMING_SOURCES.map((s, i) => [s.id, i]));
 const names = [...per.keys()].sort((a, b) => a.localeCompare(b)), shards = [], index = [];
-let cur = null, total = 0, totalU = 0;
+let cur = null, total = 0, totalU = 0; const count = { transits: 0, tess: 0, kepler: 0, literature: 0, papers: 0 };
 const r6 = (x) => Number(x.toFixed(6)), sig = (x) => Number(x.toPrecision(3));
 for (const name of names) {
   const { p, sets } = per.get(name);
@@ -101,18 +101,19 @@ for (const name of names) {
   cur.refs = [...refs]; cur.flags = [...flags]; cur.n += all.length;
   const u = all.filter((r) => r.unique).length, bySrc = {};
   for (const r of all) bySrc[r.source] = (bySrc[r.source] || 0) + 1;
-  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n])]);
-  total += all.length; totalU += u;
+  const c = timesCount(all);
+  index.push([name, p.host || null, shards.length - 1, all.length, u, Object.entries(bySrc).map(([k, n]) => [srcIx[k], n]), [c.tess, c.kepler, c.literature, c.papers]]);
+  total += all.length; totalU += u; for (const k in c) count[k] += c[k];
 }
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 let bytes = 0;
 shards.forEach((s, i) => { const t = JSON.stringify({ planets: s.planets, refs: s.refs, flags: s.flags }); bytes += t.length; put(join(OUT, `s${i}.json`), t); });
 const idx = {
   format: TIMING_FORMAT, version: TIMING_VERSION, built: new Date().toISOString().slice(0, 10),
-  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data. Built by tools/timing/build_timing.mjs.',
-  sources: sources.map((s) => ({ ...s, times_unique: 0 })), planets: index,
+  about: 'Published mid-transit times (BJD_TDB, days) of catalogue planets, from the catalogues of src/core/timesources.js. A time is unique unless a better-ranked catalogue holds the same transit from the same data (a paper’s reference epoch: any time of that transit). planets: [name, host, shard, times, unique, [[source, n]], [TESS, Kepler, literature, papers’ epochs] unique]. Built by tools/timing/build_timing.mjs.',
+  count, sources: sources.map((s) => ({ ...s, times_unique: 0 })), planets: index,
   dropped, unmatched: Object.fromEntries(Object.entries(unmatched).map(([k, v]) => [k, [...v].sort()])),
 };
 for (const s of shards) for (const rows of Object.values(s.planets)) for (const r of rows) if (r[7]) idx.sources[r[0]].times_unique++;
 put(join(OUT, 'index.json'), JSON.stringify(idx));
-console.log(`timing: ${index.length} planets, ${total} times (${totalU} unique) in ${shards.length} shards, ${(bytes / 1e6).toFixed(1)} MB`);
+console.log(`timing: ${index.length} planets, ${total} times (${totalU} unique: ${count.transits} transits with a time, TESS ${count.tess}, Kepler ${count.kepler}, literature ${count.literature}; ${count.papers} papers' epochs) in ${shards.length} shards, ${(bytes / 1e6).toFixed(1)} MB`);

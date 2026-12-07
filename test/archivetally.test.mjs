@@ -43,6 +43,10 @@ if (existsSync(f)) {
   check('tallyTable: by host name, any spacing', one.length >= 1 && one[0].host === 'GJ 436' && one[0].rv_distinct === sg.distinct);
   const wt = t.timesOf('WASP-12 b'), tt = tallyTable(raw, { minTimes: 200 });
   check('tally: WASP-12 b\'s mid-transit times, each transit once, from 2008 or earlier', wt && wt.unique >= 189 && wt.listed > wt.unique && wt.by.ivshina2022 > 100 && wt.first < 2454800, wt && `${wt.unique} transits, ${wt.listed} listed (${Object.entries(wt.by).map(([k, n]) => k + ' ' + n).join(', ')})`);
+  const w1 = tallyTable(raw, { names: ['WASP-12 b'] })[0];
+  check('tally: WASP-12 b counts the transits the decay fit uses (189: TESS + literature, papers\' epochs apart), as the timing copy does',
+    w1.transit_times === 189 && w1.transit_times === w1.transit_times_tess + w1.transit_times_kepler + w1.transit_times_literature && w1.transit_times_kepler === 0 && w1.transit_epochs_papers > 0,
+    `${w1.transit_times} transits: TESS ${w1.transit_times_tess}, literature ${w1.transit_times_literature}; ${w1.transit_epochs_papers} papers' epochs`);
   check('tallyTable: minTimes keeps planets with that many timed transits', tt.length > 10 && tt.every((r) => r.transit_times >= 200), `${tt.length} planets with 200 or more`);
 } else console.log('skip the built tally: public/archive/tally.json not here');
 let threw = false; try { readTally({ format: 'x' }); } catch { threw = true; }

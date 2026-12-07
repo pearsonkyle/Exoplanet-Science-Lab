@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "5f809915425f8fb4",
+ "sourceHash": "c14ca2f0dce7e81a",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1700194,
-   "sha256": "facc5fe681a291dfb5b6784937dc42ae1f91b4c1649a219b4fc52b57aa58c399"
+   "bytes": 1701276,
+   "sha256": "7b90ab7c64405e4682e6cdbbe36bd8dc11f6dba183958387b3f5dac1dbfe9048"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1339,6 +1339,7 @@
    "readTimingIndex",
    "timeTags",
    "timeToBjdTdb",
+   "timesCount",
    "timingCsv",
    "timingKey",
    "timingOf",

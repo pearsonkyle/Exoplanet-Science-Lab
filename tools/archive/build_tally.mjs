@@ -149,10 +149,13 @@ const timesPer = new Map();
   if (existsSync(ix)) {
     const raw = JSON.parse(readFileSync(ix, 'utf8')), base = sources.length, shards = new Map();
     raw.sources.forEach((s) => sources.push({ id: `times:${s.id}`, kind: 'times', label: s.label, short: s.short, reference: s.reference, bibcode: s.bibcode || null, stars: null, hosts: null, points: s.times }));
-    for (const [name, , shard, n, u, by] of raw.planets) {
+    // per planet: [transits with an individual time, times listed, [[source, n]], first, last, [TESS, Kepler, literature,
+    // papers' epochs]]; first and last of the individual times (of the papers' epochs when there are none)
+    const epochs = new Set(raw.sources.map((s, i) => (s.id === 'nea-ps' ? i : -1)));
+    for (const [name, , shard, n, , by, c] of raw.planets) {
       if (!shards.has(shard)) shards.set(shard, JSON.parse(readFileSync(join(PUB, `timing/s${shard}.json`), 'utf8')));
-      const rows = shards.get(shard).planets[name].filter((r) => r[7]), ts = rows.map((r) => r[1] + 2450000);
-      timesPer.set(nameKey(name), [u, n, by.map(([k, m]) => [base + k, m]), Number(Math.min(...ts).toFixed(4)), Number(Math.max(...ts).toFixed(4))]);
+      const u = shards.get(shard).planets[name].filter((r) => r[7]), own = u.filter((r) => !epochs.has(r[0])), ts = (own.length ? own : u).map((r) => r[1] + 2450000);
+      timesPer.set(nameKey(name), [c[0] + c[1] + c[2], n, by.map(([k, m]) => [base + k, m]), Number(Math.min(...ts).toFixed(4)), Number(Math.max(...ts).toFixed(4)), c]);
     }
     console.log(`  times: ${raw.planets.length} planets with mid-transit times (${raw.built})`);
   } else console.log('  times: public/timing/ not built (node tools/timing/build_timing.mjs)');
@@ -163,7 +166,7 @@ const outPlanets = planets.map((p) => { const s = sp.per.get(p.name), tt = times
 const unmatched = [...sp.per.keys()].filter((n) => !planets.some((p) => p.name === n));
 const tally = {
   format: TALLY_FORMAT, version: TALLY_VERSION, built: new Date().toISOString().slice(0, 10),
-  about: 'Counts of what public archives hold for each catalogue planet and its host (tools/archive/build_tally.mjs). Radial velocities per archive, as each lists them: the same exposure is often in several. Spectra: published transmission and emission spectra. Times: published mid-transit times, each transit once (unique) and as listed.',
+  about: 'Counts of what public archives hold for each catalogue planet and its host (tools/archive/build_tally.mjs). Radial velocities per archive, as each lists them: the same exposure is often in several. Spectra: published transmission and emission spectra. Times: published mid-transit times, each transit once (individual times; TESS, Kepler and the literature apart) and as listed; papers’ reference epochs counted apart.',
   catalogues: { nea: JSON.parse(readFileSync(join(PUB, 'catalog/index.json'), 'utf8')).date || null, eu: JSON.parse(readFileSync(join(PUB, 'catalog-eu/planets.json'), 'utf8')).date || null },
   sources, hosts: outHosts, planets: outPlanets,
   ...(unmatched.length ? { spectra_not_in_catalogue: unmatched } : {}),

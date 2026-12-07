@@ -2,7 +2,7 @@
 // References: astropy for HJD_TDB -> BJD_TDB (test/make_timing_reference.py); published period changes of WASP-12 b
 // and HAT-P-7 b (Wang et al. 2024, VizieR J/ApJS/270/14/table2); Kepler against TESS for the same planets.
 import { existsSync, readFileSync } from 'node:fs';
-import { TIMING_SOURCES, timeToBjdTdb, timingKey, parseTimingTable, parseNeaTranmid, uniqueTimes, readTimingIndex, timingOf, timingRows } from '../src/core/timesources.js';
+import { TIMING_SOURCES, timeToBjdTdb, timingKey, parseTimingTable, parseNeaTranmid, uniqueTimes, timesCount, readTimingIndex, timingOf, timingRows } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
 
 let ok = true;
@@ -46,6 +46,11 @@ const un = uniqueTimes([
 const flag = (src, t) => un.find((r) => r.source === src && Math.abs(r.t - t) < 1e-6).unique;
 check('the same TESS transit in two catalogues counts once; another transit counts', flag('a', 100) && !flag('b', 100.0005) && flag('b', 102.5));
 check('a paper\'s time copied by a second catalogue counts once; another paper on the same transit counts', !flag('b', 200.001) && flag('b', 200.002));
+// a paper's reference epoch (the NASA archive's table) on a transit that has a time is not counted, whatever its data
+const ep = uniqueTimes([{ source: 'ivshina2022', rows: [mk(100, 'TESS', 'A')] }, { source: 'nea-ps', rows: [mk(100.002, 'literature', '2020Z'), mk(105, 'literature', '2021Z')] }], P);
+const epc = timesCount(ep);
+check('a paper\'s reference epoch on a TESS transit counts once; on a transit with no other time it counts as a paper\'s epoch, not a transit',
+  !ep[1].unique && ep[2].unique && epc.transits === 1 && epc.tess === 1 && epc.papers === 1, JSON.stringify(epc));
 check('timingRows: unique times only, labelled by catalogue', timingRows(un).length === 4 && timingRows(un, { whole: true }).length === 6 && /· TESS$/.test(timingRows(un)[0].src), timingRows(un)[0].src);
 
 // ---- the site's copy, when built ----
@@ -55,6 +60,11 @@ if (existsSync(new URL('index.json', dir))) {
   const of = (name) => { const e = ix.find(name); return e ? timingOf(raw, JSON.parse(readFileSync(new URL(`s${e.shard}.json`, dir), 'utf8')), e.name) : []; };
   const n = raw.planets.reduce((a, p) => a + p[3], 0), nu = raw.planets.reduce((a, p) => a + p[4], 0);
   check('copy: counts per planet add up to the counts per catalogue', raw.sources.reduce((a, s) => a + s.times, 0) === n && raw.sources.reduce((a, s) => a + s.times_unique, 0) === nu, `${raw.planets.length} planets, ${n} times, ${nu} unique`);
+  const c = raw.count, ivw = raw.sources.filter((x) => x.id !== 'nea-ps').reduce((a, x) => a + x.times_unique, 0);
+  const perPlanet = raw.planets.reduce((a, p) => a + p[6][0] + p[6][1] + p[6][2], 0);
+  check('copy: transits with an individual time = TESS + Kepler + literature = the catalogues\' unique times (papers\' epochs apart)',
+    c.transits === c.tess + c.kepler + c.literature && c.transits === ivw && perPlanet === c.transits && c.kepler === raw.sources.find((x) => x.id === 'holczer2016').times_unique,
+    `${c.transits} transits (TESS ${c.tess}, Kepler ${c.kepler}, literature ${c.literature}); ${c.papers} papers' epochs`);
   // WASP-12 b: the decay of its orbit from the per-transit times
   const w = of('WASP-12 b').filter((r) => r.unique && r.source !== 'nea-ps').sort((a, b) => a.t - b.t), wt = w.map((r) => r.t);
   const { epochs } = assignEpochs(wt, 1.0914203, wt[0]), q = fitEphemeris(epochs, wt, w.map((r) => r.e), 2);

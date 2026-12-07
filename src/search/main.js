@@ -27,7 +27,7 @@ const SPECIAL = {
   mag: { label: 'Mag', group: 'Brightness', desc: 'V magnitude, or Gaia G, or TESS when there is no V', kind: 'num' },
   ndiff: { label: 'Differ', group: 'Identity', desc: 'Number of quantities on which the NASA archive and exoplanet.eu disagree', kind: 'num' },
   nrv: { label: 'RV obs.', group: 'In the archives', desc: 'Radial velocities of the host in public archives (HIRES, HARPS, Lick, CARMENES, DACE, Gaia DR4, papers): at least this many distinct ones, the largest archive of each instrument, since the same exposure is often in several archives. Analyze, Data, Find radial velocities counts them exactly', kind: 'num' },
-  ntt: { label: 'Times', group: 'In the archives', desc: 'Published mid-transit times of the planet (TESS, Kepler, the literature, the NASA archive), each transit once. Analyze, Timing tab, Published times loads them', kind: 'num' },
+  ntt: { label: 'Times', group: 'In the archives', desc: 'Published mid-transit times of the planet (TESS, Kepler, the literature, the NASA archive), each transit with an individual time once (papers’ reference epochs not counted). Analyze, Timing tab, Published times loads them', kind: 'num' },
   nspec: { label: 'Spectra', group: 'In the archives', desc: 'Published transmission and emission spectra of the planet (NASA Exoplanet Archive, Atmospheric Spectroscopy table)', kind: 'num' },
 };
 // what the header's tooltip adds to the field's description: where the unit comes from
@@ -103,7 +103,7 @@ const archiveTipRV = (a) => {
   const by = Object.entries(a.rvBy).sort((x, y) => y[1].n - x[1].n).map(([id, r]) => `${S.tallyLabels[id] || id} ${r.n}`).join(', ');
   return `At least ${a.rv.distinct} distinct; ${a.rv.listed} listed by ${a.rv.archives} archive${a.rv.archives > 1 ? 's' : ''} (${by})${a.rv.span_days ? `, over ${(a.rv.span_days / 365.25).toFixed(1)} yr` : ''}. Open the planet for the search.`;
 };
-const archiveTipTimes = (a) => (a && a.tt ? `${a.tt.unique} transits with a published time (${a.tt.listed} times listed: ${Object.entries(a.tt.by).map(([k, n]) => `${S.tallyLabels['times:' + k] || k} ${n}`).join(', ')}), ${jdYearSpan(a.tt.first, a.tt.last)}` : '');
+const archiveTipTimes = (a) => (a && a.tt ? `${a.tt.unique} transits with a published time${a.tt.tess != null ? ` (TESS ${a.tt.tess}, Kepler ${a.tt.kepler}, literature ${a.tt.literature})` : ''}; ${a.tt.listed} times listed (${Object.entries(a.tt.by).map(([k, n]) => `${S.tallyLabels['times:' + k] || k} ${n}`).join(', ')}), ${jdYearSpan(a.tt.first, a.tt.last)}` : '');
 const jdYearSpan = (a, b) => `${Math.floor(2000 + (a - 2451544.5) / 365.25)}–${Math.floor(2000 + (b - 2451544.5) / 365.25)}`;
 const archiveTipSpec = (a) => (a && a.sp ? `${a.sp.transmission} transmission, ${a.sp.emission} emission${a.sp.other ? `, ${a.sp.other} other` : ''}; ${a.sp.points.toLocaleString('en')} points from ${a.sp.papers} paper${a.sp.papers > 1 ? 's' : ''} (${a.sp.instruments.join(', ')})` : '');
 

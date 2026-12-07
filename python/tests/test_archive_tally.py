@@ -45,7 +45,8 @@ def test_published_transit_times_each_transit_once(tmp_path):
     text = tt.to_csv(tmp_path / "w12.csv")
     assert "# bjd_tdb,err_days,source" in text and "Ivshina" in text
     rows = esl.archive_holdings("WASP-12 b", site=str(PUBLIC))
-    assert rows[0]["transit_times"] >= 189 and rows[0]["transit_times_by"]["ivshina2022"] > 100
+    assert rows[0]["transit_times"] == 189 and rows[0]["transit_times_by"]["ivshina2022"] > 100
+    assert rows[0]["transit_times"] == rows[0]["transit_times_tess"] + rows[0]["transit_times_kepler"] + rows[0]["transit_times_literature"]
     assert all(r["transit_times"] >= 300 for r in esl.archive_holdings(min_times=300, limit=5, site=str(PUBLIC)))
     with pytest.raises(ValueError, match="no published mid-transit times"):
         esl.find_transit_times("Not A Planet 9", site=str(PUBLIC))

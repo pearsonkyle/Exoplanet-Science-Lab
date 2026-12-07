@@ -454,8 +454,9 @@ def archive_holdings(names: Optional[Sequence[str]] = None, *, min_rv: int = 0, 
     distinct exposures: the largest archive of each instrument), ``rv_listed`` (every archive's count added; the same
     exposure is in several), ``rv_archives``, ``rv_span_days``, ``rv`` (archive id -> count); published spectra of the
     planet (NASA Exoplanet Archive): ``spectra``, ``transmission``, ``emission``, ``spectra_points``,
-    ``spectra_papers``, ``instruments``; published mid-transit times: ``transit_times`` (transits with a time, each
-    once), ``transit_times_listed``, ``transit_times_by`` (catalogue -> count), ``transit_times_span_days``. Sorted by
+    ``spectra_papers``, ``instruments``; published mid-transit times: ``transit_times`` (transits with an individual time, each
+    once; split as ``transit_times_tess``, ``transit_times_kepler``, ``transit_times_literature``; papers' reference
+    epochs on transits with no other time as ``transit_epochs_papers``), ``transit_times_listed``, ``transit_times_by`` (catalogue -> count), ``transit_times_span_days``. Sorted by
     distinct velocities, then spectra.
 
     ``names``: planets or hosts, any spelling of case and spacing ("gj436b"); ``min_rv``, ``min_spectra``: keep

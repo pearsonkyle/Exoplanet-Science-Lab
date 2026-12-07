@@ -64,15 +64,17 @@ export const nameKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_.']/g
 
 /**
  * Read a tally file: { built, sources, rvOf(host) -> { [sourceId]: { n, first, last, star } } | null,
- * spectraOf(planet) -> { transmission, emission, other, points, instruments, papers } | null, timesOf(planet) -> { unique,
- * listed, by: { catalogue: n }, first, last } | null, hosts, planets }.
+ * spectraOf(planet) -> { transmission, emission, other, points, instruments, papers } | null, timesOf(planet) -> { unique
+ * (transits with an individual time, each once), listed, by: { catalogue: n }, first, last, tess, kepler, literature,
+ * papers (reference epochs of papers on transits with no other time) } | null, hosts, planets }.
  */
 export function readTally(t) {
   if (!t || t.format !== TALLY_FORMAT) throw new Error('not an archive tally file');
   const src = t.sources.map((s) => s.id), H = new Map(), P = new Map();
   for (const [name, rv] of t.hosts) H.set(nameKey(name), { name, rv: Object.fromEntries(rv.map(([k, n, first, last, star]) => [src[k], { n, first, last, star }])) });
   for (const [name, host, sp, tt] of t.planets) P.set(nameKey(name), { name, host, spectra: sp ? { transmission: sp[0], emission: sp[1], other: sp[2], points: sp[3], instruments: sp[4], papers: sp[5] } : null,
-    times: tt ? { unique: tt[0], listed: tt[1], by: Object.fromEntries(tt[2].map(([k, n]) => [src[k].replace(/^times:/, ''), n])), first: tt[3], last: tt[4] } : null });
+    times: tt ? { unique: tt[0], listed: tt[1], by: Object.fromEntries(tt[2].map(([k, n]) => [src[k].replace(/^times:/, ''), n])), first: tt[3], last: tt[4],
+      ...(tt[5] ? { tess: tt[5][0], kepler: tt[5][1], literature: tt[5][2], papers: tt[5][3] } : {}) } : null });
   const planetOf = (n) => P.get(nameKey(n)) || null;
   return {
     built: t.built, sources: t.sources, about: t.about,
@@ -104,7 +106,9 @@ export function rvSummary(rv, families) {
 /**
  * One row per catalogue planet from a tally file (the raw JSON): { planet, host, rv_distinct, rv_listed, rv_archives,
  * rv_span_days, rv: { sourceId: n }, spectra (all kinds), transmission, emission, spectra_points, spectra_papers, instruments, transit_times (each
- * transit once), transit_times_listed, transit_times_by, transit_times_span_days }. Filters:
+ * transit with an individual time once), transit_times_tess, transit_times_kepler, transit_times_literature (its split),
+ * transit_epochs_papers (papers' reference epochs on transits with no other time), transit_times_listed,
+ * transit_times_by, transit_times_span_days }. Filters:
  * names (planets or hosts, any spelling of spacing and case), minRV (distinct velocities), minSpectra (spectra of
  * every kind), minTimes (unique mid-transit times); sorted by distinct velocities, then spectra. For scripts and the MCP server.
  */
@@ -121,7 +125,8 @@ export function tallyTable(raw, { names = null, minRV = 0, minSpectra = 0, minTi
     rows.push({ planet: p.name, host: p.host, rv_distinct: s.distinct, rv_listed: s.listed, rv_archives: s.archives, rv_span_days: Math.round(s.span_days),
       rv: rv ? Object.fromEntries(Object.entries(rv).map(([k, v]) => [k, v.n])) : {},
       spectra: nsp, transmission: sp ? sp.transmission : 0, emission: sp ? sp.emission : 0, spectra_points: sp ? sp.points : 0, spectra_papers: sp ? sp.papers : 0, instruments: sp ? sp.instruments : [],
-      transit_times: tt ? tt.unique : 0, transit_times_listed: tt ? tt.listed : 0, transit_times_by: tt ? tt.by : {}, transit_times_span_days: tt ? Math.round(tt.last - tt.first) : 0 });
+      transit_times: tt ? tt.unique : 0, transit_times_listed: tt ? tt.listed : 0, transit_times_by: tt ? tt.by : {}, transit_times_span_days: tt ? Math.round(tt.last - tt.first) : 0,
+      transit_times_tess: tt ? tt.tess || 0 : 0, transit_times_kepler: tt ? tt.kepler || 0 : 0, transit_times_literature: tt ? tt.literature || 0 : 0, transit_epochs_papers: tt ? tt.papers || 0 : 0 });
   }
   rows.sort((a, b) => b.rv_distinct - a.rv_distinct || b.spectra - a.spectra || a.planet.localeCompare(b.planet));
   return rows.slice(0, limit);
