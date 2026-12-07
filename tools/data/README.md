@@ -7,6 +7,7 @@ because GitHub charges for them differently:
 | What | Changes | Stored as | Tool |
 |---|---|---|---|
 | Archive copies: DACE, NASA Exoplanet Archive RV tables, CARMENES DR1, Gaia DR4 RV epochs (`data-src/{dace,nea-rv,carmenes,gaia-rv}`) | monthly | git history, large files in Git LFS | `tools/rv/init_data_repo.sh` once, then `.github/workflows/archives.yml` |
+| The ESL TESS survey (`data-src/tess`): our mid-transit times and per-planet products (`products/*.json.gz`, ~0.2 GB for the full survey), MAST's inventories | after each survey run | plain git for `products/` and the times (the site fetches them from raw.githubusercontent.com; LFS would serve pointers), LFS for the inventories | `node tools/tess/pack_products.mjs`, then the same push |
 | Source files of the build tools: ExoMolOP, HITRAN CIA, FastChem, tholin, Verner, PHOENIX (LDTK cache), SVO passbands, CALSPEC, Gaia XP sampling matrices, the JWST files of a test | rarely | release assets (`sources-<date>`) | `node tools/data/sources.mjs` |
 
 Git LFS on a free account has 10 GiB of storage and 10 GiB of downloads a month. The archive copies come to about

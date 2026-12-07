@@ -15,9 +15,10 @@ files and live in that repository's `public/rv/`. `MANIFEST.json` says what the 
 | `gaia-rv/` | Gaia DR4 RVS epoch velocities of planet hosts (`epoch/`), DR3 → DR4 ids | [Gaia archive](https://gea.esac.esa.int/archive/) |
 | `catalogs/<YYYY-MM>/` | the monthly catalogue snapshots, gzipped as downloaded: the NASA archive's `ps` (every reference), `pscomppars` and TOI tables, and exoplanet.eu's CSV | [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/), [exoplanet.eu](https://exoplanet.eu) |
 | `timing/` | published mid-transit times as downloaded: VizieR tables of Ivshina & Winn 2022, Wang et al. 2024 and Holczer et al. 2016, the NASA archive's `pl_tranmid` of every paper and its KOI names | VizieR (CDS), NASA Exoplanet Archive |
+| `tess/` | the ESL TESS timing survey: `esl_tess_times.csv` (every mid-transit time we measured, BJD_TDB), `products/<planet>.json.gz` (shape, times with diagnostics, the flattened flux of each transit window; `products/index.json` lists them with SHA-256), MAST's inventory of TESS light curves per host. `products/` and the CSV are plain git so the site can read them from raw.githubusercontent.com | our reduction of TESS light curves from [MAST](https://archive.stsci.edu/missions-and-data/tess) |
 | `tally/` | what the per-planet archive tally counted from: each VizieR RV catalogue's star names, times and positions, ESO's HARPS catalogue grouped by star, the NASA archive's spectra table | VizieR (CDS), ESO, NASA Exoplanet Archive |
 
-Large files are stored with Git LFS (`.gitattributes`). Clone with `git lfs install` first, or
+Large files are stored with Git LFS (`.gitattributes`), except `tess/products/`, which the site fetches directly. Clone with `git lfs install` first, or
 `GIT_LFS_SKIP_SMUDGE=1 git clone ...` to get the small files only.
 
 **In the releases (`sources-<date>`):** the source files the site's build tools read and that do not change: ExoMolOP
@@ -43,6 +44,9 @@ in the NASA tables) and give each archive's acknowledgement:
   (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC,
   https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national
   institutions, in particular the institutions participating in the Gaia Multilateral Agreement."
+- TESS (the `tess/` products): "This paper includes data collected by the TESS mission. Funding for the TESS mission
+  is provided by NASA's Science Mission Directorate." The light curves are from MAST (SPOC, TESS-SPOC and QLP, named in
+  each product's `files`); cite their pipelines (Jenkins et al. 2016; Caldwell et al. 2020; Huang et al. 2020).
 - NASA Exoplanet Archive: "This research has made use of the NASA Exoplanet Archive, which is operated by the
   California Institute of Technology, under contract with the National Aeronautics and Space Administration under
   the Exoplanet Exploration Program."

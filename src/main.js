@@ -2072,7 +2072,10 @@ function countFree() { const n = freeList().length, e = $('#freecount'); if (e) 
 // ---- Timing tab (src/ui/timingTab.js) -------------------------------------------
 let timingRedraw = null;
 function buildTiming() { timingRedraw = buildTimingTab($('#tab-timing'), { S, h, pushUndo, flash, slug, rebuild: buildTiming, applyEphemeris, per: () => cur(S.values).per, tmidKey: () => PK('tmid'), label: planetLabel,
-  siteJson: (path) => siteJson(new URL(path, ROOT), 'The published mid-transit times'), names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [`${S.name} ${p.letter}`, S.name, planetLabel()]; } });
+  siteJson: (path) => siteJson(new URL(path, ROOT), 'The published mid-transit times'),
+  external: (url, as) => fetchOr(url, { what: 'the ESL data repository (GitHub)', as: as === 'json' ? 'json' : 'arrayBuffer', timeout: 60000 }),
+  loadLightCurve: (text, name) => { S.parseOpts = { time: 'auto', flux: 'auto' }; loadText(text, name, null); },
+  names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [`${S.name} ${p.letter}`, S.name, planetLabel()]; } });
   buildDynamics($('#tab-timing'), dynamicsApp());
   undoButtons();
 }

@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "fb14ef3fa0d4babd",
+ "sourceHash": "c4c8d2d07e4325e9",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1714368,
-   "sha256": "2cfc3169a1484b8fcb94e2e59f1d332cba170348ed455541d8c628dbc26ecb35"
+   "bytes": 1719227,
+   "sha256": "c55e7f2a740aa18ba6ab05c0ac84c04352d77429808016c73ad9713f894a5c3c"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -111,6 +111,7 @@
   "src/core/stats.js",
   "src/core/stellar.js",
   "src/core/stellarspec.js",
+  "src/core/tessproducts.js",
   "src/core/tesstimes.js",
   "src/core/timeformat.js",
   "src/core/timescale.js",
@@ -1292,6 +1293,21 @@
    "resampleFlux",
    "stellarFlux",
    "tailShape"
+  ],
+  "tessproducts": [
+   "BTJD",
+   "TESS_DATA_REPO",
+   "TESS_PRODUCTS_FORMAT",
+   "TESS_PRODUCTS_VERSION",
+   "TESS_PRODUCT_BASES",
+   "fetchTessProduct",
+   "gunzipText",
+   "readTessIndex",
+   "readTessProduct",
+   "sha256Hex",
+   "tessProductFile",
+   "tessWindows",
+   "tessWindowsCsv"
   ],
   "tesstimes": [
    "betaFactor",

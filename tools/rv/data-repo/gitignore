@@ -12,6 +12,10 @@
 !/catalogs/
 !/tally/
 !/timing/
+!/tess/
+# the TESS survey's raw light curves (MAST stays their source) and its uncompressed products (products/ holds them gzipped)
+/tess/lc/
+/tess/out/
 # work files of the fetchers
 *.part
 .reindex/

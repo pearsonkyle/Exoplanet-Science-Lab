@@ -33,6 +33,7 @@ import { RV_SOURCES } from '../src/core/rvsources.js';
 import { loadIndex, lookupHost } from '../src/core/catalog.js';
 import { tallyTable } from '../src/core/archivetally.js';
 import { readTimingIndex, timingOf, timingCsv, TIMING_SOURCES } from '../src/core/timesources.js';
+import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_PRODUCT_BASES, TESS_DATA_REPO } from '../src/core/tessproducts.js';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
 
@@ -287,6 +288,44 @@ const TIMES_TOOL = {
     file: { type: 'string', description: 'CSV file to write in the workspace (default timing/<planet>.csv).' },
     load: { type: 'boolean', description: 'Also set the timing list of the session\'s planet on show. Default false.' } } },
 };
+// the ESL TESS survey's windows of a planet, from the data repository (src/core/tessproducts.js). ESL_TESS_PRODUCTS: a
+// folder or a web address to read them from instead (tests, a mirror)
+const TESS_TOOL = {
+  name: 'tess_windows', readOnly: false,
+  description: `The ESL TESS timing survey's light curve of a planet: the flattened TESS windows (±3 transit durations) its mid-transit times were measured on, from the data repository ${TESS_DATA_REPO} (tess/products/, network). Writes a CSV in the workspace (time_bjd_tdb, flux, flux_err; what it is as # lines) and with load=true loads it as the light curve (as load_light_curve). Returns the sectors, the windows, the survey's transit shape and its times (each BJD_TDB with its error; bad ones and why). Windows of times the survey marked bad are left out unless good=false. The same file as the web page's Timing tab ("Load our TESS transit windows") and Python's esl.tess_product.`,
+  parameters: { type: 'object', properties: {
+    name: { type: 'string', description: 'Planet name (default: the planet on show in the session).' },
+    good: { type: 'boolean', description: 'Leave out the windows of transits whose time the survey marked bad. Default true.' },
+    file: { type: 'string', description: 'CSV file to write in the workspace (default tess/<planet>.csv).' },
+    load: { type: 'boolean', description: 'Also load it as the session\'s light curve. Default false.' } } },
+};
+async function tessProductGet(url, as) {
+  if (!/^https?:/.test(url)) { const b = readFileSync(url); return as === 'json' ? JSON.parse(b.toString('utf8')) : new Uint8Array(b); }
+  const r = await fetch(url, { headers: { 'User-Agent': 'esl-mcp' }, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
+  return as === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer());
+}
+async function tessWindowsTool(args, { files, api, tools }) {
+  const st = api.state(), want = args.name || st.name;
+  if (!want) throw new Error('give a planet name');
+  const names = args.name ? [want, `${want} b`] : [`${st.name} ${st.showing}`, st.name, `${st.name} b`];
+  const env = process.env.ESL_TESS_PRODUCTS, bases = env ? [env.endsWith('/') ? env : env + '/'] : TESS_PRODUCT_BASES;
+  const got = await fetchTessProduct(names, tessProductGet, bases);
+  if (!got) throw new Error(`the ESL TESS survey has no product of ${want}: it measures planets whose single TESS transits reach a signal-to-noise of 7 (find_transit_times has the catalogues' times)`);
+  const p = got.product, good = args.good !== false, w = tessWindows(p, { good });
+  if (!w.t.length) throw new Error(`every transit of ${p.planet} was marked bad by the survey (${[...new Set(p.times.flatMap((x) => x.bad || []))].join('; ')}); call again with good=false to have the windows anyway`);
+  const name = args.file || `tess/${slugOf(p.planet)}.csv`, written = await files.write(name, tessWindowsCsv(p, { good }));
+  const out = { planet: p.planet, product_built: p.built, source: got.url, file: written.name, points: w.t.length, windows: w.windows, left_out_bad: w.left_out,
+    sectors: p.files.map((f) => ({ sector: f.sector, pipeline: f.author, cadence_s: f.cadence, file: f.name })), shape: p.shape,
+    times: p.times.map((x) => ({ epoch: x.epoch, bjd_tdb: x.bjd_tdb, err_days: x.err, sector: x.sector, ...(x.bad && x.bad.length ? { bad: x.bad } : {}) })),
+    cite: 'TESS data from MAST (SPOC, TESS-SPOC or QLP light curves as listed); reduced by the ESL TESS timing survey (Exoplanet Science Lab)' };
+  if (args.load) {
+    const r = await tools.call('load_light_curve', { file: written.name });
+    if (!r.ok) throw new Error(`written to ${written.name}, but loading failed: ${r.text}`);
+    out.load_result = JSON.parse(r.text);
+  }
+  return out;
+}
 let timingIdx = null;
 async function findTimes(args, { files, api, tools }) {
   timingIdx ??= (() => { const raw = JSON.parse(readFileSync(resolve(PUBLIC, 'timing/index.json'), 'utf8')); return { raw, ix: readTimingIndex(raw) }; })();
@@ -395,7 +434,7 @@ The server holds ONE analysis (an ESL session) in memory; every tool acts on it.
 Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvquad, jit@rv1, mstar, rstar, teff, feh; later planets carry their letter (per@c). Times are days (BJD when dated).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
-Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
+Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; tess_windows writes (and with load=true loads) the ESL TESS survey's own light curve of a planet, the windows its TESS times were measured on; find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -409,7 +448,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -421,6 +460,10 @@ export function createEslServer({ workspace, session } = {}) {
     };
     if (name === TALLY_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(archiveHoldings(args || {})) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === TESS_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await tessWindowsTool(args || {}, { files, api, tools })) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
     }
     if (name === TIMES_TOOL.name) {

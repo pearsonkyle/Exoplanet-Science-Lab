@@ -12,6 +12,7 @@ import { timingPeriodogram } from '../core/periodogram.js';
 import { drawPeriodogram } from './periodogramplot.js';
 import { saveFile, canvasToPNG, canvasToPDF } from './export.js';
 import { readTimingIndex, timingOf, timingRows, timingSourceById } from '../core/timesources.js';
+import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_DATA_REPO } from '../core/tessproducts.js';
 
 /** Digits after the point that show two significant figures of the uncertainty. */
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
@@ -220,6 +221,20 @@ function publishedBlock(app, T, setRows, fail) {
       app.flash(`${rows.length} published times of ${e.name} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
     } catch (err) { fail('Could not read the published times: ' + err.message); out.textContent = ''; }
   };
+  // the ESL TESS survey's own windows of this planet (src/core/tessproducts.js): fetched from the data repository and
+  // loaded as the light curve, so the transit shape can be fitted on the same photons the TESS times come from
+  const tessWindowsLoad = async () => {
+    out.textContent = 'Reading the ESL TESS products from the data repository…';
+    try {
+      const got = await fetchTessProduct(app.names(), (url, as) => app.external(url, as));
+      if (!got) { out.textContent = `No ESL TESS product of ${app.names()[0]} yet: the survey measures planets whose single transits reach a signal-to-noise of 7 in TESS (docs/ARCHIVE.md).`; return; }
+      const p = got.product, good = tessWindows(p), all = !good.t.length;
+      app.loadLightCurve(tessWindowsCsv(p, { good: !all }), `${p.planet} · TESS windows (ESL)`);
+      const w = all ? tessWindows(p, { good: false }) : good;
+      out.textContent = '';
+      app.flash(`${p.planet}: ${w.windows} TESS transit windows (${w.t.length.toLocaleString('en')} points, sectors ${[...new Set(p.files.map((f) => f.sector))].join(', ')}) loaded as the light curve` + (all ? '; every transit was marked bad by the survey (flares, gaps or low signal), so all are shown: look before fitting' : good.left_out ? `; ${good.left_out} with a bad time left out` : '') + `. From ${TESS_DATA_REPO}, product of ${p.built}.`);
+    } catch (err) { fail('Could not read the ESL TESS products: ' + err.message); out.textContent = ''; }
+  };
   return h('div', { class: 'timingpub' },
     h('h4', {}, 'Published times'),
     h('p', { class: 'note' }, 'Mid-transit times from TESS, Kepler and the literature (Ivshina & Winn 2022, Wang et al. 2024, Holczer et al. 2016, the NASA Exoplanet Archive), in BJD_TDB, each transit once. Cite the papers named in each row.'),
@@ -227,6 +242,8 @@ function publishedBlock(app, T, setRows, fail) {
       h('button', { class: 'btn', onclick: () => find(false) }, 'Load published times (replace)'),
       h('button', { class: 'btn', onclick: () => find(true) }, 'Add published times'),
       h('label', { class: 'chk', title: 'The NASA archive lists one reference epoch per paper: often a fit to several transits, some of them the same TESS or Kepler data. Left out by default.' }, papers, ' include papers\' reference epochs')),
+    h('div', { class: 'btnrow' },
+      h('button', { class: 'btn', title: `The flattened TESS windows (±3 transit durations) the ESL TESS survey timed this planet on, from the data repository ${TESS_DATA_REPO}: replaces the light curve`, onclick: tessWindowsLoad }, 'Load our TESS transit windows as the light curve')),
     out);
 }
 

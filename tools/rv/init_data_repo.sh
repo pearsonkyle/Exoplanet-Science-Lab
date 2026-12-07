@@ -22,7 +22,7 @@ cp ../tools/rv/data-repo/README.md README.md
 cp ../tools/rv/data-repo/gitattributes .gitattributes
 cp ../tools/rv/data-repo/gitignore .gitignore
 git add .gitattributes .gitignore README.md
-for d in dace nea-rv carmenes gaia-rv; do [ -d "$d" ] && git add "$d"; done
+for d in dace nea-rv carmenes gaia-rv catalogs tally timing tess; do [ -d "$d" ] && git add "$d"; done
 [ -f MANIFEST.json ] && git add MANIFEST.json
 git commit -m "Archive copies as of $(date -u +%Y-%m-%d)"
 git push -u origin main
