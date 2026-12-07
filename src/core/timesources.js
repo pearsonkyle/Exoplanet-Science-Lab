@@ -18,6 +18,9 @@ export const TIMING_DATA = ['TESS', 'Kepler', 'literature'];
  * the same measurement (timeTags). A time that a better-ranked catalogue also holds, from the same data, counts once.
  */
 export const TIMING_SOURCES = [
+  // our own reduction ranks first: on a transit it measured, the catalogues' TESS times of the same photons are not counted
+  { id: 'esl-tess', short: 'ESL TESS', label: 'Exoplanet Science Lab TESS survey: our own mid-transit time of every TESS transit (SPOC, TESS-SPOC, QLP light curves; tools/tess/tess_times.mjs)',
+    kind: 'esl', file: 'tess/esl_tess_times.csv', bibcode: null, reference: 'Exoplanet Science Lab TESS timing survey (src/core/tesstimes.js, version esl-tess 0.1)', data: 'TESS' },
   { id: 'ivshina2022', short: 'Ivshina 2022', label: 'Ivshina & Winn 2022: TESS mid-transit times of 382 hot Jupiters, with the published times they compiled',
     vizier: 'J/ApJS/259/62/table4', columns: 'Sys,Orbit,TTmid,e_TTmid,n_TTmid,Ntr,Ref', bibcode: '2022ApJS..259...62I', reference: 'Ivshina, E. S., & Winn, J. N. 2022, ApJS, 259, 62', data: 'TESS and literature' },
   { id: 'wang2024', short: 'Wang 2024', label: 'Wang et al. 2024: TESS mid-transit times of 326 hot Jupiters',
@@ -84,6 +87,26 @@ export function parseTimingTable(text, src, { position = () => null } = {}) {
     if (!(o.e > 0) || o.e > 0.5) { drop('no usable uncertainty'); continue; }
     if (!Number.isFinite(o.epoch)) o.epoch = null;
     out.push(o);
+  }
+  return { rows: out, dropped };
+}
+
+/**
+ * The ESL TESS survey's times (tools/tess/tess_times.mjs writes data-src/tess/esl_tess_times.csv: planet, epoch, bjd_tdb,
+ * err_days, sector, author, exptime_s, flags, bad) as rows of parseTimingTable. Times the pipeline marked bad (low
+ * signal, an outlier, a posterior at its grid's edge) are dropped, so the catalogues' time of that transit stays counted;
+ * partial transits and overlaps keep their flag.
+ */
+export function parseEslTess(text) {
+  const { columns, rows } = parseCSV(text), c = (n) => columns.indexOf(n), out = [], dropped = {};
+  const drop = (why) => { dropped[why] = (dropped[why] || 0) + 1; };
+  for (const r of rows) {
+    const t = num(r[c('bjd_tdb')]), e = num(r[c('err_days')]), bad = String(r[c('bad')] || '').trim();
+    if (bad) { drop(`marked bad by the pipeline: ${bad.split(';')[0].trim()}`); continue; }
+    if (!Number.isFinite(t)) { drop('no time'); continue; }
+    if (!(e > 0) || e > 0.5) { drop('no usable uncertainty'); continue; }
+    const sector = r[c('sector')], author = r[c('author')], exp = num(r[c('exptime_s')]);
+    out.push({ name: r[c('planet')], t, e, epoch: num(r[c('epoch')]), ref: 'esl-tess', data: 'TESS', sector: Number(sector), author, flag: [String(r[c('flags')] || '').trim(), author && author !== 'SPOC' ? `${author} ${exp >= 60 ? exp / 60 + ' min' : exp + ' s'} light curve` : ''].filter(Boolean).join('; ') });
   }
   return { rows: out, dropped };
 }

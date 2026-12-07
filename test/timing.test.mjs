@@ -76,14 +76,17 @@ if (existsSync(new URL('index.json', dir))) {
   const kt = (name) => {
     const all = of(name), kep = all.filter((r) => r.source === 'holczer2016' && !r.flag), tess = all.filter((r) => r.data === 'TESS' && r.unique);
     const lin = fitEphemeris(kep.map((r) => r.epoch), kep.map((r) => r.t), kep.map((r) => r.e), 1);
-    let sw = 0, swx = 0, sig = 0; for (const r of tess) { const p = lin.predict(Math.round((r.t - lin.t0) / lin.per)); sw += 1 / r.e ** 2; swx += (r.t - p.t) / r.e ** 2; sig = p.sigma; }
+    // q: what a period change of 1 ms/yr adds to each TESS time, 1/2 (dP/dt) T^2 / P with T from the middle of the Kepler
+    // times, weighted like the O - C (taken at the mid-span instead it is 10% low once the TESS times spread over five years)
+    const tK = (kep[0].t + kep[kep.length - 1].t) / 2, unit = 1e-3 / (365.25 * 86400);
+    let sw = 0, swx = 0, sig = 0, swq = 0; for (const r of tess) { const p = lin.predict(Math.round((r.t - lin.t0) / lin.per)); sw += 1 / r.e ** 2; swx += (r.t - p.t) / r.e ** 2; sig = p.sigma; swq += (0.5 * unit * ((r.t - tK) * 86400) ** 2 / (lin.per * 86400) / 60) / r.e ** 2; }
     const oc = (swx / sw) * 1440, s = Math.hypot(1440 / Math.sqrt(sw), sig * 1440), yrs = (tess[0].t - kep[kep.length - 1].t) / 365.25;
-    return { oc, s, z: oc / s, nk: kep.length, nt: tess.length, yrs, per: lin.per, span: (tess[tess.length - 1].t + tess[0].t) / 2 - (kep[0].t + kep[kep.length - 1].t) / 2 };
+    return { oc, s, z: oc / s, nk: kep.length, nt: tess.length, yrs, per: lin.per, perMsYr: swq / sw };
   };
   const t2 = kt('TrES-2 b');
   check('TrES-2 b: the Kepler ephemeris predicts the TESS transits (no offset between the missions\' clocks)', Math.abs(t2.z) < 3, `TESS − prediction ${t2.oc.toFixed(2)} ± ${t2.s.toFixed(2)} min (${t2.z.toFixed(1)}σ), ${t2.nk} Kepler and ${t2.nt} TESS times`);
   // HAT-P-7 b's period grows (Wang et al. 2024: +18.28 ± 4.05 ms/yr): the TESS times come late by 1/2 (dP/dt) T^2 / P
-  const h7 = kt('HAT-P-7 b'), T = h7.span * 86400, Pd = h7.per * 86400, rate = 18.28e-3 / (365.25 * 86400), exp = (0.5 * rate * T * T / Pd) / 60, sexp = exp * 4.05 / 18.28;
+  const h7 = kt('HAT-P-7 b'), exp = 18.28 * h7.perMsYr, sexp = exp * 4.05 / 18.28;
   check('HAT-P-7 b: TESS late against Kepler by what its published period change predicts', Math.abs(h7.oc - exp) < 2 * Math.hypot(h7.s, sexp), `${h7.oc.toFixed(2)} ± ${h7.s.toFixed(2)} min measured, ${exp.toFixed(2)} ± ${sexp.toFixed(2)} min from Wang et al.'s dP/dt`);
   const h11 = kt('HAT-P-11 b');
   console.log(`note HAT-P-11 b: TESS − Kepler prediction ${h11.oc.toFixed(2)} ± ${h11.s.toFixed(2)} min (${h11.z.toFixed(1)}σ; not explained here, docs/guide/validation.md)`);

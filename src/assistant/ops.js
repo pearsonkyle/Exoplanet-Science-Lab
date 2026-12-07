@@ -457,8 +457,15 @@ export function previewLightCurve(text, name) {
 }
 export function previewRV(text, name) { const r = parseRV(text, name || 'RV'); return { sets: r.sets.map((s) => ({ name: s.name, points: s.t.length, median_error_ms: sig(median(s.e), 3) })), notes: r.notes || [], parsed: r }; }
 export function previewTimings(raw) {
-  // a list may carry words (a "source" column, a header): keep the numbers of each row, which is what the reader takes
-  const text = String(raw).split(/\r?\n/).map((l) => { const tok = l.trim().split(/[,;\s]+/).filter(Boolean); const nums = tok.filter((x) => Number.isFinite(Number(x))); return tok.length > nums.length && nums.length >= 2 && nums.length <= 3 ? nums.join(', ') : l; }).join('\n');
+  // a list may carry words (a "source" column, a header): keep the numbers of each row, which is what the reader takes.
+  // The numbers that lead the row, when there are two or three: a label after them may hold a year ("Ivshina 2022 · TESS"),
+  // which is not a column; a row with words first keeps all its numbers as before.
+  const isNum = (x) => Number.isFinite(Number(x));
+  const text = String(raw).split(/\r?\n/).map((l) => {
+    const tok = l.trim().split(/[,;\s]+/).filter(Boolean), lead = []; for (const x of tok) { if (isNum(x)) lead.push(x); else break; }
+    const nums = lead.length >= 2 ? lead : tok.filter(isNum);
+    return tok.length > nums.length && nums.length >= 2 && nums.length <= 3 ? nums.join(', ') : l;
+  }).join('\n');
   const p = parseTimings(text); return { times: p.rows.length, skipped_lines: p.skipped, from: sig(p.rows[0].t, 12), to: sig(p.rows[p.rows.length - 1].t, 12), median_error_min: sig(median(p.rows.map((r) => r.e)) * 1440, 3), parsed: p, text };
 }
 export { combineEpochs, nearestEpoch };

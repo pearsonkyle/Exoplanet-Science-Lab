@@ -108,6 +108,12 @@ Next: a real ZWO run, plate solving in Run, mount and filter-wheel control (Alpa
   `init_data_repo.sh` against a local bare repository. Nothing has been uploaded to the real data repository yet,
   and `.github/workflows/archives.yml` has never run on GitHub (it was invalid YAML until 2026-12-06). Still to
   decide: whether HITRAN CIA, Verner's `phfit2.f` and the PHOENIX spectra may be published (`redistribute: check`).
+- ESL TESS timing survey (`tools/tess/`, `src/core/tesstimes.js`, 2026-12-06): run on four planets only (WASP-12 b,
+  HAT-P-7 b, TrES-2 b, TOI-519 b; docs/guide/validation.md "Our own TESS times"). Never run: the full batch (`--all`,
+  about 5 hours; plan and sizes in docs/ARCHIVE.md), a QLP light curve, a host whose planets' windows overlap, 20-s
+  data. `data-src/tess/esl_tess_times.csv` is not in the data repository yet, so the monthly refresh would rebuild
+  `public/timing/` without `esl-tess`. The MAST size inventory measured 9,000 of 60,387 observations' files; the rest
+  are estimated by class (rerun `tools/tess/mast_inventory.mjs` to finish; it resumes).
 - Retrieval page: no conversation with a real language model on its tools (the dialogues in
   `test/retrieval_check.py` are scripted), eclipse and night-side spectra were not driven through the page's
   controls, no published spectrum was fitted, and at a phone's width it was only looked at once (375 px: nothing overflows the

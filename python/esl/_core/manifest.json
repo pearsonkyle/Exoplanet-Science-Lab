@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "002c19dfa2bc4695",
+ "sourceHash": "6325c0d141898072",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1701428,
-   "sha256": "98d1ea38bfcebb0e6e920a2d119bc7e31b369f7e9919b99a5fdf78c9984e9b0c"
+   "bytes": 1713824,
+   "sha256": "5d52ea6d202da2e595657e9e5595f2b8473a716779bfa11069a199034d39e4a9"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -111,6 +111,7 @@
   "src/core/stats.js",
   "src/core/stellar.js",
   "src/core/stellarspec.js",
+  "src/core/tesstimes.js",
   "src/core/timeformat.js",
   "src/core/timescale.js",
   "src/core/timesources.js",
@@ -1292,6 +1293,13 @@
    "stellarFlux",
    "tailShape"
   ],
+  "tesstimes": [
+   "betaFactor",
+   "fitMidTime",
+   "fitShape",
+   "flagTimes",
+   "measureTimes"
+  ],
   "timeformat": [
    "DISPLAY_SCALES",
    "formatScale",
@@ -1334,6 +1342,7 @@
    "TIMING_FORMAT",
    "TIMING_SOURCES",
    "TIMING_VERSION",
+   "parseEslTess",
    "parseNeaTranmid",
    "parseTimingTable",
    "readTimingIndex",

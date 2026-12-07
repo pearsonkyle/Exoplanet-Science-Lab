@@ -3,7 +3,8 @@
 //   node tools/timing/build_timing.mjs             # download the catalogues into data-src/timing/, then build
 //   node tools/timing/build_timing.mjs --offline   # build from data-src/timing/ as it is
 //
-// Writes public/timing/index.json and its shards s<k>.json. For every catalogue of TIMING_SOURCES: its VizieR table
+// Writes public/timing/index.json and its shards s<k>.json. Our own TESS times (`esl-tess`, data-src/tess/esl_tess_times.csv
+// from tools/tess/tess_times.mjs) rank first when that file exists. For every catalogue of TIMING_SOURCES: its VizieR table
 // (whole), each row's time to BJD_TDB, its name put on a catalogue planet (the NASA archive's composite table, then
 // exoplanet.eu; Kepler KOIs through the archive's KOI table), and every time a better-ranked catalogue holds from the
 // same data marked as not unique. Names that match no planet are listed in index.json (`unmatched`).
@@ -11,7 +12,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, w
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VIZIER_MIRRORS, asuURL, parseASU, parseCSV } from '../../src/core/rvsources.js';
-import { TIMING_FORMAT, TIMING_VERSION, TIMING_SOURCES, parseNeaTranmid, parseTimingTable, timingKey, uniqueTimes, timesCount, TIMING_DATA } from '../../src/core/timesources.js';
+import { TIMING_FORMAT, TIMING_VERSION, TIMING_SOURCES, parseNeaTranmid, parseTimingTable, parseEslTess, timingKey, uniqueTimes, timesCount, TIMING_DATA } from '../../src/core/timesources.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = join(REPO, 'data-src/timing'), PUB = join(REPO, 'public'), OUT = join(PUB, 'timing');
 const OFFLINE = process.argv.includes('--offline');
@@ -71,7 +72,10 @@ const planetOf = (name) => {
 
 const per = new Map(), sources = [], unmatched = {}, dropped = {};
 for (const src of TIMING_SOURCES) {
-  const { rows, dropped: d } = src.kind === 'tap'
+  // our own TESS survey (tools/tess/tess_times.mjs): read from data-src/ when it has been run, never downloaded
+  if (src.kind === 'esl' && !existsSync(join(REPO, 'data-src', src.file))) { console.log(`  ${src.id}: data-src/${src.file} not there (node tools/tess/tess_times.mjs), left out`); sources.push({ id: src.id, short: src.short, label: src.label, reference: src.reference, bibcode: src.bibcode, data: src.data, rows: 0, times: 0, planets: 0, unmatched: 0 }); continue; }
+  const { rows, dropped: d } = src.kind === 'esl' ? parseEslTess(readFileSync(join(REPO, 'data-src', src.file), 'utf8'))
+    : src.kind === 'tap'
     ? parseNeaTranmid(await cached('nea_ps_tranmid.csv', `${NEA_TAP}?query=${encodeURIComponent(src.query)}&format=csv`, (t) => /^pl_name/.test(t)), { position: (n) => planetOf(n) })
     : parseTimingTable(await cached(`${src.vizier.replace(/\//g, '_')}.tsv`, VIZIER_MIRRORS.map((b) => asuURL(b, [['-source', src.vizier], ['-out', src.columns], ['-out.max', 'unlimited']])), (t) => parseASU(t).status === 'ok'), src, { position: (n) => planetOf(n) });
   let used = 0; const planets = new Set();
