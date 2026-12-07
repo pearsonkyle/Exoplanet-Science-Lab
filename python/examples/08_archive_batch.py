@@ -123,6 +123,7 @@ def main(argv=None):
     ap.add_argument("--out", default="batch_rv", help="output folder (default batch_rv)")
     ap.add_argument("--nlive", type=int, default=200, help="live points per fit (default 200)")
     ap.add_argument("--min-points", type=int, default=5, help="leave out sets with fewer unique velocities (default 5)")
+    ap.add_argument("--sources", help="only these archives, comma-separated ids (dace, carmenes-dr1, harps-rvbank2024, ...; default every archive)")
     ap.add_argument("--no-figures", action="store_true", help=argparse.SUPPRESS)   # the examples' common flag; this one draws none
     a = ap.parse_args(argv)
     names = list(a.planets) + ([l.strip() for l in Path(a.list).read_text().splitlines() if l.strip() and not l.startswith("#")] if a.list else [])
@@ -138,7 +139,7 @@ def main(argv=None):
             rows.append(json.loads(done.read_text()))
             print(f"[{i}/{len(names)}] {name}: done before, skipped", file=sys.stderr)
             continue
-        row = fit_one(name, folder, a.nlive, a.min_points)
+        row = fit_one(name, folder, a.nlive, a.min_points, sources=a.sources.split(",") if a.sources else None)
         if row["status"] != "failed":
             folder.mkdir(parents=True, exist_ok=True)
             done.write_text(json.dumps(row))

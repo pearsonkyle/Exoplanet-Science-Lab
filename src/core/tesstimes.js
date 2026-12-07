@@ -17,6 +17,7 @@
 import { buildProblem } from './model.js';
 import { nelderMead } from './gp.js';
 import { fitEphemeris } from './ephemeris.js';
+import { durationT14 } from './lcprep.js';
 
 const fin = Number.isFinite;
 const TREF = 2457000;   // times inside the fit are relative to this (the TESS reference), for the model's arithmetic
@@ -230,6 +231,12 @@ export function fillGeometry(p, star = {}) {
   }
   if (!(out.inc > 0 && out.inc <= 90)) {
     const b = fin(p.b) ? p.b : 0.5; out.inc = out.ars > 1 ? (Math.acos(Math.min(1, b / out.ars)) * 180) / Math.PI : 88; out.derived.push(`i from b = ${b}`);
+  }
+  // no duration in the catalogue (86 planets on TESS hosts, 2026-12): T14 of the geometry, with the eccentricity when given
+  out.t14 = p.t14 > 0 ? p.t14 : null;
+  if (!(out.t14 > 0) && out.ars > 1 && p.per > 0) {
+    const t = durationT14(p.per, out.rprs, out.ars, out.inc, p.ecc || 0, fin(p.omega) ? p.omega : 90);
+    if (t > 0) { out.t14 = t; out.derived.push('T14 from the geometry'); }
   }
   return out;
 }

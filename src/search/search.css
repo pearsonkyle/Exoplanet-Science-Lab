@@ -75,6 +75,9 @@
 .d-links { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .d-links a { text-decoration: none; }
 .d-links a.btn.primary { color: var(--on); }
+/* a phone: the four actions share one row, each as wide as its share */
+@media (max-width: 640px) { .d-links { display: grid; grid-template-columns: auto 1.6fr auto auto; gap: 6px; } .d-links a.btn { padding-left: 8px; padding-right: 8px; text-align: center; white-space: nowrap; justify-content: center; } }
+@media (max-width: 370px) { .d-links { grid-template-columns: 1fr 1fr; } }
 .s-detail h3 { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin: 18px 0 6px; font-weight: 600; }
 .d-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .d-table td, .d-table th { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--rule); vertical-align: top; text-align: left; }
@@ -141,6 +144,8 @@
 /* a phone: the tool bar as rows that line up, and each value of the drawer with its source under it */
 @media (max-width: 640px) {
   .s-sources { gap: 6px; } .s-src { padding: 4px 9px; gap: 6px; font-size: 12px; }
+  /* a phone: the three catalogues on one row; their tags (NEA, EU, TOI) are the ones the table uses, the names in the intro above */
+  .s-src b { display: none; }
   .s-bar { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
   .s-bar input[type=search] { grid-column: 1 / -1; min-width: 0; }
   .s-bar > .btn { grid-column: span 2; padding-left: 6px; padding-right: 6px; white-space: nowrap; }

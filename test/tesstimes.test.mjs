@@ -8,6 +8,7 @@ import { rng, durationT14, flatten } from '../src/core/lcprep.js';
 import { measureTimes, betaFactor, flagTimes, fitMidTime, fillGeometry, ephemerisOffset, overlapping } from '../src/core/tesstimes.js';
 import { parseEslTess, uniqueTimes, timesCount, readTimingIndex, timingOf, TIMING_SOURCES } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
+import { toiCandidates, addCandidates } from '../tools/tess/toi.mjs';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -67,6 +68,23 @@ function inject(seed, { n = 60, sigma = 0.0025, red = 0, cad = 120 / 86400, edit
   check('fillGeometry: a/R★ from the duration, inverting durationT14 (8 with b = 0.3)', Math.abs(dg.ars - ars) < 0.01 && dg.inc === inc, `${dg.ars.toFixed(4)}; derived ${dg.derived.join(', ')}`);
   const dp = fillGeometry({ per, t14, depth: 0.0121 });
   check('fillGeometry: Rp/R★ from the depth, i from b = 0.5 when nothing else is given; given values kept', Math.abs(dp.rprs - 0.11) < 1e-9 && Math.abs(Math.cos((dp.inc * Math.PI) / 180) * dp.ars - 0.5) < 1e-9 && fillGeometry({ per, t14, rprs: k, ars, inc }).derived.length === 0, dp.derived.join(', '));
+  // no duration in the catalogue: T14 of the geometry, against the closed form for a central transit of the Earth
+  const et = fillGeometry({ per: 365.25, rprs: 0.009168, b: 0 }, { mass: 1, rad: 1 }), eArs = et.ars;
+  const eT14 = (365.25 / Math.PI) * Math.asin((1 + 0.009168) / eArs);
+  check('fillGeometry: T14 from the geometry when the catalogue has none (the Earth, b = 0: 13.1 h); a given T14 kept', Math.abs(et.t14 - eT14) < 1e-9 && Math.abs(et.t14 * 24 - 13.1) < 0.1 && /T14/.test(et.derived.join()) && fillGeometry({ per, t14, rprs: k, inc }).t14 === t14,
+    `${(et.t14 * 24).toFixed(3)} h; derived ${et.derived.join(', ')}`);
+  // the TOI table (tools/tess/toi.mjs): open candidates kept, confirmed, false positives, single transits and a period
+  // already confirmed on the same star left out; a candidate on an archive host joins it
+  {
+    const head = 'TIC ID,TOI,TFOPWG Disposition,Epoch (BJD),Epoch (BJD) err,Period (days),Period (days) err,Duration (hours),Depth (ppm),Stellar Eff Temp (K),Stellar log(g) (cm/s^2),Stellar Metallicity,Stellar Mass (M_Sun),Stellar Radius (R_Sun)';
+    const rows = ['100,500.01,PC,2459000.5,0.001,3.0,0.0001,2.4,10000,5800,4.4,0,1,1', '100,500.02,APC,2459001.5,0.001,7.0,0.0002,3.0,2500,5800,4.4,0,1,1', '200,501.01,CP,2459000.5,0.001,2.0,0.0001,2,5000,5800,4.4,0,1,1',
+      '300,502.01,FP,2459000.5,0.001,2.0,0.0001,2,5000,5800,4.4,0,1,1', '400,503.01,PC,2459000.5,,0,,5,5000,5800,4.4,0,1,1', '600,505.01,PC,2459000.5,0.001,4.0005,0.0001,2,5000,5800,4.4,0,1,1', '600,505.02,,2459000.5,0.001,9.0,0.0001,2,5000,5800,4.4,0,1,1'];
+    const { candidates, left } = toiCandidates(head + '\n' + rows.join('\n') + '\n', new Map([['600', [4.0]]]));
+    const hosts = new Map([['Known-1', { host: 'Known-1', tic: '600', mass: 1, rad: 1, planets: [{ name: 'Known-1 b', per: 4.0 }] }]]), touched = addCandidates(hosts, candidates);
+    const t = hosts.get('TOI-500'), k = hosts.get('Known-1');
+    check('TOIs: open candidates kept (PC, APC, none); KP/CP, FP/FA, no period, and a confirmed period on the same TIC left out; a candidate joins its archive host', candidates.map((c) => c.name).join() === 'TOI-500.01,TOI-500.02,TOI-505.02' && left.confirmed === 1 && left.false_positive === 1 && left.no_ephemeris === 1 && left.same_as_confirmed === 1
+      && t.planets.length === 2 && t.planets[0].candidate && Math.abs(t.planets[0].rprs - 0.1) < 1e-9 && Math.abs(t.planets[0].t14 - 0.1) < 1e-12 && k.planets.map((p) => p.name).join() === 'Known-1 b,TOI-505.02' && touched.size === 2, JSON.stringify(left));
+  }
   let msg = '';
   try { measureTimes(inject(6, { n: 4 }).wins, { ...P, ars: undefined }); } catch (err) { msg = err.message; }
   check('a planet with no a/R★ given to measureTimes: a clear error, not a null dereference', /a\/R★ undefined/.test(msg) && !/reading/.test(msg), msg);

@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { TIMING_SOURCES, timeToBjdTdb, timingKey, parseTimingTable, parseNeaTranmid, uniqueTimes, timesCount, readTimingIndex, timingOf, timingRows } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
+import { compareTimes } from '../tools/tess/compare_times.mjs';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -61,10 +62,15 @@ if (existsSync(new URL('index.json', dir))) {
   const n = raw.planets.reduce((a, p) => a + p[3], 0), nu = raw.planets.reduce((a, p) => a + p[4], 0);
   check('copy: counts per planet add up to the counts per catalogue', raw.sources.reduce((a, s) => a + s.times, 0) === n && raw.sources.reduce((a, s) => a + s.times_unique, 0) === nu, `${raw.planets.length} planets, ${n} times, ${nu} unique`);
   const c = raw.count, ivw = raw.sources.filter((x) => x.id !== 'nea-ps').reduce((a, x) => a + x.times_unique, 0);
-  const perPlanet = raw.planets.reduce((a, p) => a + p[6][0] + p[6][1] + p[6][2], 0);
-  check('copy: transits with an individual time = TESS + Kepler + literature = the catalogues\' unique times (papers\' epochs apart)',
-    c.transits === c.tess + c.kepler + c.literature && c.transits === ivw && perPlanet === c.transits && c.kepler === raw.sources.find((x) => x.id === 'holczer2016').times_unique,
+  const cc = raw.count_candidates || { candidates: 0, transits: 0 }, isC = (p) => p[7] === 1;
+  const perPlanet = raw.planets.filter((p) => !isC(p)).reduce((a, p) => a + p[6][0] + p[6][1] + p[6][2], 0);
+  check('copy: transits with an individual time = TESS + Kepler + literature = the catalogues\' unique times (papers\' epochs apart; TOI candidates counted apart)',
+    c.transits === c.tess + c.kepler + c.literature && c.transits + cc.transits === ivw && perPlanet === c.transits && c.kepler === raw.sources.find((x) => x.id === 'holczer2016').times_unique,
     `${c.transits} transits (TESS ${c.tess}, Kepler ${c.kepler}, literature ${c.literature}); ${c.papers} papers' epochs`);
+  // TESS Objects of Interest: flagged candidates, every time ours (ESL TESS), none a confirmed planet's
+  const cands = ix.planets().filter((e) => e.candidate);
+  check('copy: TOI candidates are flagged, named TOI-n.nn, timed only by the ESL TESS survey, and counted apart (a planet the archive itself names TOI-n.nn, as TOI-216.01, stays confirmed)', cands.length === cc.candidates && cands.every((e) => /^TOI-\d+\.\d\d$/.test(e.name) && Object.keys(e.sources).join() === 'esl-tess') && !cands.some((e) => e.sources['nea-ps']),
+    `${cands.length} candidates, ${cc.transits} transits`);
   // WASP-12 b: the decay of its orbit from the per-transit times
   const w = of('WASP-12 b').filter((r) => r.unique && r.source !== 'nea-ps').sort((a, b) => a.t - b.t), wt = w.map((r) => r.t);
   const { epochs } = assignEpochs(wt, 1.0914203, wt[0]), q = fitEphemeris(epochs, wt, w.map((r) => r.e), 2);
@@ -90,5 +96,14 @@ if (existsSync(new URL('index.json', dir))) {
   check('HAT-P-7 b: TESS late against Kepler by what its published period change predicts', Math.abs(h7.oc - exp) < 2 * Math.hypot(h7.s, sexp), `${h7.oc.toFixed(2)} ± ${h7.s.toFixed(2)} min measured, ${exp.toFixed(2)} ± ${sexp.toFixed(2)} min from Wang et al.'s dP/dt`);
   const h11 = kt('HAT-P-11 b');
   console.log(`note HAT-P-11 b: TESS − Kepler prediction ${h11.oc.toFixed(2)} ± ${h11.s.toFixed(2)} min (${h11.z.toFixed(1)}σ; not explained here, docs/guide/validation.md)`);
+}
+// our TESS times (esl-tess) against the catalogues' times of the same transits, over every planet both hold
+// (tools/tess/compare_times.mjs; the same photons, so the pulls are well under 1: what is checked is no offset and few outliers)
+if (existsSync(new URL('../public/timing/index.json', import.meta.url))) {
+  const cmp = compareTimes(), iw = cmp.ivshina2022, wg = cmp.wang2024;
+  if (iw.transits > 100) check('ESL TESS times against Ivshina & Winn 2022, every transit in both: no offset, median |Δ| under 0.3 min, under 0.5% beyond 5σ', Math.abs(iw.wmean_dt_min) < 3 * iw.wmean_err_min + 0.02 && iw.median_abs_dt_min < 0.3 && iw.pull_beyond5 < 0.005 * iw.transits,
+    `${iw.transits} transits on ${iw.planets} planets: ours − theirs ${iw.wmean_dt_min.toFixed(3)} ± ${iw.wmean_err_min.toFixed(3)} min, median |Δ| ${iw.median_abs_dt_min.toFixed(2)} min, ${iw.pull_beyond5} beyond 5σ; errors ${iw.median_err_ours.toFixed(2)} and ${iw.median_err_theirs.toFixed(2)} min`);
+  if (wg.transits > 100) check('ESL TESS times against Wang et al. 2024, every transit in both: offset under 0.1 min, median |Δ| under 0.7 min, under 0.5% beyond 5σ', Math.abs(wg.wmean_dt_min) < 0.1 && wg.median_abs_dt_min < 0.7 && wg.pull_beyond5 < 0.005 * wg.transits,
+    `${wg.transits} transits on ${wg.planets} planets: ours − theirs ${wg.wmean_dt_min.toFixed(3)} ± ${wg.wmean_err_min.toFixed(3)} min, median |Δ| ${wg.median_abs_dt_min.toFixed(2)} min, ${wg.pull_beyond5} beyond 5σ; errors ${wg.median_err_ours.toFixed(2)} and ${wg.median_err_theirs.toFixed(2)} min; offset planets ${wg.planets_offset.map((x) => x.name).join(', ')}`);
 }
 process.exit(ok ? 0 : 1);

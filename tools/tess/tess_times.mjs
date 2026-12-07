@@ -4,6 +4,10 @@
 //   node tools/tess/tess_times.mjs --hosts WASP-12            # every transiting planet of the host
 //   node tools/tess/tess_times.mjs --all                      # every host with a planet at per-transit SNR >= 7
 //                                                             # (data-src/tess/inventory.json, tools/tess/mast_inventory.mjs)
+//   node tools/tess/tess_times.mjs --every                    # every host with a TESS light curve: the planets too faint
+//                                                             # to time one transit get their windows and shape, times flagged
+//   node tools/tess/tess_times.mjs --toi                      # the open TESS Objects of Interest (tools/tess/toi.mjs; ExoFOP's
+//                                                             # table cached in data-src/tess/toi/toi.csv), on their hosts
 //   options: --keep-raw (keep the downloaded light curves in data-src/tess/lc/), --offline (use them; no MAST),
 //            --redo (measure planets that already have data-src/tess/out/<planet>.json again; by default they are skipped),
 //            --shard k/n (this process takes every n-th host from the k-th, k = 0 ... n-1: run n of them side by side),
@@ -28,6 +32,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { mastInvoke, tessFileClass } from './mast.mjs';
+import { toiCandidates, addCandidates, TOI_URL } from './toi.mjs';
 import { partFromLcFits, prepareParts } from '../../src/photometry/prep.js';
 import { lightCurveFromFits } from '../../src/core/lcfits.js';
 import { measureTimes, fillGeometry, ephemerisOffset, overlapping } from '../../src/core/tesstimes.js';
@@ -37,7 +42,7 @@ import { LD_TABLE_COMPACT } from '../../src/data/ld_table.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = join(REPO, 'data-src/tess'), OUT = join(SRC, 'out'), LC = join(SRC, 'lc');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
-const OFFLINE = process.argv.includes('--offline'), KEEP = process.argv.includes('--keep-raw') || OFFLINE, ALL = process.argv.includes('--all'), REDO = process.argv.includes('--redo') || !ALL;
+const OFFLINE = process.argv.includes('--offline'), KEEP = process.argv.includes('--keep-raw') || OFFLINE, EVERY = process.argv.includes('--every'), TOI = process.argv.includes('--toi'), ALL = process.argv.includes('--all') || EVERY, REDO = process.argv.includes('--redo') || !(ALL || TOI);
 const list = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : null);
 const WANT_PL = list(arg('--planets')), WANT_HOST = list(arg('--hosts'));
 const SHARD = arg('--shard') ? arg('--shard').split('/').map(Number) : null, CSV_ONLY = process.argv.includes('--csv');
@@ -61,12 +66,22 @@ for (const r of nea.rows) {
   const ecc = col(r, 'pl_orbeccen'), w = col(r, 'pl_orblper'), b = col(r, 'pl_imppar');
   // the geometry the archive gives, completed where it is empty (src/core/tesstimes.js fillGeometry)
   const H = byHost.get(host), dep = col(r, 'pl_trandep');
-  const g = fillGeometry({ per, t14: col(r, 'pl_trandur') / 24, rprs: col(r, 'pl_ratror'), ars: col(r, 'pl_ratdor'), inc: col(r, 'pl_orbincl'), b, depth: dep > 0 ? dep / 100 : null }, { mass: H.mass, rad: H.rad });
-  H.planets.push({ name, per, tmid, ephErr, t14: col(r, 'pl_trandur') / 24, rprs: g.rprs, ars: g.ars, inc: g.inc, derived: g.derived, ecc: ecc > 0 && Number.isFinite(w) ? ecc : 0, omega: ecc > 0 && Number.isFinite(w) ? w : 90 });
+  const g = fillGeometry({ per, t14: col(r, 'pl_trandur') / 24, rprs: col(r, 'pl_ratror'), ars: col(r, 'pl_ratdor'), inc: col(r, 'pl_orbincl'), b, depth: dep > 0 ? dep / 100 : null, ecc: ecc > 0 && Number.isFinite(w) ? ecc : 0, omega: Number.isFinite(w) ? w : 90 }, { mass: H.mass, rad: H.rad });
+  H.planets.push({ name, per, tmid, ephErr, t14: g.t14, rprs: g.rprs, ars: g.ars, inc: g.inc, derived: g.derived, ecc: ecc > 0 && Number.isFinite(w) ? ecc : 0, omega: ecc > 0 && Number.isFinite(w) ? w : 90 });
 }
-const timeable = ALL ? new Set(JSON.parse(readFileSync(join(SRC, 'inventory.json'), 'utf8')).hosts.filter((h) => h.timeable > 0).map((h) => h.host)) : null;
+// the TESS Objects of Interest: open candidates joined to their hosts (tools/tess/toi.mjs)
+let toiHosts = null;
+if (TOI) {
+  const f = join(SRC, 'toi/toi.csv'); mkdirSync(join(SRC, 'toi'), { recursive: true });
+  if (!existsSync(f) || process.argv.includes('--toi-refresh')) { const r = await fetch(TOI_URL, { headers: UA }); if (!r.ok) throw new Error(`ExoFOP: HTTP ${r.status}`); put(f, await r.text()); }
+  const confirmed = new Map(); for (const h of byHost.values()) if (h.tic) confirmed.set(h.tic, h.planets.map((p) => p.per));
+  const { candidates, left } = toiCandidates(readFileSync(f, 'utf8'), confirmed);
+  toiHosts = addCandidates(byHost, candidates);
+  console.log(`TOIs: ${candidates.length} open candidates on ${toiHosts.size} hosts; left out ${Object.entries(left).map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`).join(', ')}`);
+}
+const timeable = ALL ? new Set(JSON.parse(readFileSync(join(SRC, 'inventory.json'), 'utf8')).hosts.filter((h) => (EVERY ? h.lc && Object.keys(h.lc).length : h.timeable > 0)).map((h) => h.host)) : null;
 const outFile = (name) => join(OUT, `${name.replace(/[^\w.-]+/g, '_')}.json`);
-const hosts = [...byHost.values()].filter((h) => (ALL && timeable.has(h.host)) || (WANT_HOST && WANT_HOST.includes(h.host)) || (WANT_PL && h.planets.some((p) => WANT_PL.includes(p.name))))
+const hosts = [...byHost.values()].filter((h) => (ALL && timeable.has(h.host)) || (TOI && !WANT_HOST && !WANT_PL && toiHosts.has(h.host)) || (WANT_HOST && WANT_HOST.includes(h.host)) || (WANT_PL && h.planets.some((p) => WANT_PL.includes(p.name))))
   .filter((h) => REDO || h.planets.some((p) => !existsSync(outFile(p.name))));
 if (SHARD) hosts.splice(0, hosts.length, ...hosts.filter((h, i) => i % SHARD[1] === SHARD[0]));
 if (!hosts.length && !CSV_ONLY) { console.error('no host found (--planets "WASP-12 b" or --hosts WASP-12)'); process.exit(1); }
@@ -169,7 +184,8 @@ async function oneHost(h) {
     const good = M.rows.filter((r) => !r.bad.length), med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
     const product = {
       format: 'esl-tess-times', version: VERSION, built: new Date().toISOString().slice(0, 10), planet: p.name, host: h.host, tic: Number(h.tic),
-      ephemeris: { per: p.per, tmid: p.tmid, shift_min: s6((p.shift || 0) * 1440), source: 'NASA Exoplanet Archive snapshot (eph_* else pl_*), public/catalog-table/nea.json; tmid moved by shift_min when the transits were found elsewhere (ephemerisOffset)' },
+      ...(p.candidate ? { candidate: true, disposition: p.disposition } : {}),
+      ephemeris: { per: p.per, tmid: p.tmid, shift_min: s6((p.shift || 0) * 1440), source: (p.candidate ? 'ExoFOP TOI table (Epoch (BJD), Period (days)), data-src/tess/toi/toi.csv' : 'NASA Exoplanet Archive snapshot (eph_* else pl_*), public/catalog-table/nea.json') + '; tmid moved by shift_min when the transits were found elsewhere (ephemerisOffset)' },
       geometry_derived: p.derived || [],
       method: 'src/core/tesstimes.js measureTimes; preparation src/photometry/prep.js prepareParts (quality default, biweight 3 T14, windows ±3 T14)',
       ld_prior: { law: 'quadratic', u: ld.map(s6), sigma: 0.1, table: 'src/data/ld_table.js TESS (approx.)' },

@@ -89,7 +89,9 @@ export function buildTimingTab(el, app) {
       const rm = h('button', { class: 'chip small', title: 'Remove this time', 'aria-label': 'Remove time ' + r.t, onclick: () => setRows(T.rows.filter((x) => x !== r)) }, '✕');
       // the source on screen (catalogue and data; the paper and any note in its title): a tooltip alone is out of reach on
       // a touch screen and for a screen reader
-      const src = withSrc ? h('td', { class: 'tsrc', title: r.src || '' }, r.src ? r.src.split(': ')[0] : '—') : null;
+      // (the catalogue on one line; its data kind, "· literature", only where there is room)
+      const lab = r.src ? r.src.split(': ')[0] : '—', cut = lab.indexOf(' · ');
+      const src = withSrc ? h('td', { class: 'tsrc', title: r.src || '' }, cut > 0 ? [lab.slice(0, cut), h('span', { class: 'tkind' }, lab.slice(cut))] : lab) : null;
       tb.append(h('tr', { title: r.src || '' }, h('td', {}, sol ? String(sol.epochs[i]) : '—'), h('td', {}, r.t.toFixed(5)), h('td', {}, (r.e * 1440).toFixed(2)), h('td', {}, oc === null ? '—' : (oc >= 0 ? '+' : '−') + Math.abs(oc).toFixed(2)), src, h('td', {}, rm)));
     });
     // a long list scrolls in its own box (header kept), so the ephemeris and the O − C plot stay near the top of the tab
@@ -218,7 +220,7 @@ function publishedBlock(app, T, setRows, fail) {
       const flagged = rows.filter((r) => r.flag).length;
       const add = rows.map(({ t, e: err, src, flag }) => ({ t, e: err, epoch: null, src: flag ? `${src} (${flag})` : src }));
       setRows(append ? [...T.rows, ...add.filter((r) => !T.rows.some((x) => Math.abs(x.t - r.t) < 1e-7))] : add, '');
-      app.flash(`${rows.length} published times of ${e.name} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
+      app.flash(`${rows.length} ${e.candidate ? 'times' : 'published times'} of ${e.name}${e.candidate ? ', a TESS Object of Interest (a candidate, not a confirmed planet)' : ''} (${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')})` + (all.length > rows.length ? `; ${all.length - rows.length} left out (the same transit in a better-ranked catalogue${papers.checked ? '' : ', or a paper\'s reference epoch'})` : '') + (flagged ? `; ${flagged} with a note on their time system or quality (hover a row)` : ''));
     } catch (err) { fail('Could not read the published times: ' + err.message); out.textContent = ''; }
   };
   // the ESL TESS survey's own windows of this planet (src/core/tessproducts.js): fetched from the data repository and

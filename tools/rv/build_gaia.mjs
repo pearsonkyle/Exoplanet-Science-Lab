@@ -3,6 +3,8 @@
 // velocities only through DataLink, so the page cannot ask it; this copy is how the page uses them.
 //
 //   node tools/rv/build_gaia.mjs fetch     # ids (TAP), then epochs (DataLink, 20 sources a call) into data-src/gaia-rv/
+//   node tools/rv/build_gaia.mjs fetch --bulk   # epochs from the bulk files instead (tools/rv/gaia_bulk.mjs): the
+//                                               # same rows (checked on 51 Peg and tau Boo), used while DataLink is down
 //   node tools/rv/build_gaia.mjs           # the bundle from what was fetched
 //
 // Stars: the NASA Exoplanet Archive's hosts with a Gaia DR3 id (data-src/gaia-rv/hosts.csv: pscomppars hostname,
@@ -18,12 +20,13 @@
 //     used as given (checked against the formula in test/rvbundle.test.mjs).
 //   epochs: kept when rv_invalid_reason == 0 (Blomme et al. Table 1); the others are rejected (their times kept, so
 //     no other copy of them comes back). Double-lined epochs (rvs_epoch_parameters_double) are not used.
-import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeBundle } from './bundle.mjs';
 import { parseCSV } from '../../src/core/rvsources.js';
 import { tcbToTdb } from '../../src/core/timescale.js';
+import { BULK, readFileList, regionOf, epochsFromFile } from './gaia_bulk.mjs';
 
 const ROOT = fileURLToPath(new URL('../../data-src/', import.meta.url)), SRC = join(ROOT, 'gaia-rv');
 const TAP = 'https://gea.esac.esa.int/tap-server/tap/sync', DATALINK = 'https://gea.esac.esa.int/data-server/data';
@@ -57,7 +60,7 @@ function starList() {
   return out;
 }
 
-export async function fetchAll({ maxMinutes = Infinity } = {}) {
+export async function fetchAll({ maxMinutes = Infinity, bulk = false } = {}) {
   const deadline = Date.now() + maxMinutes * 60e3;
   mkdirSync(join(SRC, 'epoch'), { recursive: true });
   const stars = starList(), allIds = [...stars.keys()], idf = join(SRC, 'ids.csv');
@@ -76,6 +79,7 @@ export async function fetchAll({ maxMinutes = Infinity } = {}) {
   const askedF = join(SRC, 'asked.txt'), asked = new Set(existsSync(askedF) ? readFileSync(askedF, 'utf8').split(/\s+/).filter(Boolean) : []);
   for (const f of readdirSync(join(SRC, 'epoch')).filter((x) => x.endsWith('.csv'))) for (const id of parseEpochs(readFileSync(join(SRC, 'epoch', f), 'utf8')).keys()) asked.add(id);
   const todo = [...new Set(map.map((r) => r[1]))].filter((id) => !asked.has(id));
+  if (bulk) return fetchBulk(todo, askedF, deadline);
   let k = readdirSync(join(SRC, 'epoch')).length;
   for (let i = 0; i < todo.length; i += BATCH, k++) {
     if (Date.now() > deadline) { console.log(`epochs: time budget spent, ${todo.length - i} sources left for the next run`); break; }
@@ -84,6 +88,29 @@ export async function fetchAll({ maxMinutes = Infinity } = {}) {
     writeFileSync(join(SRC, 'epoch', `b${String(k).padStart(4, '0')}.csv`), txt); appendFileSync(askedF, batch.join('\n') + '\n');
     console.log(`epochs: ${Math.min(i + BATCH, todo.length)}/${todo.length} sources`); await sleep(2000);
   }
+}
+
+/** The epochs of `todo` (DR4 source ids) from the bulk repository, one CSV per file read (epoch/bulk-<region>-<n>.csv). */
+async function fetchBulk(todo, askedF, deadline, parallel = 4) {
+  const regions = readFileList(await (await fetch(BULK + '_data_file_sizes.txt')).text()), by = new Map();
+  for (const id of todo) { const r = regionOf(regions, id); if (!r) { console.log(`bulk: no region for ${id}`); continue; } if (!by.has(r)) by.set(r, []); by.get(r).push(id); }
+  // a file read is never read again (its CSV is there, even when none of our sources had an epoch in it): that is
+  // what makes a run resumable, so asked.txt is not used here
+  const files = [...by].flatMap(([r, ids]) => regions.get(r).map((f, n) => ({ out: join(SRC, 'epoch', `bulk-${r}-${n}.csv`), f, ids }))).filter((x) => !existsSync(x.out));
+  const stats = { bytes: 0 }, t0 = Date.now(); let done = 0, rows = 0, next = 0, over = false;
+  console.log(`bulk: ${files.length} files to read for ${todo.length} sources, ${parallel} at a time`);
+  const worker = async () => {
+    while (next < files.length) {
+      if (Date.now() > deadline) { over = true; return; }
+      const { out, f, ids } = files[next++];
+      let x = null;
+      for (let k = 0; ; k++) { try { x = await epochsFromFile(f, new Set(ids), stats); break; } catch (e) { if (k >= 4) throw e; await sleep(10000 * (k + 1)); } }
+      writeFileSync(out + '.part', x.csv); renameSync(out + '.part', out); rows += x.rows; done++;
+      if (done % 20 === 0 || done === files.length) console.log(`bulk: ${done}/${files.length} files, ${rows} epochs, ${(stats.bytes / 1e9).toFixed(2)} GB fetched, ${((Date.now() - t0) / 60e3).toFixed(1)} min`);
+    }
+  };
+  await Promise.all(Array.from({ length: parallel }, worker));
+  if (over) console.log(`bulk: time budget spent, ${files.length - done} files left for the next run`);
 }
 
 /** One DataLink CSV (several sources) -> Map source_id -> { t, v, e, rejectedT, raw: [{ err, raw }] }. */
@@ -119,4 +146,4 @@ export function build({ quiet = false } = {}) {
   return res;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) { if (process.argv[2] === 'fetch') { const i = process.argv.indexOf('--max-minutes'); await fetchAll({ maxMinutes: i > 0 ? Number(process.argv[i + 1]) : Infinity }); } else build(); }
+if (import.meta.url === `file://${process.argv[1]}`) { if (process.argv[2] === 'fetch') { const i = process.argv.indexOf('--max-minutes'); await fetchAll({ maxMinutes: i > 0 ? Number(process.argv[i + 1]) : Infinity, bulk: process.argv.includes('--bulk') }); } else build(); }

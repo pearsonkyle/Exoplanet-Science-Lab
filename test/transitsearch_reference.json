@@ -1,0 +1,18 @@
+{
+ "source": "astropy.timeseries.BoxLeastSquares 6.0.1, objective snr, 200000 log-spaced periods 1-13 d, durations 1.5-3.5 h",
+ "sigma": 0.0009964062551031335,
+ "n": 18720,
+ "best": {
+  "period": 3.7005334423029446,
+  "duration": 0.10312500000000001,
+  "t0": 1.2984375000000001,
+  "depth": 0.0009799061957464301,
+  "depth_err": 4.4356581027834224e-05,
+  "depth_snr": 22.09156280849348,
+  "transits": 7
+ },
+ "at_truth": {
+  "depth": 0.0009789703509206493,
+  "depth_err": 4.4109657515903385e-05
+ }
+}

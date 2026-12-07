@@ -63,7 +63,7 @@ export function matchHosts(hosts, stars, { radius = 10 } = {}) {
 export const nameKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_.']/g, '');
 
 /**
- * Read a tally file: { built, sources, rvOf(host) -> { [sourceId]: { n, first, last, star } } | null,
+ * Read a tally file: { built, sources, rvOf(host) -> { [sourceId]: { n, first, last, star, d? } } | null,
  * spectraOf(planet) -> { transmission, emission, other, points, instruments, papers } | null, timesOf(planet) -> { unique
  * (transits with an individual time, each once), listed, by: { catalogue: n }, first, last, tess, kepler, literature,
  * papers (reference epochs of papers on transits with no other time) } | null, hosts, planets }.
@@ -71,7 +71,7 @@ export const nameKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_.']/g
 export function readTally(t) {
   if (!t || t.format !== TALLY_FORMAT) throw new Error('not an archive tally file');
   const src = t.sources.map((s) => s.id), H = new Map(), P = new Map();
-  for (const [name, rv] of t.hosts) H.set(nameKey(name), { name, rv: Object.fromEntries(rv.map(([k, n, first, last, star]) => [src[k], { n, first, last, star }])) });
+  for (const [name, rv] of t.hosts) H.set(nameKey(name), { name, rv: Object.fromEntries(rv.map(([k, n, first, last, star, d]) => [src[k], { n, first, last, star, ...(Number.isFinite(d) ? { d } : {}) }])) });
   for (const [name, host, sp, tt] of t.planets) P.set(nameKey(name), { name, host, spectra: sp ? { transmission: sp[0], emission: sp[1], other: sp[2], points: sp[3], instruments: sp[4], papers: sp[5] } : null,
     times: tt ? { unique: tt[0], listed: tt[1], by: Object.fromEntries(tt[2].map(([k, n]) => [src[k].replace(/^times:/, ''), n])), first: tt[3], last: tt[4],
       ...(tt[5] ? { tess: tt[5][0], kepler: tt[5][1], literature: tt[5][2], papers: tt[5][3] } : {}) } : null });
@@ -95,8 +95,10 @@ export function rvSummary(rv, families) {
   if (!rv) return { archives: 0, listed: 0, distinct: 0, span_days: 0 };
   const byFam = new Map(); let listed = 0, mixed = 0, t0 = Infinity, t1 = -Infinity;
   for (const [id, r] of Object.entries(rv)) {
-    listed += r.n; const f = families[id] || id;
-    if (f === '*') mixed = Math.max(mixed, r.n); else byFam.set(f, Math.max(byFam.get(f) || 0, r.n));
+    // d: the distinct velocities of an archive that lists the same exposures in several sets (DACE: a pipeline and the
+    // papers), when the tally knows them; otherwise all it lists
+    listed += r.n; const f = families[id] || id, d = Number.isFinite(r.d) ? r.d : r.n;
+    if (f === '*') mixed = Math.max(mixed, d); else byFam.set(f, Math.max(byFam.get(f) || 0, d));
     if (Number.isFinite(r.first)) t0 = Math.min(t0, r.first); if (Number.isFinite(r.last)) t1 = Math.max(t1, r.last);
   }
   const fam = [...byFam.values()].reduce((a, b) => a + b, 0);

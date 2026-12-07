@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "c4c8d2d07e4325e9",
+ "sourceHash": "6fd7f74961fe7f9f",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1719227,
-   "sha256": "c55e7f2a740aa18ba6ab05c0ac84c04352d77429808016c73ad9713f894a5c3c"
+   "bytes": 1754703,
+   "sha256": "3616ba6e5366294b9e56d7f09d8a3b27f1fd12e57f76c870be33039b6f641bbb"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -117,6 +117,7 @@
   "src/core/timescale.js",
   "src/core/timesources.js",
   "src/core/transit.js",
+  "src/core/transitsearch.js",
   "src/core/transmission.js",
   "src/core/worlds.js",
   "src/core/xp.js",
@@ -1311,10 +1312,13 @@
   ],
   "tesstimes": [
    "betaFactor",
+   "ephemerisOffset",
+   "fillGeometry",
    "fitMidTime",
    "fitShape",
    "flagTimes",
-   "measureTimes"
+   "measureTimes",
+   "overlapping"
   ],
   "timeformat": [
    "DISPLAY_SCALES",
@@ -1378,6 +1382,26 @@
    "hOf",
    "makeTransit",
    "transitModel"
+  ],
+  "transitsearch": [
+   "aRstar",
+   "betaFrom",
+   "boxSpectrum",
+   "centralDuration",
+   "finishSpectrum",
+   "fitAt",
+   "maskSignal",
+   "noiseModel",
+   "prepareSearch",
+   "refine",
+   "resolveAlias",
+   "seasons",
+   "spectrumOptions",
+   "spectrumRanges",
+   "template",
+   "transitSearch",
+   "transitSearchAsync",
+   "vet"
   ],
   "transmission": [
    "absorbingArea",

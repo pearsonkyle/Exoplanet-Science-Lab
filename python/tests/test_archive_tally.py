@@ -17,8 +17,8 @@ def test_gj436b_by_any_spelling():
     b = esl.archive_holdings(["GJ 436"], site=str(PUBLIC))   # by its host
     assert len(a) == 1 and a[0]["planet"] == "GJ 436 b" and a == b
     r = a[0]
-    # the Analyze page's search counts 667 distinct exposures; the tally's floor sits just under it
-    assert 600 <= r["rv_distinct"] <= 667 < r["rv_listed"] and r["rv_archives"] >= 5 and sum(r["rv"].values()) == r["rv_listed"]
+    # the Analyze page's search counts 808 distinct exposures (2026-12-07, with DACE and Gaia DR4); the tally's floor sits under it
+    assert 600 <= r["rv_distinct"] <= 808 < r["rv_listed"] and r["rv_archives"] >= 5 and sum(r["rv"].values()) == r["rv_listed"]
     assert r["spectra"] >= 5 and r["transmission"] + r["emission"] <= r["spectra"]
 
 
