@@ -1,0 +1,70 @@
+// The transit search for scripts (src/core/searchapi.js), shared by the MCP tools transit_search and
+// transit_characterize, Python's esl.transit_search and the Photometry page: preparation (trend out, transits kept),
+// the depth measured again with the transits masked from the trend, the JSON it returns, the verdicts, the choice of
+// TESS light curves on MAST and a FITS file read from base64 (as Python hands it over).
+import { readFileSync } from 'node:fs';
+import { prepareForSearch, searchLightCurve, characterizeSignal, signalSummary, thinSpectrum, pickLightCurves, mastRequests, base64Bytes, tessPartFromFits, searchWindow } from '../src/core/searchapi.js';
+import { centralDuration, characterize } from '../src/core/transitsearch.js';
+import { synth } from './transitsearch_data.mjs';
+
+let ok = true;
+const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
+const S = [[0, 27], [27.5, 54]], P1 = { per: 4.31, t0: 1.9, depth: 1200e-6, dur: centralDuration(4.31) * 0.9 };
+
+// ---- preparation: a stellar trend out, the transit kept ----
+{
+  const { t, f } = synth({ seed: 51, sectors: S, planets: [P1] }), trended = Float64Array.from(f, (v, i) => 1000 * v * (1 + 0.004 * Math.sin(t[i] / 1.3)));
+  const flat = characterize(t, f, { per: P1.per, t0: P1.t0, dur: P1.dur }), r = characterizeSignal({ t, f: trended }, { period: P1.per, t0: P1.t0 });
+  check('prepare: a 0.4% stellar trend (8-d period) on flux of any scale is taken out; the depth found with the transits masked from the trend is within 6% of the depth in the light curve without a trend',
+    Math.abs(r.signal.depth_ppm / (flat.depth * 1e6) - 1) < 0.06, `${r.signal.depth_ppm} ppm against ${(flat.depth * 1e6).toFixed(1)} (injected 1200 ppm, template fit); window ${r.window_days} d`);
+  // a 2% eclipse is a dip, not an outlier; a 2% spike is
+  const T = Float64Array.from({ length: 20000 }, (_, i) => i * (2 / 1440)), F = Float64Array.from(T, (x) => 1 + (Math.abs(x - 10) < 0.05 ? -0.02 : 0) + (Math.abs(x - 15) < 0.003 ? 0.02 : 0));
+  const L = prepareForSearch([{ t: T, f: F }], { window: 0.75 }), at = (x) => L.t.findIndex((y) => Math.abs(y - x) < 1e-6);
+  check('prepare: upward outliers clipped, dips kept (a 2% eclipse is not clipped, a 2% spike is)', at(10) >= 0 && at(15) < 0, `${L.parts[0].clipped} clipped`);
+}
+
+// ---- the search: two planets matched to their known ephemerides; JSON ----
+{
+  const P2 = { per: 9.12, t0: 3.3, depth: 1800e-6, dur: centralDuration(9.12) * 0.9 };
+  const { t, f } = synth({ seed: 52, sectors: S, planets: [P1, P2] });
+  const r = searchLightCurve({ t, f }, { known: [{ name: 'X b', period: 4.31, t0: 1.9 }, { name: 'X c', period: 9.12, t0: 3.3, duration_hours: P2.dur * 24 }] });
+  const txt = JSON.stringify(r), back = JSON.parse(txt);
+  check('search: both planets found, each matched to its known ephemeris, both planet candidates; the known ones refitted there',
+    r.found.length === 2 && r.found.every((s) => s.known && s.verdict === 'planet candidate') && new Set(r.found.map((s) => s.known.name)).size === 2 && r.known.every((k) => k.snr > 10),
+    r.found.map((s) => `${s.known && s.known.name}: P ${s.period} SNR ${s.snr} ${s.depth_ppm} ppm (${s.verdict})`).join('; ') + `; ${(r.ms / 1000).toFixed(1)} s`);
+  check('search: the result is plain JSON (no typed arrays, no NaN), with a thinned spectrum and a fold per signal', back.found.length === 2 && !/NaN|Infinity/.test(txt) && Array.isArray(back.spectrum.periods) && back.spectrum.periods.length <= 1500 && back.folds.length === 2 && back.folds[0].transit.hours.length > 20,
+    `${(txt.length / 1024).toFixed(0)} kB; spectrum ${back.spectrum.periods.length} of ${r.trial_periods} periods`);
+  const th = thinSpectrum({ periods: Float64Array.from({ length: 10000 }, (_, i) => 1 + i / 1000), snr: Float64Array.from({ length: 10000 }, (_, i) => (i === 4321 ? 50 : 1)), sde: new Float64Array(10000) }, 500);
+  check('thinSpectrum: at most n points, the highest in each bin (a one-period peak survives)', th.periods.length <= 500 && th.snr.includes(50), `${th.periods.length} points`);
+}
+
+// ---- verdicts ----
+{
+  const D = centralDuration(5.6) * 0.8, { t, f } = synth({ seed: 81, sectors: S, planets: [{ per: 5.6, t0: 1, depth: 3000e-6, dur: D }, { per: 5.6, t0: 3.8, depth: 1800e-6, dur: D }] });
+  const r = searchLightCurve({ t, f }, { max_planets: 1, flatten: false }), s = r.found[0];
+  const one = signalSummary({ per: 3, t0: 0, dur: 0.1, depth: 1e-3, err: 1e-4, snr: 10, snr_robust: 1, beta: 1, transits: 2, flags: ['single event: one transit carries 98% of the SNR²'], per_transit: [] });
+  check('verdicts: an eclipsing binary found at half its period is \'eclipsing binary?\' with the odd/even reason; a single event is \'single event\'', s && s.verdict === 'eclipsing binary?' && s.reasons.some((x) => /odd\/even/.test(x)) && one.verdict === 'single event',
+    `${s && s.verdict} (${s && s.reasons[0]})`);
+}
+
+// ---- TESS light curves on MAST: the requests, the choice of one per sector; a FITS file from base64 ----
+{
+  const rows = [
+    { productFilename: 'tess2019006130736-s0007-0000000259377017-0131-s_lc.fits', dataURI: 'mast:TESS/a', size: 2e6 },
+    { productFilename: 'hlsp_qlp_tess_ffi_s0007-0000000259377017_tess_v01_llc.fits', dataURI: 'mast:HLSP/b', size: 1e5 },
+    { productFilename: 'hlsp_qlp_tess_ffi_s0034-0000000259377017_tess_v01_llc.fits', dataURI: 'mast:HLSP/c', size: 1e5 },
+    { productFilename: 'hlsp_tess-spoc_tess_phot_0000000259377017-s0034_tess_v1_lc.fits', dataURI: 'mast:HLSP/d', size: 3e5 },
+    { productFilename: 'tess2019006130736-s0007-0000000259377017-0131-s_tp.fits', dataURI: 'mast:TESS/e', size: 9e7 },
+  ];
+  const p = pickLightCurves(rows), q = pickLightCurves(rows, { sectors: [34] });
+  check('MAST: one light curve per sector, SPOC 2 min over QLP and TESS-SPOC over QLP; pixel files left out; sectors chosen; the TIC id without its prefix',
+    p.length === 2 && p[0].author === 'SPOC' && p[1].author === 'TESS-SPOC' && q.length === 1 && q[0].sector === 34 && mastRequests.observations('TIC 259377017').params.filters[0].values[0] === '259377017',
+    p.map((x) => `S${x.sector} ${x.author} ${x.cadence} s`).join(', '));
+  const buf = readFileSync(new URL('./data/lc_tess_small.fits', import.meta.url)), b64 = buf.toString('base64');
+  const same = base64Bytes(b64), eq = same.length === buf.length && same.every((v, i) => v === buf[i]);
+  const part = await tessPartFromFits(b64, 'tess2019198215352-s0014-0000000025155310-0150-s_lc.fits');
+  check('base64 decoded as Node decodes it; a TESS light-curve FITS read from base64 (as Python hands it over): BJD_TDB times, flux, the sector', eq && part.t.length > 100 && part.t[0] > 2458000 && part.sector === 14 && part.author === 'SPOC',
+    `${part.t.length} points from ${part.t[0].toFixed(3)}, sector ${part.sector} ${part.author}`);
+  check('searchWindow: three times the longest transit searched for, 0.5 to 1.5 d', searchWindow(30, 1) <= 1.5 && searchWindow(1, 1) === 0.5 && Math.abs(searchWindow(30, 1) - 3 * centralDuration(30)) < 1e-12 && searchWindow(100, 1) === searchWindow(30, 1), `${searchWindow(30, 1).toFixed(3)} d at 30 d (and beyond), 0.5 d at 1 d`);
+}
+process.exit(ok ? 0 : 1);

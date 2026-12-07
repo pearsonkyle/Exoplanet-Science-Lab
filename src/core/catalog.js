@@ -120,6 +120,39 @@ export async function lookupHost(index, name, fetchJson) {
   return { ...expandHost(shard, rec), planet: r.planet, snapshot: index.date };
 }
 
+/**
+ * A system of the Exoplanet Encyclopaedia (exoplanet.eu) as catalogue rows, for a planet or host the NASA archive's
+ * snapshot does not have: records are src/core/sources/eu.js's (records(json).records). The name is matched to a
+ * planet's name or other names, then to a star's name or other names. Each planet becomes one row in the archive's
+ * columns (errors as err1 / err2, limits flagged), with "exoplanet.eu" as its reference, so systemFromRows chooses and
+ * checks the values as it does for the archive (a/R* and Rp/R* derived from the semi-major axis and radii).
+ * Returns { host, planet (the named one, or null), planets, system: { ra, dec, sy_dist, sy_vmag, sy_jmag, sy_kmag }, rows }
+ * or null.
+ */
+const EU_COLS = { per: 'pl_orbper', tmid: 'pl_tranmid', a: 'pl_orbsmax', inc: 'pl_orbincl', b: 'pl_imppar', ecc: 'pl_orbeccen', omega: 'pl_orblper', K: 'pl_rvamp', rp: 'pl_radj', teq: 'pl_eqt', teff: 'st_teff', rstar: 'st_rad', mstar: 'st_mass', feh: 'st_met' };
+export function encyclopaediaRows(records, name) {
+  const k = normalizeName(name);
+  if (!k || !records || !records.length) return null;
+  const named = records.find((r) => normalizeName(r.name) === k) || records.find((r) => (r.aliases || []).some((a) => normalizeName(a) === k));
+  const hostRec = named || records.find((r) => normalizeName(r.host) === k || (r.hostAliases || []).some((a) => normalizeName(a) === k));
+  if (!hostRec) return null;
+  const host = hostRec.host || hostRec.name;
+  const members = hostRec.host ? records.filter((r) => r.host === host) : [hostRec];
+  const rows = members.map((r) => {
+    const o = { pl_name: r.name, hostname: host, pl_ref: 'exoplanet.eu', pl_refurl: 'https://exoplanet.eu/catalog/?q=' + encodeURIComponent(r.name), st_ref: 'exoplanet.eu', st_refurl: '',
+      pl_pubdate: String((r.info && r.info.updated) || '').slice(0, 7), default_flag: 1, tran_flag: r.v.transit ? 1 : 0, rv_flag: fin(r.v.K) ? 1 : 0, lim: {} };
+    o.pl_letter = / ([a-z])$/.test(r.name) ? r.name.slice(-1) : '';
+    const put = (col, f) => { if (fin(r.v[f])) { o[col] = r.v[f]; const e = r.e && r.e[f]; if (e) { o[col + 'err1'] = e[1]; o[col + 'err2'] = -e[0]; } } else if (r.lim && r.lim[f]) { o[col] = r.lim[f].value; o.lim[col] = true; } };
+    for (const [f, col] of Object.entries(EU_COLS)) put(col, f);
+    // a true mass, else M sin i
+    put(r.v.massKind === 'Msini' ? 'pl_msinij' : 'pl_bmassj', 'mass');
+    return o;
+  });
+  const v = hostRec.v, system = {};
+  for (const [c, f] of [['ra', 'ra'], ['dec', 'dec'], ['sy_dist', 'dist'], ['sy_vmag', 'vmag'], ['sy_jmag', 'jmag'], ['sy_kmag', 'kmag']]) if (fin(v[f])) system[c] = v[f];
+  return { host, planet: named ? named.name : null, planets: members.map((r) => r.name), system, rows };
+}
+
 // ------------------------------------------------------------------------------------------------ physics
 
 const KEPLER_K = C.GMsun * C.day * C.day / (4 * Math.PI * Math.PI);          // a^3 = KEPLER_K * M[Msun] * P[d]^2, in m^3
@@ -655,7 +688,14 @@ export function systemFromRows(rows, opts = {}) {
     const year = Math.max(...rs.map((r) => pubYear(r.pl_pubdate)).filter(fin), -Infinity);
     return { label, url: rs[0].st_refurl || '', q, completeness: c / tot, checks, fails, warns, oks, usedBy, year };
   });
-  if (!cands.length) return { host: rows[0].hostname, star: null, planets: solo.map((s) => ({ ...s, priors: suggestPriors(s.values) })) };
+  if (!cands.length) {
+    // no row names a stellar reference (directly imaged companions, some young stars): whatever stellar values the
+    // planets' own solutions carry, marked as such; the session builders fill the rest with defaults
+    const values = {}, first = solo.find(Boolean);
+    if (first) for (const k of STAR_KEYS) if (first.values[k] && fin(first.values[k].value)) values[k] = { ...first.values[k] };
+    const star = { reference: null, url: '', values, checks: [], how: `no stellar reference in the archive for ${rows[0].hostname}: ${Object.keys(values).length ? 'the stellar values of the planet\'s solution' : 'no stellar values; defaults are used'}`, alternatives: [] };
+    return { host: rows[0].hostname, star, planets: solo.map((s) => ({ ...s, priors: suggestPriors(s.values) })) };
+  }
   const ys = cands.map((c) => c.year).filter(fin), y0 = Math.min(...ys), y1 = Math.max(...ys);
   for (const c of cands) c.score = 100 * c.completeness - 25 * c.fails - 8 * c.warns + 1.5 * c.oks + 10 * c.usedBy / names.length + (y1 > y0 && fin(c.year) ? 3 * (c.year - y0) / (y1 - y0) : 0);
   cands.sort((a, b) => b.score - a.score);

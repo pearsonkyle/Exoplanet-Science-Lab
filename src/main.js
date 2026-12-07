@@ -45,7 +45,8 @@ import { saveExperiment, listExperiments, getExperiment, deleteExperiment } from
 import { EXAMPLES } from './ui/examples.js';
 import { parseTimings } from './core/ephemeris.js';
 import { expandSpectral, bandTable } from './core/ldspec.js';
-import { initIntro, provenanceTable, checkList, sessionFromCatalog, sessionFromTOI, parseTOIName } from './ui/intro.js';
+import { initIntro, provenanceTable, checkList, sessionFromCatalog, sessionFromTOI, sessionFromEncyclopaedia, parseTOIName } from './ui/intro.js';
+import EU_SOURCE from './core/sources/eu.js';
 import TOI_SOURCE from './core/sources/toi.js';
 import { loadIndex, lookupHost, systemFromRows } from './core/catalog.js';
 import { createFallbackViz } from './viz/fallback2d.js';
@@ -657,7 +658,8 @@ function applySession(sess) {
   const first = sess.planets[0].letter, sfxOf = (letter) => (letter === first ? '' : letter);
   const scoped = (key) => key;   // session keys already use "name@letter", with the first planet unscoped
   S.preset = 'session'; S.name = sess.name; S.star = { ...sess.star }; S.ldLaw = sess.ldLaw; S.band = sess.band || S.band;
-  S.planets = sess.planets.map((p) => ({ sfx: sfxOf(p.letter), letter: p.letter })); S.pl = ''; S.kepler = !!sess.kepler; S.phase = sess.phase ? { ...sess.phase } : null;
+  // alias: a TOI's own name (TOI-319.01), for the published times
+  S.planets = sess.planets.map((p) => ({ sfx: sfxOf(p.letter), letter: p.letter, ...(p.alias ? { alias: p.alias } : {}) })); S.pl = ''; S.kepler = !!sess.kepler; S.phase = sess.phase ? { ...sess.phase } : null;
   // one time reference for everything: the light curve's, or the day of the earliest date in the session
   const dates = [...sess.rv.map((d) => d.t[0]), ...sess.timing.map((r) => r.t), ...sess.planets.map((p) => p.values.tmid)].filter((x) => x > 1e5);
   const tRef = sess.lc ? sess.lc.tRef || 0 : Number.isFinite(sess.tRefHint) && sess.tRefHint > 0 ? sess.tRefHint : dates.length ? Math.floor(sess.rv.length ? Math.min(...sess.rv.map((d) => d.t[0])) : sess.planets[0].values.tmid) : 0;
@@ -746,7 +748,9 @@ async function catalogSession(name, kinds) {
   if (!L || !L.rows || !L.rows.length) {
     // not a known planet: a TESS candidate (TOI-1234.01) from the TOI snapshot, clearly labelled as one
     if (parseTOIName(name)) { const sess = await toiSession(name); if (sess) return sess; throw new Error(`${name} is not in the TOI snapshot`); }
-    throw new Error(`${name} is not in the catalog snapshot`);
+    // a planet only the Exoplanet Encyclopaedia lists (archive_holdings and the Search page count them)
+    const eu = await euSession(name, kinds); if (eu) return eu;
+    throw new Error(`${name} is in neither the NASA archive's catalog snapshot nor the Exoplanet Encyclopaedia's`);
   }
   // keep only the named planet when one was asked for
   const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
@@ -772,6 +776,14 @@ async function hostPosition() {
     return { ra: S.star.ra, dec: S.star.dec };
   } catch { return null; }
 }
+/** A planet of the Exoplanet Encyclopaedia's snapshot (src/ui/intro.js sessionFromEncyclopaedia), or null. */
+let euRecords = null;
+async function euSession(name, kinds) {
+  if (!euRecords) { const j = await siteJson(new URL(EU_SOURCE.file, ROOT), 'The Exoplanet Encyclopaedia snapshot'); euRecords = { ...EU_SOURCE.records(j), date: j.date }; }
+  return sessionFromEncyclopaedia(euRecords.records, name, euRecords.date, kinds);
+}
+/** A TOI or an Encyclopaedia planet, for the start page when the catalogue does not have the name. */
+async function otherSession(name, kinds) { return parseTOIName(name) ? toiSession(name) : euSession(name, kinds); }
 /** A TOI as a candidate system (src/ui/intro.js sessionFromTOI), from the TOI snapshot that Plan and Observe read. */
 let toiRecords = null;
 async function toiSession(name) {
@@ -797,7 +809,7 @@ function exportSession(withResult = true) {
     name: S.name, title: S.title || planetLabel(), notes: S.note || '',
     star: { ...S.star },
     limb_darkening: { law: S.ldLaw, mode: S.ldMode, band: S.band, band_custom: [...S.bandCustom], coefficients: LD_LAWS[S.ldLaw].names.map((_, i) => S.values['ld' + i]) },
-    planets: S.planets.map((p) => { const prm = {}, pq = usesSqrtE(p.sfx) ? planetValues(S.values, p.sfx) : null; for (const f of PLANET_FIELDS) { const v = pq && (f === 'ecc' || f === 'omega') ? pq[f] : S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = f === 'tmid' ? v + tRef : v; } for (const f of MOON_FIELDS) { const v = S.values[moonKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } if (hasPhase(p.sfx)) for (const f of PHASE_FIELDS) { const v = S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } return { letter: p.letter, parameters: prm }; }),
+    planets: S.planets.map((p) => { const prm = {}, pq = usesSqrtE(p.sfx) ? planetValues(S.values, p.sfx) : null; for (const f of PLANET_FIELDS) { const v = pq && (f === 'ecc' || f === 'omega') ? pq[f] : S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = f === 'tmid' ? v + tRef : v; } for (const f of MOON_FIELDS) { const v = S.values[moonKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } if (hasPhase(p.sfx)) for (const f of PHASE_FIELDS) { const v = S.values[planetKey(f, p.sfx)]; if (Number.isFinite(v)) prm[f] = v; } return { letter: p.letter, ...(p.alias ? { alias: p.alias } : {}), parameters: prm }; }),
     ...(S.phase ? { phase: phaseSpec() } : {}), ...(S.nbody ? { nbody: { ...S.nbody, epoch: S.nbody.epoch + tRef } } : {}),
     kepler: S.kepler, time_reference: tRef,
     data: {
@@ -843,7 +855,7 @@ function importSession(doc, { title } = {}) {
   const ui = doc.ui || {}, fit = doc.fit, first = doc.planets[0].letter;
   applySession({
     name: doc.name, title: title || doc.title || doc.name, star: { ...doc.star }, ldLaw: ld.law === 'squareroot' ? 'sqrt' : ld.law || 'quadratic', ld: ld.coefficients || null, band: ld.band,
-    planets: doc.planets.map((p) => ({ letter: p.letter, values: { ...p.parameters } })), kepler: !!doc.kepler, phase: doc.phase || null, nbody: doc.nbody || null, lc, exptimeMin: L ? L.exposure_min : undefined,
+    planets: doc.planets.map((p) => ({ letter: p.letter, ...(p.alias ? { alias: p.alias } : {}), values: { ...p.parameters } })), kepler: !!doc.kepler, phase: doc.phase || null, nbody: doc.nbody || null, lc, exptimeMin: L ? L.exposure_min : undefined,
     rv: (doc.data.radial_velocity || []).map((r) => ({ name: r.name, t: Float64Array.from(r.time), v: Float64Array.from(r.velocity), e: Float64Array.from(r.velocity_err), ...(r.source ? { source: { ...r.source } } : {}) })),
     timing: (doc.data.timing || []).map((r) => ({ t: r.time, e: r.err, kind: r.kind, planet: r.planet || first, src: r.source })), timingOrder: ui.timing_order,
     extra: { ...(fit.fixed || {}) }, use: fit.use, free: fit.free.map((f) => f.key), priors: { ...(fit.priors || {}), ...Object.fromEntries(fit.free.map((f) => [f.key, f.prior])) },
@@ -1377,9 +1389,9 @@ function buildSystemTab() {
     const src = S.sources, pl = src.planets.find((x) => x.letter === (S.planets.find((q) => q.sfx === S.pl) || {}).letter) || src.planets[0];
     const bad = pl.checks.filter((c) => c.status !== 'ok').length;
     el.append(h('details', { class: 'sources' }, h('summary', {}, `Parameter sources · ${pl.reference.label}` + (bad ? ` · ${bad} check${bad > 1 ? 's' : ''} to look at` : ' · checks pass')),
-      h('p', { class: 'note' }, `NASA Exoplanet Archive snapshot of ${src.snapshot}. These were the starting values; the sliders and fits have moved on from them.`),
+      h('p', { class: 'note' }, `${src.catalogue === 'exoplanet.eu' ? 'Exoplanet Encyclopaedia (exoplanet.eu)' : 'NASA Exoplanet Archive'} snapshot of ${src.snapshot}. These were the starting values; the sliders and fits have moved on from them.`),
       provenanceTable(h, pl.values, ['per', 'tmid', 'rprs', 'ars', 'inc', 'ecc', 'omega', 'mplanet', 'K', 't14', 'b']), checkList(h, pl.checks),
-      provenanceTable(h, src.star.values, ['teff', 'logg', 'feh', 'rstar', 'mstar'])));
+      provenanceTable(h, (src.star || {}).values || {}, ['teff', 'logg', 'feh', 'rstar', 'mstar'])));
   }
 
   const lawSel = h('select', { 'aria-label': 'Limb darkening law', onchange: (e) => changeLaw(e.target.value) }, Object.entries(LD_LAWS).map(([k, v]) => h('option', { value: k, selected: k === S.ldLaw }, v.label)));
@@ -1774,7 +1786,9 @@ function loadText(text, name, msgEl) {
     S.exptimeMin = p.meta.exptimeMin || cadenceMin(p);   // no exposure in the file: assume the cadence
     if (p.meta.priors && Object.keys(p.meta.priors).some((k) => k.startsWith('ld'))) S.ldLaw = 'nonlinear';
     resetPriors(activeParams(S.ldLaw, true).map((x) => x.key));
-    S.t = S.values.tmid; S.planets = [{ sfx: '', letter: 'b' }]; S.pl = ''; S.use = { ...S.use, lc: true }; S.view = 'lc'; buildPanels(); refresh(true);
+    // the first planet stays (with its TOI name, unless the file names another planet)
+    const alias = !p.meta.planet && S.planets[0] && S.planets[0].alias;
+    S.t = S.values.tmid; S.planets = [{ sfx: '', letter: 'b', ...(alias ? { alias } : {}) }]; S.pl = ''; S.use = { ...S.use, lc: true }; S.view = 'lc'; buildPanels(); refresh(true);
   } catch (err) { if (msgEl) { msgEl.textContent = err.message; msgEl.style.color = 'var(--bad)'; } else throw err; }
 }
 
@@ -2075,7 +2089,7 @@ function buildTiming() { timingRedraw = buildTimingTab($('#tab-timing'), { S, h,
   siteJson: (path) => siteJson(new URL(path, ROOT), 'The published mid-transit times'),
   external: (url, as) => fetchOr(url, { what: 'the ESL data repository (GitHub)', as: as === 'json' ? 'json' : 'arrayBuffer', timeout: 60000 }),
   loadLightCurve: (text, name) => { S.parseOpts = { time: 'auto', flux: 'auto' }; loadText(text, name, null); },
-  names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [`${S.name} ${p.letter}`, S.name, planetLabel()]; } });
+  names: () => { const p = S.planets.find((x) => x.sfx === S.pl) || S.planets[0]; return [...(p.alias ? [p.alias] : []), `${S.name} ${p.letter}`, S.name, planetLabel()]; } });
   buildDynamics($('#tab-timing'), dynamicsApp());
   undoButtons();
 }
@@ -2823,7 +2837,7 @@ async function init() {
   if (!window.__esl.project) window.__esl.project = projectHandle();
   lcPlot.onScrub = (t) => { S.t = t; S.playing = false; $('#play').textContent = '▶'; };
   setupLCToolbar(); setupResizer();
-  const intro = initIntro({ h, examples: EXAMPLES, loadExample, applySession, fetchCatalog,
+  const intro = initIntro({ h, examples: EXAMPLES, loadExample, applySession, fetchCatalog, otherSession,
     // the first time the start page is left, offer the walk through the page
     onClose: () => { let done = true; try { done = !!localStorage.getItem('esl.tour.done'); } catch { /* storage unavailable */ } if (!done && !new URLSearchParams(location.search).has('skipintro')) setTimeout(runTour, 400); }, listSaved: listExperiments, openSaved, deleteSaved: deleteExperiment,
     importFile: async (file) => { importSession(JSON.parse(await file.text())); flash('Session loaded'); } });

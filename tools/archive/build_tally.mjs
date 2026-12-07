@@ -59,8 +59,18 @@ function catalogue() {
   const [iN, iS, iR, iD, iSA] = ['name', 'star_name', 'ra', 'dec', 'star_alternate_names'].map(c);
   for (const r of eu.rows) {
     const pn = r[iN], sn = r[iS]; if (!pn || have.has(nameKey(pn))) continue;
+    // an entry named as an archive host ("Kepler-1751", "Luhman 16 A": the encyclopaedia lists the companion or the
+    // brown dwarf under the system's name) is that system, which the archive already lists
+    { const k = byKey.get(nameKey(pn)); if (k !== undefined && hosts[k].from === 'nea') continue; }
+    // the planet of a companion star the archive names "X B b" where the encyclopaedia writes "X b" (TOI-7394 b)
+    { const m = /^(.*\S)\s+([b-z])$/.exec(pn); if (m && have.has(nameKey(`${m[1]} B ${m[2]}`))) continue; }
     // a host the archive has under the same name, or one of the encyclopaedia's alternate names for it
     let hi = byKey.get(nameKey(sn)); if (hi === undefined && r[iSA]) for (const a of String(r[iSA]).split(',')) { hi = byKey.get(nameKey(a)); if (hi !== undefined) break; }
+    // the same planet under the encyclopaedia's name for a star the archive names without the component (55 Cnc Ab is
+    // the archive's 55 Cnc b; TOI-1203 Ab is TOI-1203 b): the archive's planet, not a second one
+    if (hi === undefined) { const k = byKey.get(nameKey(String(sn || '').replace(/\s+A$/, ''))); if (k !== undefined) hi = k; }
+    const letter = (String(pn).match(/\s*A?([b-z])$/) || [])[1];
+    if (hi !== undefined && letter && have.has(nameKey(`${hosts[hi].name} ${letter}`))) continue;
     if (hi === undefined && sn) { hi = hosts.length; hosts.push({ name: sn, ra: Number(r[iR]), dec: Number(r[iD]), epoch: 2000, from: 'eu' }); byKey.set(nameKey(sn), hi); }
     planets.push({ name: pn, host: hi === undefined ? null : hosts[hi].name, from: 'eu' }); have.add(nameKey(pn));
   }

@@ -25,18 +25,9 @@ export async function mastInvoke(service, params, { pagesize = 50000, tries = 5 
   return out;
 }
 
-/** The TESS light-curve products we use, by file name: { author, kind: 'lc' | 'tp' | 'dv' | 'txt', cadence: seconds, sector } or null. */
-export function tessFileClass(name) {
-  let m;
-  if ((m = name.match(/^tess\d+-s(\d{4})-\d{16}-\d{4}-(s|a_fast)[_-](lc|tp)\.fits$/))) return { author: 'SPOC', kind: m[3], cadence: m[2] === 'a_fast' ? 20 : 120, sector: +m[1] };
-  if ((m = name.match(/^tess\d+-s(\d{4})-s(\d{4})-\d{16}-.*_dv[tmrs]\.(fits|pdf|xml)$/))) return { author: 'SPOC', kind: 'dv', cadence: 120, sector: +m[1] };
-  if ((m = name.match(/^hlsp_tess-spoc_tess_phot_\d{16}-s(\d{4})_tess_v\d+_(lc|tp)\.fits$/))) { const s = +m[1]; return { author: 'TESS-SPOC', kind: m[2], cadence: s <= 26 ? 1800 : s <= 55 ? 600 : 200, sector: s }; }
-  if ((m = name.match(/^hlsp_qlp_tess_ffi_s(\d{4})-\d{16}_tess_v\d+_llc\.(fits|txt)$/))) { const s = +m[1]; return { author: 'QLP', kind: m[2] === 'fits' ? 'lc' : 'txt', cadence: s <= 26 ? 1800 : s <= 55 ? 600 : 200, sector: s }; }
-  return null;
-}
-
-// ---- a host's TESS light curves, one per sector (the ranking of tools/tess/tess_times.mjs) ----
-export const lcRank = (p) => (p.author === 'SPOC' && p.cadence === 120 ? 0 : p.author === 'SPOC' ? 1 : p.author === 'TESS-SPOC' ? 2 : 3);
+// the file classes and the preference are the core's (src/core/searchapi.js), shared with the MCP server and Python
+export { tessFileClass, lcRank } from '../../src/core/searchapi.js';
+import { tessFileClass, lcRank } from '../../src/core/searchapi.js';
 /** MAST's light curves of a TIC id: one per sector, SPOC 2 min > SPOC 20 s > TESS-SPOC > QLP. [{ sector, author, cadence, name, uri, bytes }] */
 export async function hostLightCurves(tic) {
   const obs = await mastInvoke('Mast.Caom.Filtered', { columns: 'obsid,obs_id,provenance_name,sequence_number', filters: [

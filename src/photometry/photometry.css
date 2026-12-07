@@ -115,6 +115,17 @@ table.kv tr[title] th { text-decoration: underline dotted var(--faint); text-und
 .ptab td.mid { color: var(--ok); }
 .verdict { margin: 4px 0 6px; padding-left: 18px; font-size: 12.5px; line-height: 1.45; }
 .verdict li + li { margin-top: 3px; }
+/* the transit search (searchcard.js) */
+.sverdict { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11.5px; white-space: nowrap; border: 1px solid currentColor; }
+.sverdict.ok { color: var(--ok); } .sverdict.err { color: var(--bad); } .sverdict.warn { color: var(--warn); }
+#searchTable td.bad { color: var(--bad); font-weight: 600; }
+#searchTable td { white-space: nowrap; }
+ul.flags { margin: 6px 0; padding-left: 18px; }
+ul.flags li { overflow-wrap: anywhere; }
+.foldgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px; margin-top: 8px; }
+.foldcell { min-width: 0; }
+.foldcell canvas { display: block; width: 100%; }
+.foldcell .btn { margin-top: 4px; }
 .hdr { max-height: min(50vh, 460px); overflow: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
 .hdr td { white-space: pre-wrap; }
 .side input[type=search] { width: 100%; }

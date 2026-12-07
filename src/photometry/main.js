@@ -756,7 +756,7 @@ function renderResults() {
   P.redraw = draw; draw();
   if (P.gp) $('gpNote').textContent = gpText(P.gp);
 }
-window.addEventListener('resize', () => { if (P.live && !$('live').hidden) drawLive(); if (P.redraw && !$('res').hidden) P.redraw(); });
+window.addEventListener('resize', () => { if (P.live && !$('live').hidden) drawLive(); if (P.redraw && !$('res').hidden) P.redraw(); if (P.mode === 'series' && !$('series').hidden && P.series.search && (P.series.search.res || P.series.search.vet)) series.search.redraw(); });
 
 const gpText = (g) => (g.kind === 'regress'
   ? `decorrelation against ${[...g.names, ...(g.kernel ? [`kernel regression on ${(g.spec.kernel.features || []).join(', ')} (${g.kernel} neighbours)`] : [])].join(', ')}: rms ${(1e6 * g.rmsBefore).toFixed(0)} → ${(1e6 * g.rmsAfter).toFixed(0)} ppm per point${Number.isFinite(g.hourAfter) ? `, ${(1e6 * g.hourBefore).toFixed(0)} → ${(1e6 * g.hourAfter).toFixed(0)} ppm in 1-hour bins` : ''}, ${g.n} points${g.dropped.length ? '; not used: ' + g.dropped.map((d) => `${d.name} (${d.why})`).join(', ') : ''}; ${g.ms.toFixed(0)} ms. A preview: the analyzer fits these together with the transit.`
@@ -1185,6 +1185,15 @@ const HATP32 = { stars: [[424, 286], [465, 183], [512, 263]], planet: { per: 2.1
         const o = {}; if (a.window !== undefined) o.window = String(a.window) === 'auto' ? 'auto' : parseFloat(a.window) > 0 ? parseFloat(a.window) : 'auto'; if (a.pad) o.pad = a.pad; if (a.clip_sigma) o.clipSigma = a.clip_sigma; if (a.trim_minutes !== undefined) o.trimMinutes = a.trim_minutes; if (a.bin_seconds !== undefined) o.binTo = a.bin_seconds; if (a.half_width) o.durations = a.half_width;
         series.render(); await series.prepare(o);
         return { ...series.state(), next: 'photometry_send_to_analyze hands the transit windows (or with which "all" the whole flattened curve) to the analyzer.' };
+      } },
+    { name: 'photometry_transit_search', description: 'Search the loaded light curves (several sectors) for transiting planets, as the page\'s "Search for transits": each sector flattened, a box search over periods and durations, each signal measured with its transits masked from the trend; every signal vetted for an eclipsing binary (odd and even transits fitted apart: depths and mid-times in σ; a secondary eclipse at any phase) and matched to the planets and TOIs of the star (looked up first when none are listed). With vet=true the planets and TOIs are also vetted at their own ephemerides. The same code as the MCP tool transit_search.',
+      parameters: obj({ pmin: N('Shortest period [d] (default 0.5).'), pmax: N('Longest period [d] (default half the span, at most 100).'), max_planets: N('Signals at most (default 5).'), snr_min: N('Signal-to-noise threshold (default 7.1).'), vet: { type: 'boolean', description: 'Also vet each listed planet and TOI at its own ephemeris.' } }),
+      async run(a = {}) {
+        if (P.mode !== 'series') throw new Error('load light curves first (photometry_load_archive or photometry_load_files)');
+        if (!series.S.planets.length) await series.lookup().catch(() => {});
+        const R = series.search.R; for (const k of ['pmin', 'pmax', 'max_planets', 'snr_min']) if (a[k] > 0) R.opts[k] = a[k];
+        series.render(); await series.search.search(); if (a.vet && series.S.planets.length) await series.search.vet();
+        return { ...series.search.state(), next: 'A planet candidate can be added to the planets (photometry_prepare with its period and mid-transit time) and its transits prepared for fitting.' };
       } },
     { name: 'photometry_send_to_analyze', core: true, description: 'Hand the reduced light curve to the analyzer and go there (the exposure time and the target name travel with it). After photometry_prepare: the transit windows (default) or the whole flattened light curve. The request continues on the analyze page, where the light curve is already loaded.', parameters: obj({ which: T('After photometry_prepare: the transit windows or all points.', { enum: ['windows', 'all'] }) }),
       run(a = {}) {

@@ -58,6 +58,11 @@ check('timingRows: unique times only, labelled by catalogue', timingRows(un).len
 const dir = new URL('../public/timing/', import.meta.url);
 if (existsSync(new URL('index.json', dir))) {
   const raw = JSON.parse(readFileSync(new URL('index.json', dir), 'utf8')), ix = readTimingIndex(raw);
+  { // issue #38: the ESL TESS product of a planet the survey measured under its TOI name, and the catalogue's period
+    const hd = ix.find('HD 31221 b'), w12 = ix.find('WASP-12 b');
+    check('timing index: a planet\'s ESL TESS product under another of its names (HD 31221 b is TOI-4597.01), under its own (WASP-12 b); the catalogue\'s period', hd && hd.tessProduct === 'TOI-4597.01' && hd.oddEven && w12.tessProduct === 'WASP-12 b' && Math.abs(w12.per - 1.0914) < 1e-3,
+      hd ? `HD 31221 b: ${hd.tessProduct}, odd/even ${hd.oddEven && hd.oddEven.depth_sigma}σ; WASP-12 b P ${w12.per}` : 'not in the index');
+  }
   const of = (name) => { const e = ix.find(name); return e ? timingOf(raw, JSON.parse(readFileSync(new URL(`s${e.shard}.json`, dir), 'utf8')), e.name) : []; };
   const n = raw.planets.reduce((a, p) => a + p[3], 0), nu = raw.planets.reduce((a, p) => a + p[4], 0);
   check('copy: counts per planet add up to the counts per catalogue', raw.sources.reduce((a, s) => a + s.times, 0) === n && raw.sources.reduce((a, s) => a + s.times_unique, 0) === nu, `${raw.planets.length} planets, ${n} times, ${nu} unique`);

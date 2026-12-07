@@ -11,13 +11,15 @@
 //      beta of its residuals (red noise; Pont et al. 2006, Winn et al. 2008);
 //   3. the windows shifted by a quadratic ephemeris through the measured times and the shape fitted again (a
 //      decaying orbit does not smear it), then step 2 once more;
-//   4. flags: partial coverage, a nearby planet's transit, low signal, a posterior at the edge of its grid, and
+//   4. flags: partial coverage, a nearby planet's transit, low signal (Δχ² under 30, or a detection under 3σ with the
+//      errors scaled as the time's), a posterior at the edge of its grid, and
 //      times more than 5 sigma from an ephemeris through the others.
 // Times stay in the system of the input (BJD_TDB for TESS: TIME + BJDREFI + BJDREFF). No DOM, no network.
 import { buildProblem } from './model.js';
 import { nelderMead } from './gp.js';
 import { fitEphemeris } from './ephemeris.js';
 import { durationT14 } from './lcprep.js';
+import { transitSnr } from './tessproducts.js';
 
 const fin = Number.isFinite;
 const TREF = 2457000;   // times inside the fit are relative to this (the TESS reference), for the model's arithmetic
@@ -141,17 +143,20 @@ export function fitMidTime(win, shape, opts = {}) {
 
 /**
  * Flags of the measured times. rows: [{ epoch, tc, e, coverage, before, after, overlaps, dchi2, edge }]. A row is 'bad'
- * (left out of the timing source, kept in the product) when its signal is low, its posterior reaches the grid's end, or
+ * (left out of the timing source, kept in the product) when its signal is low (Δχ² under minDchi2 against a straight
+ * line, or under minSnr σ once the errors are scaled to a reduced χ² of one and by β: tessproducts.transitSnr), its posterior reaches the grid's end, or
  * it lies more than `clip` sigma from a quadratic ephemeris through the others (iterated); 'partial' and 'overlap' are
  * kept with their flag.
  */
-export function flagTimes(rows, { t14, cadence, clip = 5, minDchi2 = 30 } = {}) {
+export function flagTimes(rows, { t14, cadence, clip = 5, minDchi2 = 30, minSnr = 3 } = {}) {
   for (const r of rows) {
     const f = [];
     const cad = r.exptime || cadence; if (r.coverage < 0.75 || r.before * cad < 0.5 * t14 || r.after * cad < 0.5 * t14) f.push('partial transit');
     if (r.overlaps && r.overlaps.length) f.push(`overlaps ${r.overlaps.join(', ')}`);
     r.flags = f; r.bad = [];
     if (!(r.dchi2 >= minDchi2)) r.bad.push('low signal');
+    // the same Δχ² with the window's errors scaled as its time's are (reduced χ², red-noise β): under 3σ the dip may be noise
+    else if (r.chi2r !== undefined && transitSnr(r) < minSnr) r.bad.push(`detection under ${minSnr}σ`);
     if (r.edge) r.bad.push('posterior at the grid edge');
     if (!(r.e > 0) || r.e > t14 / 4) r.bad.push('uncertainty over T14/4');
   }

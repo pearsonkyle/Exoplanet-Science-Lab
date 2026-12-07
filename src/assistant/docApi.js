@@ -17,7 +17,8 @@ import { arsFromKepler } from '../core/rv.js';
 import { deriveSystem } from '../core/derive.js';
 import { FORMAT, FORMAT_VERSION, validateSession, valuesFromSession, planetValuesOf, runSession, specFromSession } from '../core/session.js';
 import { buildProblem } from '../core/model.js';
-import { loadIndex, lookupHost, systemFromRows } from '../core/catalog.js';
+import { loadIndex, lookupHost, systemFromRows, encyclopaediaRows } from '../core/catalog.js';
+import EU_SOURCE from '../core/sources/eu.js';
 import { lcBlock, isPlanetExtra } from './ops.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -62,7 +63,7 @@ export function blankSession(name = 'New system') {
  *   store             { save(doc, name) -> meta, list() -> [meta], get(id) -> doc|null, delete(id) } for save/open
  */
 export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
-  let doc = session ? clone(validateSession(session)) : blankSession(), running = false, stopFlag = false, catalog = null;
+  let doc = session ? clone(validateSession(session)) : blankSession(), running = false, stopFlag = false, catalog = null, euRecords = null;
   const UNDO = [], REDO = [];
   const push = () => { UNDO.push(JSON.stringify(doc)); if (UNDO.length > 30) UNDO.shift(); REDO.length = 0; };
   const tRef = () => doc.time_reference || 0;
@@ -169,7 +170,18 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
       if (!fetchJson) throw new Error('the catalogue is not available here');
       if (!catalog) catalog = await loadIndex(fetchJson);
       const L = await lookupHost(catalog, name, fetchJson);
-      if (!L || !L.rows || !L.rows.length) throw new Error(`${name} is not in the catalog snapshot`);
+      if (!L || !L.rows || !L.rows.length) {
+        // a planet only the Exoplanet Encyclopaedia lists (archive_holdings counts them): its rows in the archive's columns
+        if (fetchText && !euRecords) { try { const j = JSON.parse(await fetchText(EU_SOURCE.file)); euRecords = { ...EU_SOURCE.records(j), date: j.date }; } catch { euRecords = { records: [], date: null }; } }
+        const E = euRecords && encyclopaediaRows(euRecords.records, name);
+        if (!E) throw new Error(`${name} is in neither the NASA archive's catalog snapshot nor the Exoplanet Encyclopaedia's`);
+        const sys = systemFromRows(E.planet ? E.rows.filter((r) => r.pl_name === E.planet) : E.rows, { use: kinds.length === 1 ? kinds[0] : 'all' });
+        push(); doc = fromCatalogSystem(sys, kinds, euRecords.date);
+        for (const [k, c] of [['ra', 'ra'], ['dec', 'dec']]) if (Number.isFinite(E.system[c])) doc.star[k] = E.system[c];
+        doc.sources.catalogue = 'exoplanet.eu';
+        doc.notes = `Parameters for ${E.planet || sys.host} from the Exoplanet Encyclopaedia (exoplanet.eu) snapshot of ${euRecords.date}: the NASA Exoplanet Archive's snapshot does not list it. One value per quantity without its paper; Rp/R* and a/R* follow from its radii and semi-major axis.${sys.planets.some((p) => !(p.values.tmid && Number.isFinite(p.values.tmid.value))) ? ' No mid-transit time is given: find_transit_times sets the published ones.' : ''} No observations are loaded.`;
+        return true;
+      }
       const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
       push(); doc = fromCatalogSystem(systemFromRows(rows, { use: kinds.length === 1 ? kinds[0] : 'all' }), kinds, L.snapshot || catalog.date); return true;
     },

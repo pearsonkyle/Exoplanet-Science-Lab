@@ -326,6 +326,47 @@ the TESS count from 7,723 to 7,955:
   the archive's. ExoClock and Exoplanet Watch are not included yet; when they are, only their ground-based
   (amateur) times, never their TESS reductions (docs/ARCHIVE.md).
 
+### Names across the tools
+
+Every planet the archive tally lists (`archive_holdings`, the Search page) must be one the next tool accepts. Two
+sweeps check this offline (issue #38 and its audit, 2026-12-07):
+
+- `tools/audit/name_sweep.mjs` (7 s; `test/namesweep.test.mjs`) runs the 8,892 tallied planets through the name
+  look-ups. 6,500 resolve in the NASA snapshot and 2,392 only in the Exoplanet Encyclopaedia's, which gives each a
+  position and a session. All 3,219 with individual times reach their times with a period. 1,350 have a TESS survey
+  product, all present in the products index (19 under a TOI name, e.g. HD 31221 b as TOI-4597.01). 4,862 hosts were
+  checked for known transits: 6 transiting planets have no mid-transit time in the snapshot (circumbinary, SWEEPS), so
+  they have no ephemeris to mask. That is noted, not counted as a fault.
+- `mcp/sweep.mjs` (91 s; one planet in 25 in `mcp/test.mjs`) calls the MCP tools themselves on every planet:
+  - `lookup_planet` on all 6,470 catalogue planets;
+  - `archive_holdings` on all 8,892 tallied planets;
+  - `find_transit_times` with `load` on all 8,722 timed planets;
+  - `fit_ephemeris` on one in ten.
+
+  A result with an error, or with NaN, Infinity or undefined in it, counts as a problem.
+
+What they found, now fixed:
+
+- The tally counted 13 Encyclopaedia entries twice: entries named as a NASA host ("Kepler-1751", "Luhman 16 A") and
+  "X b" written for the archive's "X B b" (TOI-7394 b). With the 55 Cnc Ab kind found earlier, the count went from
+  9,992 to 8,892.
+- `lookup_planet` failed on 8 directly imaged planets whose rows name no stellar reference (G 196-3 b, CI Tau c):
+  `systemFromRows` now returns a star with whatever values the planet's solution carries.
+- `find_transit_times` with `load` failed on the 1,706 planets whose only times are papers' reference epochs: it now
+  says so and points to `include_papers`. The Timing tab gave "0 published times" and emptied the list; it now
+  explains, and leaves the list as it was.
+- Where all the times are of one transit (K2-170 c: two papers' epochs of the same transit), `fitEphemeris` says that
+  instead of "are they all the same?".
+- A planet only the Encyclopaedia lists could not be opened. The page (URL, start page), `lookup_planet` and
+  `esl.lookup` now take it from the Encyclopaedia's snapshot (`encyclopaediaRows` in `src/core/catalog.js`: its
+  values in the archive's columns, then the same `systemFromRows`) and say so.
+  - Check against hand values: HD 31221 b has Rp/R★ = 1.32 R_J / 1.55 R☉ = 0.087514 and a/R★ =
+    0.0618 au / 1.55 R☉ = 8.5735, both reproduced.
+  - Every timed, confirmed planet outside the NASA snapshot (29 with more than three transits) is in the
+    Encyclopaedia. Only TOI candidates still get an empty session with the timing catalogue's period.
+
+Browser check: `test/catalog_names_check.py` (desktop and phone; 20 checks).
+
 ### Our own TESS times (ESL TESS survey)
 
 `tools/tess/tess_times.mjs` measures every TESS transit of a planet itself (`src/core/tesstimes.js`; checks in
@@ -387,6 +428,27 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
   316 planets, −0.024 ± 0.009 min, median |Δ| 0.50 min, 3 beyond 5σ, errors 1.01 against 0.55 min. Four planets sit
   off as a whole (mean pull × √n > 5): HAT-P-2 b and XO-3 b against both catalogues (both eccentric, e = 0.52 and 0.28;
   not yet explained), KELT-9 b and WASP-186 b against Wang only.
+- *Quality control* (`tools/tess/vet_products.mjs`, 2026-12-07; checks in `test/tessproducts.test.mjs`, 11 and
+  `test/tesstimes.test.mjs`): a time is now also marked bad when its transit is detected under 3σ, √Δχ² against a flat
+  line with the window's errors scaled as the time's are (by √χ²ᵣ when over one, and by β). 732 times that had passed
+  the earlier cuts were marked (671 of them of TOIs); the comparisons with Ivshina & Winn and Wang et al. above are
+  unchanged (every compared transit is far above 3σ).
+- *Odd/even test of each product* (`productOddEven`): each good window's depth as a factor of the fitted shape and its
+  O − C, by linear least squares with errors scaled by √max(1, χ²ᵣ) and β; odd and even epochs averaged with their
+  errors scaled by the excess scatter between windows (sector-to-sector dilution and spots: without it 2.3% of confirmed
+  planets were flagged); at least two windows of each parity. Simulated: even eclipses 10% shallower flagged at 21.5σ,
+  odd ones 6 min late at 65.7σ; 60 planets rms 1.02 (depths) and 0.91 (times), none flagged. On the survey: 4,221
+  planets tested, 56 flagged (35 by depth, 25 by time): 4 of 1,061 confirmed planets (0.4%) and 52 of 3,160 TOIs
+  (1.6%). Against ExoFOP's comments on the TOIs: of the 52 flagged, 26.9% have a comment naming a binary and 15.4% one
+  naming an odd/even difference, and 32.7% are TFOP's "APC" (ambiguous planet candidate), against 6.7%, 2.5% and 8.8%
+  of the TOIs not flagged. The flag is shown on the Timing tab, by the MCP tools `find_transit_times` and
+  `tess_windows`, and in Python (`TransitTimes.odd_even`, `TessProduct.odd_even()`). Not checked: which of the four
+  confirmed planets flagged are spot-crossing or blending artefacts rather than real differences.
+- *TOI-270 c* (`python/examples/10_search_and_vet.py`): its 31 unique times in the site's copy (the survey's TESS times and the
+  catalogues') do not fit a linear ephemeris (χ²/dof 27.2) and the Lomb-Scargle search of the residuals finds a variation of 12.7 ±
+  3.2 min (false-alarm probability 3 × 10⁻¹⁸). TOI-270 c and d are near the 2:1 resonance (super-period 1/|2/P_d −
+  1/P_c| = 1,097 d), where transit-timing variations are expected; the periodogram's peak (2,403 d) is near the span
+  of the times (2,632 d, a few clusters of sectors), so the period of the variation is not pinned down by them.
 - Not checked: the QLP path against a reference (Gaia-1 b's sectors 6 and 33 are QLP, and its times there pass the
   ephemeris clip with the SPOC ones, but no other reduction of them was compared; QLP's own quality flags are read with lightkurve's TESS
   bitmask); planets whose transits overlap another planet's (the window is divided by the other's model, untested on
@@ -395,19 +457,21 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
 
 ### Transit search (periodogram)
 
-`transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`, no page uses it yet) is a
+`transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`; for scripts and pages
+through `src/core/searchapi.js`: the Photometry page's "Search for transits", the MCP tools `transit_search` and
+`transit_characterize`, Python's `esl.transit_search` and `esl.characterize_transit`) is a
 transit periodogram after github.com/pearsonkyle/Exoplanet-Transit-Periodogram (a limb-darkened template fitted by
 linear least squares, its SNR the statistic), with these parts for real data: per-segment white noise from first
 differences; β(D), the correlated-noise factor on the transit's own time scale (MAD of binned means at four bin
 offsets; Pont et al. 2006, Winn et al. 2008), in every SNR; box scans by cumulative sums over binned folds, durations
 from the period and stellar density; SDE against a running median in log period; refinement with the template;
-vetting (odd/even, depth consistency, one transit carrying over half the SNR², the SNR with the strongest transit
-left out); aliases P/2, P/3, 2P decided by the transits themselves; for seasons years apart, a per-season
+vetting (odd/even, a secondary eclipse, depth consistency, one transit carrying over half the SNR², the SNR with the
+strongest transit left out); aliases P/2, P/3, 2P decided by the transits themselves; for seasons years apart, a per-season
 (incoherent) spectrum, coherent refinement of its peaks, long periods from pairs of single events, and the cycle
 count across the gap (P ± kP²/span) refitted and the alternatives within Δχ² = 9 named. A signal is accepted when
 min(SNR, 1.5 × robust SNR) ≥ 7.1 and, under twice that, SDE ≥ 7.
 
-Checks (`test/transitsearch.test.mjs`, 12; reference `test/make_transitsearch_reference.py`, astropy 6.0.1):
+Checks (`test/transitsearch.test.mjs`, 15; reference `test/make_transitsearch_reference.py`, astropy 6.0.1):
 - *Against astropy's BoxLeastSquares* (one sector, a 1,000 ppm box at 3.7 d, 1,000 ppm white noise, astropy's
   durations): peak at 3.7017 d (astropy 3.7005), depth 942 ppm (980), white-noise SNR 21.3 (22.1); σ from first
   differences 996.8 ppm against the global 996.4; β 1.00 to 1.04 in white noise. The full search: 3.69937 d, T0
@@ -424,6 +488,43 @@ Checks (`test/transitsearch.test.mjs`, 12; reference `test/make_transitsearch_re
   named. Before the mid-time was held at the middle of the data during refinement, two of three such light curves
   ended one cycle off.
 - *Workers*: the spectrum in four frequency ranges, merged, equals the whole (14,283 periods).
+- *Cycle counts with one transit a season*: two transits a season 3,000 d apart settle the count (9.13697 d, no
+  alternative within Δχ² = 9); with one a season the best (8.25844 d) is taken and four others are named and flagged.
+  The refinement maximises the white-noise Δχ², with β scaling only the significance: maximising the β-scaled SNR
+  chose a 1-h template inside WASP-18 b's 2.2-h transit and let the period drift.
+
+**Tests of an eclipsing binary.** Each signal's odd and even transits are fitted apart at period 2P, each with its own
+depth and mid-time (a coarse scan of ±D/2 in steps of D/40, then D/800; the time and its error from a least-squares
+parabola through SNR² within 9 of its peak); a difference over 3σ in depth (a binary found at half its period, two
+unequal eclipses) or in time (eclipses not half an orbit apart: an eccentric binary) makes the verdict
+"eclipsing binary?". Then every phase at least 1.5 durations from the transit is searched for a secondary eclipse
+(steps of D/3); one of min(SNR, 1.5 × robust SNR) ≥ 7.1 deeper than a fifth of the transit is a star (a planet's dayside
+is far fainter than its transit). Other planets' transits are masked first, or they would be read as this one's
+secondary. Checks (in the same file, and `test/searchapi.test.mjs`, 9):
+- Alternating depths of 3,000 and 1,800 ppm (found at half the 5.6-d period): depths differ by 20.9σ (1,771 and 2,998
+  ppm), "an eclipsing binary at 5.5997 d?". Equal eclipses 0.49 of an orbit apart: odd − even −95.5 min, 19.8σ. Equal
+  eclipses 0.40 apart (the search finds the full period): a secondary at phase 0.601, 95% of the transit's depth.
+- A planet with a 300 ppm dayside (4% of its transit): its secondary found at phase 0.494, 213 ppm, SNR 10.6, and
+  reported as the dayside, not a binary.
+- Calibration: 150 simulated planets (SNR 10 to 80), (odd − even)/σ has an rms of 0.98 for depths and 0.95 for
+  times; none flagged. In red noise the time test is conservative (rms 0.54; not tightened).
+- A trend fitted through a transit dips under it: in 1,000 ppm noise a 1,200 ppm transit lost a fifth of its depth to
+  the search's biweight. What is found is therefore measured again with its transits masked from the trend: 1,103 ppm
+  against 1,139 ppm in the same light curve without a trend (template fit), within 6%.
+
+**On real light curves** (each run through the MCP tool and Python's `esl.transit_search` on MAST's SPOC light curves):
+- *TOI-270* (sectors 3 to 5, 44,415 points, 22 s in Python, 23 s on the Photometry page): c 5.66047 d SNR 55.1, d
+  11.38038 d SNR 37.8, b 3.36014 d SNR 15.0, each matched to the catalogue and a planet candidate; odd − even within
+  1.7σ in depth and time for all three, the deepest secondary 173 ± 80 ppm (d). Each vetted at its own ephemeris with
+  the other two masked: within 1.5σ.
+- *WASP-18 b* (sectors 2 and 3): a planet candidate; its secondary eclipse found at phase 0.496, 288 ± 45 ppm, against
+  Shporer et al. 2019's 341 ppm from the same TESS data, 6% of the transit (so a planet's dayside, not a star).
+  Before the refinement change above it was flagged as a binary (the short template's odd/even times).
+- *TOI-2302.01*: odd − even mid-times −14.6 min, 18σ: "eclipsing binary?". *TOI-319.01*: odd − even depths 12.6σ.
+  Both are flagged by the survey's own test below too.
+- Not checked: how many real binaries the tests miss (no labelled sample of TESS binaries was run); grazing binaries
+  with V-shaped eclipses (the template is a planet's: a V shape is not a test here); blends (a binary on a nearby star
+  diluted to a planet's depth passes both tests: centroids and pixel-level tests are not made).
 
 **TOI-270** (three confirmed planets; 7 SPOC sectors over 2,660 d, 137,264 points, β 1.00 to 1.16): found c 5.66049 d
 SNR 83.1, d 11.37969 d SNR 51.5, b 3.36016 d SNR 25.8, nothing else; 50 s on 8 threads (4 iterations of 132,926 trial

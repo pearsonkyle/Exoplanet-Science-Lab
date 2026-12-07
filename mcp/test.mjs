@@ -12,6 +12,8 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { parseLightCurve, parseRV, combineEpochs } from '../src/core/data.js';
 import { FORMAT } from '../src/core/session.js';
 import { toolsFor } from '../src/assistant/toolspec.js';
+import { synth } from '../test/transitsearch_data.mjs';
+import { centralDuration } from '../src/core/transitsearch.js';
 
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const HERE = dirname(fileURLToPath(import.meta.url)), rd = (p) => readFileSync(join(HERE, '../public/examples', p), 'utf8');
@@ -24,6 +26,10 @@ const tessDir = mkdtempSync(join(tmpdir(), 'esl-mcp-tess-'));
   writeFileSync(join(tessDir, 'out/WASP-12_b.json'), JSON.stringify({ format: 'esl-tess-times', version: 'esl-tess 0.1', built: '2026-12-07', planet: 'WASP-12 b', host: 'WASP-12', tic: 86396382, method: 'synthetic', shape: { rprs: 0.117 },
     files: [{ sector: 20, author: 'SPOC', cadence: 120, name: 'x.fits' }], times: [0, 1, 2].map((k) => ({ epoch: k, bjd_tdb: 2458850 + 1.0914 * k, err: 0.0005, sector: 20, bad: k === 2 ? ['low signal'] : [] })),
     windows: [0, 1, 2].map((k) => win(k, 1850 + 1.0914 * k)) }));
+  // HD 31221 b, measured by the survey as TOI-4597.01 (issue #38)
+  writeFileSync(join(tessDir, 'out/TOI-4597.01.json'), JSON.stringify({ format: 'esl-tess-times', version: 'esl-tess 0.1', built: '2026-12-07', planet: 'TOI-4597.01', host: 'TOI-4597', tic: 1, method: 'synthetic', shape: { rprs: 0.05 }, candidate: true,
+    files: [{ sector: 43, author: 'SPOC', cadence: 120, name: 'y.fits' }], times: [0, 1].map((k) => ({ epoch: k, bjd_tdb: 2459476.53 + 4.666 * k, err: 0.003, sector: 43, bad: [] })),
+    windows: [0, 1].map((k) => win(k, 9476.53 + 4.666 * k)) }));
   execFileSync(process.execPath, [join(HERE, '../tools/tess/pack_products.mjs'), '--src', tessDir], { stdio: 'pipe' });
 }
 
@@ -54,7 +60,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 8 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 10 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -145,7 +151,7 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('find_radial_velocities online: 51 Peg from HIRES, HARPS and Lick with every repeated exposure left out (or, offline, the archives say they could not be reached)', !on.isError && (online ? od.sets_written >= 8 && od.points_written > 900 && od.sets.some((s) => s.unique < s.points) : od.sources.filter((s) => s.status === 'error').length >= 5),
     on.isError ? on.text : online ? `${od.sets.length} sets from ${od.sources.filter((s) => s.status === 'found').length} archives; ${od.sets_written} written, ${od.points_written} unique points` : 'offline');
   const bad = await call('find_radial_velocities', { name: 'Not A Star 123' }), bad2 = await call('find_radial_velocities', { ra: 10, dec: 10, sources: ['nope'] });
-  check('an unknown star or archive is refused with a reason', bad.isError && /not in the catalogue/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
+  check('an unknown star or archive is refused with a reason', bad.isError && /catalogue snapshot/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
 }
 { // what the archives hold per planet (public/archive/tally.json, counted monthly)
   const one = await call('archive_holdings', { names: ['gj436b'] }), r = ((one.data || {}).rows || [])[0] || {};
@@ -172,6 +178,39 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
     !w12.isError && wr.transit_times === d.times_written && wr.transit_times === wr.transit_times_tess + wr.transit_times_kepler + wr.transit_times_literature && wr.transit_epochs_papers >= 0,
     w12.isError ? w12.text : `${wr.transit_times} transits: TESS ${wr.transit_times_tess}, Kepler ${wr.transit_times_kepler}, literature ${wr.transit_times_literature}; papers' epochs ${wr.transit_epochs_papers}`);
 }
+{ // issue #38: names the tally gives that the other tools did not know; times of a planet not in the snapshot; a TESS product under a TOI name
+  const hd = await call('archive_holdings', { names: ['HD 31221 b'] }), hr = ((hd.data || {}).rows || [])[0] || {};
+  const tw = await call('tess_windows', { name: 'HD 31221 b' }), td = tw.data || {};
+  check('tess_windows finds a product the survey holds under the planet\'s TOI name (HD 31221 b is TOI-4597.01); archive_holdings names it',
+    !hd.isError && hr.tess_product === 'TOI-4597.01' && !tw.isError && td.planet === 'TOI-4597.01' && td.windows === 2, tw.isError ? tw.text : `${hr.planet}: tess_product ${hr.tess_product}; ${td.windows} windows of ${td.planet}`);
+  await call('lookup_planet', { name: 'WASP-12 b' });
+  const w143 = await call('find_transit_times', { name: 'WASP-143 b', load: true }), wd = w143.data || {}, st = await call('get_state'), eph = await call('fit_ephemeris', {}), ed = eph.data || {};
+  check('find_transit_times with load for a planet only the Exoplanet Encyclopaedia lists (WASP-143 b): its own session from the Encyclopaedia, not the open one; fit_ephemeris runs',
+    !w143.isError && /lookup_planet WASP-143 b/.test(wd.session || '') && st.data && st.data.system === 'WASP-143' && !eph.isError && ed.linear && ed.linear.dof === wd.times_written - 2 && /^3\.7788/.test(ed.linear.period_d),
+    w143.isError ? w143.text : `${wd.times_written} times; ${wd.session}; ephemeris ${eph.isError ? eph.text : JSON.stringify(ed.linear || ed).slice(0, 120)}`);
+  const toi = await call('find_transit_times', { name: 'TOI-1001.01', load: true }), od = toi.data || {}, st2 = await call('get_state'), eph2 = await call('fit_ephemeris', {});
+  check('find_transit_times with load for a TOI the catalogue cannot open: an empty session with the timing catalogue\'s period; fit_ephemeris runs',
+    !toi.isError && /empty session/.test(od.session || '') && st2.data && st2.data.system === 'TOI-1001' && !eph2.isError && /^1\.93/.test(((eph2.data || {}).linear || {}).period_d || ''), toi.isError ? toi.text : `${od.session}; ${eph2.text.slice(0, 160)}`);
+  const hdl = await call('lookup_planet', { name: 'HD 31221 b' }), hl = hdl.data || {};
+  // Rp/R* = 1.32 R_Jup / 1.55 R_Sun = 0.08751 and a/R* = 0.0618 au / 1.55 R_Sun = 8.574 (IAU nominal radii): the Encyclopaedia's values
+  const ars = await call('get_state'), arsV = ((ars.data || {}).parameters || []).find((p) => p.key === 'ars');
+  check('lookup_planet opens a planet only the Exoplanet Encyclopaedia lists (HD 31221 b), says so, and derives Rp/R* and a/R* from its radii and semi-major axis',
+    !hdl.isError && hl.loaded === 'HD 31221' && /Encyclopaedia/.test(hl.note) && Math.abs(hl.rprs - 0.08751) < 2e-4 && arsV && Math.abs(arsV.value - 8.574) < 0.01, hdl.isError ? hdl.text : `rprs ${hl.rprs}, ars ${arsV && arsV.value}; ${hl.note.slice(0, 90)}`);
+  const img = await call('lookup_planet', { name: 'G 196-3 b' }), none = await call('lookup_planet', { name: 'Nowhere-9 b' });
+  check('lookup_planet: a directly imaged planet with no stellar reference opens (defaults for the star); a name in neither catalogue is refused clearly',
+    !img.isError && (img.data || {}).loaded === 'G 196-3' && none.isError && /neither the NASA archive/.test(none.text), img.isError ? img.text : none.text.slice(0, 120));
+  const p16 = await call('find_transit_times', { name: '16 Cyg B b' }), p16b = await call('find_transit_times', { name: '16 Cyg B b', include_papers: true, file: 'timing/16cyg.csv' });
+  await call('find_transit_times', { name: 'K2-170 c', include_papers: true, load: true }); const k2 = await call('fit_ephemeris', {});
+  check('find_transit_times: a planet with only papers\' reference epochs says to use include_papers (16 Cyg B b); two epochs of one transit give a clear ephemeris error (K2-170 c)',
+    p16.isError && /include_papers=true/.test(p16.text) && !p16b.isError && p16b.data.times_written === 1 && k2.isError && /of one transit/.test(k2.text), `${p16.text.slice(0, 100)} | ${k2.text.slice(0, 100)}`);
+  const cnc = await call('find_radial_velocities', { name: '55 Cnc A', sources: ['nea-literature'], file: 'rv/55cnc.csv' }), cd = cnc.data || {};
+  check('find_radial_velocities: a star the snapshot names otherwise (55 Cnc A, as the tally does) is placed from the Exoplanet Encyclopaedia, and says so',
+    !cnc.isError && Math.abs(cd.ra - 133.149) < 0.01 && Math.abs(cd.dec - 28.331) < 0.01 && /Encyclopaedia/.test(cd.position || ''), cnc.isError ? cnc.text : `${cd.star} at ${cd.ra}, ${cd.dec}: ${(cd.sets || []).length} sets; ${cd.position}`);
+}
+{ // every planet through the tools, one in 25 (node mcp/sweep.mjs runs them all, about 90 s)
+  const out = execFileSync(process.execPath, [join(HERE, 'sweep.mjs'), '--every', '25'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n');
+  check('sweep: lookup_planet, archive_holdings, find_transit_times and fit_ephemeris on one planet in 25 answer without errors or non-finite numbers', /problems \{\}/.test(out.at(-1) || ''), out.at(-1));
+}
 { // a spectrum file: a 5000 K blackbody-like curve would not test the grid, so the fitted model of the star above is not at hand here; write a smooth synthetic file from two magnitudes' worth of points instead
   const lines = ['# wavelength_micron,flux,error']; for (let i = 0; i < 60; i++) { const w = 0.45 * Math.pow(2.3 / 0.45, i / 59), x = 14387.77 / (w * 5600), f = 1e-12 / (w ** 5 * (Math.exp(x) - 1)); lines.push(`${w.toFixed(5)},${f.toExponential(5)},${(0.02 * f).toExponential(3)}`); }
   writeFileSync(join(ws, 'spectrum.csv'), lines.join('\n') + '\n');
@@ -194,6 +233,30 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('atmosphere_retrieve says when it has not converged, and refuses a missing file, an unknown parameter, a file that is not a spectrum and a path outside the workspace', !short.isError && short.data.converged === false && /NOT converged/.test(short.data.warning) && bad.every((r) => r.isError) && /no file/.test(bad[0].text) && /no retrieval parameter/.test(bad[1].text) && /outside/.test(bad[3].text),
     `${short.data ? short.data.models_computed : '?'} models allowed: converged ${short.data ? short.data.converged : '?'}; ${bad.map((r) => r.text.slice(10, 60)).join(' | ')}`);
 }
+{ // the transit search on a light curve in the workspace: a planet, then an eclipsing binary at half its period
+  const toCsv = ({ t, f }) => '# time_bjd_tdb,flux,flux_err\n' + Array.from(t, (x, i) => `${(2459000 + x).toFixed(6)},${f[i].toFixed(6)},0.001`).join('\n') + '\n';
+  const S2 = [[0, 27], [27.5, 54]], P = { per: 4.31, t0: 1.9, depth: 1500e-6, dur: centralDuration(4.31) * 0.9 };
+  writeFileSync(join(ws, 'planet_lc.csv'), toCsv(synth({ seed: 61, sectors: S2, planets: [P] })));
+  const D = centralDuration(5.6) * 0.8;
+  writeFileSync(join(ws, 'eb_lc.csv'), toCsv(synth({ seed: 81, sectors: S2, planets: [{ per: 5.6, t0: 1, depth: 3000e-6, dur: D }, { per: 5.6, t0: 3.8, depth: 1800e-6, dur: D }] })));
+  const s1 = await call('transit_search', { file: 'planet_lc.csv', max_planets: 2 }, { timeout: 600000 }), d1 = s1.data || {}, f1 = (d1.found || [])[0] || {};
+  const fold = d1.files && existsSync(join(ws, d1.files.folds[0])) ? readFileSync(join(ws, d1.files.folds[0]), 'utf8').trim().split('\n') : [];
+  check('transit_search: a 1500 ppm planet in a workspace file is found at its period, a planet candidate; the spectrum, fold and flattened light curve are written',
+    !s1.isError && d1.found.length === 1 && Math.abs(f1.period / P.per - 1) < 1e-3 && f1.verdict === 'planet candidate' && Math.abs(f1.depth_ppm / 1500 - 1) < 0.2 && fold.length > 20 && existsSync(join(ws, d1.files.spectrum)) && existsSync(join(ws, d1.files.light_curve)),
+    s1.isError ? s1.text : d1.reading);
+  const c1 = await call('transit_characterize', { file: 'planet_lc.csv', period: P.per, t0: 2459000 + P.t0, signal: 'X b' }), cd = c1.data || {};
+  const s2 = await call('transit_search', { file: 'eb_lc.csv', max_planets: 1, flat: true }, { timeout: 600000 }), f2 = ((s2.data || {}).found || [])[0] || {};
+  const c2 = await call('transit_characterize', { file: 'eb_lc.csv', period: 2.8, t0: 2459001, flat: true }), cd2 = c2.data || {};
+  const nope = [await call('transit_characterize', { file: 'planet_lc.csv' }), await call('transit_search', { file: 'nothing.csv' }), await call('transit_search', { file: '../x.csv' })];
+  check('transit_characterize: the planet passes odd/even and the secondary search; the binary found at half its period is called an eclipsing binary by odd/even; no ephemeris, a missing file and a path outside the workspace are refused',
+    !c1.isError && cd.verdict === 'planet candidate' && Math.abs(cd.odd_even.depth_sigma) < 3 && existsSync(join(ws, cd.files.fold)) && f2.verdict === 'eclipsing binary?' && !c2.isError && cd2.verdict === 'eclipsing binary?' && Math.abs(cd2.odd_even.depth_sigma) > 5 && nope.every((r) => r.isError),
+    c1.isError ? c1.text : `planet: odd/even depth ${cd.odd_even.depth_sigma}σ, time ${cd.odd_even.dt_sigma}σ; binary: ${f2.verdict}, odd/even depth ${cd2.odd_even && cd2.odd_even.depth_sigma}σ; ${nope.map((r) => r.text.slice(0, 40)).join(' | ')}`);
+  if (process.env.ESL_NET) { // MAST: TOI-270's three planets in sectors 3-5
+    const live = await call('transit_search', { name: 'TOI-270', sectors: [3, 4, 5] }, { timeout: 900000 }), ld = live.data || {};
+    const names = new Set((ld.found || []).filter((s) => s.known).map((s) => s.known.name));
+    check('transit_search on MAST (ESL_NET): TOI-270\'s three planets found in sectors 3-5 and matched to the catalogue', !live.isError && ['b', 'c', 'd'].every((k) => [...names].some((n) => new RegExp(`TOI-270 ${k}$`).test(n))), live.isError ? live.text : ld.reading);
+  }
+}
 await client.close();
 
 // streamable HTTP
@@ -203,7 +266,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 8 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 10 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

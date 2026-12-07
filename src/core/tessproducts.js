@@ -9,6 +9,7 @@
 // as its pointer and a release asset cannot be fetched by a page at all (tested 2026-12-07).
 //
 // No DOM: runs in Node 18+ and the browser (DecompressionStream, crypto.subtle).
+import { transitModel } from './transit.js';
 
 export const TESS_PRODUCTS_FORMAT = 'esl-tess-products';
 export const TESS_PRODUCTS_VERSION = 1;
@@ -110,4 +111,58 @@ export async function fetchTessProduct(name, get, bases = TESS_PRODUCT_BASES) {
     } catch (e) { last = e; }
   }
   throw new Error(`the ESL TESS products could not be read (${last && last.message})`);
+}
+
+// ---- quality of the survey's times and candidates -------------------------------------------------------------------
+
+/**
+ * A transit's detection significance in the survey: √Δχ² of the transit against a straight line through its window,
+ * with the window's errors scaled to a reduced χ² of one and by its red-noise β (the scalings of its time's error).
+ * A time is used only when this reaches 3 (tesstimes.flagTimes, minSnr).
+ */
+export const transitSnr = (r) => Math.sqrt(Math.max(0, r.dchi2)) / (Math.sqrt(Math.max(1, r.chi2r || 1)) * (r.beta > 0 ? r.beta : 1));
+
+/**
+ * The odd/even test of a product: the transit shape of the survey's joint fit, scaled in depth by a factor s fitted to
+ * each good window at its own measured mid-time (with its own level and slope; errors scaled as its time's were), the
+ * factors of odd and of even epochs averaged apart; and the mean O − C of odd and of even epochs. An eclipsing binary
+ * of twice the period shows two depths or, eccentric, two times. Both errors are scaled by the windows' excess
+ * scatter about their set's mean (depths vary between sectors with TESS's crowding correction and with spots; times
+ * with TTVs); at least `minEach` (2) good windows of each parity. Returns { odd: { n, scale, err, oc_min, oc_err },
+ * even, depth_sigma, dt_min, dt_sigma, flags } or null when one set has no good window.
+ */
+export function productOddEven(p, { limit = 3, minEach = 2 } = {}) {
+  const sh = p.shape || {}, byE = new Map(p.times.map((x) => [x.epoch, x])), sets = { odd: [], even: [] };
+  const base = { rprs: sh.rprs, per: sh.per, ars: sh.ars, inc: sh.inc, ecc: sh.ecc || 0, omega: sh.omega ?? 90, ldLaw: 'quadratic', ld: [sh.ld0 ?? 0.3, sh.ld1 ?? 0.2] };
+  if (!(base.rprs > 0 && base.ars > 0 && base.per > 0)) return null;
+  for (const w of p.windows) {
+    const r = byE.get(w.epoch); if (!r || (r.bad && r.bad.length) || w.t.length < 10) continue;
+    const tc = r.bjd_tdb - BTJD, exptime = (r.exptime_s || 120) / 86400, ss = Math.max(1, Math.min(15, Math.ceil(exptime / (2 / 1440)) | 1));
+    const m = transitModel(w.t, { ...base, tmid: tc }, null, { exptime, supersample: ss }), k = Math.sqrt(Math.max(1, r.chi2r || 1)) * (r.beta > 0 ? r.beta : 1);
+    // weighted least squares of f = a + b (t − tc) − s (1 − m): normal equations, 3 × 3
+    const A = [0, 0, 0, 0, 0, 0], B = [0, 0, 0];
+    for (let i = 0; i < w.t.length; i++) {
+      const wt = 1 / (w.e[i] * k) ** 2, x = [1, w.t[i] - tc, -(1 - m[i])], y = w.f[i];
+      A[0] += wt * x[0] * x[0]; A[1] += wt * x[0] * x[1]; A[2] += wt * x[0] * x[2]; A[3] += wt * x[1] * x[1]; A[4] += wt * x[1] * x[2]; A[5] += wt * x[2] * x[2];
+      B[0] += wt * x[0] * y; B[1] += wt * x[1] * y; B[2] += wt * x[2] * y;
+    }
+    const [a, b, c, d, e, f] = A, det = a * (d * f - e * e) - b * (b * f - e * c) + c * (b * e - d * c);
+    if (!(det > 0)) continue;
+    const c22 = (a * d - b * b) / det; // the (s, s) element of the inverse: var(s)
+    const s = (B[0] * (b * e - d * c) - B[1] * (a * e - b * c) + B[2] * (a * d - b * b)) / det;
+    if (!(c22 > 0) || !Number.isFinite(s)) continue;
+    (Math.abs(w.epoch) % 2 ? sets.odd : sets.even).push({ epoch: w.epoch, s, es: Math.sqrt(c22), oc: r.oc_min, eoc: r.err * 1440 });
+  }
+  // two windows of each parity at least: one window cannot show how much the depth and the time scatter
+  if (sets.odd.length < minEach || sets.even.length < minEach) return null;
+  // errors scaled by the scatter of the windows about their set's mean when it is larger than they say: depths vary
+  // from sector to sector (TESS's crowding correction, spots) and times with TTVs and red noise
+  const wm = (xs, v, ev) => { let s1 = 0, s0 = 0; for (const x of xs) { s1 += x[v] / x[ev] ** 2; s0 += 1 / x[ev] ** 2; } return { m: s1 / s0, e: 1 / Math.sqrt(s0) }; };
+  const so = wm(sets.odd, 's', 'es'), se = wm(sets.even, 's', 'es'), to = wm(sets.odd, 'oc', 'eoc'), te = wm(sets.even, 'oc', 'eoc');
+  const excess = (v, ev, mo, me) => { const z = [...sets.odd.map((x) => (x[v] - mo) / x[ev]), ...sets.even.map((x) => (x[v] - me) / x[ev])], dof = z.length - 2; return dof > 0 ? Math.sqrt(Math.max(1, z.reduce((q, y) => q + y * y, 0) / dof)) : 1; };
+  const kd = excess('s', 'es', so.m, se.m), scale = excess('oc', 'eoc', to.m, te.m);
+  const depthSigma = (so.m - se.m) / (Math.hypot(so.e, se.e) * kd), dt = to.m - te.m, dtSigma = dt / (Math.hypot(to.e, te.e) * scale), flags = [];
+  if (Math.abs(depthSigma) > limit) flags.push(`odd/even depths differ by ${Math.abs(depthSigma).toFixed(1)}σ (odd ${so.m.toFixed(3)}, even ${se.m.toFixed(3)} of the fitted depth): an eclipsing binary at twice the period?`);
+  if (Math.abs(dtSigma) > limit) flags.push(`odd/even times offset by ${dt.toFixed(1)} min (${Math.abs(dtSigma).toFixed(1)}σ): an eccentric eclipsing binary at twice the period?`);
+  return { odd: { n: sets.odd.length, scale: so.m, err: so.e * kd, oc_min: to.m, oc_err: to.e * scale }, even: { n: sets.even.length, scale: se.m, err: se.e * kd, oc_min: te.m, oc_err: te.e * scale }, depth_sigma: depthSigma, dt_min: dt, dt_sigma: dtSigma, flags };
 }

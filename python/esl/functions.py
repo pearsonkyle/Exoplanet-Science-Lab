@@ -5,6 +5,7 @@ Each function hands its arguments to the JavaScript core and returns numpy array
 from __future__ import annotations
 
 import os
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
@@ -312,7 +313,8 @@ def _fetcher(where: str):
         base = where if where.endswith("/") else where + "/"
 
         def get(name: str) -> str:
-            with urllib.request.urlopen(base + name, timeout=30) as r:     # noqa: S310 - the user's catalogue URL
+            # urljoin resolves "../catalog-eu/planets.json" (the Encyclopaedia's snapshot beside the catalogue)
+            with urllib.request.urlopen(urllib.parse.urljoin(base, name), timeout=30) as r:     # noqa: S310 - the user's catalogue URL
                 return r.read().decode("utf-8")
         return get
     root = Path(where)
@@ -330,12 +332,14 @@ class CatalogSystem(Model):
     pmra: Optional[float] = Field(default=None, description="proper motion in RA, mas/yr (times cos dec)")
     pmdec: Optional[float] = None
     snapshot: Optional[str] = None
+    catalogue: str = Field(default="nasa", description='"nasa" (the NASA Exoplanet Archive) or "exoplanet.eu" for a planet only the Exoplanet Encyclopaedia lists')
     system: Dict[str, Any] = Field(description="systemFromRows(): star, planets with values, sources, checks, alternatives, priors")
     session: Session = Field(description="values filled in, nothing free; each planet carries suggested_priors")
 
 
 def lookup(name: str, catalog: Optional[Union[str, Path]] = None, use: str = "all") -> Optional[CatalogSystem]:
-    """Parameters of a planet or host from the NASA Exoplanet Archive snapshot the web application uses.
+    """Parameters of a planet or host from the NASA Exoplanet Archive snapshot the web application uses (or, for a
+    planet the archive does not list, the Exoplanet Encyclopaedia's; ``catalogue`` says which).
 
     For each planet the reference with the most complete and self-consistent set is chosen (``chooseParameters``),
     gaps are filled and labelled, and wide priors are suggested. ``use``: "transit", "rv", "ephemeris" or "all".
@@ -495,12 +499,20 @@ class TransitTimes(Model):
     built: str
     times: List[Dict[str, Any]]
     sources: List[Dict[str, Any]] = Field(default_factory=list)
+    candidate: bool = Field(False, description="a TESS Object of Interest, not a confirmed planet")
+    odd_even: Optional[Dict[str, Any]] = Field(None, description="the ESL TESS survey's odd/even test: depth_sigma, dt_sigma, odd, even (windows), flagged (over 3σ)")
+    period: Optional[float] = Field(None, description="the catalogue's period, days (for fit_ephemeris)")
+    tess_product: Optional[str] = Field(None, description="the name of the ESL TESS survey's product of the planet (tess_product reads it), which may be its TOI name")
 
     def pick(self, *, papers: bool = False, whole: bool = False, flagged: bool = True):
         """``(t, err, labels)`` arrays of the times to fit: unique ones (``whole`` for all), without the NASA archive's
         per-paper reference epochs unless ``papers``, without the flagged ones (time system not stated, outliers)
         unless ``flagged``."""
         use = [r for r in self.times if (whole or r["unique"]) and (papers or r["source"] != "nea-ps") and (flagged or not r["flag"])]
+        if not use and not papers and any(r["source"] == "nea-ps" for r in self.times):
+            import warnings
+            warnings.warn(f"{self.planet} has no individual mid-transit time, only papers' reference epochs (each often a fit to "
+                          "several transits): pick(papers=True) to use them", stacklevel=2)
         use.sort(key=lambda r: r["t"])
         return (np.array([r["t"] for r in use]), np.array([r["e"] for r in use]),
                 [f'{r["source"]}:{r["data"]}' + (f':{r["paper"] or r["ref"]}' if r["data"] == "literature" else "") for r in use])
@@ -541,7 +553,10 @@ def find_transit_times(name: str, *, site: Optional[str] = None, timeout: float 
         raise ValueError(f"no published mid-transit times of {name} in the site's copy (built {index['built']}); archive_holdings(min_times=1) lists the planets that have them")
     shard = _site_json(root, f"timing/s{e[2]}.json", timeout)
     times = core.invoke("timesources.timingOf", index, shard, e[0])
-    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"])
+    vt = e[8] if len(e) > 8 and e[8] else None
+    oe = {"depth_sigma": vt[0], "dt_sigma": vt[1], "odd": vt[2], "even": vt[3], "flagged": abs(vt[0]) > 3 or abs(vt[1]) > 3} if vt else None
+    return TransitTimes(planet=e[0], built=index["built"], times=times, sources=index["sources"], candidate=bool(len(e) > 7 and e[7]), odd_even=oe,
+                        period=e[9] if len(e) > 9 else None, tess_product=(e[10] if isinstance(e[10], str) else e[0]) if len(e) > 10 and e[10] else None)
 
 
 def _timing_key(s: str) -> str:
@@ -594,6 +609,20 @@ class TessProduct(Model):
         use = [x for x in self.times if not x.get("bad")]
         return np.array([x["bjd_tdb"] for x in use]), np.array([x["err"] for x in use])
 
+    def odd_even(self) -> Optional[Dict[str, Any]]:
+        """The odd/even test of an eclipsing binary on the windows: a depth factor and mean O − C for odd and for even
+        epochs, their differences in σ (``depth_sigma``, ``dt_sigma``; over 3: an eclipsing binary at twice the period
+        is possible) and ``flags``. None with fewer than two good windows of either parity."""
+        return core.invoke("tessproducts.productOddEven", self.product)
+
+    def bad_reasons(self) -> Dict[str, int]:
+        """How many times were marked bad for each reason ('detection under 3σ', ...)."""
+        out: Dict[str, int] = {}
+        for x in self.times:
+            for k in x.get("bad") or []:
+                out[k] = out.get(k, 0) + 1
+        return out
+
 
 def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: float = 60) -> Optional[TessProduct]:
     """A planet's product of the ESL TESS timing survey, from the data repository
@@ -608,6 +637,15 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
     import gzip
     import hashlib
     import json as _json
+    # the survey may hold the planet under another of its names (a TOI's: HD 31221 b is TOI-4597.01): the timing index says
+    names = [name]
+    try:
+        tindex = _site_json(site_location(), "timing/index.json", timeout)
+        te = _timing_entry(tindex, name)
+        if te is not None and len(te) > 10 and te[10]:
+            names = ([te[10]] if isinstance(te[10], str) else [te[0]]) + names
+    except Exception:  # noqa: BLE001 - no site: the name as given
+        pass
     last: Optional[Exception] = None
     for base in (bases or TESS_PRODUCT_BASES):
         base = base if base.endswith("/") else base + "/"
@@ -620,8 +658,8 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
             index = _json.loads(get(base + "index.json").decode("utf-8"))
             if index.get("format") != "esl-tess-products":
                 raise ValueError("not an index of ESL TESS products")
-            key = _timing_key(name)
-            e = next((x for x in index["planets"] if _timing_key(x[0]) in (key, key + "b")), None)
+            keys = {k for n in names for k in (_timing_key(n), _timing_key(n) + "b")}
+            e = next((x for x in index["planets"] if _timing_key(x[0]) in keys), None)
             if e is None:
                 return None
             raw = get(base + e[2])

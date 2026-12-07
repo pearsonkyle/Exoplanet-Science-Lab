@@ -3,7 +3,7 @@
 // SNR" means), false alarms in noise alone, aliases, a single systematic dip, several planets, seasons years apart,
 // and the spectrum split over workers. Real TESS systems: docs/guide/validation.md "Transit search" (tools/tess/search_tess.mjs).
 import { readFileSync } from 'node:fs';
-import { prepareSearch, boxSpectrum, transitSearch, fitAt, refine, resolveAlias, spectrumRanges, finishSpectrum, centralDuration, vet } from '../src/core/transitsearch.js';
+import { prepareSearch, boxSpectrum, transitSearch, fitAt, refine, resolveAlias, spectrumRanges, finishSpectrum, centralDuration, vet, characterize } from '../src/core/transitsearch.js';
 import { synth, BOX_CASE } from './transitsearch_data.mjs';
 
 let ok = true;
@@ -86,17 +86,48 @@ const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
   // the period is set to ~1e-5 by 260 cycles between the seasons; the coherent refinement must get the right cycle count
   check('two seasons 1100 d apart: seasonal spectrum, then the coherent period (the right cycle count across the gap)', /seasonal/.test(r.spectra[0].mode) && p && Math.abs(p.per - P0.per) < 3e-5,
     `${r.spectra[0].mode}; P ${p && p.per.toFixed(6)} (true ${P0.per}), ${r.spectra[0].periods.length} periods, ${(r.ms / 1000).toFixed(1)} s`);
-  // the neighbouring cycle counts (P ± P²/span) fit worse by Δχ² > 9 here. Two transits a season 3000 d apart (a
-  // long transit, ρ★ 0.3) leave them open: the best is taken and the other named
+  // the neighbouring cycle counts (P ± P²/span) fit worse by Δχ² > 9 here, and with two transits a season 3000 d apart
+  // (one cycle apart within each: a neighbouring count shifts them 40 min against each other). With one transit a
+  // season any period dividing the gap fits: the best is taken and the others named
   const P1 = { per: 9.137, t0: 2.1, depth: 1500e-6, dur: centralDuration(9.137, 0.3) * 0.9 }, few = synth({ seed: 72, sectors: [[0, 14], [3000, 3014]], planets: [P1] });
   const q = transitSearch(few.t, few.f, { max_planets: 1, rho: 0.3 }).planets[0];
-  check('cycle counts across the gap: none open with six transits a season 1100 d apart; with two a season 3000 d apart the true count is found and the next one named (within Δχ² = 9)',
-    p.alternatives.length === 0 && q && Math.abs(q.per - P1.per) < 1e-4 && q.alternatives.length > 0 && q.flags.some((x) => /cycle count/.test(x)),
-    q ? `P ${q.per.toFixed(5)} (true ${P1.per}) SNR ${q.snr.toFixed(1)}; also ${q.alternatives.map((x) => `${x.per.toFixed(5)} (SNR ${x.snr.toFixed(1)})`).join(', ')}` : 'not found');
+  const one = synth({ seed: 73, sectors: [[0, 9], [3001, 3010]], planets: [P1] }), u = transitSearch(one.t, one.f, { max_planets: 1, rho: 0.3 }).planets[0];
+  check('cycle counts across the gap: settled with six transits a season 1100 d apart and with two a season 3000 d apart; with one a season, the best taken and the others named (within Δχ² = 9)',
+    p.alternatives.length === 0 && q && Math.abs(q.per - P1.per) < 1e-4 && q.alternatives.length === 0 && u && u.alternatives.length > 0 && u.flags.some((x) => /cycle count/.test(x)),
+    `${q ? `P ${q.per.toFixed(5)} (true ${P1.per}) SNR ${q.snr.toFixed(1)}` : 'not found'}; one a season: ${u ? `P ${u.per.toFixed(5)}, also ${u.alternatives.map((x) => x.per.toFixed(5)).join(', ')}` : 'not found'}`);
   // the spectrum computed in four ranges and merged equals the whole
   const L = prepareSearch(t, f), so = { pmin: 0.5, rho: 1, minTransits: 2 }, whole = boxSpectrum(L, so);
   const parts = spectrumRanges(L, so, 4).map(([fLo, fHi], k) => boxSpectrum(L, { ...so, fLo, fHi, pairs: k === 0, finish: false })), merged = finishSpectrum(parts);
   check('the spectrum in four frequency ranges, merged (as workers compute it), is the whole spectrum', merged.periods.length === whole.periods.length && Math.abs(merged.peaks[0].per - whole.peaks[0].per) < 1e-9 && merged.snr.every((x, i) => Math.abs(x - whole.snr[i]) < 1e-12),
     `${merged.periods.length} periods, top peak ${merged.peaks[0].per.toFixed(5)} d`);
+}
+// ---- 7. eclipsing binaries: the odd/even test and the secondary eclipse ----
+{
+  const S = [[0, 27], [27.5, 54]], P2 = 5.6, D = centralDuration(P2) * 0.8, run = (planets, seed, o = {}) => transitSearch(...Object.values(synth({ seed, sectors: S, ...o, planets })), { max_planets: 1 }).planets[0];
+  const fmt = (p) => p ? `P ${p.per.toFixed(4)}: ${p.flags.filter((x) => /odd\/even|secondary/.test(x)).join('; ') || 'no flag'}` : 'nothing found';
+  // two eclipses of 3000 and 1800 ppm half an orbit apart: found at half the binary's period, the depths alternate
+  const a = run([{ per: P2, t0: 1, depth: 3000e-6, dur: D }, { per: P2, t0: 1 + P2 / 2, depth: 1800e-6, dur: D }], 81);
+  // equal eclipses at phase 0.49 (an eccentric orbit): found at half the period, the times alternate by 81 min
+  const b = run([{ per: P2, t0: 1, depth: 2500e-6, dur: D }, { per: P2, t0: 1 + 0.49 * P2, depth: 2500e-6, dur: D }], 86);
+  // equal eclipses at phase 0.40: found at the binary's period, the other eclipse a secondary as deep as the transit
+  const c = run([{ per: P2, t0: 1, depth: 2000e-6, dur: D }, { per: P2, t0: 1 + 0.40 * P2, depth: 2000e-6, dur: D }], 83);
+  check('eclipsing binaries: alternating depths (3000/1800 ppm) flagged by odd/even depth; equal eclipses 0.49 of an orbit apart by odd/even time; 0.40 apart by a secondary as deep as the transit',
+    a && Math.abs(a.per - P2 / 2) < 1e-3 && a.eb_like && Math.abs(a.odd_even.depth_sigma) > 5 && b && Math.abs(b.per - P2 / 2) < 1e-2 && b.eb_like && Math.abs(b.odd_even.dt_sigma) > 3 && Math.abs(b.odd_even.dt_min) > 40
+    && c && Math.abs(c.per - P2) < 1e-3 && c.eb_like && c.secondary.ratio > 0.5,
+    `${fmt(a)} | ${fmt(b)} (Δt ${b && b.odd_even.dt_min.toFixed(0)} min) | ${fmt(c)}`);
+  // a hot Jupiter with its dayside (300 ppm at phase 0.5 behind an 8000 ppm transit): the secondary is named, not a binary
+  const d = run([{ per: 2.8, t0: 1, depth: 8000e-6, dur: centralDuration(2.8) * 0.8 }, { per: 2.8, t0: 2.4, depth: 300e-6, dur: centralDuration(2.8) * 0.8 }], 85, { sigma: 5e-4 });
+  check('a planet\'s secondary eclipse (300 ppm, 4% of the transit): reported as the planet\'s dayside, not an eclipsing binary', d && !d.eb_like && d.secondary && Math.abs(d.secondary.phase - 0.5) < 0.02 && d.flags.some((x) => /dayside/.test(x)),
+    d ? `secondary at phase ${d.secondary.phase.toFixed(3)}, ${(d.secondary.depth * 1e6).toFixed(0)} ppm, SNR ${d.secondary.snr.toFixed(1)}` : 'not found');
+  // planets: the odd − even depths and times over their errors are unit normal (white noise); nothing flagged
+  const dd = [], tt = []; let flagged = 0;
+  for (let s = 0; s < 150; s++) {
+    const P = 1.5 + (s % 11) * 0.7, dur = centralDuration(P) * (0.6 + 0.04 * (s % 9)), t0 = 0.3 + 0.01 * s;
+    const { t, f } = synth({ seed: 5000 + s, sectors: S, planets: [{ per: P, t0, depth: (500 + 40 * (s % 37)) * 1e-6, dur }] }), x = characterize(t, f, { per: P, t0, dur });
+    if (x && x.odd_even) { dd.push(x.odd_even.depth_sigma); if (x.odd_even.dt_sigma) tt.push(x.odd_even.dt_sigma); if (x.eb_like) flagged++; }
+  }
+  const rms = (v) => Math.sqrt(v.reduce((p, q) => p + q * q, 0) / v.length);
+  check('planets (150, SNR 10 to 80): (odd − even)/σ of depths and of times have unit scatter; none taken for a binary', dd.length > 140 && Math.abs(rms(dd) - 1) < 0.15 && Math.abs(rms(tt) - 1) < 0.15 && flagged <= 1,
+    `depths rms ${rms(dd).toFixed(2)}, times rms ${rms(tt).toFixed(2)} (${tt.length}); ${flagged} flagged`);
 }
 process.exit(ok ? 0 : 1);

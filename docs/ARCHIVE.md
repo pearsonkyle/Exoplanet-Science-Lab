@@ -21,6 +21,15 @@ exposures (the largest archive of each instrument family) beside the sum; the An
 exactly. The monthly run also keeps the raw catalogue snapshots (NASA archive `ps`, `pscomppars`, TOI; exoplanet.eu)
 as `catalogs/<YYYY-MM>/` and the tally's inputs as `tally/` in the data repository.
 
+Planets are the NASA archive's plus the Exoplanet Encyclopaedia's others. The Encyclopaedia names some planets after
+the star's component ("55 Cnc Ab" for NASA's "55 Cnc b"); these are matched to the NASA planet and not counted twice
+(9,992 rows before, 8,905 after; `test/archivetally.test.mjs`). A planet only the Encyclopaedia lists has no row in the
+site's catalogue snapshot: `find_radial_velocities` (MCP) places its star from the Encyclopaedia (J2000, no proper
+motion), `find_transit_times` opens an empty session with the timing catalogue's period, and the Analyze page cannot
+open it yet. Where the ESL TESS survey measured a planet under its TOI name (19 planets, e.g. HD 31221 b as
+TOI-4597.01), the timing index names the product (`tessProduct`), which the Timing tab, `tess_windows` and
+`esl.tess_product` follow (issue #38).
+
 ## Kinds to add, in order
 
 Each is a new key of the tally (format version 2: `planets[i].kinds = { rv, spectra, ... }`, every kind

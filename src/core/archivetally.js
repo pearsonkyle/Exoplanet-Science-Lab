@@ -60,6 +60,25 @@ export function matchHosts(hosts, stars, { radius = 10 } = {}) {
 }
 
 /** Host and planet names compared without case, spaces, dashes, underscores, dots or apostrophes ("GJ 436" = "gj436"). */
+/**
+ * A star in the Exoplanet Encyclopaedia's table (public/catalog-eu/planets.json: { columns, rows }), by a planet's
+ * name, the star's name or one of its other names ("55 Cnc A", "55 Cnc Ab", "rho1 Cnc", "HD 9578 A"): { star, ra, dec
+ * (degrees, J2000; the table has no proper motions), planets: [names], aliases } or null. For stars the NASA archive's
+ * snapshot does not hold, or holds under another name: the tally counts them, so the archive search must find them.
+ */
+export function encyclopaediaStar(eu, name) {
+  if (!eu || !eu.columns || !name) return null;
+  const c = (n) => eu.columns.findIndex((x) => (Array.isArray(x) ? x[0] : x) === n), [iN, iS, iR, iD, iA] = ['name', 'star_name', 'ra', 'dec', 'star_alternate_names'].map(c);
+  const want = nameKey(name), wantHost = nameKey(String(name).replace(/\s*[A-C]?\s*[b-z]$/, ''));
+  const alts = (r) => String(r[iA] || '').split(',').map((x) => x.trim()).filter((x) => x && x !== 'null');
+  // a planet's own name first, then the star's names (and the planet's host part: "55 Cnc Ab" is star "55 Cnc A")
+  let hit = eu.rows.find((r) => nameKey(r[iN]) === want);
+  if (!hit) hit = eu.rows.find((r) => [r[iS], ...alts(r)].some((n) => { const k = nameKey(n); return k === want || k === wantHost || k === nameKey(String(name).replace(/\s*[b-z]$/, '')); }));
+  if (!hit || !Number.isFinite(Number(hit[iR])) || !Number.isFinite(Number(hit[iD])) || hit[iR] === null) return null;
+  const star = hit[iS];
+  return { star, ra: Number(hit[iR]), dec: Number(hit[iD]), planets: eu.rows.filter((r) => r[iS] === star).map((r) => r[iN]), aliases: alts(hit) };
+}
+
 export const nameKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_.']/g, '');
 
 /**

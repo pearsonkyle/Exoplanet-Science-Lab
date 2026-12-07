@@ -27,8 +27,13 @@
 //     the depth by weighted linear least squares. Per transit: depth, error, and how much of the SNR² each carries.
 //  5. Systematics. A signal is flagged when one transit carries over half of the SNR² ('single event'), when the
 //     transits' depths disagree (χ²/dof of the depths about their mean, p < 0.001: 'inconsistent depths'), when fewer
-//     than min_transits transits have data, or when the odd and even transits differ by more than 3σ. Its robust SNR
-//     is the SNR with its strongest transit left out: a signal that is noise in one place falls, a planet keeps √((n−1)/n).
+//     than min_transits transits have data. Its robust SNR is the SNR with its strongest transit left out: a signal
+//     that is noise in one place falls, a planet keeps √((n−1)/n). Eclipsing binaries (oddEvenTest, secondaryEclipse):
+//     the odd and the even transits are fitted apart, each with its own depth and mid-time (the time and its error from
+//     a parabola through the SNR² profile), and flagged when the depths or the times differ by over 3σ (a binary of
+//     twice the period: two eclipse depths, or a secondary away from phase 0.5); a dip at any other phase is a
+//     secondary eclipse, a binary when over 20% of the transit's depth (no planet's dayside is that bright). Both
+//     statistics are unit normal on simulated planets (test 7). Equal eclipses exactly half an orbit apart escape both.
 //  6. Aliases. P/2 and P/3 are taken when the transits they add are there (the depth at the new phases is significant
 //     at 3σ and agrees with the old within 3σ) and the SNR rises; 2P (and 3P) when the odd and even transits differ, the
 //     weaker set consistent with no transit: a train of every other dip is the true period, an eclipsing binary with a
@@ -55,12 +60,13 @@ function segments(t, gap) { const s = []; let a = 0; for (let i = 1; i <= t.leng
 
 /**
  * The noise of a light curve: per-point white sigma (per segment, from first differences) and β(D), the correlated
- * noise factor on the time scale D (days), measured by binning. Returns { sigma: Float64Array, beta(D), white }.
+ * noise factor on the time scale D (days), measured by binning. keep: points to use (the transits of a signal left
+ * out: a deep one with a short period fills a tenth of the bins and raises β). Returns { sigma: Float64Array, beta(D), white }.
  */
-export function noiseModel(t, f, { gap = 0.5, durations = [1 / 24, 2 / 24, 4 / 24, 8 / 24] } = {}) {
-  const segs = segments(t, gap), sigma = new Float64Array(t.length), whites = [];
+export function noiseModel(t, f, { gap = 0.5, durations = [1 / 24, 2 / 24, 4 / 24, 8 / 24], keep = null } = {}) {
+  const segs = segments(t, gap), sigma = new Float64Array(t.length), whites = [], ok = (i) => !keep || keep[i];
   for (const [a, b] of segs) {
-    const d = []; for (let i = a + 1; i < b; i++) d.push(f[i] - f[i - 1]);
+    const d = []; for (let i = a + 1; i < b; i++) if (ok(i) && ok(i - 1)) d.push(f[i] - f[i - 1]);
     const s = d.length >= 10 ? mad(d) / Math.SQRT2 : NaN; whites.push(s);
     for (let i = a; i < b; i++) sigma[i] = s;
   }
@@ -78,7 +84,7 @@ export function noiseModel(t, f, { gap = 0.5, durations = [1 / 24, 2 / 24, 4 / 2
       for (let q = 0; q < 4; q++) {
         const means = [], nexp = [];
         let i = a; const start = t[a] + (q * D) / 4; while (i < b && t[i] < start) i++;
-        while (i < b) { let j = i, s = 0, w = 0; const t0 = t[i]; while (j < b && t[j] - t0 < D) { s += f[j]; w++; j++; } if (w >= 3) { means.push(s / w); nexp.push(sigma[i] / Math.sqrt(w)); } i = j; }
+        while (i < b) { let j = i, s = 0, w = 0; const t0 = t[i]; while (j < b && t[j] - t0 < D) { if (ok(j)) { s += f[j]; w++; } j++; } if (w >= 3) { means.push(s / w); nexp.push(sigma[i] / Math.sqrt(w)); } i = j; }
         if (means.length >= 6) est.push(mad(means) / median(nexp));
       }
       if (est.length) per.push(est.reduce((x, y) => x + y, 0) / est.length);
@@ -173,6 +179,120 @@ export function vet(fit, { minTransits = 2 } = {}) {
   }
   if (Math.abs(oddEven) > 3) flags.push(`odd/even depths differ by ${Math.abs(oddEven).toFixed(1)}σ`);
   return { transits: tr.length, oddEven, odd, even, chi2dof: dof > 0 ? chi2 / dof : NaN, pDepths: pChi, maxShare, snrRobust: robust, flags };
+}
+
+/**
+ * One set of transits (every other one: period 2P) with its own mid-time: the template's centre scanned over ±D/2 in
+ * steps of D/40 at duration D. Returns the best { depth, err, snr, dt (days from t0), sdt (1σ of dt), transits } or
+ * null. The SNR² is the Δχ² of the depth (β-scaled errors), so the 1σ of the time is where it falls by one.
+ */
+function fitSet(L, per2, t0, dur, { ld, keep } = {}) {
+  const scan = (c, step, M) => {
+    const s2 = new Float64Array(2 * M + 1).fill(-Infinity), fits = []; let ib = -1;
+    for (let k = -M; k <= M; k++) {
+      const x = fitAt(L, per2, c + k * step, dur, { ld, keep }); fits.push(x);
+      if (x) { s2[k + M] = Math.sign(x.depth) * x.snr * x.snr; if (ib < 0 || s2[k + M] > s2[ib]) ib = k + M; }
+    }
+    return { s2, fits, ib, step, M, c };
+  };
+  // coarse (±D/2 in D/40), then fine (±2 coarse steps in D/800): the time's error at a high SNR is far below D/40
+  const A = scan(t0, dur / 40, 20); if (A.ib < 0) return null;
+  const B = scan(t0 + (A.ib - A.M) * A.step, dur / 800, 40);
+  // the time and its 1σ: a parabola fitted to SNR² (= −χ² + const, β-scaled) over both grids where it lies within 9
+  // of the peak, σ = 1/√(curvature). The crossing of peak − 1 alone reads the profile's jaggedness (a few points in
+  // each ingress) and gave errors 15% small in simulations
+  const top = B.s2[B.ib], xb = B.c + (B.ib - B.M) * B.step, X = [], Y = [];
+  for (const G of [A, B]) for (let i = 0; i < G.s2.length; i++) if (G.s2[i] >= top - 9) { X.push(G.c + (i - G.M) * G.step - xb); Y.push(G.s2[i]); }
+  let dt = xb - t0, sdt = A.M * A.step;
+  if (X.length >= 5) {
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < X.length; i++) { const x = X[i], y = Y[i]; s0++; s1 += x; s2 += x * x; s3 += x ** 3; s4 += x ** 4; y0 += y; y1 += x * y; y2 += x * x * y; }
+    // normal equations of y = a + b x + c x², by Cramer's rule
+    const det3 = (m) => m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    const M = [s0, s1, s2, s1, s2, s3, s2, s3, s4], D = det3(M);
+    if (D) {
+      const b = det3([s0, y0, s2, s1, y1, s3, s2, y2, s4]) / D, c = det3([s0, s1, y0, s1, s2, y1, s2, s3, y2]) / D;
+      if (c < 0) { const x0 = -b / (2 * c); if (Math.abs(x0) < 2 * A.step) { dt = xb + x0 - t0; sdt = 1 / Math.sqrt(-c); } }
+    }
+  }
+  const b = B.fits[B.ib];
+  return { depth: b.depth, err: b.err, snr: b.snr, dt, sdt: Math.min(sdt, A.M * A.step), transits: b.transits.filter((x) => x.n >= 3).length };
+}
+
+/**
+ * The odd/even test of an eclipsing binary: the odd-numbered and the even-numbered transits fitted apart, each set
+ * with its own depth and its own mid-time (duration held). A binary of twice the period found at P shows two eclipse
+ * depths (primary and secondary) or, eccentric, a secondary away from phase 0.5 (odd and even times offset); a planet
+ * shows one depth and one period. Returns { odd, even: fitSet results, depth_sigma (odd − even over their combined
+ * error), dt_min (odd − even times, minutes), dt_sigma, flags } or null when one set has no transit with data.
+ */
+export function oddEvenTest(L, fit, { ld, keep = null, limit = 3 } = {}) {
+  const P = fit.per, ev = fitSet(L, 2 * P, fit.t0, fit.dur, { ld, keep }), od = fitSet(L, 2 * P, fit.t0 + P, fit.dur, { ld, keep });
+  if (!ev || !od || !ev.transits || !od.transits) return null;
+  const depthSigma = (od.depth - ev.depth) / Math.hypot(od.err, ev.err), dt = od.dt - ev.dt, sdt = Math.hypot(od.sdt, ev.sdt), flags = [];
+  // a set whose dip is not detected (under 3σ) has no time to compare
+  const timed = od.snr >= 3 && ev.snr >= 3, dtSigma = timed && sdt > 0 ? dt / sdt : 0;
+  if (Math.abs(depthSigma) > limit) flags.push(`odd/even depths differ by ${Math.abs(depthSigma).toFixed(1)}σ (${(od.depth * 1e6).toFixed(0)} and ${(ev.depth * 1e6).toFixed(0)} ppm): an eclipsing binary at ${(2 * P).toFixed(4)} d?`);
+  if (Math.abs(dtSigma) > limit) flags.push(`odd/even transits offset by ${(dt * 1440).toFixed(1)} min (${Math.abs(dtSigma).toFixed(1)}σ): an eccentric eclipsing binary at ${(2 * P).toFixed(4)} d?`);
+  return { odd: od, even: ev, depth_sigma: depthSigma, dt_min: dt * 1440, dt_sigma: dtSigma, flags };
+}
+
+/**
+ * A secondary eclipse: the same template (period, duration) scanned over every phase at least 1.5 durations from the
+ * transit, in steps of D/3. The best dip's { phase, depth, err, snr, robust (strongest event left out), ratio (its
+ * depth over the transit's: the companion's surface brightness over the star's) }, and the dip at phase 0.5. Flagged
+ * when min(snr, 1.5 robust) reaches `snr_min` (the search's threshold): with a ratio over `ratio_max` (0.2; KELT-9 b,
+ * at 4,600 K on a 10,000 K star, reaches 0.1 in the TESS band) a companion that bright is a star.
+ */
+export function secondaryEclipse(L, fit, { ld, keep = null, snr_min = 7.1, ratio_max = 0.2 } = {}) {
+  const P = fit.per, D = fit.dur, gap = Math.min(0.45, (1.5 * D) / P), step = D / 3 / P, flags = [];
+  let best = null, half = null;
+  for (let ph = gap; ph <= 1 - gap + 1e-12; ph += step) {
+    const x = fitAt(L, P, fit.t0 + ph * P, D, { ld, keep }); if (!x) continue;
+    if (!best || x.snr > best.x.snr) best = { x, ph };
+  }
+  const h = fitAt(L, P, fit.t0 + 0.5 * P, D, { ld, keep });
+  if (h) half = { depth: h.depth, err: h.err, snr: h.snr };
+  if (!best) return { best: null, half, flags };
+  const v = vet(best.x), score = Math.min(best.x.snr, 1.5 * v.snrRobust), ratio = fit.depth > 0 ? best.x.depth / fit.depth : NaN;
+  const out = { phase: best.ph, depth: best.x.depth, err: best.x.err, snr: best.x.snr, robust: v.snrRobust, ratio };
+  if (score >= snr_min) flags.push(ratio > ratio_max
+    ? `secondary eclipse at phase ${best.ph.toFixed(3)}, ${(ratio * 100).toFixed(0)}% of the transit's depth (SNR ${best.x.snr.toFixed(1)}): a companion that bright is a star (eclipsing binary)`
+    : `secondary eclipse at phase ${best.ph.toFixed(3)}, ${(best.x.depth * 1e6).toFixed(0)} ppm (SNR ${best.x.snr.toFixed(1)}): the planet's dayside, or an eclipsing binary`);
+  return { best: out, half, flags };
+}
+
+/**
+ * A signal at a given ephemeris (a candidate, a TOI, a known planet) in a light curve: refined from there, then the
+ * vetting of the search (single event, depth consistency, robust SNR), the odd/even test and the secondary eclipse.
+ * signal: { per, t0, dur? (days; from rho when missing) }. opts: rho, ld, refine (true), others ([{ per, t0, dur }]: other
+ * planets' transits, masked). Returns the found-planet
+ * record of transitSearch (with odd_even and secondary) or null when no transit has data.
+ */
+export function characterize(t, f, signal, opts = {}) {
+  const L = opts.L || prepareSearch(t, f, opts), ld = opts.ld || [0.4, 0.2];
+  const dur = signal.dur > 0 ? signal.dur : centralDuration(signal.per, opts.rho || 1);
+  // the transits of other planets of the star are masked: they would be read as this one's secondary eclipse or as
+  // a deviant transit
+  let keep = null;
+  if (opts.others && opts.others.length) { keep = new Uint8Array(L.t.length).fill(1); for (const o of opts.others) maskSignal(L, o, keep); }
+  const x = opts.refine === false ? fitAt(L, signal.per, signal.t0, dur, { ld, keep }) : refine(L, signal.per, signal.t0, dur, { ld, keep });
+  if (!x) return null;
+  return describe(L, x, { ld, keep, snr_min: opts.snr_min ?? DEFAULTS.snr_min, min_transits: opts.min_transits ?? 2 });
+}
+
+/** The record of a fitted signal: depth, SNRs, vetting, odd/even, secondary eclipse; flags of all of them. */
+function describe(L, fit, { ld, keep = null, snr_min, min_transits, sde = null, alias = 'none', alternatives = [] }) {
+  const v = vet(fit, { minTransits: min_transits }), oe = oddEvenTest(L, fit, { ld, keep }), se = secondaryEclipse(L, fit, { ld, keep, snr_min });
+  // the full odd/even test replaces the box comparison of vet
+  const flags = [...v.flags.filter((x) => !/^odd\/even/.test(x) || !oe), ...(oe ? oe.flags : []), ...se.flags];
+  if (alternatives.length) flags.push(`cycle count across the gap uncertain: also ${alternatives.map((x) => `${x.per.toFixed(5)} d (SNR ${x.snr.toFixed(1)})`).join(', ')}`);
+  const eb = (oe ? oe.flags.length > 0 : false) || se.flags.some((x) => /eclipsing binary\)/.test(x));
+  return { per: fit.per, t0: fit.t0, dur: fit.dur, depth: fit.depth, err: fit.err, snr: fit.snr, snr_robust: v.snrRobust, sde, beta: fit.beta,
+    transits: v.transits, odd_even_sigma: oe ? oe.depth_sigma : v.oddEven, depth_chi2dof: v.chi2dof, max_share: v.maxShare,
+    odd_even: oe && { depth_odd: oe.odd.depth, err_odd: oe.odd.err, depth_even: oe.even.depth, err_even: oe.even.err, depth_sigma: oe.depth_sigma, dt_min: oe.dt_min, dt_sigma: oe.dt_sigma, transits_odd: oe.odd.transits, transits_even: oe.even.transits },
+    secondary: se.best && { ...se.best, depth_half: se.half ? se.half.depth : null, err_half: se.half ? se.half.err : null },
+    eb_like: eb, flags, alias, alternatives, per_transit: fit.transits };
 }
 
 function erfc(x) { // Numerical Recipes erfcc, |error| < 1.2e-7
@@ -409,8 +529,11 @@ export function refine(L, per, t0, dur, { ld, keep = null, span = L.span, rounds
       moved = false; const c0 = best;
       const dP = (0.25 * c0.dur * c0.per) / span / (r + 1), dT = c0.dur / (6 * (r + 1));
       for (const a of [-2, -1, 0, 1, 2]) for (const b of [-3, -2, -1, 0, 1, 2, 3]) for (const c of [0.7, 0.85, 1, 1.18, 1.4]) {
+        // the least-squares best (white-noise Δχ²): β(D) only scales the significance. Where β rises with D (a phase
+        // curve, granulation) the β-scaled SNR prefers a template shorter than the transit, inside which the period and
+        // mid-time are free to wander (WASP-18 b: a 1-h template in a 2.2-h transit, the period 1.9e-4 d off)
         const x = fitAt(L, c0.per + a * dP, c0.t0 + b * dT, c0.dur * (r ? Math.sqrt(c) : c), { ld, keep });
-        if (x && x.snr > best.snr) { best = x; moved = true; }
+        if (x && x.snr * x.beta > best.snr * best.beta) { best = x; moved = true; }
       }
     }
   }
@@ -470,13 +593,12 @@ function searchStep(L, o, keep, S) {
       const x = refine(L, fit.per + k * dP, fit.t0, fit.dur, { ld: o.ld, keep });
       if (x && comb.every((y) => Math.abs(x.per - y.per) > 0.5 * dP)) comb.push(x);
     }
-    comb.sort((a, b) => b.snr - a.snr); fit = comb[0];
-    alternatives = comb.slice(1).filter((x) => x.snr ** 2 > fit.snr ** 2 - 9).map((x) => ({ per: x.per, snr: x.snr }));
+    // ranked by least squares as refine is, the Δχ² in the β-scaled errors of the best
+    const W = (x) => (x.snr * x.beta) ** 2;
+    comb.sort((a, b) => W(b) - W(a)); fit = comb[0];
+    alternatives = comb.slice(1).filter((x) => (W(fit) - W(x)) / fit.beta ** 2 < 9).map((x) => ({ per: x.per, snr: x.snr }));
   }
-  const v = vet(fit, { minTransits: o.min_transits });
-  if (alternatives.length) v.flags.push(`cycle count across the gap uncertain: also ${alternatives.map((x) => `${x.per.toFixed(5)} d (SNR ${x.snr.toFixed(1)})`).join(', ')}`);
-  const found = { per: fit.per, t0: fit.t0, dur: fit.dur, depth: fit.depth, err: fit.err, snr: fit.snr, snr_robust: v.snrRobust, sde, beta: fit.beta,
-    transits: v.transits, odd_even_sigma: v.oddEven, depth_chi2dof: v.chi2dof, max_share: v.maxShare, flags: v.flags, alias, alternatives, per_transit: fit.transits };
+  const found = describe(L, fit, { ld: o.ld, keep, snr_min: o.snr_min, min_transits: o.min_transits, sde, alias, alternatives }), v = { snrRobust: found.snr_robust };
   // accepted on the SNR that survives losing its strongest transit too (× 1.5: two equal transits keep 0.71 of it), so
   // one event, however deep, cannot pass
   // one event, however deep, cannot pass. The SDE gate is for signals near the threshold: a strong one fills the

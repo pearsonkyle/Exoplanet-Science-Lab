@@ -128,6 +128,7 @@ pip install "git+https://github.com/pearsonkyle/Exoplanet-Science-Lab.git#subdir
 | a model curve | `esl.transit(t, dict(rprs=..., ars=..., inc=..., per=..., tmid=..., ld=[...], law="quadratic"))` · `esl.radial_velocity(t, params)` |
 | an ephemeris and O − C | `eph = esl.fit_ephemeris(times, errors, period=P)` · `esl.plot.ephemeris(eph, times, errors)` |
 | timing variations | `pg = esl.periodogram(times, errors, period=P); print(pg)` · `esl.plot.periodogram(pg)` |
+| search a star's TESS light curves for planets | `lc = esl.tess_light_curves("TOI-270")` · `print(esl.transit_search(lc).table())` · `esl.characterize_transit(lc, signal="TOI-270 d").odd_even` |
 | limb darkening for a star | `esl.limb_darkening(teff=5600, logg=4.4, feh=0.0, band="TESS")` |
 
 Parameter keys: `rprs` (Rp/R★), `ars` (a/R★, never fitted on its own), `inc` (deg), `per` (d), `tmid` (BJD), `ecc`,

@@ -5,7 +5,7 @@
 //
 // initIntro(app) -> { open() }.  app: { h, examples, loadExample(ex), applySession(sess), fetchCatalog(name) }
 
-import { loadIndex, searchNames, lookupHost, systemFromRows } from '../core/catalog.js';
+import { loadIndex, searchNames, lookupHost, systemFromRows, encyclopaediaRows } from '../core/catalog.js';
 
 const KINDS = [
   { key: 'transit', label: 'Transit', sub: 'light curves: radius, inclination, mid-transit time' },
@@ -65,7 +65,7 @@ export function sessionFromTOI(records, name, snapshot) {
     const ars = Math.cbrt((G * mstar * Msun * P * P) / (4 * Math.PI * Math.PI)) / (rstar * Rsun), t14 = v.t14 > 0 ? v.t14 : null;
     const b2 = t14 ? (1 + k) ** 2 - (ars * Math.sin((Math.PI * t14) / per)) ** 2 : 0.25, b = Math.sqrt(Math.max(0, Math.min(b2, (1 + k - 0.05) ** 2)));
     const inc = (Math.acos(Math.min(1, b / ars)) * 180) / Math.PI, L = letters[planets.length], key = (f) => (planets.length ? `${f}@${L}` : f);
-    planets.push({ letter: L, values: { rprs: Number(k.toFixed(5)), ars: Number(ars.toFixed(3)), inc: Number(inc.toFixed(3)), per, tmid: v.tmid, ecc: 0, omega: 90 } });
+    planets.push({ letter: L, alias: r.name, values: { rprs: Number(k.toFixed(5)), ars: Number(ars.toFixed(3)), inc: Number(inc.toFixed(3)), per, tmid: v.tmid, ecc: 0, omega: 90 } });
     free.push(key('rprs'), key('inc'), key('tmid'));
     if (e0 && r.e.per) priors[key('per')] = { type: 'normal', a: per, b: Math.max(1e-6, 0.5 * (r.e.per[0] + r.e.per[1])) };
     notes.push(`${r.name} (planet ${L}): ${r.v.status}, TIC ${r.info.tic}`);
@@ -104,6 +104,22 @@ export function sessionFromCatalog(sys, kinds, snapshot, system = null) {
   };
 }
 
+/**
+ * A planet or host the NASA archive's snapshot does not list, from the Exoplanet Encyclopaedia's (records of
+ * src/core/sources/eu.js): its rows go through systemFromRows and sessionFromCatalog like the archive's, and the note
+ * says where they came from. Returns a session or null.
+ */
+export function sessionFromEncyclopaedia(records, name, snapshot, kinds = ['transit']) {
+  const L = encyclopaediaRows(records, name); if (!L) return null;
+  const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
+  const sys = systemFromRows(rows, { use: kinds.length === 1 ? kinds[0] : 'all' });
+  if (!sys || !sys.planets.length) return null;
+  const sess = sessionFromCatalog(sys, kinds, snapshot, L.system), noT = sys.planets.some((p) => !(p.values.tmid && Number.isFinite(p.values.tmid.value)));
+  sess.sources.catalogue = 'exoplanet.eu';
+  sess.note = `Parameters for ${L.planet || sys.host} from the Exoplanet Encyclopaedia (exoplanet.eu) snapshot of ${snapshot}: the NASA Exoplanet Archive's snapshot does not list it. The Encyclopaedia gives one value per quantity without its paper; Rp/R★ and a/R★ follow from its radii and semi-major axis.${noT ? ' It gives no mid-transit time: the published times on the Timing tab set one.' : ''} The light curve shown is simulated from them as a stand-in: load your own data on the Data tab.`;
+  return sess;
+}
+
 export function initIntro(app) {
   const { h } = app, root = document.getElementById('intro');
   const st = { step: 'home', kinds: new Set(), index: null, sys: null, look: null, refs: {}, msg: '', busy: false, loading: null };
@@ -116,7 +132,12 @@ export function initIntro(app) {
     try {
       if (!st.index) st.index = await loadIndex(app.fetchCatalog);
       const L = await lookupHost(st.index, name, app.fetchCatalog);
-      if (!L || !L.rows || !L.rows.length) throw new Error(`“${name}” is not in the catalog snapshot. Check the spelling, or start from an example.`);
+      if (!L || !L.rows || !L.rows.length) {
+        // a TOI or a planet only the Exoplanet Encyclopaedia lists: opened straight away, its note says where it came from
+        const other = app.otherSession ? await app.otherSession(name, kindsArr().length ? kindsArr() : ['transit']).catch(() => null) : null;
+        if (other) { st.busy = false; app.applySession(other); close(); render(); return; }
+        throw new Error(`“${name}” is not in the catalog snapshot. Check the spelling, or start from an example.`);
+      }
       st.look = L; st.refs = {}; st.sys = systemFromRows(L.rows, { use: useOf() }); st.step = 'system';
     } catch (err) { st.msg = err.message || String(err); }
     st.busy = false; render();
@@ -150,7 +171,7 @@ export function initIntro(app) {
     return [h('p', { class: 'ilead' }, 'Analyze: which kinds of data? (optional: choosing narrows the examples below)'), h('div', { class: 'ikinds' }, KINDS.map(chip), all),
       h('p', { class: 'ilead second' }, 'Which system?'),
       h('div', { class: 'isearch' }, inp, dl, h('button', { class: 'btn primary', disabled: st.busy, onclick: () => inp.value.trim() && lookup(inp.value.trim()) }, st.busy ? 'Looking up…' : 'Look up parameters')),
-      h('p', { class: 'note' + (st.msg ? ' bad' : '') }, st.msg || 'Parameters are filled in from a bundled snapshot of the NASA Exoplanet Archive. You will see where each value comes from before anything is used.'),
+      h('p', { class: 'note' + (st.msg ? ' bad' : '') }, st.msg || 'Parameters are filled in from a bundled snapshot of the NASA Exoplanet Archive. You will see where each value comes from before anything is used. A planet the archive does not list opens from the Exoplanet Encyclopaedia\'s snapshot, a TOI from the TESS candidates\', and says so.'),
       h('p', { class: 'ilead second' }, 'Or start from a worked example'),
       h('div', { class: 'iexamples' + (st.loading ? ' loading' : ''), 'aria-busy': String(!!st.loading) }, exs.map((e) => h('button', { class: 'iex' + (st.loading === e.id ? ' busy' : ''), disabled: !!st.loading, onclick: () => openExample(e) },
         h('b', {}, e.title), h('span', {}, e.sub), st.loading === e.id ? h('em', { class: 'iex-wait', role: 'status' }, h('i', { class: 'spin', 'aria-hidden': 'true' }), 'Opening the example and its stored posterior…') : null))),

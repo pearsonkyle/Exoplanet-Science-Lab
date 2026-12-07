@@ -1,0 +1,340 @@
+// The transit search and the vetting of a signal, for scripts: the MCP tools transit_search and transit_characterize,
+// Python's esl.transit_search / esl.characterize_transit / esl.tess_light_curves, the Photometry page's search panel
+// and tools/tess/search_tess.mjs all call these, so they share one preparation, one search and one summary.
+//
+//   prepareForSearch(parts, opts)   light curves (one per sector or file) → one flattened light curve
+//   searchLightCurve(lc, opts)      the search (src/core/transitsearch.js) → JSON: signals with their vetting and
+//                                   verdicts (measured again with their transits masked from the trend), the
+//                                   noise, a thinned spectrum, and known ephemerides refitted
+//   characterizeSignal(lc, s, opts) one ephemeris (a candidate, a TOI) refitted and vetted, with its folded light curve
+//   mastRequests / pickLightCurves  the MAST portal requests that list a TIC id's TESS light curves and the choice of one
+//                                   per sector; each host does the HTTP itself (no network here)
+//   tessPartFromFits(bytes | base64) a TESS light-curve FITS file as a part
+//
+// No DOM, no network: Node, the browser and the Python package's embedded engine.
+import { transitSearch, transitSearchAsync, characterize, centralDuration, template } from './transitsearch.js';
+import { flatten, clipOutliers, trimAfterGaps, nanMedian, nanStd } from './lcprep.js';
+import { lightCurveFromFits } from './lcfits.js';
+
+export const SEARCH_API_VERSION = 1;
+const fin = Number.isFinite;
+
+// ---- light curves ---------------------------------------------------------------------------------------------------
+
+/** The flattening window (days) for a search up to pmax at stellar density rho: three times the longest transit
+ * searched for (periods to 30 d), between 0.5 and 1.5 d, so that no transit is flattened away. */
+export const searchWindow = (pmax = 30, rho = 1) => Math.min(1.5, Math.max(0.5, 3 * centralDuration(Math.min(pmax || 30, 30), rho || 1)));
+
+/**
+ * Light curves → one flattened light curve for the search. parts: [{ name?, t (days), f, e?, sector?, author? }] (each
+ * one sector or one file; any normalisation). Per part: non-finite and non-positive flux out, 30 min after gaps trimmed
+ * (trimMinutes), 4σ outliers clipped against a 30-min smooth (clipSigma; dips are kept: only points above the
+ * smooth by 4σ are clipped, so a deep transit is not), normalised, and divided by a time-windowed biweight trend of
+ * `window` days (default searchWindow(pmax, rho)); opts.signals [{ per, t0, dur }] (days) are masked from the trend
+ * (±1 duration). Returns { t, f, e, window, parts: [{ name, sector, author, n,
+ * clipped, trimmed, scatter_ppm }], points }.
+ */
+export function prepareForSearch(parts, opts = {}) {
+  const window = opts.window > 0 ? opts.window : searchWindow(opts.pmax, opts.rho), rows = [], info = [];
+  for (const [k, P] of parts.entries()) {
+    const n = P.t.length, good = Uint8Array.from({ length: n }, (_, i) => (fin(P.t[i]) && fin(P.f[i]) && P.f[i] > 0 ? 1 : 0));
+    const trim = opts.trimMinutes === 0 ? new Uint8Array(n) : trimAfterGaps(P.t, good, opts.trimMinutes ?? 30, 1 / 24);
+    // clip only upward outliers: a transit (or an eclipse) is a dip and must survive
+    const m0 = nanMedian(P.f), keep = clipOutliers(P.t, P.f, Uint8Array.from(P.f, (v) => (v < m0 ? 1 : 0)), opts.clipSigma ?? 4);
+    const idx = []; let nt = 0, nc = 0;
+    for (let i = 0; i < n; i++) { if (!good[i]) continue; if (trim[i]) { nt++; continue; } if (!keep[i]) { nc++; continue; } idx.push(i); }
+    if (idx.length < 50) { info.push({ name: P.name || `part ${k + 1}`, sector: P.sector ?? null, author: P.author || null, n: idx.length, skipped: `only ${idx.length} usable points` }); continue; }
+    idx.sort((a, b) => P.t[a] - P.t[b]);
+    const t = Float64Array.from(idx, (i) => P.t[i]), f0 = Float64Array.from(idx, (i) => P.f[i]), med = nanMedian(f0), f = f0.map((v) => v / med);
+    const e = Float64Array.from(idx, (i) => (P.e && fin(P.e[i]) && P.e[i] > 0 ? P.e[i] / med : NaN));
+    // transits already found are left out of the trend (±1 duration about each), so that it does not dip under them
+    const mask = opts.signals && opts.signals.length ? Uint8Array.from(t, (x) => (opts.signals.some((q) => { const d = ((((x - q.t0) / q.per) % 1) + 1.5) % 1 - 0.5; return Math.abs(d * q.per) < q.dur; }) ? 1 : 0)) : null;
+    const { flat } = flatten(t, f, { window, breakTolerance: 0.5, mask });
+    const ok = []; for (let i = 0; i < t.length; i++) if (fin(flat[i])) { ok.push(i); rows.push([t[i], flat[i], e[i]]); }
+    info.push({ name: P.name || `part ${k + 1}`, sector: P.sector ?? null, author: P.author || null, n: ok.length, clipped: nc, trimmed: nt, scatter_ppm: 1e6 * nanStd(Float64Array.from(ok, (i) => flat[i])) });
+  }
+  if (!rows.length) throw new Error('no light curve had enough usable points (50 at least)');
+  rows.sort((a, b) => a[0] - b[0]);
+  // the same cadence twice (a sector in 20 s and in 2 min): the first is kept
+  const keep = rows.filter((r, i) => i === 0 || r[0] - rows[i - 1][0] > 1 / 86400);
+  return { t: Float64Array.from(keep, (r) => r[0]), f: Float64Array.from(keep, (r) => r[1]), e: Float64Array.from(keep, (r) => r[2]), window, parts: info, points: keep.length };
+}
+
+const r = (x, d = 6) => (fin(x) ? Number(x.toFixed(d)) : null), sg = (x, d = 4) => (fin(x) ? Number(x.toPrecision(d)) : null);
+
+/**
+ * The verdict on a signal: 'eclipsing binary?' (the odd/even test or a secondary eclipse too bright for a planet),
+ * 'single event' or 'too few transits' (not periodic yet), 'planet candidate' otherwise; with the reasons.
+ */
+export function verdictOf(s) {
+  if (s.eb_like) return { verdict: 'eclipsing binary?', why: s.flags.filter((x) => /odd\/even|eclipsing binary\)/.test(x)) };
+  const single = s.flags.find((x) => /single event/.test(x)), few = s.flags.find((x) => /transits? with data$/.test(x));
+  if (single || few) return { verdict: few ? 'too few transits' : 'single event', why: [single || few] };
+  return { verdict: 'planet candidate', why: s.flags };
+}
+
+/** A found signal (transitSearch's planets, characterize's result) as JSON for scripts: depths in ppm, times in the
+ * light curve's system, durations in hours, the verdict, and per transit { epoch, tc, depth_ppm, err_ppm, snr }. */
+export function signalSummary(s) {
+  if (!s) return null;
+  const v = verdictOf(s);
+  return {
+    period: r(s.per, 7), t0: r(s.t0, 6), duration_hours: r(s.dur * 24, 3), depth_ppm: r(s.depth * 1e6, 1), depth_err_ppm: r(s.err * 1e6, 1),
+    snr: r(s.snr, 2), snr_robust: r(s.snr_robust, 2), sde: s.sde == null ? null : r(s.sde, 2), beta: r(s.beta, 3), transits: s.transits,
+    rp_rs: s.depth > 0 ? r(Math.sqrt(s.depth), 4) : null,
+    odd_even: s.odd_even ? { depth_odd_ppm: r(s.odd_even.depth_odd * 1e6, 1), err_odd_ppm: r(s.odd_even.err_odd * 1e6, 1), depth_even_ppm: r(s.odd_even.depth_even * 1e6, 1), err_even_ppm: r(s.odd_even.err_even * 1e6, 1),
+      depth_sigma: r(s.odd_even.depth_sigma, 2), dt_min: r(s.odd_even.dt_min, 2), dt_sigma: r(s.odd_even.dt_sigma, 2), transits_odd: s.odd_even.transits_odd, transits_even: s.odd_even.transits_even } : null,
+    secondary: s.secondary ? { phase: r(s.secondary.phase, 4), depth_ppm: r(s.secondary.depth * 1e6, 1), err_ppm: r(s.secondary.err * 1e6, 1), snr: r(s.secondary.snr, 2), snr_robust: r(s.secondary.robust, 2),
+      ratio: r(s.secondary.ratio, 3), depth_half_ppm: s.secondary.depth_half == null ? null : r(s.secondary.depth_half * 1e6, 1), err_half_ppm: s.secondary.err_half == null ? null : r(s.secondary.err_half * 1e6, 1) } : null,
+    eclipsing_binary: !!s.eb_like, verdict: v.verdict, reasons: v.why, flags: s.flags, alias: s.alias || 'none',
+    alternatives: (s.alternatives || []).map((a) => ({ period: r(a.per, 7), snr: r(a.snr, 2) })),
+    per_transit: (s.per_transit || []).map((x) => ({ epoch: x.epoch, tc: r(s.t0 + x.epoch * s.per, 6), depth_ppm: r(x.depth * 1e6, 1), err_ppm: r(x.err * 1e6, 1), snr: r(x.snr, 2), points: x.n })),
+  };
+}
+
+/** A spectrum thinned to at most `n` points (the highest SNR in each bin of log period, so no peak is lost). */
+export function thinSpectrum(S, n = 1500) {
+  const P = S.periods, m = P.length;
+  if (m <= n) return { periods: Array.from(P, (x) => r(x, 6)), snr: Array.from(S.snr, (x) => r(x, 3)), sde: Array.from(S.sde, (x) => r(x, 3)) };
+  const l0 = Math.log(P[0]), l1 = Math.log(P[m - 1]), out = { periods: [], snr: [], sde: [] };
+  let b = -1, best = -1;
+  const push = () => { if (best >= 0) { out.periods.push(r(P[best], 6)); out.snr.push(r(S.snr[best], 3)); out.sde.push(r(S.sde[best], 3)); } };
+  for (let i = 0; i < m; i++) {
+    const k = Math.min(n - 1, Math.floor(((Math.log(P[i]) - l0) / (l1 - l0 || 1)) * n));
+    if (k !== b) { push(); b = k; best = i; } else if (S.snr[i] > S.snr[best]) best = i;
+  }
+  push();
+  return out;
+}
+
+/** The light curve folded on a signal: binned flux around the transit (±phaseHalf durations) and over the whole orbit.
+ * Returns { transit: { hours, flux, err, n, model }, orbit: { phase, flux, err, n }, even, odd: { hours, flux, err } (the
+ * transits of even and of odd epochs, in half as many bins) } (flux ≈ 1). */
+export function foldSignal(t, f, s, { bins = 60, half = 2.5, orbitBins = 200 } = {}) {
+  const P = s.per, D = s.dur, bin = (xs, ys, lo, hi, nb) => {
+    const sum = new Float64Array(nb), sq = new Float64Array(nb), cnt = new Uint32Array(nb);
+    for (let i = 0; i < xs.length; i++) { const k = Math.floor(((xs[i] - lo) / (hi - lo)) * nb); if (k < 0 || k >= nb) continue; sum[k] += ys[i]; sq[k] += ys[i] * ys[i]; cnt[k]++; }
+    const x = [], y = [], e = [], n = [];
+    for (let k = 0; k < nb; k++) { if (!cnt[k]) continue; const m = sum[k] / cnt[k], v = Math.max(0, sq[k] / cnt[k] - m * m); x.push(lo + ((k + 0.5) * (hi - lo)) / nb); y.push(m); e.push(cnt[k] > 1 ? Math.sqrt(v / (cnt[k] - 1)) : NaN); n.push(cnt[k]); }
+    return { x, y, e, n };
+  };
+  const dtt = [], ft = [], ph = [], fo = [], par = [[[], []], [[], []]];
+  for (let i = 0; i < t.length; i++) {
+    let x = ((t[i] - s.t0) / P) % 1; if (x < 0) x += 1;
+    ph.push(x); fo.push(f[i]);
+    const d = (x > 0.5 ? x - 1 : x) * P;
+    if (Math.abs(d) < half * D) { dtt.push(d * 24); ft.push(f[i]); const q = par[((Math.round((t[i] - s.t0) / P) % 2) + 2) % 2]; q[0].push(d * 24); q[1].push(f[i]); }
+  }
+  const T = bin(dtt, ft, -half * D * 24, half * D * 24, bins), O = bin(ph, fo, 0, 1, orbitBins);
+  // even epochs (0, 2, ...) and odd ones apart, in half as many bins: an eclipsing binary at twice the period shows two depths
+  const half2 = (q) => { const B = bin(q[0], q[1], -half * D * 24, half * D * 24, Math.max(10, bins >> 1)); return { hours: B.x.map((v) => r(v, 4)), flux: B.y.map((v) => r(v, 7)), err: B.e.map((v) => r(v, 7)) }; };
+  const base = 1;
+  return {
+    transit: { hours: T.x.map((v) => r(v, 4)), flux: T.y.map((v) => r(v, 7)), err: T.e.map((v) => r(v, 7)), n: T.n, model: T.x.map((h) => r(base - s.depth * template((2 * h) / (D * 24)), 7)) },
+    orbit: { phase: O.x.map((v) => r(v, 4)), flux: O.y.map((v) => r(v, 7)), err: O.e.map((v) => r(v, 7)), n: O.n },
+    even: half2(par[0]), odd: half2(par[1]),
+  };
+}
+
+function searchOpts(lc, opts) {
+  const span = lc.t.length ? lc.t[lc.t.length - 1] - lc.t[0] : 0;
+  return { pmin: opts.pmin ?? 0.5, pmax: opts.pmax ?? Math.min(100, span / 2), rho: opts.rho ?? 1, max_planets: opts.max_planets ?? 5, snr_min: opts.snr_min ?? 7.1, sde_min: opts.sde_min ?? 7, min_transits: opts.min_transits ?? 2, oversample: opts.oversample ?? 1 };
+}
+
+function prepared(lc, opts, signals = null) {
+  // flatten unless told the light curve is flat already (flatten: false); a flat light curve is unchanged by it
+  // lc.parts: several light curves (TESS sectors), each normalised and flattened on its own
+  if (opts.flatten === false && !lc.parts) return { t: Float64Array.from(lc.t), f: Float64Array.from(lc.f), window: null, parts: null };
+  return prepareForSearch(lc.parts || [{ name: lc.name || 'light curve', t: lc.t, f: lc.f, e: lc.e }], { window: opts.window, pmax: opts.pmax, rho: opts.rho, signals });
+}
+
+// A trend fitted through a transit dips under it: in 1000 ppm noise a 1200 ppm transit of 2.7 h lost a fifth of its
+// depth to a 17-h biweight (the transit's points are not outliers to it). So what is found is measured again on the
+// light curve flattened with the transits masked, from the search's ephemerides.
+function remeasure(lc, opts, L, fits, o) {
+  if ((opts.flatten === false && !lc.parts) || !fits.length) return { L, fits };
+  const L2 = prepared(lc, opts, fits.map((x) => ({ per: x.per, t0: x.t0, dur: x.dur })));
+  return { L: L2, fits: fits.map((x) => { const y = characterize(L2.t, L2.f, { per: x.per, t0: x.t0, dur: x.dur }, { rho: o.rho, snr_min: o.snr_min, min_transits: o.min_transits, others: fits.filter((z) => z !== x) }); return y ? { ...y, sde: x.sde, alias: x.alias, alternatives: x.alternatives, flags: [...y.flags, ...x.flags.filter((f) => /cycle count/.test(f))] } : x; }) };
+}
+
+function report(lc, L0, res, o, opts, t0ms) {
+  const { L, fits } = remeasure(lc, opts, L0, res.planets, o);
+  res = { ...res, planets: fits };
+  const known = (opts.known || []).filter((k) => k && k.period > 0 && fin(k.t0)).map((k) => {
+    // the other signals found are masked (not the one this ephemeris is: the same period, or a simple ratio of it)
+    const same = (z) => [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1]].some(([a, b]) => Math.abs((z.per * b) / (k.period * a) - 1) < 2e-3);
+    const x = characterize(L.t, L.f, { per: k.period, t0: k.t0, dur: k.duration_hours > 0 ? k.duration_hours / 24 : null }, { rho: o.rho, snr_min: o.snr_min, others: res.planets.filter((z) => !same(z)) });
+    return { name: k.name || null, period_given: k.period, t0_given: k.t0, ...(x ? signalSummary(x) : { verdict: 'no transit with data' }) };
+  });
+  const found = res.planets.map((p) => signalSummary(p));
+  // which found signal is which known one (the period within 0.2%, or a simple ratio of it)
+  for (const s of found) {
+    for (const k of opts.known || []) {
+      const hit = [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1]].find(([a, b]) => k.period > 0 && Math.abs((s.period * b) / (k.period * a) - 1) < 2e-3);
+      if (hit) { s.known = { name: k.name || null, ratio: hit[0] === hit[1] ? '1' : `${hit[0]}/${hit[1]}` }; break; }
+    }
+  }
+  const S = res.spectra[0];
+  return {
+    version: SEARCH_API_VERSION, points: res.points, span_days: r(res.span, 3), window_days: L.window == null ? null : r(L.window, 3), parts: L.parts,
+    noise: { white_ppm: r(res.noise.white * 1e6, 1), beta: res.noise.betas.map(([d, b]) => ({ hours: r(d * 24, 2), beta: r(b, 3) })) },
+    options: o, mode: S ? S.mode : null, trial_periods: S ? S.periods.length : 0, found, known,
+    spectrum: S ? thinSpectrum(S, opts.spectrum_points ?? 1500) : null,
+    folds: opts.folds === false ? null : res.planets.map((p) => foldSignal(L.t, L.f, p)),
+    ms: Math.round((globalThis.performance || Date).now() - t0ms),
+  };
+}
+
+/**
+ * Search a light curve for transiting planets and vet what is found. lc: { t (days, any zero point; BJD_TDB for TESS),
+ * f, e? }, or { parts: [{ name, t, f, e?, sector? }] } (several sectors or files: each normalised and flattened apart). opts: pmin (0.5 d), pmax (span/2, ≤ 100 d), rho (stellar density, solar; 1),
+ * max_planets (5), snr_min (7.1), sde_min (7), min_transits (2), flatten (true; false: lc is flat already), window
+ * (days; searchWindow), known: [{ name, period, t0, duration_hours? }] (refitted and vetted at their own ephemerides, and
+ * matched to what is found), folds (true). Returns JSON: { found: [signalSummary + known match], known, noise,
+ * spectrum (thinned), folds, ... }.
+ */
+export function searchLightCurve(lc, opts = {}) {
+  const t0ms = (globalThis.performance || Date).now(), L = prepared(lc, opts), o = searchOpts(L, opts);
+  const res = transitSearch(L.t, L.f, o);
+  return report(lc, L, res, o, opts, t0ms);
+}
+
+/** The same with the spectra computed by opts.spectrum (workers; see transitSearchAsync) and opts.onProgress. */
+export async function searchLightCurveAsync(lc, opts = {}) {
+  const t0ms = (globalThis.performance || Date).now(), L = prepared(lc, opts), o = searchOpts(L, opts);
+  const res = await transitSearchAsync(L.t, L.f, { ...o, spectrum: opts.spectrum, onProgress: opts.onProgress });
+  return report(lc, L, res, o, opts, t0ms);
+}
+
+/**
+ * One ephemeris in a light curve (a candidate, a TOI, a known planet): refined from there and vetted (odd/even,
+ * secondary eclipse, single events, depth consistency), with its folded light curve. signal: { period, t0,
+ * duration_hours? }; opts: rho, flatten, window, refine (true), others ([{ period, t0, duration_hours? }]: the star's
+ * other planets, masked). Returns { signal: signalSummary, fold, points } or
+ * { signal: null } when no transit has data.
+ */
+export function characterizeSignal(lc, signal, opts = {}) {
+  const o = { ...opts, pmax: signal.period }, dur = signal.duration_hours > 0 ? signal.duration_hours / 24 : null;
+  // other planets of the star: masked from the trend and from this signal's fits (their transits would be read as its
+  // secondary eclipse)
+  const others = (opts.others || []).filter((q) => q && q.period > 0 && fin(q.t0)).map((q) => ({ per: q.period, t0: q.t0, dur: q.duration_hours > 0 ? q.duration_hours / 24 : centralDuration(q.period, opts.rho || 1) }));
+  const L0 = prepared(lc, o, others.length ? others : null), x0 = characterize(L0.t, L0.f, { per: signal.period, t0: signal.t0, dur }, { rho: opts.rho, refine: opts.refine, snr_min: opts.snr_min, others });
+  // measured again with its transits masked from the trend too (see remeasure)
+  let L = L0, x = x0;
+  if (x0 && !(opts.flatten === false && !lc.parts)) {
+    L = prepared(lc, o, [{ per: x0.per, t0: x0.t0, dur: x0.dur }, ...others]);
+    x = characterize(L.t, L.f, { per: x0.per, t0: x0.t0, dur: x0.dur }, { rho: opts.rho, snr_min: opts.snr_min, others }) || x0;
+  }
+  return { points: L.t.length, window_days: L.window == null ? null : r(L.window, 3), signal: signalSummary(x), fold: x ? foldSignal(L.t, L.f, x) : null };
+}
+
+// ---- TESS light curves from MAST ------------------------------------------------------------------------------------
+
+export const MAST_INVOKE = 'https://mast.stsci.edu/api/v0/invoke';
+export const MAST_DOWNLOAD = 'https://mast.stsci.edu/api/v0.1/Download/file?uri=';
+
+/** The MAST portal requests (POST to MAST_INVOKE, form field request=<JSON>): the TESS time-series observations of a
+ * TIC id, then (given their obsids) their products. */
+export const mastRequests = {
+  observations: (tic) => ({ service: 'Mast.Caom.Filtered', format: 'json', pagesize: 5000, page: 1, params: { columns: 'obsid,obs_id,provenance_name,sequence_number', filters: [
+    { paramName: 'target_name', values: [String(tic).replace(/^TIC\s*/i, '')] }, { paramName: 'obs_collection', values: ['TESS', 'HLSP'] }, { paramName: 'provenance_name', values: ['SPOC', 'TESS-SPOC', 'QLP'] }, { paramName: 'dataproduct_type', values: ['timeseries'] }] } }),
+  products: (obsids) => ({ service: 'Mast.Caom.Products', format: 'json', pagesize: 50000, page: 1, params: { obsid: obsids.join(',') } }),
+};
+
+/** The TESS light-curve products we use, by file name: { author, kind: 'lc' | 'tp' | 'dv' | 'txt', cadence (s), sector } or null. */
+export function tessFileClass(name) {
+  let m;
+  if ((m = name.match(/^tess\d+-s(\d{4})-\d{16}-\d{4}-(s|a_fast)[_-](lc|tp)\.fits$/))) return { author: 'SPOC', kind: m[3], cadence: m[2] === 'a_fast' ? 20 : 120, sector: +m[1] };
+  if ((m = name.match(/^tess\d+-s(\d{4})-s(\d{4})-\d{16}-.*_dv[tmrs]\.(fits|pdf|xml)$/))) return { author: 'SPOC', kind: 'dv', cadence: 120, sector: +m[1] };
+  if ((m = name.match(/^hlsp_tess-spoc_tess_phot_\d{16}-s(\d{4})_tess_v\d+_(lc|tp)\.fits$/))) { const s = +m[1]; return { author: 'TESS-SPOC', kind: m[2], cadence: s <= 26 ? 1800 : s <= 55 ? 600 : 200, sector: s }; }
+  if ((m = name.match(/^hlsp_qlp_tess_ffi_s(\d{4})-\d{16}_tess_v\d+_llc\.(fits|txt)$/))) { const s = +m[1]; return { author: 'QLP', kind: m[2] === 'fits' ? 'lc' : 'txt', cadence: s <= 26 ? 1800 : s <= 55 ? 600 : 200, sector: s }; }
+  return null;
+}
+/** The preference among a sector's light curves: SPOC 2 min, SPOC 20 s, TESS-SPOC, QLP. */
+export const lcRank = (p) => (p.author === 'SPOC' && p.cadence === 120 ? 0 : p.author === 'SPOC' ? 1 : p.author === 'TESS-SPOC' ? 2 : 3);
+/** The single-sector observations of the observations request's rows (multi-sector products are left out). */
+export const singleSector = (rows) => rows.filter((o) => !/-s\d{4}-s\d{4}-/.test(o.obs_id));
+/** One light curve per sector from the products request's rows: [{ sector, author, cadence, name, uri, bytes, url }]. */
+export function pickLightCurves(products, { sectors = null } = {}) {
+  const by = new Map(), want = sectors && sectors.length ? new Set(sectors.map(Number)) : null;
+  for (const d of products) {
+    const k = tessFileClass(d.productFilename); if (!k || k.kind !== 'lc' || (want && !want.has(k.sector))) continue;
+    const p = { ...k, name: d.productFilename, uri: d.dataURI, bytes: Number(d.size), url: MAST_DOWNLOAD + encodeURIComponent(d.dataURI) };
+    const cur = by.get(k.sector); if (!cur || lcRank(p) < lcRank(cur)) by.set(k.sector, p);
+  }
+  return [...by.values()].sort((a, b) => a.sector - b.sector);
+}
+
+/** Base64 to bytes (the Python package hands FITS files over as text; no atob in a bare engine). */
+export function base64Bytes(s) {
+  const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', map = new Int16Array(128).fill(-1);
+  for (let i = 0; i < 64; i++) map[A.charCodeAt(i)] = i;
+  const clean = String(s).replace(/[^A-Za-z0-9+/]/g, ''), n = Math.floor((clean.length * 3) / 4), out = new Uint8Array(n);
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const a = map[clean.charCodeAt(i)], b = map[clean.charCodeAt(i + 1)], c = i + 2 < clean.length ? map[clean.charCodeAt(i + 2)] : 0, d = i + 3 < clean.length ? map[clean.charCodeAt(i + 3)] : 0;
+    const v = (a << 18) | (b << 12) | (c << 6) | d;
+    if (o < n) out[o++] = (v >> 16) & 255; if (o < n) out[o++] = (v >> 8) & 255; if (o < n) out[o++] = v & 255;
+  }
+  return out;
+}
+
+/** A TESS light-curve FITS file (bytes, ArrayBuffer or base64 text) as a part: { name, sector, author, t (BJD_TDB),
+ * f, e, exptime (s), object }, lightkurve's 'default' quality mask, PDCSAP flux (SAP when there is none). */
+export async function tessPartFromFits(data, name = 'light curve') {
+  const u8 = typeof data === 'string' ? base64Bytes(data) : data instanceof Uint8Array ? data : new Uint8Array(data);
+  const buf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  const x = await lightCurveFromFits(buf, { quality: 'default' }), m = x.meta, A = x.arrays;
+  const k = tessFileClass(name);
+  return { name, sector: m.sector ?? (k && k.sector), author: k ? k.author : m.author, t: Array.from(A.time), f: Array.from(A.flux), e: Array.from(A.err), exptime: m.cadenceDays > 0 ? Math.round(m.cadenceDays * 86400) : k && k.cadence, object: m.object };
+}
+
+// ---- what is known at a star: the site's catalogue tables (public/catalog-table/nea.json, toi.json) ------------------
+
+const cell = (x) => (Array.isArray(x) ? x[0] : x);
+const ticOf = (x) => { const m = String(x ?? '').match(/(\d+)/); return m ? m[1] : null; };
+
+/**
+ * The transiting planets and TESS Objects of Interest of a star, from the site's catalogue tables (the NASA archive's
+ * default parameter set and ExoFOP's TOI table, as the site keeps them), by TIC id or host name: { host, tic, rho
+ * (stellar density, solar; from the archive's mass and radius, else the TOI table's log g and radius), known: [{ name,
+ * kind ('planet' | the TOI's TFOPWG disposition), period, t0 (BJD_TDB), duration_hours }] }. A TOI that is an archive
+ * planet (the same period within 0.1%) is left out. A host named for its TOI ("TOI-2302") is found through the TOI table.
+ * tables: { nea, toi } (either may be null).
+ */
+export function knownTransits(tables, { tic = null, host = null } = {}) {
+  const want = ticOf(tic), out = [];
+  let rho = null, name = host || null, foundTic = want;
+  const nea = tables.nea;
+  if (nea) {
+    const C = nea.columns.map((c) => c[0]), ix = (k) => C.indexOf(k), get = (r, k) => cell(r[ix(k)]);
+    const norm = (s) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '');
+    for (const r of nea.rows) {
+      const rt = ticOf(get(r, 'tic_id')), h = get(r, 'hostname');
+      if (!((want && rt === want) || (host && norm(h) === norm(host)))) continue;
+      name = name || h; foundTic = foundTic || rt;
+      const m = get(r, 'st_mass'), rad = get(r, 'st_rad'); if (rho == null && m > 0 && rad > 0) rho = m / rad ** 3;
+      if (!get(r, 'tran_flag')) continue;
+      const per = get(r, 'eph_per') || get(r, 'pl_orbper'), t0 = get(r, 'eph_tmid') || get(r, 'pl_tranmid');
+      if (per > 0 && t0 > 2e6) out.push({ name: get(r, 'pl_name'), kind: 'planet', period: per, t0, duration_hours: get(r, 'pl_trandur') > 0 ? get(r, 'pl_trandur') : null });
+    }
+  }
+  const toi = tables.toi, toiN = String(host || '').match(/^\s*TOI[\s-]*(\d+)/i);
+  if (toi && !foundTic && toiN) {
+    // a host named for its TOI (TOI-2302): its TIC id from the TOI table
+    const C = toi.columns.map((c) => c[0]), r = toi.rows.find((x) => Math.floor(cell(x[C.indexOf('toi')])) === Number(toiN[1]));
+    if (r) { foundTic = String(cell(r[C.indexOf('tid')])); name = `TOI-${toiN[1]}`; }
+  }
+  if (toi && foundTic) {
+    const C = toi.columns.map((c) => c[0]), ix = (k) => C.indexOf(k), get = (r, k) => cell(r[ix(k)]);
+    for (const r of toi.rows) {
+      if (String(get(r, 'tid')) !== foundTic) continue;
+      const d = get(r, 'tfopwg_disp'), disp = typeof d === 'number' && toi.strs ? toi.strs[d] : d;
+      const per = get(r, 'pl_orbper'), t0 = get(r, 'pl_tranmid');
+      if (rho == null) { const g = get(r, 'st_logg'), R = get(r, 'st_rad'); if (g > 0 && R > 0) rho = 10 ** (g - 4.438) / R; }
+      if (!(per > 0 && t0 > 2e6) || out.some((k) => k.kind === 'planet' && Math.abs(k.period / per - 1) < 1e-3)) continue;
+      out.push({ name: `TOI-${Number(get(r, 'toi')).toFixed(2)}`, kind: disp ? `TOI (${disp})` : 'TOI', period: per, t0, duration_hours: get(r, 'pl_trandurh') > 0 ? get(r, 'pl_trandurh') : null });
+    }
+  }
+  return { host: name, tic: foundTic, rho, known: out };
+}
