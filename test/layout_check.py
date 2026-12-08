@@ -32,6 +32,7 @@ SIZES = [(390, 844), (768, 1024), (1440, 900)]
 PAGES = [
     ('home', '', False, None, []),
     ('plan', 'plan/', False, 'window.__plan && !!window.__plan.A.info', []),
+    ('plan-weather', 'plan/?site=paranal', False, 'window.__plan && !!window.__plan.A.info', ["document.getElementById('p-wx').open = true"]),
     ('plan-charts', 'plan/', False, 'window.__plan && !!window.__plan.A.info', ["document.querySelector('.p-views [data-view=grid]').click()"]),
     ('plan-ephemerides', 'plan/', False, 'window.__plan && !!window.__plan.A.info', ["document.querySelector('.p-views [data-view=eph]').click()"]),
     ('plan-transit', 'plan/', False, 'window.__plan && !!window.__plan.A.info',

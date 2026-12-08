@@ -1,0 +1,23 @@
+/* The weather of a site (src/plan/weatherpanel.js): Plan's "Weather and satellite" box and the observatory pages. */
+.wx-grid { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .wx-grid { grid-template-columns: minmax(0, 1fr); } }
+.wx-sat { margin: 0; }
+.wx-img { position: relative; width: 100%; max-width: 480px; aspect-ratio: 1; background: #000; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
+.wx-img img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wx-img .wx-coast { opacity: .8; }
+.wx-mark { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid var(--warn); border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+.wx-sat figcaption { color: var(--lab); font-size: 12px; margin-top: 6px; }
+.wx-fail-note { display: none; } .wx-failed .wx-fail-note { display: inline; color: var(--warn); }
+.wx-side h3 { font-size: 14px; margin: 0 0 6px; } .wx-side h3:not(:first-child) { margin-top: 16px; }
+.wx-7t { width: 100%; max-width: 580px; height: auto; display: block; border-radius: 6px; background: #fff; }
+table.wx-nights { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.wx-nights th, table.wx-nights td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line2); vertical-align: top; white-space: nowrap; }
+table.wx-nights .n { text-align: right; }
+table.wx-nights .hint { display: block; color: var(--dim); font-size: 11px; }
+.wx-strip { display: inline-flex; gap: 1px; vertical-align: middle; }
+.wx-strip i { display: inline-block; width: 9px; height: 18px; border-radius: 2px; }
+.p-wx > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.p-wx .wx-body { padding: 8px 0 4px; }
+:root[data-theme=night] .wx-img img, :root[data-theme=night] .wx-7t { filter: grayscale(1) sepia(1) hue-rotate(-35deg) saturate(3) brightness(.75); }
+.wx-side { min-width: 0; } .wx-side .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.p-wx { min-width: 0; max-width: 100%; }

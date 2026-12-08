@@ -20,6 +20,7 @@ import { packTarget, TARGET_KEYS, PLAN_DEFAULTS } from '../../src/plan/events.js
 import { KIND_LABEL, groupSites } from '../../src/plan/sites.js';
 import { siteSlug } from '../../src/site/slugs.js';
 import { transitSnr } from '../../src/core/observability.js';
+import { weatherLinks, satelliteFor } from '../../src/plan/weather.js';
 
 const SITE_NAME = 'Exoplanet Science Lab';
 const fin = Number.isFinite;
@@ -62,6 +63,9 @@ function siteBody(s, best, res, slugs, root) {
   out.push(`<section id="tonight"><h2>Observable transits, tonight and the next ${PLAN_DEFAULTS.nights - 1} nights</h2>`
     + `<p class="note" id="obs-when">Upcoming transits are computed in your browser from the time now, with the planner's code and catalogue.</p>`
     + `<div id="obs-live" aria-live="polite"><p class="note">Needs JavaScript: or <a href="${plan}">open the planner</a> for this site.</p></div></section>`);
+  const wl = weatherLinks(s);
+  out.push(`<section id="weather"><h2>Weather and satellite</h2><p class="note">The latest infrared image from ${esc(satelliteFor(s.lon).name.split(',')[0])} around the site, the cloud, humidity and wind forecast for each night's dark hours (Open-Meteo), and 7Timer!'s seeing and transparency, loaded in your browser.</p>`
+    + `<div id="wx"><ul class="plain">${wl.map((l) => `<li><a href="${esc(l.url)}" rel="nofollow noopener">${esc(l.label)}</a>: ${esc(l.note)}</li>`).join('')}</ul></div></section>`);
   out.push(`<h2>The best transiting planets from ${latText(s.lat).replace(/\.\d+/, '')}</h2>`
     + `<p class="note">Confirmed planets whose host culminates at least ${BEST.minCulmination}° high here, with a transit at least ${BEST.minDepth * 1000} ppt deep and a host brighter than magnitude ${BEST.maxMag}, ranked by the expected signal-to-noise of one transit (the planner's: photon noise of a small telescope and a floor of 400 ppm per minute). Each one's next transits are on its page.</p>`
     + `<div class="tbl"><table class="hub"><thead><tr><th scope="col">Planet</th><th scope="col" class="n">Period (d)</th><th scope="col" class="n">Depth (ppt)</th><th scope="col" class="n">Duration (h)</th><th scope="col" class="n">Mag</th><th scope="col" class="n">Highest (°)</th><th scope="col" class="n">S/N</th></tr></thead><tbody>\n`

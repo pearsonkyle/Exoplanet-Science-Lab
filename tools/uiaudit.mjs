@@ -41,6 +41,7 @@ const photReady = 'window.__phot && window.__phot.ready === true';
 export const PAGES = [
   ['home', '', null, []],
   ['plan', 'plan/', planReady, []],
+  ['plan-weather', 'plan/?site=paranal', "window.__plan && !!window.__plan.A.info", ["document.getElementById('p-wx').open = true"]],
   ['plan-charts', 'plan/', planReady, ["document.querySelector('.p-views [data-view=grid]').click()"]],
   ['plan-eph', 'plan/', planReady, ["document.querySelector('.p-views [data-view=eph]').click()"]],
   ['plan-transit', 'plan/', planReady, ["document.querySelector('.p-views [data-view=list]').click()", "(document.querySelector('#p-list .ev') || document.body).click()"]],

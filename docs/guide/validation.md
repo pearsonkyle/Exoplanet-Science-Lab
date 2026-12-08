@@ -3004,6 +3004,13 @@ HD 189733 b, HD 80606 b, TOI-270 d, KELT-9 b, TRAPPIST-1 e) the next 12 transits
 planner's mid-times, contacts and 1σ, every event the planner lists as observable is marked so and none other is.
 It shows that the pages and the planner agree, not that either is right: that rests on the comparisons above.
 
+The weather (`src/plan/weather.js`) is shown, not computed: the satellite chosen for each of the 89 sites sees it
+within 70° of nadir; the image is asked for at a named time on the services' 10-minute grid (60 min back for NASA
+GIBS, 30 for EUMETSAT), because GIBS's newest listed Himawari time gave a blank picture on 2026-12-08; the means and
+maxima of the forecast over a night or a transit are checked on series with analytic answers (`test/weather.test.mjs`).
+With `ESL_LIVE=1` all five satellites and Open-Meteo answered on 2026-12-08. The forecasts have not been compared
+with what the sky did.
+
 Search's "T unc. now" is σ(T_N) = sqrt(σ_T0² + (N σ_P)²) for the transit nearest today (N rounded), the errors
 the mean of + and −, P and T0 from one solution (`timingSigma` in `src/core/sources/index.js`; recomputed by hand
 on 5,037 best-timed archive pairs in `test/sources.test.mjs`, worst difference 4e-16). The huge KOI values were

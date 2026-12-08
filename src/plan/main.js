@@ -18,6 +18,8 @@ import { createGlobe, GLOBE_COLOURS } from './globe.js';
 import * as DM from '../sky/discovery.js';
 import * as T from './targets.js';
 import * as E from './events.js';
+import * as WX from './weather.js';
+import { drawWeather } from './weatherpanel.js';
 import { ephemerisLookup } from '../core/survey.js';
 import { horizonAt, ATTRIBUTION as TERRAIN_ATTRIBUTION } from '../core/horizon.js';
 import clock, { mountClockBadge } from '../site/clock.js';
@@ -484,8 +486,27 @@ function camHtml(c) {
   const host = new URL(img.url).hostname.replace(/^www\./, '');
   return `<figure class="s-cam"><a href="${esc(img.url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(img.url)}" alt="Latest all-sky camera image of ${esc(c.name)}" loading="lazy" width="190" height="190" onerror="this.closest('figure').hidden=true"></a><figcaption>All-sky camera, live from ${esc(host)}${img.terms ? `<br>${esc(img.terms.licence)}` : ''}</figcaption></figure>`;
 }
+// ---- the weather of the site (src/plan/weatherpanel.js): only once the box is opened, since it sends the site's
+// position (rounded to 0.01° when typed by hand) to NASA GIBS or EUMETSAT, Open-Meteo and 7Timer!
+let wxKey = '';
+function drawWx() {
+  const box = $('p-wx'); if (!box || !box.open || !F) return;
+  const c = curSite(), s = c ? site() : { lat: Math.round(P.lat * 100) / 100, lon: Math.round(P.lon * 100) / 100, elev: P.elev || 0 };
+  const key = [s.lat, s.lon, s.elev, P.sun, F.tz].join('|'); if (key === wxKey) return;
+  wxKey = key; A.wx = null;
+  const now = O.jdFromDate(clock.now());
+  drawWeather($('p-wx-body'), s, { name: c ? c.name : 'your site', dark: O.darkIntervals(now - 0.5, now + 8.5, s, P.sun).filter(([, e]) => e > now), fmt: { hm: F.local, day: F.day } })
+    .then((f) => { if (key === wxKey) { A.wx = f; if (A.selected) drawDetail(); } });
+}
+/** The forecast cloud over the selected event, once the weather box has loaded a forecast that reaches it. */
+function wxLine(ev) {
+  if (!A.wx) return '';
+  const c = WX.over(A.wx, 'cloud', ev.ingress, ev.egress); if (c === null) return '';
+  return `<dt>Forecast</dt><dd>cloud ${Math.round(c)}% (${esc(WX.skyWord(c))}) from start to end, humidity up to ${Math.round(WX.over(A.wx, 'rh', ev.ingress, ev.egress, 'max'))}% <span class="dim">(Open-Meteo)</span></dd>`;
+}
 let siteKey = '';
 function drawSite() {
+  drawWx();
   const c = curSite(), s = site(), I = A.info;
   const jd = A.selected ? A.selected.mid : I ? I.jd0 + 0.5 : O.jdFromDate(clock.now());
   if (globe) {
@@ -553,6 +574,7 @@ function drawDetail() {
     `<dt>Star</dt><dd>${fin(t.mag) ? `${t.band} = ${t.mag.toFixed(2)} · ` : ''}${hms(t.ra)} ${dms(t.dec)}</dd>` +
     `<dt>Dark baseline</dt><dd>${hours(ev.before)} before, ${hours(ev.after)} after${base > 0 ? ` (wanted ${P.base} h)` : ''}</dd>` +
     `<dt>Moon</dt><dd>${Math.round(100 * ev.moon.illum)}% lit, ${ev.moon.sep.toFixed(0)}° from the target, ${ev.moon.alt > 0 ? `${ev.moon.alt.toFixed(0)}° up` : 'below the horizon'} at mid-${esc(K.word)}</dd>` +
+    wxLine(ev) +
     `<dt>Score</dt><dd>${esc(scoreTip(ev.score).split('. A ranking')[0].replace(/^Score /, ''))}</dd>` +
     '</dl></div>';
   el.querySelector('.d-close').addEventListener('click', () => select(null));
@@ -674,6 +696,7 @@ $('p-kinds').addEventListener('click', (e) => {
 });
 $('p-tonight').addEventListener('click', () => { P.date = 'auto'; A.cleared = false; save(); fillForm(); compute(); });
 $('p-resetall').addEventListener('click', resetAll);
+$('p-wx').addEventListener('toggle', drawWx);
 $('p-reset').addEventListener('click', () => { for (const k of LIMIT_KEYS) P[k] = DEFAULTS[k]; fillForm(); recompute(); });
 document.querySelector('.p-views').addEventListener('click', (e) => { const b = e.target.closest('button[data-view]'); if (!b) return; P.view = b.dataset.view; save(); draw(); });
 $('p-geo').addEventListener('click', () => {
