@@ -89,12 +89,23 @@ with sync_playwright() as p:
     check('service worker registered', wait_for(page, "navigator.serviceWorker && navigator.serviceWorker.getRegistration().then((r) => !!(r && r.active))", 60000))
     page.reload(wait_until='load')
     check('page controlled by the worker', wait_for(page, '!!navigator.serviceWorker.controller', 15000))
+    # a first visit: the pages and their scripts only; the data waits until a page asks for it or the visitor says so
+    time.sleep(8); st0 = page.evaluate(STATUS)
+    check('a first visit saves the pages and scripts, not the data', st0 and 0 < st0['have'] < 0.25 * st0['total'], st0 and f"{st0['have']} of {st0['total']} files after 8 s")
+    wait_for(page, "(() => { const b = document.querySelector('.sitethemes .st-offline'); return b && !b.hidden; })()", 15000)
+    label = page.evaluate("document.querySelector('.sitethemes .st-offline').textContent")
+    check('the site bar offers to save the whole site, with its size', 'Save the whole site offline' in label and 'MB' in label, label)
+    page.evaluate("document.querySelector('.sitethemes .st-offline').click()")
+    check('the choice is remembered', wait_for(page, "localStorage.getItem('esl.offline.all') === '1'", 5000))
     t0 = time.time(); st = page.evaluate(WARM)
     st = page.evaluate(STATUS)
     while st and st['have'] < st['total'] and time.time() - t0 < 300:
         page.evaluate(WARM); st = page.evaluate(STATUS)
     check('whole site saved', st and st['have'] == st['total'], st and f"{st['have']} of {st['total']} files, {st['bytes'] / 1e6:.1f} MB, version {st['version']}, {time.time() - t0:.0f} s")
     version = st and st['version']
+    page.wait_for_timeout(1500)
+    label = page.evaluate("document.querySelector('.sitethemes .st-offline').textContent")
+    check('the site bar says the whole site is saved', label == 'Whole site saved offline', label)
     caches = page.evaluate("caches.keys()")
     check('one cache, named after the build', caches == ['esl-' + str(version)], caches)
 

@@ -52,7 +52,7 @@ With the custom domain set, GitHub answers every `https://pearsonkyle.github.io/
 - **MCP server over HTTP.** Pages of the site may call it only when it was started with `--allow-origin https://exoplanet.science`.
 - **Python.** The package reads the site's files from `https://exoplanet.science/` first, then the GitHub Pages address (`DEFAULT_SITES`).
 - **Data repository.** The pages read `raw.githubusercontent.com` directly (CORS open); release assets download without a login.
-- **Do not run the browser checks against the live site.** A new browser profile installs the offline worker, which saves the whole site (about 1,100 files, 156 MB with the docs); a hundred fresh profiles in a row made GitHub Pages answer 429 to the machine that ran them for some minutes. Use a built copy: `DOCS_BASE=/docs/ npm run pages:build`, `node tools/docs/serve.mjs dist 8942`, `ESL_BASE=http://localhost:8942`.
+- **What a visitor downloads.** The pages and their scripts (about 6 MB) on the first visit; data files as the pages they open use them; the whole site (about 160 MB with the docs) only after choosing "Save the whole site offline" in the top bar's menu (`tools/sw/build.mjs` decides what is shell and what is on demand; new data folders, such as survey pages, go on the on-demand list). Until 2026-12-08 every visitor was sent everything in the background, and a hundred fresh browser profiles in a row (the layout check, run against the live site) made GitHub Pages answer 429 to that machine for some minutes: run the browser checks on a built copy, `DOCS_BASE=/docs/ npm run pages:build`, `node tools/docs/serve.mjs dist 8942`, `ESL_BASE=http://localhost:8942`.
 
 ## Any other static host
 

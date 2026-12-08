@@ -7,8 +7,10 @@
 //   its cache instead of downloaded. Every download is checked against the manifest's hash, so a file from a newer
 //   deploy never lands in this version's cache (no mixed versions).
 // - activate: the caches of other versions are deleted.
-// - 'warm' message (sent by src/site/nav.js once a page is idle): the rest (catalogue snapshots, examples, sample
-//   FITS, validation data, the docs) is saved in the background, a few files at a time, resuming where it stopped.
+// - 'warm' message (sent by src/site/offline.js when the visitor chose "Save the whole site offline", and on later
+//   visits of someone who did): the rest (catalogue snapshots, examples, sample FITS, tables, the docs) is saved, a
+//   few files at a time, resuming where it stopped. Without it a visitor downloads only the shell and what the
+//   pages they open ask for.
 // - fetch: same-origin GETs are answered from the cache first; anything not yet saved goes to the network and is
 //   saved if it belongs to this version. Requests to other sites (archives, tiles, the assistant's model server) are
 //   not touched: the page sees their failures and says so (src/site/net.js).

@@ -25,11 +25,12 @@ npm run dev            # http://localhost:5173
 
 ## Using it offline
 
-After one visit with a connection, the whole site works with none: on a plane, in airplane mode, or at a telescope
-with a bad link. The browser keeps a copy of every page, the worked examples, the catalogue snapshots, the sky data,
-the sample FITS files and these docs (about 71 MB; the pages themselves, 8 MB, are saved first, the rest in the
-background within a minute or so). With **Save data** turned on in your browser only the pages are saved, and the rest
-as you open it. When you are offline the top bar says **Offline: using the saved copy**.
+After one visit with a connection the pages open with none: on a plane, in airplane mode, or at a telescope with a
+bad link. The browser keeps the pages and their scripts (about 6 MB) on the first visit, and each data file (a
+catalogue shard, an example, an opacity table, a page of these docs) the first time a page uses it. To have
+everything on the device before you leave, open the theme menu at the right of the top bar (on a phone, the
+sections menu) and choose **Save the whole site offline**: about 160 MB, saved in the background, and saved again
+by itself when the site is updated. When you are offline the top bar says **Offline: using the saved copy**.
 
 Live queries still need the internet: TESS, Kepler and K2 files from MAST, Gaia stars from VizieR for plate solving,
 SIMBAD name lookups, radial velocities from VizieR, sky survey images, terrain, satellites, and the assistant's model

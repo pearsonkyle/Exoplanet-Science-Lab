@@ -295,7 +295,7 @@ function build({ root, launcher }) {
     msgs.innerHTML = '';
     const ready = S.base && S.model;
     msgs.append(el('div', 'ai-empty',
-      h('p', {}, ready ? `Ask for anything this site can do. The assistant works through the same controls you have, on this page (${page}) and, when a request needs it, on the others; what it changes is listed under Actions and can be undone in the analyzer.` : 'The assistant can set pages up, run fits and experiments, and hand you the files. It needs a language model first: none is built in.'),
+      ...(ready ? [] : [h('p', {}, 'The assistant can set pages up, run fits and experiments, and hand you the files. It needs a language model first: none is built in.')]),   // with a model, the starters and the input's own hint say enough
       ready ? el('div', 'ai-starters', ...(STARTERS[page] || STARTERS.home).map((t) => h('button', { class: 'ai-chip', type: 'button', onclick: () => { input.value = t; submit(); } }, t))) : h('button', { class: 'ai-btn primary', type: 'button', onclick: () => toggleSettings(true) }, 'Set up a model')));
   }
   function newChat() { if (working) return; archive(); chat.id = null; if (agent) agent.reset(); if (site) site.resetRuns(); chat.turns = []; log.length = 0; acts.length = 0; allowAll = false; pending = null; msgs.innerHTML = ''; status.textContent = ''; drawLog(); drawEmpty(); persist(); drawHistory(); }

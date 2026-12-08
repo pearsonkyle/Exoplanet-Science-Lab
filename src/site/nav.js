@@ -9,7 +9,7 @@
 import { mountTips } from './tips.js';
 import { THEMES, getTheme, setTheme, applyStoredTheme } from './theme.js';
 import { mountNet } from './net.js';
-import { registerOffline } from './offline.js';
+import { registerOffline, offlineStatus, saveAllOffline } from './offline.js';
 
 applyStoredTheme();   // the inline script in each page's <head> normally did this already, before first paint
 
@@ -60,12 +60,26 @@ export function mountNav(el, active) {
     return b;
   };
   for (const t of THEMES) { tmenu.append(item(t, false)); trow.append(item(t, true)); }
-  const sync = () => { const cur = getTheme(); for (const b of [...tmenu.children, ...trow.querySelectorAll('button')]) { const on = b.dataset.theme === cur; b.classList.toggle('on', on); b.setAttribute(b.getAttribute('role') === 'menuitemradio' ? 'aria-checked' : 'aria-pressed', String(on)); } };
-  const openT = () => { tmenu.hidden = false; tbtn.setAttribute('aria-expanded', 'true'); el.classList.add('themes-open'); sync(); (tmenu.querySelector('.on') || tmenu.firstChild).focus(); };
+  // the offline copy: pages are kept as they are opened; this saves everything (shown only where a worker runs)
+  const offs = [false, true].map((inRow) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'st-offline'; b.hidden = true; if (!inRow) b.setAttribute('role', 'menuitem'); b.innerHTML = '<i class="st-swatch st-save" aria-hidden="true"></i><span></span>'; return b; });
+  let saving = false;
+  const showOff = (st) => { for (const b of offs) {
+    b.hidden = !st; if (!st) continue;
+    const done = st.have >= st.total;
+    b.querySelector('span').textContent = done ? 'Whole site saved offline' : saving ? `Saving: ${st.have} of ${st.total} files` : `Save the whole site offline (${Math.round(st.bytes / 1e6)} MB)`;
+    b.disabled = done || saving; b.classList.toggle('on', done);
+    b.title = done ? 'Every page, catalogue, example, table and the docs are on this device; new versions of the site are saved too. Open any page with ?nosw to remove the copy.' : 'Pages you open are kept for use without a connection as you go. This saves everything now: catalogues, examples, tables and the docs.';
+  } };
+  const refreshOff = () => offlineStatus().then(showOff).catch(() => {});
+  for (const b of offs) b.addEventListener('click', () => { if (saving) return; saving = true; refreshOff(); saveAllOffline(showOff).catch(() => {}).finally(() => { saving = false; refreshOff(); }); });
+  tmenu.append(offs[0]); trow.append(offs[1]);
+  setTimeout(refreshOff, 3000); menu.addEventListener('click', refreshOff);
+  const sync = () => { const cur = getTheme(); for (const b of [...tmenu.querySelectorAll('button[data-theme]'), ...trow.querySelectorAll('button[data-theme]')]) { const on = b.dataset.theme === cur; b.classList.toggle('on', on); b.setAttribute(b.getAttribute('role') === 'menuitemradio' ? 'aria-checked' : 'aria-pressed', String(on)); } };
+  const openT = () => { refreshOff(); tmenu.hidden = false; tbtn.setAttribute('aria-expanded', 'true'); el.classList.add('themes-open'); sync(); (tmenu.querySelector('.on') || tmenu.firstChild).focus(); };
   const closeT = (focus) => { if (tmenu.hidden) return; tmenu.hidden = true; tbtn.setAttribute('aria-expanded', 'false'); el.classList.remove('themes-open'); if (focus) tbtn.focus(); };
   tbtn.addEventListener('click', () => (tmenu.hidden ? openT() : closeT(false)));
   tmenu.addEventListener('keydown', (e) => {
-    const items = [...tmenu.children], i = items.indexOf(document.activeElement);
+    const items = [...tmenu.children].filter((b) => !b.hidden && !b.disabled), i = items.indexOf(document.activeElement);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
     else if (e.key === 'Escape') { e.stopPropagation(); closeT(true); }
     else if (e.key === 'Tab') closeT(false);
