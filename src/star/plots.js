@@ -2,7 +2,7 @@
 import { SPEC_THEME } from '../spectra/plots.js';
 import { drawPow10 } from '../ui/figstyle.js';
 
-export const SURVEY_COLOURS = { gaia: '#5fd18b', '2mass': '#ff7a59', wise: '#e06c9f', tycho: '#4aa3ff', galex: '#c58cff', sdss: '#f2c14e', ps1: '#d9d05a', johnson: '#7fd6d0', apass: '#9aa7b8', tess: '#ffb454' };
+export const SURVEY_COLOURS = { gaia: '#5fd18b', '2mass': '#ff7a59', wise: '#e06c9f', tycho: '#4aa3ff', galex: '#c58cff', sdss: '#f2c14e', ps1: '#d9d05a', johnson: '#7fd6d0', apass: '#9aa7b8', tess: '#ffb454', roman: '#b6e36b' };
 
 /**
  * The spectral energy distribution, lambda F_lambda against wavelength (both logarithmic), and the residuals in

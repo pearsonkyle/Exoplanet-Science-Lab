@@ -1091,7 +1091,7 @@ SED fitting (`src/core/sed.js`, `extinction.js`, `passbands.js`; the Star page; 
 | What | Result |
 | --- | --- |
 | Fitzpatrick (1999) extinction against the dust_extinction package, 40 wavelengths, R_V 2.5, 3.1, 4.5 | within 1.07% below 2.5 µm; 0.004 in A/A_V everywhere |
-| 31 passbands (thinned to 90 points): pivot wavelengths against the SVO service's own | within 0.05% |
+| 39 passbands (with the eight Roman WFI imaging filters, AB) (thinned to 90 points): pivot wavelengths against the SVO service's own | within 0.05% |
 | A synthetic 5350 K star, θ = 0.25 mas, 11 magnitudes scattered by 0.02 mag | Teff 5349 +68 −66 K; θ 0.2515 ± 0.0022 mas; R 1.352 ± 0.012 (1.344 put in) |
 | The Sun through the passbands: V, B−V, V−Ks, J−Ks | −26.747 (−26.76); 0.707 (0.653); 1.523 (1.49); 0.380 (0.37) |
 | The shipped grid and thinned passbands against magnitudes computed in Python from the raw PHOENIX files and full passband curves, 4 models × 9 bands | within 0.6 mmag |

@@ -5,17 +5,19 @@
 Reads the VOTable of each filter (https://svo2.cab.inta-csic.es/theory/fps/fps.php?ID=<facility/filter>, saved as
 data-src/svo/<facility>_<filter>.xml) and writes src/core/passbands.js: the response on at most 90 wavelengths
 (micron, peak 1), whether the detector counts photons or energy, and the zero point in Jy: the service's Vega zero
-point, or 3631 Jy for the surveys whose catalogues are on the AB system (SDSS, Pan-STARRS, APASS's Sloan bands, GALEX).
+point, or 3631 Jy for the surveys whose catalogues are on the AB system (SDSS, Pan-STARRS, APASS's Sloan bands, GALEX, Roman: its L4 catalogue fluxes are nJy, AB).
 """
 import glob, json, os, re, sys
 import numpy as np
 
-AB = ('SLOAN_', 'PAN-STARRS_', 'Misc_APASS.sdss', 'GALEX_')
+AB = ('SLOAN_', 'PAN-STARRS_', 'Misc_APASS.sdss', 'GALEX_', 'Roman_')
 NAMES = {'GAIA_GAIA3.G': ('Gaia G', 'gaia'), 'GAIA_GAIA3.Gbp': ('Gaia BP', 'gaia'), 'GAIA_GAIA3.Grp': ('Gaia RP', 'gaia'), '2MASS_2MASS.J': ('2MASS J', '2mass'), '2MASS_2MASS.H': ('2MASS H', '2mass'), '2MASS_2MASS.Ks': ('2MASS Ks', '2mass'),
          'WISE_WISE.W1': ('WISE W1', 'wise'), 'WISE_WISE.W2': ('WISE W2', 'wise'), 'WISE_WISE.W3': ('WISE W3', 'wise'), 'WISE_WISE.W4': ('WISE W4', 'wise'), 'TYCHO_TYCHO.B': ('Tycho BT', 'tycho'), 'TYCHO_TYCHO.V': ('Tycho VT', 'tycho'),
          'GALEX_GALEX.NUV': ('GALEX NUV', 'galex'), 'SLOAN_SDSS.u': ('SDSS u', 'sdss'), 'SLOAN_SDSS.g': ('SDSS g', 'sdss'), 'SLOAN_SDSS.r': ('SDSS r', 'sdss'), 'SLOAN_SDSS.i': ('SDSS i', 'sdss'), 'SLOAN_SDSS.z': ('SDSS z', 'sdss'),
          'PAN-STARRS_PS1.g': ('PS1 g', 'ps1'), 'PAN-STARRS_PS1.r': ('PS1 r', 'ps1'), 'PAN-STARRS_PS1.i': ('PS1 i', 'ps1'), 'PAN-STARRS_PS1.z': ('PS1 z', 'ps1'), 'PAN-STARRS_PS1.y': ('PS1 y', 'ps1'),
          'Generic_Johnson.B': ('Johnson B', 'johnson'), 'Generic_Johnson.V': ('Johnson V', 'johnson'), 'TESS_TESS.Red': ('TESS', 'tess'),
+         'Roman_WFI.F062': ('Roman F062', 'roman'), 'Roman_WFI.F087': ('Roman F087', 'roman'), 'Roman_WFI.F106': ('Roman F106', 'roman'), 'Roman_WFI.F129': ('Roman F129', 'roman'),
+         'Roman_WFI.F146': ('Roman F146', 'roman'), 'Roman_WFI.F158': ('Roman F158', 'roman'), 'Roman_WFI.F184': ('Roman F184', 'roman'), 'Roman_WFI.F213': ('Roman F213', 'roman'),
          'Misc_APASS.B': ('APASS B', 'apass'), 'Misc_APASS.V': ('APASS V', 'apass'), 'Misc_APASS.sdss_g': ('APASS g', 'apass'), 'Misc_APASS.sdss_r': ('APASS r', 'apass'), 'Misc_APASS.sdss_i': ('APASS i', 'apass')}
 src = sys.argv[1]; out = {}
 for key, (name, survey) in NAMES.items():
