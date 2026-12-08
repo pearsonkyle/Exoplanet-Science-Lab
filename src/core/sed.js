@@ -116,7 +116,8 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
     if (xp) t[jx] = Math.log(0.003) + u[jx] * Math.log(0.3 / 0.003);   // log-uniform, 0.3 % to 30 % (CALSPEC standards: 1.8 %)
   };
   const loglike = (t) => {
-    const at = sedMagnitudes(P, { teff: t[0], logg: t[1], feh: t[2], theta: Math.pow(10, t[3]), av: t[4] }, m), s2 = Math.exp(2 * t[5]); let L = 0;
+    let at; try { at = sedMagnitudes(P, { teff: t[0], logg: t[1], feh: t[2], theta: Math.pow(10, t[3]), av: t[4] }, m); } catch { return -1e300; }   // a corner of the grid without a model (hot stars at log g 5.5): not a star
+    const s2 = Math.exp(2 * t[5]); let L = 0;
     for (let j = 0; j < obs.length; j++) { const v = obs[j].err ** 2 + floor * floor + s2, r = obs[j].mag - m[j]; L -= 0.5 * (r * r / v + Math.log(2 * Math.PI * v)); }
     if (xp) L += xpLogLike(XPd, XPop.apply(at.flux, xm), Math.exp(t[jx])).logL;
     return Number.isFinite(L) ? L : -1e300;
@@ -128,7 +129,7 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
   const col = (f) => { const v = new Float64Array(n); for (let i = 0; i < n; i++) v[i] = f(res.samples.subarray(i * d, i * d + d)); return v; };
   const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0; const q = [0.16, 0.5, 0.84], out = []; let k = 0; for (const i of idx) { c += res.weights[i]; while (k < 3 && c >= q[k]) { out.push(v[i]); k++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
   const fbolOf = (t) => bolometric(stellarFlux(g, { teff: t[0], logg: t[1], feh: t[2] }), t[0]) * (0.5 * Math.pow(10, t[3]) * MAS) ** 2;
-  const fb = new Float64Array(n); { let last = null, lastV = 0; for (let i = 0; i < n; i++) { const t = res.samples.subarray(i * d, i * d + d); if (res.weights[i] < 1e-9 && last != null) { fb[i] = lastV; continue; } fb[i] = lastV = fbolOf(t); last = i; } }
+  const fb = new Float64Array(n); { let last = null, lastV = 0; for (let i = 0; i < n; i++) { const t = res.samples.subarray(i * d, i * d + d); if (res.weights[i] < 1e-9 && last != null) { fb[i] = lastV; continue; } try { fb[i] = lastV = fbolOf(t); last = i; } catch { fb[i] = lastV; } } }
   const defs = { teff: [(t) => t[0], best[0]], logg: [(t) => t[1], best[1]], feh: [(t) => t[2], best[2]], theta_mas: [(t) => Math.pow(10, t[3]), Math.pow(10, best[3])], av: [(t) => t[4], best[4]], scatter_mag: [(t) => Math.exp(t[5]), Math.exp(best[5])], ...(xp ? { xp_sys: [(t) => Math.exp(t[jx]), Math.exp(best[jx])] } : {}) };
   const parameters = {}; for (const [k, [f, b]] of Object.entries(defs)) { const [lo, median, hi] = quant(col(f)); parameters[k] = { median, lo, hi, best: b }; }
   { const [lo, median, hi] = quant(fb); parameters.fbol = { median, lo, hi, best: fbolOf(best) }; }

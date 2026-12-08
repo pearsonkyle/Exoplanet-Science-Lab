@@ -16,7 +16,7 @@ const SKIP = [/^sw\.js$/, /^\.nojekyll$/, /\.map$/, /(^|\/)\.DS_Store$/];
 // visitor chooses "Save the whole site offline" (the 'warm' message). Everything else is the shell: the pages, their
 // scripts and styles and the few small files every page opens with, a few MB that every visitor downloads.
 // A new folder of data (survey results, a page per planet) belongs here, not in the shell.
-const DATA = [/^docs\//, /^ml\//, /^validation\//, /^sky\//, /^catalog\/shard-/, /^catalog-table\//, /^catalog-eu\//, /^esl-catalog\/catalog\.json$/, /^examples\//, /^photometry\//, /^opacity\//, /^chem\//, /^stellar\//, /^rv\//, /^timing\//, /^archive\//];
+const DATA = [/^docs\//, /^ml\//, /^validation\//, /^sky\//, /^catalog\/shard-/, /^catalog-table\//, /^catalog-eu\//, /^esl-catalog\/catalog\.json$/, /^examples\//, /^photometry\//, /^opacity\//, /^chem\//, /^stellar\//, /^rv\//, /^timing\//, /^archive\//, /^survey\/(index\.json$|systems\/)/];   // survey/: the page is shell, its results are data
 
 function walk(dir, root, out = []) {
   for (const name of readdirSync(dir)) {

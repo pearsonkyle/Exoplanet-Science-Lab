@@ -121,6 +121,13 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   for GitHub (packing, SHA-256, retry, skip when unchanged, repair of a corrupted file, byte-identical result), and
   `init_data_repo.sh` against a local bare repository. The source releases exist (`sources-2026-12-06`, `sources-2026-12-08`); `.github/workflows/archives.yml` has never run on GitHub (it was invalid YAML until 2026-12-06). Still to
   decide: whether HITRAN CIA, Verner's `phfit2.f` and the PHOENIX spectra may be published (`redistribute: check`).
+- ESL survey (`tools/survey/`, `src/core/survey.js`, `src/core/surveyfit.js`, page `survey/`; 2026-12-08): the
+  timing stage ran on all 9,505 products (275 flagged; none looked at by a person). The star, global-fit and search
+  stages and the system page ran on a pilot only (158 stars, 8 planets, 9 stars; nine systems in `public/survey/`).
+  Never run: those stages on the whole list (about 1, 2 and 6 days; `docs/ARCHIVE.md` has the table), a TOI host
+  through the star stage, the survey's results in the data repository (the page reads `survey/` of the site), the
+  survey as a catalogue on the Search page. The one unmatched signal of the pilot (TOI-1408, 2.381 d) is unvetted.
+  docs/guide/validation.md, "The survey".
 - ESL TESS timing survey (`tools/tess/`, `src/core/tesstimes.js`, 2026-12-06): run on four planets only (WASP-12 b,
   HAT-P-7 b, TrES-2 b, TOI-519 b; docs/guide/validation.md "Our own TESS times"). Never run: the full batch (`--all`,
   about 5 hours; plan and sizes in docs/ARCHIVE.md), a QLP light curve, a host whose planets' windows overlap, 20-s

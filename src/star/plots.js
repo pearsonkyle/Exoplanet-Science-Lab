@@ -9,6 +9,7 @@ export const SURVEY_COLOURS = { gaia: '#5fd18b', '2mass': '#ff7a59', wise: '#e06
  * magnitudes underneath.
  * d = { wl: [], flux: [] (model spectrum at the observer, W m^-2 micron^-1), title,
  *       points: [{ band, survey, wl (pivot), obs, lo, hi (observed lambda F_lambda and its error bar), model, residual (mag), err (mag), used }],
+ *       modelMarks: false leaves out the squares of the model's band magnitudes (the spectrum's line stands for the model),
  *       xp: null | { wl (micron), obs, err, model (lambda F_lambda, the model smoothed to XP's resolution; null before a fit), used } }
  */
 export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
@@ -16,7 +17,7 @@ export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
   // the key: the surveys in their colours, then the symbols; it wraps under the title on a narrow canvas (a phone)
   const mL = 62, mR = 14, pw0 = W - mL - mR, LH = 15;
   const keys = [...[...new Set(d.points.map((p) => p.survey))].map((s) => ({ t: s, c: SURVEY_COLOURS[s] || th.strong })),
-    ...['● measured', '□ model', ...(d.xp ? ['· XP spectrum'] : []), ...(d.points.some((q) => !q.used) ? ['faint: not fitted'] : [])].map((t) => ({ t, c: th.text }))];
+    ...['● measured', ...(d.modelMarks === false ? (d.wl ? ['— model spectrum'] : []) : ['□ model']), ...(d.xp ? ['· XP spectrum'] : []), ...(d.points.some((q) => !q.used) ? ['faint: not fitted'] : [])].map((t) => ({ t, c: th.text }))];
   const rows = [[]]; { let room = pw0 - (d.title ? ctx.measureText(d.title).width + 16 : 0);
     for (const k of keys) { const w = ctx.measureText(k.t).width + 10; if (w > room && rows[rows.length - 1].length) { rows.push([]); room = pw0; } rows[rows.length - 1].push(k); room -= w; } }
   const mT = 24 + LH * (rows.length - 1), mB = 34, gap = 10, hRes = Math.max(60, Math.round(0.24 * (H - mT - mB))), ph = H - mT - mB - hRes - gap, pw = W - mL - mR;
@@ -56,7 +57,7 @@ export function renderSed(ctx, W, H, d, th = SPEC_THEME) {
     ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip();   // a point below the flux axis stays out of the residual panel
     ctx.strokeStyle = c; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x, Y(p.lo)); ctx.lineTo(x, Y(p.hi)); ctx.stroke();
     ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, Y(p.obs), 3.6, 0, 2 * Math.PI); ctx.fill();
-    if (p.used) { ctx.strokeStyle = th.strong; ctx.lineWidth = 1.2; ctx.strokeRect(x - 4.5, Y(p.model) - 4.5, 9, 9); }
+    if (p.used && d.modelMarks !== false) { ctx.strokeStyle = th.strong; ctx.lineWidth = 1.2; ctx.strokeRect(x - 4.5, Y(p.model) - 4.5, 9, 9); }
     ctx.restore();
     if (!p.used) continue;   // a band left out of the fit has no model point and no residual
     ctx.strokeStyle = c; ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x, RY(p.residual - p.err)); ctx.lineTo(x, RY(p.residual + p.err)); ctx.stroke(); ctx.beginPath(); ctx.arc(x, RY(p.residual), 3, 0, 2 * Math.PI); ctx.fill();

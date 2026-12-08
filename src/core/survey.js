@@ -99,3 +99,64 @@ export function timingAnalysis(product, opts = {}) {
   out.candidate = out.flags.length > 0;
   return out;
 }
+
+// ---- the stars: are the magnitudes the star's, and are the bands on one scale? --------------------------------------
+const medianOf = (v) => { const a = v.filter(fin).sort((x, y) => x - y), n = a.length; return n ? (n % 2 ? a[(n - 1) / 2] : 0.5 * (a[n / 2 - 1] + a[n / 2])) : NaN; };
+/** Median, robust scatter (1.4826 MAD) and the median's standard error (1.2533 scatter / sqrt n) of a list. */
+export function robustStats(v) {
+  const a = v.filter(fin), med = medianOf(a), sig = 1.4826 * medianOf(a.map((x) => Math.abs(x - med)));
+  return { n: a.length, median: med, scatter: sig, err: a.length ? (1.2533 * sig) / Math.sqrt(a.length) : NaN };
+}
+export const STAR_LIMITS = { offset: 0.03, offsetSigma: 3, minStars: 8, magDiff: 0.1, heldOut: 0.05 };
+
+/**
+ * Residuals (observed - model, mag) of many stars' SED fits, by band: is a band off the others' scale?
+ * fits: [{ bands: [{ band, residual, use? }] }] (fitSed's `bands`, or held-out predictions). A band is `off` when its
+ * median residual exceeds `limit` mag (default STAR_LIMITS.offset) and 3 of its own standard errors, over at least
+ * STAR_LIMITS.minStars stars. Returns [{ band, n, median, scatter, err, off }], bluest band first when pivots are given.
+ */
+export function bandOffsets(fits, { limit = STAR_LIMITS.offset } = {}) {
+  const by = new Map();
+  for (const f of fits) for (const b of f.bands || []) { if (b.use === false || !fin(b.residual)) continue; if (!by.has(b.band)) by.set(b.band, { pivot: b.pivot ?? Infinity, r: [] }); by.get(b.band).r.push(b.residual); }
+  return [...by.entries()].sort((a, b) => a[1].pivot - b[1].pivot).map(([band, { r }]) => { const s = robustStats(r); return { band, ...s, off: s.n >= STAR_LIMITS.minStars && Math.abs(s.median) > limit && Math.abs(s.median) > STAR_LIMITS.offsetSigma * s.err }; });
+}
+
+/**
+ * The magnitudes fetched for a star against a catalogue's for the same star (e.g. the NASA archive's sy_gaiamag,
+ * sy_jmag, sy_kmag): a difference above STAR_LIMITS.magDiff mag means the wrong star was matched (a neighbour, a
+ * companion) or a blend. obs: [{ band, mag }]; cat: { 'Gaia G': mag, ... }. Returns { checks: [{ band, ours,
+ * catalogue, diff }], ok (no band differs; null when nothing could be compared) }.
+ */
+export function magnitudeCheck(obs, cat, { limit = STAR_LIMITS.magDiff } = {}) {
+  const checks = [];
+  for (const o of obs) { const c = cat[o.band]; if (fin(c) && fin(o.mag)) checks.push({ band: o.band, ours: o.mag, catalogue: c, diff: o.mag - c }); }
+  return { checks, ok: checks.length ? checks.every((c) => Math.abs(c.diff) <= limit) : null };
+}
+
+// ---- a found signal against the transits already measured at the star ------------------------------------------------
+/**
+ * Is a signal of the transit search a known planet whose transits do not keep a period (timing variations of hours to
+ * days split one planet into several signals at nearby periods, none of which matches the catalogue's)? The signal's
+ * transits (t0 + epoch per, for the epochs with data) are compared with the mid-times measured for each known planet.
+ * signal: { per, t0, dur (days), epochs: [int], depths?: [number], errs?: [number] }; planets: [{ name, per, times: [BJD] }].
+ * Each of the signal's transits counts with the weight depth / err² it gives the signal (1 when no depths are given;
+ * 0 when its depth is negative), so a fold that catches a few deep transits of a planet among many empty ones is
+ * read by what makes it. A planet is a match when at least `share` (default 0.5) of that weight, from at least three
+ * transits (two when they hold 0.8 of it), falls within `tol` (default the signal's duration, at least 1 h) of its
+ * measured transits, and the share is at least three times the fraction of the signal's transits that coincide by
+ * chance (2 tol / the planet's period). Returns { name, share, n, chance } of the best match, or null.
+ */
+export function matchByTimes(signal, planets, { share = 0.5, tol = null } = {}) {
+  const w = tol ?? Math.max(signal.dur || 0, 1 / 24), ep = signal.epochs || [], ts = ep.map((e) => signal.t0 + e * signal.per); let best = null;
+  if (ts.length < 3) return null;
+  const wt = ep.map((_, i) => (signal.depths && signal.errs ? (signal.errs[i] > 0 ? Math.max(0, signal.depths[i]) / signal.errs[i] ** 2 : 0) : 1)), tot = wt.reduce((a, b) => a + b, 0);
+  if (!(tot > 0)) return null;
+  for (const p of planets) {
+    const t = Float64Array.from(p.times || []).sort(); if (t.length < 2) continue;
+    let hit = 0, hw = 0;
+    ts.forEach((x, i) => { let a = 0, b = t.length - 1; while (a < b) { const m = (a + b) >> 1; if (t[m] < x) a = m + 1; else b = m; } if (Math.abs(t[a] - x) <= w || (a > 0 && Math.abs(t[a - 1] - x) <= w)) { hit++; hw += wt[i]; } });
+    const sh = hw / tot, chance = Math.min(1, (2 * w) / p.per);
+    if ((hit >= 3 || (hit >= 2 && sh >= 0.8)) && sh >= share && sh >= 3 * chance && (!best || sh > best.share)) best = { name: p.name, share: +sh.toFixed(3), n: hit, chance: +chance.toFixed(3) };
+  }
+  return best;
+}

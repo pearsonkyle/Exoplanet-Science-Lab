@@ -204,7 +204,7 @@ export function cleanSpectrum(spec, found, span, { max = 6, residual = null } = 
 
 /** The spectrum S2 (same trial periods as S) in the bins thinSpectrum(S, n) made: the highest SNR of each; null when
  * the periods differ. */
-function thinLike(S, S2, n) {
+export function thinLike(S, S2, n) {
   const P = S.periods, m = P.length; if (!S2 || S2.periods.length !== m) return null;
   if (m <= n) return Array.from(S2.snr, (x) => r(x, 3));
   const l0 = Math.log(P[0]), l1 = Math.log(P[m - 1]), out = [];

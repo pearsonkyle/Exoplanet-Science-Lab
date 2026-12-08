@@ -1,7 +1,7 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS } from '../src/core/survey.js';
+import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats } from '../src/core/survey.js';
 import { rng } from '../src/core/lcprep.js';
 
 let ok = true;
@@ -82,5 +82,35 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
   check('HAT-P-7 b: our TESS period agrees with the one from Wang et al. 2024\'s TESS times (3σ); against the catalogue\'s Kepler-era ephemeris the prediction a year after the last transit moves by minutes, given with its error',
     Math.abs(d) < 3 && h7.catalogue.drift_err_min > 0 && h7.catalogue.drift_err_min < 1 && Math.abs(h7.catalogue.drift_min) > 3 && w12.catalogue.d_per_sigma < -5,
     `ours ${h7.ephemeris.per.toFixed(8)} ± ${h7.ephemeris.per_err.toExponential(1)} d, ${d.toFixed(1)}σ from Wang et al.; the catalogue's ephemeris (P ${fixture('HAT-P-7_b').ephemeris.per}) is ${h7.catalogue.drift_min.toFixed(1)} ± ${h7.catalogue.drift_err_min.toFixed(1)} min from ours by then; WASP-12 b (a decaying orbit): ${w12.catalogue.drift_min.toFixed(1)} min`);
+}
+
+// ---- 7. a found signal against measured transits: a planet with timing variations is one planet ----
+{
+  const rand = rng(11), gauss = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+  // a planet at 34.5 d whose transits wander by ±1.5 d over 30 orbits (as TOI-216 c's do); the search folds it at two
+  // nearby periods, each fold catching some of the transits (deep) among empty epochs (noise)
+  const P = 34.5, T0 = 2458330, times = Array.from({ length: 30 }, (_, n) => T0 + n * P + 1.5 * Math.sin((2 * Math.PI * n) / 25));
+  const fold = (per, t0) => { const epochs = [], depths = [], errs = []; for (let e = 0; e < 30; e++) { const x = t0 + e * per, hit = times.some((t) => Math.abs(t - x) < 0.1); epochs.push(e); depths.push(hit ? 5000 + 200 * gauss() : 200 * gauss()); errs.push(200); } return { per, t0, dur: 0.2, epochs, depths, errs }; };
+  const a = fold(34.43, times[0]), b = fold(34.56, times[12] - 12 * 34.56), planets = [{ name: 'c', per: P, times }, { name: 'b', per: 17.1, times: Array.from({ length: 60 }, (_, n) => T0 + 3 + n * 17.1) }];
+  const ma = matchByTimes(a, planets), mb = matchByTimes(b, planets);
+  // signals that are not the planet: random periods and phases, real dips at every epoch
+  let wrong = 0; const N = 2000;
+  for (let k = 0; k < N; k++) { const per = 1 + 40 * rand(), t0 = T0 + per * rand(), n = Math.max(3, Math.floor(1000 / per)); if (matchByTimes({ per, t0, dur: 0.05 + 0.2 * rand(), epochs: Array.from({ length: n }, (_, e) => e) }, planets)) wrong++; }
+  const plain = matchByTimes({ ...a, depths: null, errs: null }, planets);
+  check('a planet with timing variations of days, folded at two wrong periods, is matched by its measured transits; other signals are not', ma && ma.name === 'c' && mb && mb.name === 'c' && wrong <= 2 && !plain,
+    `folds at 34.43 and 34.56 d: ${(100 * ma.share).toFixed(0)}% and ${(100 * mb.share).toFixed(0)}% of the signal's weight in ${ma.n} and ${mb.n} of 30 epochs at measured transits (without the depths as weights: not matched); ${wrong} of ${N} unrelated signals matched`);
+}
+
+// ---- 8. the stars: a band off the others' scale, and a wrong star's magnitudes ----
+{
+  const rand = rng(5), gauss = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+  const bands = ['Gaia BP', 'Gaia G', 'Gaia RP', '2MASS J', '2MASS H', '2MASS Ks', 'WISE W1', 'WISE W2'];
+  const make = (off) => Array.from({ length: 60 }, () => ({ bands: bands.map((band, j) => ({ band, pivot: j, residual: 0.02 * gauss() + (band === 'WISE W2' ? off : 0) })) }));
+  let falseOff = 0; for (let k = 0; k < 200; k++) falseOff += bandOffsets(make(0)).filter((b) => b.off).length;
+  const o = bandOffsets(make(0.05)), w2 = o.find((b) => b.band === 'WISE W2'), st = robustStats([1, 2, 3, 4, 100]);
+  const good = magnitudeCheck([{ band: 'Gaia G', mag: 11.52 }, { band: '2MASS J', mag: 10.41 }, { band: 'WISE W1', mag: 9.9 }], { 'Gaia G': 11.5, '2MASS J': 10.43 });
+  const bad = magnitudeCheck([{ band: 'Gaia G', mag: 13.9 }, { band: '2MASS J', mag: 10.41 }], { 'Gaia G': 11.5, '2MASS J': 10.43 }), none = magnitudeCheck([{ band: 'Gaia G', mag: 13.9 }], {});
+  check('a band 0.05 mag off the others is found over 60 stars, none in 200 samples without an offset; another star\'s magnitude is caught', w2.off && o.filter((b) => b.off).length === 1 && Math.abs(w2.median - 0.05) < 0.01 && falseOff === 0 && st.median === 3 && Math.abs(st.scatter - 1.4826) < 1e-9 && good.ok === true && good.checks.length === 2 && bad.ok === false && none.ok === null,
+    `WISE W2 ${w2.median.toFixed(3)} ± ${w2.err.toFixed(3)} mag (scatter ${w2.scatter.toFixed(3)}); ${falseOff} bands flagged in 200 × 8 without an offset`);
 }
 process.exit(ok ? 0 : 1);

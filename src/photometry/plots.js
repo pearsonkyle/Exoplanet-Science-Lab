@@ -88,6 +88,21 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   for (const s of p.series.slice().reverse()) { if (!s.label) continue; ctx.fillStyle = s.color; ctx.fillText(key(s), lx, p.title ? 4 : mT + 4); lx -= ctx.measureText(key(s)).width + 14; }
 }
 
+/**
+ * Where renderPanel puts things, for a page that reads the pointer: { X(x), Y(y), left, top, width, height } in CSS
+ * pixels for the same W, H and p (linear x axis). Kept beside renderPanel: the margins and padding are its own.
+ */
+export function panelScales(W, H, p) {
+  const mL = 62, mR = 10, mT = p.title ? 20 : 8, mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < p.x.length; i++) { const v = p.x[i]; if (v === v) { if (v < x0) x0 = v; if (v > x1) x1 = v; } }
+  for (const s of p.series) for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || (s.mask && !s.mask[i] && s.kind !== 'line')) continue; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+  if (!(x1 > x0)) { x0 -= 0.5; x1 += 0.5; } if (!(y1 > y0)) { y0 -= 0.5 * Math.abs(y0 || 1) * 0.01; y1 += 0.5 * Math.abs(y1 || 1) * 0.01; }
+  const yp = (y1 - y0) * (p.yPad ?? 0.08), xp = (x1 - x0) * 0.015; y0 -= yp; y1 += yp; x0 -= xp; x1 += xp;
+  if (p.yRange) [y0, y1] = p.yRange;
+  return { X: (v) => mL + (v - x0) / (x1 - x0) * pw, Y: (v) => mT + ph - (v - y0) / (y1 - y0) * ph, left: mL, top: mT, width: pw, height: ph };
+}
+
 /** Size a canvas for the device pixel ratio and return a context scaled to CSS pixels. */
 export function fitCanvas(cv, hCss) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(50, cv.clientWidth || cv.parentElement.clientWidth), h = hCss || cv.clientHeight || 160;

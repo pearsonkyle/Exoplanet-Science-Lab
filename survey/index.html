@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survey · Exoplanet Science Lab</title>
+<meta name="description" content="The Exoplanet Science Lab survey: for each star with TESS transits, our own transit times and ephemeris, a global fit of the light curve, the star from its magnitudes, and a search for other transit signals.">
+<meta name="esl-root" content="../">
+<!-- the site theme before first paint (src/site/theme.js) -->
+<script>try{var t=localStorage.getItem('esl.theme');if(t&&t!=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../src/site/site.css">
+<link rel="stylesheet" href="../src/photometry/photometry.css">
+</head>
+<body class="page photpage">
+<header id="sitebar" data-active="search"></header>
+<main id="survey">
+  <div class="phead">
+    <div>
+      <h1>Survey</h1>
+      <p class="lead">Results computed here, the same way for every star with transits in TESS: each transit's mid-time and the ephemeris through them, how the times depart from it, one fit of all the transits together, the star from its catalogue magnitudes, and a search of the whole light curve for other signals. Catalogue values appear only where a result is compared with them.</p>
+    </div>
+  </div>
+  <div id="app"></div>
+  <noscript><p class="note">This page needs JavaScript.</p></noscript>
+</main>
+<script type="module" src="../src/site/nav.js"></script>
+<script type="module" src="../src/survey/main.js"></script>
+</body>
+</html>

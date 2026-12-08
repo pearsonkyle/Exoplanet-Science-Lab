@@ -195,6 +195,38 @@ it can be rerun:
    released with a DOI, with the method fixed per release (priors, limb darkening, e free, jitter per set). The
    Search page can offer it as a third catalogue beside the NASA archive and exoplanet.eu.
 
+## The ESL survey: stages and state (2026-12-08)
+
+Per star with transits in TESS (9,505 timing products, 8,331 stars: known planets and TOIs), the same way for
+every one. Each stage is a resumable batch in `tools/survey/` that writes under `data-src/survey/` (not in git);
+`compile.mjs` joins them into one file per star for the page `survey/`. Numbers and checks:
+`docs/guide/validation.md`, "The survey".
+
+| Stage | Tool | What it gives | State | Whole list |
+|---|---|---|---|---|
+| Transit times | `tools/tess/tess_times.mjs` | every transit's mid-time, the windows | run on all (9,505 products) | done |
+| Ephemeris, O−C | `timing.mjs` | our T0 and P, residuals, a period search and a period change in them, flags | run on all: 4,621 with an ephemeris, 275 flagged | 1 min |
+| Star | `stars.mjs` | magnitudes checked against the catalogue's, Teff, R★, L★ from an SED fit | 152 planet hosts + the pilot | about a day in one process (VizieR sets the pace); `--shard` |
+| Global fit | `fit.mjs` | Rp/R★, i, b, T14, P, T0 with uncertainties from all windows | 8 planets (1.5 to 9 min each; WASP-12 b's 121 transits longer) | about two days on 8 threads for the 4,621 |
+| Transit search | `search.mjs` | every periodic signal in the whole light curve, and which are not known | 9 stars (about 1 min each on 8 threads) | about 6 days; downloads every light curve from MAST again |
+| System page | `compile.mjs`, `survey/` | one page per star | 9 systems in `public/survey/` | 70 kB a system: 0.6 GB for all |
+
+Order: known planets first (`--planets-only`), then TOIs. Not started, by decision: N-body fits, which wait until
+the timing candidates have been looked at one by one.
+
+Still to decide or build:
+
+- **Where the results live.** At 0.6 GB for every star they do not belong in the site's repository. The data
+  repository's `survey/` as plain git (as `tess/products/`), fetched by the page when a system is opened, is the
+  plan; the nine pilot systems are in `public/survey/` so the page can be looked at now.
+- **The search's matching.** A signal counts as not known only if no catalogue ephemeris, no measured transit and
+  no period within 1% of a planet's explains it. Still unmatched in the pilot: one signal (TOI-1408, 2.381 d, SNR
+  7.9), unvetted. Before the full run: the eclipsing-binary and TOI false-positive lists as known signals.
+- **Stars the SED fit cannot do**: hotter than 8,000 K, giants below log g 4 (the grid's edges), stars brighter
+  than G = 6. They keep the catalogue's radius in the global fit, and the page says which was used.
+- **Gaia XP spectra** in the survey's SED fits (`fitSed`'s `xp`): not used yet (one DataLink request per star).
+- The survey table as a catalogue on the Search page, and its release with a DOI (steps 3 and 4 above).
+
 ## Next steps
 
 - Transit mid-times into the tally and the data repository (step 1 above); the Timing tab reads them.

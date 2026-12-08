@@ -90,4 +90,6 @@ const L = prepareSearch(t, f), atKnown = known.filter((k) => k.transiting && k.p
 const missed = known.filter((k) => k.transiting && !found.some((p) => p.match && p.match.name === k.name && !p.match.ratio || (p.match && p.match.name === k.name && p.match.ratio === '1')));
 if (missed.length) console.log(`  not found: ${missed.map((k) => `${k.name} (P ${k.per && k.per.toFixed(3)})`).join(', ')}`);
 const out = arg('--out');
-if (out) writeFileSync(out, JSON.stringify({ host, tic, rho, sectors: lcs.map((p) => p.sector), points: t.length, span: res.span, noise: res.noise, ms: res.ms, found, known, at_known: atKnown, spectrum: { periods: Array.from(res.spectra[0].periods), snr: Array.from(res.spectra[0].snr), sde: Array.from(res.spectra[0].sde) } }));
+if (out) writeFileSync(out, JSON.stringify({ host, tic, rho, sectors: lcs.map((p) => p.sector), points: t.length, span: res.span, noise: res.noise, ms: res.ms, found, known, at_known: atKnown, spectrum: { periods: Array.from(res.spectra[0].periods), snr: Array.from(res.spectra[0].snr), sde: Array.from(res.spectra[0].sde) },
+  // the spectrum of what is left once every signal found is taken out (the search's last pass), for the periodogram without aliases
+  spectrum_left: res.spectra.length > res.planets.length ? { periods: Array.from(res.spectra[res.planets.length].periods), snr: Array.from(res.spectra[res.planets.length].snr) } : null }));

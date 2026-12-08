@@ -52,6 +52,9 @@ PAGES = [
     ('spectroscopy', 'analyze/spectroscopy/', False, None, []),
     # the Classifier page (training the event network): before training, and with a short run shown
     ('classifier', 'analyze/classifier/', False, 'window.eslClassifier && true', []),
+    # the survey: the list of systems, and one system (star, planets, search)
+    ('survey', 'survey/', False, 'window.eslSurvey && window.eslSurvey.index', []),
+    ('survey-system', 'survey/?system=WASP-148', False, 'window.eslSurvey && window.eslSurvey.system', []),
     ('analyze', 'analyze/?skipintro', False, None, []),
     ('analyze-start', 'analyze/', False, None, []),
     # the plot made taller and shorter by its grips (sizes remembered in localStorage), with the eclipse-map example's views

@@ -455,6 +455,91 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
   real data); 20-s light curves (SPOC's 2-min ones are preferred, same photons); hosts with large TTVs (the shape is
   refitted on a quadratic ephemeris, so a TTV of several minutes would smear it slightly).
 
+### The survey: our own ephemerides, stars, global fits and search
+
+The stages of `tools/survey/` (plan and state: `docs/ARCHIVE.md`), run on the timing survey's products. What is
+below was measured on 2026-12-08; what has not been run is said at the end.
+
+**Timing stage** (`timingAnalysis`, `src/core/survey.js`; `test/survey.test.mjs`, 8 checks; reference
+`test/make_survey_reference.py`, numpy and scipy). The weighted linear ephemeris, its χ² and tail probability, and
+the quadratic term equal numpy's and scipy's on five products. On 600 simulated planets with noise only, 1 is
+flagged; of 150 with a sinusoid of 5σ per point, 148 are flagged (137 at the right period); of 100 with a period
+change, all are flagged and the rate is within 3σ. On all 9,505 products (48 s): 4,352 have no kept time, 532 too
+few for an ephemeris, 4,621 have one, 3,141 a period search; 275 are flagged (252 excess scatter, 51 a changing
+period, 76 a periodic term; 204 of them TOIs). Planets with published timing variations are among them (TOI-270 c,
+WASP-148 b, HD 191939 c, TOI-1266 b, TOI-201 b, TOI-1408 b, TOI-2818 b; TOI-199 b and TOI-2202 b as excess
+scatter). TOI-216's two planets are not: their transits wander by days, out of the timing survey's windows. A flag is a candidate: no
+flagged planet has been looked at by a person or fitted dynamically. HAT-P-7 b's TESS period (2.20473877 ± 2.2e-7
+d) is 2.6σ from the one fitted to Wang et al. 2024's TESS times and differs from the catalogue's Kepler-era value.
+
+**Stars** (`tools/survey/stars.mjs`; `fitSed`; `bandOffsets`, `magnitudeCheck`). A calibration sample of 158 hosts
+(150 spread over the planet hosts, and the pilot's): Gaia DR3, 2MASS, AllWISE and Tycho-2 from VizieR at the star's
+position, the star picked by the archive's Gaia DR3 id.
+- *Are they the star's magnitudes?* Against the NASA archive's own G, J and Ks: G differs by −0.004 mag in the
+  median (scatter 0.011), J and Ks are identical. One star of 158 differs by more than 0.1 mag (WASP-20, a close
+  binary: G 0.19 mag fainter than the archive's); it is marked and its SED radius is not used.
+- *Are the bands on one scale?* Median residual (observed − model) per band over the sample, with WISE W3 and W4 in
+  the fit: W3 +0.043 ± 0.006 mag (and +0.041 when W3 is held out of the fit and predicted), W4 −0.09 with a
+  scatter of 0.23. Every other band is within 0.025 mag. The survey therefore does not fit W3 and W4. Without
+  them: Tycho BT +0.005, Gaia BP −0.002, VT −0.012, G −0.001, RP +0.008, J −0.015, H +0.024, Ks −0.006, W1 −0.022,
+  W2 +0.010 mag (standard errors 0.001 to 0.008); held out of a Gaia + 2MASS fit, W1 −0.022, W2 +0.013, BT +0.030,
+  VT −0.011. The 0.02 mag terms in H and W1 are real at this precision and are not corrected: the fit's floor of
+  0.02 mag per band covers them. The Star page and the MCP tool still fit W3 and W4 when they are given.
+- *Against published values.* Radius against the archive's: +0.4% in the median, scatter 3.4% (156 stars);
+  temperature +0.6%, scatter 3.0%; against Gaia's own temperatures +1.9%, scatter 3.2%. The archive's values are not
+  independent of such fits; the independent check stays the interferometric one of "SED fitting" (within 2%).
+- A corner of the model grid has no spectrum (hot stars at log g 5.5); a prior on log g that reached it stopped the
+  fit. Such points are now outside the prior (`fitSed`).
+
+**Global fit** (`globalFit`, `src/core/surveyfit.js`; `test/surveyfit.test.mjs`, 3 checks; reference
+`test/make_surveyfit_reference.py`: batman 2.5.1 and scipy's least squares with the same priors). On 15 simulated
+transits in three sectors (6,779 points), every parameter is within 0.14σ of the reference's and every uncertainty
+within 6% of it (Rp/R★, i, P, T0, u1, u2, M★, R★); χ² 6773.2 against 6773.7. a/R★ is not sampled in either: it
+follows from Kepler's law with M★ and R★ under their priors. 236,000 likelihood calls, 75 s. On real products
+(eight planets; R★ from the survey's SED fit where there is one, M★ from the archive), against the archive's
+default values:
+
+| Planet | Rp/R★ ours | archive | i ours (°) | archive | T14 ours (h) | archive |
+|---|---|---|---|---|---|---|
+| WASP-12 b | 0.11719 ± 0.00040 | 0.1170 ± 0.0002 | 82.84 ± 0.44 | 81.8 ± 0.3 | 2.988 ± 0.009 | 3.001 ± 0.004 |
+| HAT-P-7 b | 0.07711 ± 0.00027 | 0.075408 (Kepler band) | 83.62 ± 0.45 | 83.11 ± 0.03 | 3.939 ± 0.012 | 3.882 |
+| WASP-148 b | 0.0861 ± 0.0013 | 0.0850 ± 0.0006 | 88.50 ± 0.40 | 89.3 ± 0.24 | 2.966 ± 0.035 | 3.016 ± 0.019 |
+| TOI-270 c | 0.0580 ± 0.0006 | 0.056 ± 0.0017 | 89.47 ± 0.33 | 89.36 ± 0.24 | 1.651 ± 0.013 | 1.682 ± 0.019 |
+| TOI-1266 b | 0.0541 ± 0.0007 | 0.0545 ± 0.0007 | 89.24 ± 0.08 | 89.13 ± 0.08 | 2.080 ± 0.023 | 2.129 ± 0.031 |
+| TOI-2818 b | 0.1125 ± 0.0008 | none | 87.89 ± 0.45 | 87.73 ± 0.75 | 3.792 ± 0.019 | 3.804 ± 0.031 |
+| HD 191939 c | 0.03234 ± 0.00024 | 0.03118 ± 0.00027 | 89.08 ± 0.06 | 89.1 ± 0.06 | 4.532 ± 0.022 | 4.16 ± 0.24 |
+| TOI-201 b | 0.07931 ± 0.00029 | 0.0786 ± 0.0002 | 88.83 ± 0.02 | 91.18 (= 88.82) ± 0.02 | 4.796 ± 0.015 | 4.79 ± 0.02 |
+
+All eight converged; 1.5 to 9 minutes each on six threads of a busy machine, 29 minutes for WASP-12 b (61 of its
+121 windows: the fit takes every k-th window above 60,000 points). Differences that are not noise: HD 191939 c's
+radius ratio is 3σ above the archive's and HAT-P-7 b's duration 1.5% longer (and its depth is in another band,
+with the planet's own light in it); WASP-12's radius moves from the SED's 1.70 ± 0.06 to 1.57 ± 0.02 R☉ because
+the transit's duration asks for a denser star than the archive's mass and the SED's radius give. The fit reports
+the posterior; which of mass, radius or eccentricity is off is not decided by it. Windows of planets the timing
+stage flagged are shifted by their measured O−C first.
+
+**Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
+WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
+transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period
+alone called four signals at TOI-216 unknown: they are its two planets, whose transits wander by days, folded at
+neighbouring periods. A signal is now also matched when most of its weight (depth over error squared, per transit)
+falls on transits the timing survey measured for a planet, or when its period is within 1% of a planet's; in the
+test, two such folds are matched and 0 of 2,000 unrelated signals are. One signal is left: TOI-1408, 2.381 d, 66
+ppm, SNR 7.9, 166 transits. It has not been vetted and is not a planet candidate of ours: TOI-1408 c (2.17 d) has
+timing variations of hours and the hot Jupiter's depths vary, so a residue of either is the first thing to rule
+out.
+
+**Not run**: the star, global-fit and search stages on the whole list (about 1, 2 and 6 days of computing); any TOI
+host through the star stage (the TOI table has no Gaia id: the star is picked within 15″ by magnitude, untested);
+a 20-s product, a grazing transit and an eccentric orbit through the global fit; the system page with a product
+the data repository does not hold.
+
+**Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,
+`python/tests/test_retry.py`, 4): a request is tried at most three times (never more than five), each try with
+its own timeout; 408, 425, 429 and 5xx are tried again, for MAST also 404 and an answer still "EXECUTING"; any
+other status is final at once. Checked with a stand-in fetch (failures then success, a status that is final, the
+limit reached, the waits). Not checked against a real outage.
+
 ### Transit search (periodogram)
 
 `transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`; for scripts and pages

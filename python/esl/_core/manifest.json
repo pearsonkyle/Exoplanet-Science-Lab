@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "b5f534e90cf20f2f",
+ "sourceHash": "c1b0ce87f8e79473",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1853023,
-   "sha256": "741008658e8444d1fa933b5f598c6042ee8f87fdf64a1b932d96625bacfe017a"
+   "bytes": 1870370,
+   "sha256": "3ac241504fb87e893c8d3519d96bd72b18b483ef93e4e04949d0f04d98431c63"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -116,6 +116,8 @@
   "src/core/stats.js",
   "src/core/stellar.js",
   "src/core/stellarspec.js",
+  "src/core/survey.js",
+  "src/core/surveyfit.js",
   "src/core/tessproducts.js",
   "src/core/tesstimes.js",
   "src/core/timeformat.js",
@@ -1237,6 +1239,7 @@
    "singleSector",
    "tessFileClass",
    "tessPartFromFits",
+   "thinLike",
    "thinSpectrum",
    "verdictOf"
   ],
@@ -1373,6 +1376,23 @@
    "resampleFlux",
    "stellarFlux",
    "tailShape"
+  ],
+  "survey": [
+   "STAR_LIMITS",
+   "SURVEY_LIMITS",
+   "SURVEY_VERSION",
+   "bandOffsets",
+   "chi2Tail",
+   "keptTimes",
+   "magnitudeCheck",
+   "matchByTimes",
+   "robustStats",
+   "timingAnalysis"
+  ],
+  "surveyfit": [
+   "GLOBAL_FIT_DEFAULTS",
+   "globalData",
+   "globalFit"
   ],
   "tessproducts": [
    "BTJD",
