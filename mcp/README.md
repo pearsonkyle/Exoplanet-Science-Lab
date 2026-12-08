@@ -183,6 +183,10 @@ and its times. `ESL_TESS_PRODUCTS` (a folder or web address) reads them from els
 - Default priors for a newly freed parameter are simple rules around the current value. The page's use the
   transit duration and the epochs; set priors explicitly with `set_prior` when they matter.
 - `lookup_planet` loads catalogue values and priors but no stand-in light curve; use `simulate_light_curve`.
+  Observations of the same star stay through a look-up (another planet of it, the same planet again); those of
+  another star (an example's, an earlier target's) are taken out and listed under `cleared_data`. A file loaded
+  into a new session belongs to the first planet looked up after it; `load_light_curve` with `planet` says whose a
+  file is in one call. `undo` brings the previous analysis back.
 - Examples open from their stored sessions (`public/examples/results/`).
 - Saved analyses are session files in `<workspace>/saved/`.
 

@@ -58,4 +58,33 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson }), files 
     `${names.length} systems (${multi.length} with several planets) in ${((Date.now() - t0) / 1000).toFixed(0)} s${bad.length ? `; ${bad.length} problems: ${bad.slice(0, 4).join(' | ')}` : ''}`);
 }
 
+// ---- #53: a look-up of another star does not keep the previous star's observations ---------------------------------
+{
+  const S = fresh(), kinds = async () => (await S.call('describe_data')).data.data.map((d) => d.handle.split(':')[0]);
+  await S.call('load_example', { id: 'hd80606-joint', fresh: true }); const had = await kinds();
+  const same = await S.call('lookup_planet', { name: 'HD 80606 b', kinds: ['transit', 'rv'] }), hadSame = await kinds();
+  check('#53 the same star looked up again keeps its observations (HD 80606: light curve, 7 velocity sets, timings)',
+    same.ok && had.filter((k) => k === 'velocities').length === 7 && had.includes('timing') && had.includes('light_curve') && hadSame.join() === had.join() && same.data.cleared_data === undefined && /7 velocity set/.test(same.data.kept_data.join()), (same.data.kept_data || []).join('; '));
+  const other = await S.call('lookup_planet', { name: 'TRAPPIST-1 b' }), st = await S.call('get_state'), left = await kinds();
+  check('#53 another star (TRAPPIST-1) takes HD 80606\'s velocities, timings and light curve out of the session and says so; nothing of them is in the fit',
+    other.ok && other.data.loaded === 'TRAPPIST-1' && left.length === 0 && other.data.cleared_data.length === 3 && /7 velocity set/.test(other.data.cleared_data.join()) && /mid-transit times/.test(other.data.cleared_data.join()) && /observations of HD 80606, another star/.test(other.data.cleared_note)
+    && other.data.kept_data === undefined && st.data.in_fit.radial_velocity === false && st.data.in_fit.timing === false && !st.data.parameters.some((p) => /^jit@/.test(p.key)), other.ok ? `${other.data.cleared_data.join('; ')}. ${other.data.cleared_note}` : other.text);
+  const back = await S.call('undo', {}), again = await kinds();
+  check('#53 undo brings the previous star back with its observations', back.ok && back.data.system === 'HD 80606' && again.join() === had.join());
+  // the user's own file, loaded before any system was chosen, takes the look-up as its star; from then on it is that star's
+  const U = fresh(), lcText = pub('examples/toy1873/tess_b.csv'), t = pub('examples/ephemeris/wasp12_decay_times.csv'); U.files.add('night.csv', lcText); U.files.add('t.csv', t);
+  await U.call('load_light_curve', { file: 'night.csv' }); await U.call('set_timings', { file: 't.csv' });
+  const first = await U.call('lookup_planet', { name: 'WASP-12 b' }), sameStar = await U.call('lookup_planet', { name: 'WASP-12' }), gone = await U.call('lookup_planet', { name: 'HAT-P-7 b' });
+  check('#53 a file loaded before a system was chosen stays for the look-up that names its star, and for the same star again; a third look-up of another star takes it out',
+    first.ok && first.data.kept_data.length === 2 && first.data.cleared_data === undefined && sameStar.ok && sameStar.data.kept_data.length === 2 && gone.ok && gone.data.cleared_data.length === 2 && U.api.state().lightCurve.points === 0 && U.api.state().timing.points === 0, gone.ok ? gone.data.cleared_note : gone.text);
+  // the documented way to say whose file it is: load_light_curve with "planet"
+  const again2 = await U.call('load_light_curve', { file: 'night.csv' }), named = await U.call('load_light_curve', { file: 'night.csv', planet: 'WASP-12 b' });
+  check('#53 load_light_curve with "planet" keeps the file under that planet, whatever was loaded before; without it, the hint no longer says a look-up keeps the file',
+    again2.ok && !/the file stays loaded/.test(again2.data.next) && /"planet" argument/.test(again2.data.next) && named.ok && named.data.system.name === 'WASP-12' && U.api.state().lightCurve.points === 72 && U.api.state().name === 'WASP-12');
+  // planets of one star
+  const M = fresh(); M.files.add('t.csv', t); await M.call('lookup_planet', { name: 'TRAPPIST-1 b' }); await M.call('set_timings', { file: 't.csv' });
+  const sib = await M.call('lookup_planet', { name: 'TRAPPIST-1 c' });
+  check('#53 another planet of the same star keeps the data', sib.ok && /mid-transit times/.test((sib.data.kept_data || []).join()) && sib.data.cleared_data === undefined);
+}
+
 process.exit(ok ? 0 : 1);

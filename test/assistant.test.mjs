@@ -117,8 +117,10 @@ check('explain_results: the software writes the plain-language reading, conversi
 files.add('lc.csv', files.get('hat_p_32_b_lightcurve.csv').text);
 r = await call('lookup_planet', { name: 'HAT-P-32 b' });
 check('lookup_planet replaces a simulated light curve', r.ok && !r.data.kept_data);
-await call('load_light_curve', { file: 'lc.csv' }); r = await call('lookup_planet', { name: 'WASP-12 b' });
-check('but keeps a light curve loaded from a file, moving T mid onto it', r.ok && r.data.kept_data && /259 points/.test(r.data.kept_data[0]) && /orbits/.test(r.data.tmid_note || '') && api.state().lightCurve.points === 259, r.data.tmid_note);
+await call('load_light_curve', { file: 'lc.csv' }); r = await call('lookup_planet', { name: 'HAT-P-32' });
+check('but keeps a light curve of the same star loaded from a file, moving T mid onto it', r.ok && r.data.kept_data && /259 points/.test(r.data.kept_data[0]) && /orbits/.test(r.data.tmid_note || '') && api.state().lightCurve.points === 259, r.data.tmid_note);
+r = await call('lookup_planet', { name: 'WASP-12 b' });
+check('and takes out the observations of another star, saying so (issue #53)', r.ok && !r.data.kept_data && /259 points/.test((r.data.cleared_data || [])[0]) && /observations of HAT-P-32, another star/.test(r.data.cleared_note) && api.state().lightCurve.points === 0, r.data.cleared_note);
 r = await call('load_light_curve', { file: 'lc.csv', planet: 'HAT-P-32 b' });
 check('load_light_curve with "planet" takes the system from the catalogue', r.ok && r.data.system.name === 'HAT-P-32' && api.state().name === 'HAT-P-32');
 await call('add_planet', { parameters: { per: 9 } }); const two = api.state().planets.join(); await call('set_limb_darkening', { law: 'linear' }); await call('remove_planet', { letter: 'c' });
