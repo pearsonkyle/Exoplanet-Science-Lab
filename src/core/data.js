@@ -292,7 +292,7 @@ export function applyDetrend(d, detrend) {
     kfeat = kd.features.filter((nm) => cols[nm] && Array.prototype.every.call(cols[nm], Number.isFinite));
     for (const nm of kd.features) if (!kfeat.includes(nm)) r.dropped.push({ name: 'kernel ' + nm, why: cols[nm] ? 'has missing values' : 'not in the data' });
     if (kfeat.length) {
-      const ne = epoch ? Math.max(...epoch) + 1 : 1, groups = Array.from({ length: ne }, () => []);
+      const ne = epoch ? epoch.reduce((m, v) => (v > m ? v : m), 0) + 1 : 1, groups = Array.from({ length: ne }, () => []);
       for (let i = 0; i < n; i++) groups[epoch ? epoch[i] : 0].push(i);
       const k = Math.max(1, Math.min(kd.neighbors ?? 50, ...groups.map((g) => g.length - 1)));
       const idx = new Int32Array(n * k), w = new Float64Array(n * k);

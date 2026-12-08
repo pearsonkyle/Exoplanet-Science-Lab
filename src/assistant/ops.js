@@ -36,7 +36,7 @@ export function describeData(doc) {
       const dt = []; for (let i = 1; i < L.time.length; i++) if (!L.epoch || L.epoch[i] === L.epoch[i - 1]) dt.push(L.time[i] - L.time[i - 1]);
       out.push({ handle: 'light_curve', name: r.name, points: r.n, span_days: sig(r.to - r.from, 4), from: sig(r.from, 12), to: sig(r.to, 12), cadence_min: sig(median(dt) * 1440, 3), median_error_ppm: Math.round(r.medianErr * 1e6),
         epochs: r.epochs, epoch_names: r.epochs > 1 ? L.epochs.map((e) => e.name).slice(0, 12) : undefined, airmass_column: r.airmass, exposure_min: sig(r.exposure_min, 4), simulated: !!L.synthetic,
-        flux_range: [sig(Math.min(...L.flux), 5), sig(Math.max(...L.flux), 5)], notes: (L.notes || []).slice(0, 4) });
+        flux_range: (() => { let lo = Infinity, hi = -Infinity; for (const v of L.flux) { if (v < lo) lo = v; if (v > hi) hi = v; } return [sig(lo, 5), sig(hi, 5)]; })(), notes: (L.notes || []).slice(0, 4) });
     } else if (r.kind === 'radial velocity') {
       const set = doc.data.radial_velocity.find((x) => x.name === r.name);
       out.push({ handle: `velocities:${r.name}`, name: r.name, points: r.n, span_days: sig(r.to - r.from, 5), from: sig(r.from, 11), to: sig(r.to, 11), median_error_ms: sig(r.medianErr, 3), velocity_range_ms: [sig(Math.min(...set.velocity), 4), sig(Math.max(...set.velocity), 4)] });
