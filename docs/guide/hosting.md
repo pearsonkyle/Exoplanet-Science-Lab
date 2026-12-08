@@ -56,6 +56,15 @@ With the custom domain set, GitHub answers every `https://pearsonkyle.github.io/
 - **Data repository.** The pages read `raw.githubusercontent.com` directly (CORS open); release assets download without a login.
 - **What a visitor downloads.** The pages and their scripts (about 6 MB) on the first visit; data files as the pages they open use them; the whole site (about 160 MB with the docs) only after choosing "Save the whole site offline" in the top bar's menu (`tools/sw/build.mjs` decides what is shell and what is on demand; new data folders, such as survey pages, go on the on-demand list). Until 2026-12-08 every visitor was sent everything in the background, and a hundred fresh browser profiles in a row (the layout check, run against the live site) made GitHub Pages answer 429 to that machine for some minutes: run the browser checks on a built copy, `DOCS_BASE=/docs/ npm run pages:build`, `node tools/docs/serve.mjs dist 8942`, `ESL_BASE=http://localhost:8942`.
 
+## Pages per planet (for search engines)
+
+The app's pages draw an object only after a query (`survey/?system=WASP-12`, `search/?planet=WASP-12 b`), which a search engine indexes as one page. So the build also writes a plain HTML page per planet of the survey, readable without JavaScript, at `planet/<slug>/` (the name in lower case, every other character run as `-`: `planet/wasp-12-b/`, `planet/toi-216-01/`), and a list of them at `planet/`:
+
+- Title "WASP-12 b: Transit Times, Ephemeris and Fit · Exoplanet Science Lab" and a description with the numbers; the ephemeris from TESS, the global fit, the host star, the O−C diagram (inline SVG), every mid-transit time as a table and as `transit_times.csv`; links into the Survey, the analyzer (`analyze/?planet=…&tt=find`), the catalogue and the planner; schema.org `Dataset` JSON-LD (with the CSV as its download) where the planet has an ephemeris.
+- Made by `tools/seo/planets.mjs` from `survey/index.json` and `survey/systems/` (what `tools/survey/compile.mjs` writes into `public/survey/`) and the template `planet/index.html`, which Vite builds like any page, so the pages share the site's styles and bar. `vite.config.js` runs it after the bundle; the dev server renders the same pages on request, so the layout check (`test/layout_check.py`, pages `planets` and `planet`) runs on it.
+- `tools/seo/build.mjs` then adds each page's canonical URL and lists it in `sitemap.xml` (with `SITE_URL`, which also gives the planet pages absolute link-preview tags). The service worker keeps `planet/` in the shell and the pages under `planet/<slug>/` on the on-demand list.
+- A new survey system gets its page at the next build. Two names that give the same address stop the build. The pilot's nine systems give 16 pages; pages for the whole catalogue are not made (a decision to take first: 6000 thin pages may count against the site).
+
 ## Any other static host
 
 `npm run pages:build` writes the app and the docs to `dist/` (set `DOCS_BASE=/docs/` for a domain root). Upload `dist/` to Netlify, Cloudflare Pages, S3 or your own server; no server code or rewrite rules are needed.

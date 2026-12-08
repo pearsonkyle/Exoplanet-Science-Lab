@@ -1,0 +1,30 @@
+/* The static planet pages (planet/ and planet/<slug>/, written by tools/seo/planets.mjs): tables, key numbers, the O−C figure. */
+.planetpage .crumbs { font-size: 12px; color: var(--dim); margin: 0 0 10px; }
+.planetpage .crumbs a { color: var(--dim); }
+.planetpage h1 small { display: block; font-size: 14px; font-weight: 400; color: var(--dim); letter-spacing: 0; margin-top: 4px; }
+.planetpage .links { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.planetpage .links .btn { min-height: 40px; }
+.planetpage .links .btn.primary { border-color: var(--model); }
+.planetpage .flag { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 6.7%, transparent); padding: 6px 9px; font-size: 13px; margin: 8px 0 14px; border-radius: 0 5px 5px 0; max-width: 760px; }
+.planetpage .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.planetpage .card h2 { margin-top: 0; }
+.planetpage .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.planetpage table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.planetpage th, .planetpage td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line2); vertical-align: top; }
+.planetpage tbody th { font-weight: 500; width: 42%; }
+.planetpage thead th { color: var(--lab); font-weight: 600; white-space: nowrap; }
+.planetpage td.n, .planetpage th.n { text-align: right; white-space: nowrap; }
+.planetpage td .hint { display: block; color: var(--dim); font-size: 12px; margin-top: 2px; }
+.planetpage .times { max-height: 420px; overflow: auto; border: 1px solid var(--line2); border-radius: 8px; }
+.planetpage .times thead th { position: sticky; top: 0; background: var(--panel); }
+.planetpage figure { margin: 0; max-width: 900px; }
+.planetpage figcaption { font-size: 12px; color: var(--dim); margin-top: 6px; }
+.planetpage svg.oc { width: 100%; height: auto; display: block; font: 11px var(--mono); }
+.planetpage svg.oc .ax { stroke: var(--line2); fill: none; }
+.planetpage svg.oc .zero { stroke: var(--dim); stroke-dasharray: 4 3; }
+.planetpage svg.oc .pt { fill: var(--model); }
+.planetpage svg.oc .eb { stroke: var(--model); opacity: .55; }
+.planetpage svg.oc text { fill: var(--lab); }
+.planetpage .note { font-size: 12px; }
+.planetpage table.hub { min-width: 640px; }
+.planetpage table.hub td:first-child, .planetpage table.hub td:nth-child(2) { white-space: nowrap; }

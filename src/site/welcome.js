@@ -56,6 +56,7 @@ function pageId() {
   if (a === 'analyze' && /\/photometry\//.test(location.pathname)) return 'photometry';
   if (a === 'analyze' && /\/spectroscopy\//.test(location.pathname)) return 'spectroscopy';
   if (/\/survey\//.test(location.pathname)) return 'survey';   // under Search in the bar, with no hint of its own
+  if (/\/planet\//.test(location.pathname)) return 'planet';   // the static planet pages (tools/seo/planets.mjs): no hint
   return a || 'home';
 }
 const quiet = () => { const q = new URLSearchParams(location.search); return !q.has('tour') && (q.has('skipintro') || q.has('noassistant') || q.has('noproject') || (typeof navigator !== 'undefined' && navigator.webdriver)); };

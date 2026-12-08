@@ -170,6 +170,9 @@ One function draws every corner plot, `drawCorner` in `src/ui/corner.js`.
 - [ ] Each figure is a pure render function, has a print theme, and its saved file meets "A saved figure stands
       on its own".
 - [ ] Whatever is plotted can be saved as CSV.
+- [ ] A page written by the build rather than by Vite (the planet pages, `tools/seo/planets.mjs`) starts from a
+      Vite-built template so it gets the site's styles and bar, is served by the dev server too (a middleware in
+      `vite.config.js`), and is in `PAGES` of `test/layout_check.py`.
 
 ## Not yet to this standard
 
