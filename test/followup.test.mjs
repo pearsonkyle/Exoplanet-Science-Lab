@@ -9,6 +9,7 @@ import { aRstar, centralDuration } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
+import { readFileSync } from 'node:fs';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -78,6 +79,39 @@ const t0ms = Date.now();
   const cT = maskCount(L.t, known()[0], L.times), cN = maskCount(L.t, known()[0], []), left = (M) => { let n = 0; for (let i = 0; i < L.t.length; i++) if (!M.out[i] && L.dB[i] > 1e-4) n++; return n; };
   check('variations of ±150 min: masked at the ephemeris the known planet stays in the spectrum; at the measured times it does not', near(without) > 7.1 && near(withT) < 7.1 && near(without) > 2 * near(withT) && left(cN) > 0 && left(cT) === 0, `SNR at the known period ${near(without).toFixed(1)} against ${near(withT).toFixed(1)}; in-transit points left ${left(cN)} against ${left(cT)}`);
   check('and the weaker planet is then the top peak only with the measured times', Math.abs(withT.peaks[0].per / C.per - 1) < 1e-3 && Math.abs(without.peaks[0].per / C.per - 1) > 1e-3, `top peak ${withT.peaks[0].per.toFixed(4)} d with the times, ${without.peaks[0].per.toFixed(4)} d without`);
+}
+
+// ---- 3b. subtraction, the steps, the flag level and the networks ------------------------------------------------------
+{
+  const L = lightCurve(40), o = { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per] }, K = known(L.times);
+  const nets = { alias: new Uint8Array(readFileSync(new URL('../public/ml/alias.eslm', import.meta.url))), event: new Uint8Array(readFileSync(new URL('../public/ml/event.eslm', import.meta.url))) };
+  const R = residualSearch({ t: L.t, f: L.f }, K, { ...o, classifier: nets }), Rm = residualSearch({ t: L.t, f: L.f }, K, { ...o, remove: 'mask' }), m = R.masked[0], p = R.peaks[0], pm = Rm.peaks[0];
+  // the injected transit's depth at mid-transit, from the model the light curve was made with
+  const deep = Math.max(...L.dB);
+  check('the known planet is subtracted, not cut out: its mean transit has the injected depth within 3%, and the scatter left in its windows equals the scatter outside within 5%',
+    m.removed === 'subtracted' && Math.abs(m.depth / deep - 1) < 0.03 && Math.abs(m.rms_in / m.rms_out - 1) < 0.05 && Math.abs(m.rms_out / SIGMA - 1) < 0.05, `depth ${(m.depth * 1e6).toFixed(0)} ppm (injected ${(deep * 1e6).toFixed(0)}); scatter in the windows ${(m.rms_in * 1e6).toFixed(0)} ppm, outside ${(m.rms_out * 1e6).toFixed(0)} ppm (injected ${SIGMA * 1e6})`);
+  // with every point kept, the white-noise expectation counts the weak planet's transits inside the known planet's windows too
+  let n = 0, sum = 0; for (let i = 0; i < L.t.length; i++) if (L.dC[i] > 0) { n++; sum += L.dC[i]; }
+  const want = (sum / n / SIGMA) * Math.sqrt(n);
+  check('the weaker planet is found with the points of the known transits kept: SNR within 20% of the white-noise expectation over all its transits, and not below the masked search\'s',
+    Math.abs(p.per / C.per - 1) < 2e-3 && Math.abs(p.snr / want - 1) < 0.2 && p.snr >= 0.97 * pm.snr && Rm.masked[0].removed === 'masked' && R.points === Rm.points, `subtracted: SNR ${p.snr.toFixed(2)} (expected ${want.toFixed(2)}); masked: ${pm.snr.toFixed(2)}`);
+  // no measured times given: every transit is timed against the mean transit before it is subtracted
+  const R0 = residualSearch({ t: L.t, f: L.f }, known(null), { ...o, iterations: 0 }), m0 = R0.masked[0], nearB = Math.max(...R0.spectrum.snr.filter((_, i) => Math.abs(R0.spectrum.periods[i] / B.per - 1) < 0.01));
+  check('timing variations of ±40 min and no times given: each transit is timed here and subtracted where it was observed; the windows are as quiet as the rest within 10% and the known planet is gone from the periodogram',
+    m0.removed === 'subtracted' && m0.measured_times === 0 && m0.fitted_times >= L.times.length - 2 && Math.abs(m0.rms_in / m0.rms_out - 1) < 0.1 && nearB < 7.1 && Math.abs(R0.peaks[0].per / C.per - 1) < 2e-3,
+    `${m0.fitted_times} of ${m0.transits} transits timed; scatter in the windows ${(m0.rms_in * 1e6).toFixed(0)} ppm, outside ${(m0.rms_out * 1e6).toFixed(0)} ppm; SNR left at the known period ${nearB.toFixed(1)}`);
+  const it = R.iterations, at = (x, per) => { let best = -Infinity; R.spectrum.periods.forEach((q, i) => { if (Math.abs(q / per - 1) < 0.01 && x.snr[i] > best) best = x.snr[i]; }); return best; };
+  check('the steps: as observed the strongest peak is the known planet; with it subtracted, the weaker planet; with that subtracted too (one step, the default), its peak is gone',
+    it.length === 3 && it[0].step === 0 && Math.abs(it[0].top.per / B.per - 1) < 0.01 && Math.abs(it[1].top.per / C.per - 1) < 0.01 && it[2].removed && Math.abs(it[2].removed.per / C.per - 1) < 2e-3 && at(it[1], C.per) > 7.1 && at(it[2], C.per) < 0.6 * at(it[1], C.per) && at(it[1], B.per) < 0.2 * at(it[0], B.per),
+    `SNR at the known period ${at(it[0], B.per).toFixed(1)} → ${at(it[1], B.per).toFixed(1)}; at the weaker planet's ${at(it[1], C.per).toFixed(1)} → ${at(it[2], C.per).toFixed(1)}`);
+  check('flags: the planet is above the threshold; every other dip flagged has SNR 4 or more and two transits; with the flag level at 100 none is; the noise floor is reported',
+    p.flag === 'threshold' && R.peaks.slice(1).every((q) => !q.flag || (q.snr >= 4 && q.transits >= 2)) && R.threshold.flag_snr === 4 && residualSearch({ t: L.t, f: L.f }, K, { ...o, flag_snr: 100, iterations: 0 }).peaks.every((q) => q.flag !== 'candidate' && q.flag !== 'alias') && R.floor_snr > 1 && R.floor_snr < 7.1 && Math.abs(R.limits[0].depth_flag / R.limits[0].depth_7_1 - 4 / 7.1) < 1e-9,
+    `${R.peaks.filter((q) => q.flag === 'candidate').length} candidates, ${R.peaks.filter((q) => q.flag === 'alias').length} aliases among ${R.peaks.length} dips; floor SNR ${R.floor_snr.toFixed(1)}`);
+  // the dips at twice and half the planet's period are the same transits: the alias rule or the network must not call them candidates
+  const mult = R.peaks.filter((q) => q !== p && [2, 0.5, 3, 1 / 3].some((k) => Math.abs(q.per / (k * p.per) - 1) < 0.01));
+  check('the networks: the planet\'s period is read as its own (P), its transits score over 0.5, and every dip at 2, 3, 1/2 or 1/3 of its period is flagged an alias, also those above the threshold',
+    p.ml && p.ml.alias.true_period === 'P' && p.ml.median_score > 0.5 && mult.every((q) => q.flag === 'alias' || q.ml.alias.true_period === 'P') && !Rm.peaks[0].ml,
+    `planet: read as ${p.ml && p.ml.alias.true_period} (${p.ml && p.ml.alias.p}), median score ${p.ml && p.ml.median_score}; ${mult.length} dips at its multiples: ${mult.map((q) => `${q.per.toFixed(2)} d ${q.flag} (${q.ml.alias.true_period})`).join(', ') || 'none'}`);
 }
 const msResidual = Date.now() - t0ms;
 

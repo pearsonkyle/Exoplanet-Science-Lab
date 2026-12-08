@@ -342,85 +342,219 @@ export const RESIDUAL_LIMIT_PERIODS = [0.7, 1, 1.5, 2, 3, 4, 5, 6, 7, 10, 15, 20
 /** The period ratios (a/b of a known planet's period) residualSearch names in near_ratio, within 1%. */
 export const RESIDUAL_RATIOS = [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [2, 1], [3, 2], [1, 5], [2, 5]];
 
-// The light curve of the residual search, as the photometry page prepares one with no planet masked (prepareParts of
-// src/photometry/prep.js with an empty planet list; the survey's tool was written on it): per part, non-finite and
-// non-positive flux out, 30 min after gaps of an hour trimmed, 4σ outliers clipped on BOTH sides of a 30-min smooth
-// (prepareForSearch clips only upward), a biweight trend of `window` days broken at gaps of an hour (prepareForSearch:
-// half a day) divided out; then the parts joined (lcprep.stitch: each over its median, repeated cadences once).
-function preparedWhole(lc, opts) {
+// The light curve of the residual search, prepared as the photometry page prepares one (prepareParts of
+// src/photometry/prep.js): per part, non-finite and non-positive flux out, 30 min after gaps of an hour trimmed, 4σ
+// outliers clipped on BOTH sides of a 30-min smooth (prepareForSearch clips only upward), a biweight trend of `window`
+// days broken at gaps of an hour (prepareForSearch: half a day) divided out; then the parts joined (lcprep.stitch: each
+// over its median, repeated cadences once). `inTransit(t)` marks the known planets' transits: those points are kept out
+// of the trend's estimate and are never clipped (a deep transit would otherwise pull the trend down and leave a rim).
+function preparedWhole(lc, opts, inTransit = null) {
   if (opts.flatten === false && !lc.parts) return { t: Float64Array.from(lc.t), f: Float64Array.from(lc.f), window: null };
   const window = opts.window > 0 ? opts.window : searchWindow(opts.pmax, opts.rho), out = [];
   for (const [k, P] of (lc.parts || [{ name: lc.name || 'light curve', t: lc.t, f: lc.f }]).entries()) {
-    const n = P.t.length, good = Uint8Array.from({ length: n }, (_, i) => (fin(P.t[i]) && fin(P.f[i]) && P.f[i] > 0 ? 1 : 0));
-    const trim = opts.trimMinutes === 0 ? new Uint8Array(n) : trimAfterGaps(P.t, good, opts.trimMinutes ?? 30, 1 / 24), clip = clipOutliers(P.t, P.f, new Uint8Array(n), opts.clipSigma ?? 4);
+    const n = P.t.length, good = Uint8Array.from({ length: n }, (_, i) => (fin(P.t[i]) && fin(P.f[i]) && P.f[i] > 0 ? 1 : 0)), tm = inTransit ? Uint8Array.from(P.t, (x) => (inTransit(x) ? 1 : 0)) : new Uint8Array(n);
+    const trim = opts.trimMinutes === 0 ? new Uint8Array(n) : trimAfterGaps(P.t, good, opts.trimMinutes ?? 30, 1 / 24), clip = clipOutliers(P.t, P.f, tm, opts.clipSigma ?? 4);
     const idx = []; for (let i = 0; i < n; i++) if (good[i] && !trim[i] && clip[i]) idx.push(i);
     if (idx.length < 30) continue;
     const t = Float64Array.from(idx, (i) => P.t[i]), f = Float64Array.from(idx, (i) => P.f[i]);
-    out.push({ name: P.name || `part ${k + 1}`, t, f: flatten(t, f, { window, mask: new Uint8Array(t.length), breakTolerance: 1 / 24 }).flat });
+    out.push({ name: P.name || `part ${k + 1}`, t, f: flatten(t, f, { window, mask: Uint8Array.from(idx, (i) => tm[i]), breakTolerance: 1 / 24 }).flat });
   }
   if (!out.length) throw new Error('no light curve had enough usable points (30 at least)');
   const S = stitch(out);
   return { t: S.t, f: S.f, window };
 }
 
+/** The transits of a known planet between two times: [{ tc, half, measured }] (half: duration/2 + 1 h, widened by the
+ * largest measured departure from the ephemeris, or by ttvMax (days) if that is larger, where the transit has no
+ * measured time: that margin is how far such a transit can be followed when it is timed), with dur, dev (days), at. */
+function transitsOf(k, lo, hi, rho, ttvMax = 0) {
+  const dur = k.duration_hours > 0 ? k.duration_hours / 24 : centralDuration(k.period, rho), half = 0.5 * dur + 1 / 24, at = new Map((k.times || []).map(Number).filter(fin).map((tc) => [Math.round((tc - k.t0) / k.period), tc]));
+  const dev = Math.max(0, ...[...at.entries()].map(([e, tc]) => Math.abs(tc - (k.t0 + e * k.period)))), list = [];
+  for (let e = Math.floor((lo - k.t0) / k.period); e <= Math.ceil((hi - k.t0) / k.period); e++) list.push({ tc: at.get(e) ?? k.t0 + e * k.period, half: at.has(e) ? half : half + Math.max(dev, ttvMax), measured: at.has(e) });
+  return { dur, dev, at, list };
+}
+
+/** Index range [a, b) of the sorted times within ±half of tc. */
+function rangeOf(t, tc, half) {
+  let a = 0, b = t.length; while (a < b) { const m = (a + b) >> 1; if (t[m] < tc - half) a = m + 1; else b = m; }
+  let e = a; while (e < t.length && t[e] <= tc + half) e++;
+  return [a, e];
+}
+
+/**
+ * A known planet's transits taken out of a flat light curve by subtraction. The model is the planet's own mean
+ * transit: every transit window (±half about its mid-time) laid on the others, the median flux in bins of
+ * duration/80 (wider when that would hold fewer than about six points: the transits fall at different phases of the
+ * cadence, so the bins can be finer than it), joined by straight lines; it follows the limb darkening and the ingress whatever they are,
+ * and every transit is placed at its own mid-time (the measured one; a transit without one is timed here against
+ * the mean transit), so the planet's timing variations go out with it: this is not one model at a constant period.
+ * It is subtracted from every window,
+ * and the points stay in the search (a second planet that transits during one of these is not lost, and the windows
+ * leave no gaps for the periodogram to fold). With fewer than `minTransits` (3) transits holding data the mean
+ * transit is the data: those windows are masked instead (keep = 0). Returns { f (new), removed: 'subtracted' | 'masked',
+ * transits (with data), points, depth (the mean transit's, over its middle third), rms_in, rms_out (scatter in the windows after the
+ * subtraction, and outside them) }.
+ */
+export function subtractKnownTransits(t, f, base, T, keep, minTransits = 3) {
+  const n = t.length, dts = []; for (let i = 1; i < n; i++) dts.push(t[i] - t[i - 1]);
+  const cad = nanMedian(dts), H = Math.max(...T.list.map((w) => w.half)), wins0 = T.list.map((w) => ({ ...w })).filter((w) => { const r = rangeOf(t, w.tc, w.half); return r[1] > r[0]; });
+  const span = (w) => rangeOf(t, w.tc, w.half), full = wins0.filter((w) => { const r = span(w); return r[1] - r[0] >= 5; }).length;
+  let pts = 0; for (const w of wins0) { const r = span(w); pts += r[1] - r[0]; }
+  if (full < minTransits) { for (const w of wins0) { const r = span(w); for (let i = r[0]; i < r[1]; i++) keep[i] = 0; } return { f, removed: 'masked', transits: wins0.length, points: pts, fitted_times: 0, depth: null, rms_in: null, rms_out: null }; }
+  const bw = Math.max(T.dur / 80, (6 * cad) / full), nb = Math.max(3, Math.ceil((2 * H) / bw));
+  // the mean transit from the windows as they are placed now
+  const profile = (wins) => {
+    const bins = Array.from({ length: nb }, () => ({ x: [], y: [] }));
+    for (const w of wins) { const r = span(w); for (let i = r[0]; i < r[1]; i++) { const x = t[i] - w.tc, b = bins[Math.min(nb - 1, Math.max(0, Math.floor((x + H) / bw)))]; b.x.push(x); b.y.push(f[i] - base); } }
+    const xs = [], ys = []; for (const b of bins) if (b.y.length >= 3) { xs.push(b.x.reduce((a, v) => a + v, 0) / b.x.length); ys.push(nanMedian(b.y)); }
+    const at = (x) => { if (!xs.length) return 0; if (x <= xs[0]) return ys[0]; if (x >= xs[xs.length - 1]) return ys[ys.length - 1]; let a = 0, b = xs.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (xs[m] <= x) a = m; else b = m; } return ys[a] + ((ys[b] - ys[a]) * (x - xs[a])) / (xs[b] - xs[a] || 1); };
+    const mid = ys.filter((_, i) => Math.abs(xs[i]) < T.dur / 6);
+    return { at, depth: mid.length ? -nanMedian(mid) : ys.length ? -Math.min(...ys) : null };
+  };
+  // each transit that came without a measured time is timed here: the mean transit slid over its own window (steps of half a
+  // minute, up to the window's margin), three times, the mean transit rebuilt in between. A transit is then subtracted where
+  // it was observed, so a planet with timing variations leaves nothing behind whether or not its times were given.
+  let prof = profile(wins0), fitted = 0;
+  const free = wins0.filter((w) => !w.measured);
+  for (let pass = 0; pass < 3 && free.length; pass++) {
+    fitted = 0;
+    for (const w of free) {
+      const r = rangeOf(t, w.tc0 ?? (w.tc0 = w.tc), w.half); let inT = 0; for (let i = r[0]; i < r[1]; i++) if (Math.abs(t[i] - w.tc0) < T.dur / 2) inT++;
+      if (inT < 8) continue;
+      const reach = Math.max(w.half - T.dur / 2 - 1 / 144, 0); let best = Infinity, bd = 0;
+      for (let d = -reach; d <= reach + 1e-9; d += 1 / 2880) { let c = 0; for (let i = r[0]; i < r[1]; i++) { const v = f[i] - base - prof.at(t[i] - w.tc0 - d); c += v * v; } if (c < best) { best = c; bd = d; } }
+      w.tc = w.tc0 + bd; fitted++;
+    }
+    prof = profile(wins0);
+  }
+  const g = Float64Array.from(f), inWin = new Uint8Array(n);
+  for (const w of wins0) { const r = span(w); for (let i = r[0]; i < r[1]; i++) { if (!inWin[i]) g[i] = f[i] - prof.at(t[i] - w.tc); inWin[i] = 1; } }
+  const rms = (sel) => { const v = []; for (let i = 0; i < n; i++) if (!!inWin[i] === sel) v.push(g[i]); return v.length > 2 ? nanStd(v) : null; };
+  return { f: g, removed: 'subtracted', transits: wins0.length, points: pts, fitted_times: fitted, depth: prof.depth, rms_in: rms(true), rms_out: rms(false) };
+}
+
+/** SNR from which residualSearch flags a dip as a candidate to look at (a flag, not a detection). */
+export const RESIDUAL_FLAG_SNR = 4;
+
 /**
  * The residual search: what is left in a light curve once the transits of the star's known planets are taken out at
  * the times they were MEASURED at (not at a linear ephemeris: a planet with timing variations would leave its ingress
- * and egress behind), then the box periodogram of the rest, its strongest dips refined and vetted, each with its depth
- * season by season, and the depth a transit would need to be found.
+ * and egress behind), step by step: each known planet's fitted transit is subtracted (subtractKnownTransits), the box
+ * periodogram of the rest is taken, its strongest dip is fitted and subtracted, and the periodogram is taken again,
+ * until nothing reaches the flag level or `iterations` signals are out. The strongest dips are refined and vetted,
+ * each with its depth season by season, and the depth a transit would need to be found is given.
  *
- * lc: as in searchLightCurve ({ t, f, e? } or { parts: [...] }; times in days, BJD_TDB when `times` are). It is
- *   prepared as the survey's tool does (see preparedWhole above: no planet is masked from the trend, outliers are
- *   clipped on both sides); opts.flatten false: a flat light curve is used as it is.
+ * lc: as in searchLightCurve ({ t, f, e? } or { parts: [...] }; times in days, BJD_TDB when `times` are). The known
+ *   planets' transits are kept out of the trend that is divided out and are not clipped (preparedWhole above);
+ *   opts.flatten false: a flat light curve is used as it is.
  * known: [{ name, period, t0, duration_hours?, times?: [mid-transit times measured, same time system as lc] }]. Each
- *   transit is masked over ±(duration/2 + 1 h) (duration from the period and rho when not given) about its measured
+ *   transit's window is ±(duration/2 + 1 h) (duration from the period and rho when not given) about its measured
  *   time; a transit without one, about the linear ephemeris (period, t0), widened by the largest departure of the
- *   measured times from that ephemeris. Without `times` every transit is masked at the ephemeris.
+ *   measured times from that ephemeris.
  * opts: pmin (0.5 d), pmax (30 d), rho (stellar density, solar; 1), peaks (8: that many of the spectrum's strongest,
- *   and as many of the strongest inside the innermost known planet's orbit, P < 0.95 P_in), limit_periods
- *   (RESIDUAL_LIMIT_PERIODS), window (days; searchWindow), flatten, spectrum_points (1500).
+ *   and as many of the strongest inside the innermost known planet's orbit, P < 0.95 P_in), remove ('subtract';
+ *   'mask': the known transits' points are cut out instead), iterations (1: how many of the strongest dips are
+ *   subtracted in turn after the known planets), classifier ({ alias, event }: the networks' files, as in
+ *   searchLightCurve: every dip gets `ml`), flag_snr (RESIDUAL_FLAG_SNR), ttv_max_min (0: minutes by which
+ *   the window of a transit without a measured time is widened, so that it can be timed that far from the ephemeris;
+ *   the 1-h margin alone follows about 50 min), limit_periods (RESIDUAL_LIMIT_PERIODS), window (days; searchWindow),
+ *   flatten, spectrum_points (1500).
  *
- * Returns { rho, points, span (days), white (white noise per point), masked: [{ name, period, measured_times,
- *   largest_departure_min, points }], pmin, pmax, peaks: [{ per, t0, dur (days), depth, err, snr, snr_robust, sde,
- *   transits, depth_chi2dof, max_share, odd_even_sigma, secondary: { phase, depth, snr } | null, seasons: [{ from, to,
- *   depth, err }] (the same template in each season: a planet is there every time), seasons_positive, near_ratio
- *   ('a/b of <known planet>' within 1%, or null), flags, per_transit: [[epoch, depth ppm, error ppm]] }] (by SNR),
- *   limits: [{ per, depth_7_1 }] (7.1 × the error of the template's depth at that period, central duration),
- *   spectrum (thinSpectrum: periods, snr, sde), mode, trial_periods, window_days }.
+ * Returns { rho, points, span (days), white (white noise per point, after the known planets are out), masked: [{ name,
+ *   period, measured_times, largest_departure_min, points, removed ('subtracted' | 'masked'), transits, fitted_times (transits timed
+ *   here because no measured time was given), left_behind (the scatter in its windows after the subtraction is
+ *   over 1.15 × the scatter outside: transits were not all placed right, as when timing variations exceed the
+ *   window's margin and no times were given; give `times` or raise ttv_max_min), depth, rms_in,
+ *   rms_out }], pmin, pmax, peaks: [{ per, t0, dur (days), depth, err, snr, snr_robust, sde, transits, depth_chi2dof,
+ *   max_share, odd_even_sigma, secondary: { phase, depth, snr } | null, seasons: [{ from, to, depth, err }] (the same
+ *   template in each season: a planet is there every time), seasons_positive, near_ratio ('a/b of <known planet>'
+ *   within 1%, or null), flags, per_transit: [[epoch, depth ppm, error ppm]], step (the iteration whose spectrum it
+ *   came from), flag ('threshold': SNR 7.1 with SDE 7; 'candidate': SNR ≥ flag_snr with two transits or more;
+ *   'alias': such a dip whose period is a simple ratio of a known planet's, or that the alias network reads as
+ *   another period; null), ml (with a classifier: { model, median_score, doubtful, transits, transit_snr, scorable,
+ *   alias: { true_period, p, period } }, see mlOf),
+ *   repeats (in two seasons or more, the depth is 2σ or more in each, and the SNR without the strongest transit
+ *   reaches flag_snr) }]
+ *   (by SNR), limits: [{ per, depth_7_1, depth_flag }] (7.1 × and flag_snr × the error of the template's depth at that
+ *   period, central duration), spectrum (thinSpectrum of the first residual spectrum: periods, snr, sde),
+ *   iterations: [{ step, label, removed: { per, t0, dur, depth, snr } | null, snr (on spectrum.periods; `periods` of its
+ *   own when the grid differs), top: { per, snr, sde } }] (step 0: the light curve as observed, the known planets in;
+ *   1: they are out; 2...: the strongest dip of the step before is out too), mode, trial_periods, window_days,
+ *   floor_snr (the median SNR of the first residual spectrum over its trial periods: what the best box at a
+ *   period without a signal gives), threshold: { snr: 7.1, sde: 7, flag_snr } }.
  *
- * A peak listed is not a detection: the search's threshold is SNR 7.1 with SDE 7 (`threshold`), and what is below it
- * is listed so that it can be judged.
+ * A peak listed is not a detection. `threshold` is the search's (SNR 7.1 with SDE 7). The flag level is lower on
+ * purpose, to collect dips worth a look. The best box at a period that holds no signal already has an SNR of several
+ * (floor_snr; about 6 for a TESS light curve of seven sectors), so SNR alone does not separate a flagged dip from
+ * noise: `repeats`, odd/even and the SDE do, and a flagged dip is a candidate to check, nothing more.
  */
 export function residualSearch(lc, known = [], opts = {}) {
-  const rho = opts.rho > 0 ? opts.rho : 1, pmin = opts.pmin ?? 0.5, pmax = opts.pmax ?? 30, nP = opts.peaks ?? 8, ld = [0.4, 0.2];
-  const P0 = preparedWhole(lc, { ...opts, pmax, rho }), L = prepareSearch(P0.t, P0.f, { rho }), keep = new Uint8Array(L.t.length).fill(1), masked = [];
+  const rho = opts.rho > 0 ? opts.rho : 1, pmin = opts.pmin ?? 0.5, pmax = opts.pmax ?? 30, nP = opts.peaks ?? 8, ld = [0.4, 0.2], flagSnr = opts.flag_snr ?? RESIDUAL_FLAG_SNR, nIter = opts.iterations ?? 1, nets = classifierOf(opts), nPts = opts.spectrum_points ?? 1500;
   const planets = (known || []).filter((k) => k && k.period > 0 && fin(k.t0));
-  for (const k of planets) {
-    const dur = k.duration_hours > 0 ? k.duration_hours / 24 : centralDuration(k.period, rho), half = 0.5 * dur + 1 / 24, at = new Map((k.times || []).map(Number).filter(fin).map((tc) => [Math.round((tc - k.t0) / k.period), tc]));
-    // the largest measured departure from the given ephemeris widens the mask of the transits without a time
-    const dev = Math.max(0, ...[...at.entries()].map(([e, tc]) => Math.abs(tc - (k.t0 + e * k.period)))), e0 = Math.floor((L.t[0] - k.t0) / k.period), e1 = Math.ceil((L.t[L.t.length - 1] - k.t0) / k.period); let n = 0;
-    for (let e = e0; e <= e1; e++) { const tc = at.get(e) ?? k.t0 + e * k.period, h = at.has(e) ? half : half + dev; for (let i = 0; i < L.t.length; i++) if (Math.abs(L.t[i] - tc) < h && keep[i]) { keep[i] = 0; n++; } }
-    masked.push({ name: k.name ?? null, period: k.period, measured_times: at.size, largest_departure_min: +(dev * 1440).toFixed(1), points: n });
-  }
-  // the spectrum of what is left and its strongest peaks
-  const S = boxSpectrum(L, { pmin, pmax, rho, keep, peaks: 60 }), seas = seasons(L.t), out = [];
+  let lo = Infinity, hi = -Infinity; for (const P of lc.parts || [lc]) for (const x of P.t) if (fin(x)) { if (x < lo) lo = x; if (x > hi) hi = x; }
+  const Ts = planets.map((k) => transitsOf(k, lo, hi, rho, (opts.ttv_max_min ?? 0) / 1440)), inTransit = planets.length ? (x) => Ts.some((T) => T.list.some((w) => Math.abs(x - w.tc) < w.half)) : null;
+  const P0 = preparedWhole(lc, { ...opts, pmax, rho }, inTransit), L0 = prepareSearch(P0.t, P0.f, { rho }), keep = new Uint8Array(L0.t.length).fill(1), masked = [];
+  const specOf = (L) => boxSpectrum(L, { pmin, pmax, rho, keep, peaks: 60 }), topOf = (S) => { const p = S.peaks.slice().sort((a, b) => b.snr - a.snr)[0]; return p ? { per: p.per, snr: p.snr, sde: p.sde } : null; };
+  // step 0: the light curve as observed (for the figure: what the known planets do to the periodogram)
+  const S0 = planets.length ? specOf(L0) : null;
+  // step 1: the known planets out
+  let f = L0.f;
+  planets.forEach((k, j) => {
+    const T = Ts[j], r = opts.remove === 'mask' ? subtractKnownTransits(L0.t, f, L0.base, T, keep, Infinity) : subtractKnownTransits(L0.t, f, L0.base, T, keep); f = r.f;
+    masked.push({ name: k.name ?? null, period: k.period, measured_times: T.at.size, largest_departure_min: +(T.dev * 1440).toFixed(1), points: r.points, removed: r.removed, transits: r.transits, fitted_times: r.fitted_times, left_behind: r.removed === 'subtracted' && r.rms_in > 1.15 * r.rms_out, depth: r.depth, rms_in: r.rms_in, rms_out: r.rms_out });
+  });
+  let L = planets.length ? prepareSearch(L0.t, f, { rho }) : L0;
+  const S = specOf(L), seas = seasons(L.t), out = [], sp = thinSpectrum(S, nPts);
   const pIn = Math.min(...planets.map((k) => k.period)), bySnr = (list) => list.slice().sort((a, b) => b.snr - a.snr);
+  const describe = (Lk, c, step) => {
+    const x = refine(Lk, c.per, c.t0, c.dur, { ld, keep }); if (!x || !(x.depth > 0)) return null;
+    const v = vet(x, { minTransits: 2 }), oe = oddEvenTest(Lk, x, { ld, keep }), se = secondaryEclipse(Lk, x, { ld, keep });
+    // the same template in each season on its own: a planet is there every time
+    const per = seas.map(([i0, i1]) => { const s = { t0: Lk.t[i0], t1: Lk.t[i1 - 1] }; let gg = 0, gy = 0; for (const tr of x.transits) { const tc = x.t0 + tr.epoch * x.per; if (tc >= s.t0 - x.dur && tc <= s.t1 + x.dur) { gg += 1 / tr.err ** 2; gy += tr.depth / tr.err ** 2; } } return gg > 0 ? { from: s.t0, to: s.t1, depth: gy / gg, err: 1 / Math.sqrt(gg) } : null; }).filter(Boolean);
+    const near = planets.map((k) => { for (const [a, b] of RESIDUAL_RATIOS) if (Math.abs((x.per * b) / (k.period * a) - 1) < 0.01) return `${a}/${b} of ${k.name}`; return null; }).find(Boolean) || null;
+    return { per: x.per, t0: x.t0, dur: x.dur, depth: x.depth, err: x.err, snr: x.snr, snr_robust: v.snrRobust, sde: c.sde, transits: v.transits, depth_chi2dof: v.chi2dof, max_share: v.maxShare, odd_even_sigma: oe ? oe.depth_sigma : null, secondary: se.best ? { phase: se.best.phase, depth: se.best.depth, snr: se.best.snr } : null, seasons: per, seasons_positive: per.filter((s) => s.depth > 0).length, near_ratio: near, flags: [...v.flags, ...(oe ? oe.flags : []), ...se.flags],
+      per_transit: x.transits.map((tr) => [tr.epoch, +(tr.depth * 1e6).toFixed(0), +(tr.err * 1e6).toFixed(0)]), step,
+      flag: x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null,
+      repeats: per.length >= 2 && per.every((q) => q.depth / q.err >= 2) && v.snrRobust >= flagSnr };
+  };
+  // the networks' reading of a dip (mlOf): each transit scored, and the period read against its aliases. A dip the alias
+  // network reads as another period (P/2, P/3, 2P, 3P) with a probability over a half, or whose period is a simple
+  // ratio of a known planet's, is flagged 'alias' and not 'candidate': the same dips counted at another period.
+  const withMl = (Lk, d) => {
+    if (!d) return d;
+    if (nets) { const m = mlOf(nets, Lk, { per: d.per, t0: d.t0, dur: d.dur, snr: d.snr, transits: d.transits }); if (m) { d.ml = { model: m.model, median_score: m.median, doubtful: m.doubtful, transits: m.transits.length, transit_snr: m.transit_snr, scorable: m.scorable, ...(m.alias ? { alias: m.alias } : {}) }; if (d.flag === 'candidate' && m.alias && m.alias.true_period !== 'P' && m.alias.p > 0.5) d.flag = 'alias'; } }
+    if (d.flag === 'candidate' && d.near_ratio) d.flag = 'alias';
+    return d;
+  };
   // the strongest overall, and the strongest inside the innermost known planet's orbit (ranked by SNR among the spectrum's peaks)
   const pick = [...S.peaks.slice(0, nP), ...bySnr(S.peaks.filter((c) => c.per < 0.95 * pIn)).slice(0, nP)].filter((c, i, a) => a.findIndex((d) => Math.abs(d.per / c.per - 1) < 0.005) === i);
-  for (const c of pick) {
-    const x = refine(L, c.per, c.t0, c.dur, { ld, keep }); if (!x || !(x.depth > 0)) continue;
-    const v = vet(x, { minTransits: 2 }), oe = oddEvenTest(L, x, { ld, keep }), se = secondaryEclipse(L, x, { ld, keep });
-    // the same template in each season on its own: a planet is there every time
-    const per = seas.map(([i0, i1]) => { const s = { t0: L.t[i0], t1: L.t[i1 - 1] }; let gg = 0, gy = 0; for (const tr of x.transits) { const tc = x.t0 + tr.epoch * x.per; if (tc >= s.t0 - x.dur && tc <= s.t1 + x.dur) { gg += 1 / tr.err ** 2; gy += tr.depth / tr.err ** 2; } } return gg > 0 ? { from: s.t0, to: s.t1, depth: gy / gg, err: 1 / Math.sqrt(gg) } : null; }).filter(Boolean);
-    const near = planets.map((k) => { for (const [a, b] of RESIDUAL_RATIOS) if (Math.abs((x.per * b) / (k.period * a) - 1) < 0.01) return `${a}/${b} of ${k.name}`; return null; }).find(Boolean) || null;
-    out.push({ per: x.per, t0: x.t0, dur: x.dur, depth: x.depth, err: x.err, snr: x.snr, snr_robust: v.snrRobust, sde: c.sde, transits: v.transits, depth_chi2dof: v.chi2dof, max_share: v.maxShare, odd_even_sigma: oe ? oe.depth_sigma : null, secondary: se.best ? { phase: se.best.phase, depth: se.best.depth, snr: se.best.snr } : null, seasons: per, seasons_positive: per.filter((s) => s.depth > 0).length, near_ratio: near, flags: [...v.flags, ...(oe ? oe.flags : []), ...se.flags],
-      per_transit: x.transits.map((tr) => [tr.epoch, +(tr.depth * 1e6).toFixed(0), +(tr.err * 1e6).toFixed(0)]) });
+  for (const c of pick) { const d = withMl(L, describe(L, c, 1)); if (d) out.push(d); }
+  // the steps after: the strongest dip fitted (the search's template at its refined period, time and duration) and
+  // subtracted, the periodogram taken again
+  const label = (ks) => ks.map((k) => k.name || `P ${k.period} d`).join(', ');
+  const iterations = [...(S0 ? [{ step: 0, label: 'as observed', removed: null, ...(thinLike(S, S0, nPts) ? { snr: thinLike(S, S0, nPts) } : (({ periods, snr }) => ({ periods, snr }))(thinSpectrum(S0, nPts))), top: topOf(S0) }] : []),
+    { step: 1, label: planets.length ? `${label(planets)} removed` : 'as observed', removed: null, snr: sp.snr, top: topOf(S) }];
+  let Sk = S;
+  for (let it = 0; it < nIter; it++) {
+    const c = bySnr(Sk.peaks)[0], x = c && refine(L, c.per, c.t0, c.dur, { ld, keep });
+    if (!x || !(x.depth > 0) || x.snr < flagSnr) break;
+    const g = Float64Array.from(L.f), half = x.dur / 2;
+    for (let e = Math.ceil((L.t[0] - x.t0 - half) / x.per); e <= Math.floor((L.t[L.t.length - 1] - x.t0 + half) / x.per); e++) { const tc = x.t0 + e * x.per, [a, b] = rangeOf(L.t, tc, half); for (let i = a; i < b; i++) g[i] += x.depth * template((2 * (L.t[i] - tc)) / x.dur, ld); }
+    L = prepareSearch(L.t, g, { rho }); Sk = specOf(L);
+    const th = thinLike(S, Sk, nPts), step = iterations[iterations.length - 1].step + 1;
+    iterations.push({ step, label: `P ${x.per.toFixed(3)} d removed`, removed: { per: x.per, t0: x.t0, dur: x.dur, depth: x.depth, snr: x.snr }, ...(th ? { snr: th } : (({ periods, snr }) => ({ periods, snr }))(thinSpectrum(Sk, nPts))), top: topOf(Sk) });
+    // a dip that only shows once a stronger one is out joins the list
+    const n = bySnr(Sk.peaks)[0]; if (n && !out.some((p) => Math.abs(p.per / n.per - 1) < 0.005)) { const d = withMl(L, describe(L, n, step)); if (d && !out.some((p) => Math.abs(p.per / d.per - 1) < 0.005)) out.push(d); }
   }
   out.sort((a, b) => b.snr - a.snr);
-  // what could have been found
-  const limits = (opts.limit_periods || RESIDUAL_LIMIT_PERIODS).filter((p) => p >= pmin && p <= pmax).map((per) => { const x = fitAt(L, per, L.t[0] + 0.37 * per, centralDuration(per, rho), { ld, keep }); return x ? { per, depth_7_1: 7.1 * x.err } : null; }).filter(Boolean);
-  return { rho, points: L.t.length, span: L.span, white: L.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: thinSpectrum(S, opts.spectrum_points ?? 1500),
-    mode: S.mode, trial_periods: S.periods.length, window_days: P0.window, threshold: { snr: 7.1, sde: 7 } };
+  // a dip above the threshold that the alias network reads as another period, where a stronger dip sits at that period,
+  // is that dip counted again
+  for (const d of out) if (d.flag === 'threshold' && d.ml && d.ml.alias && d.ml.alias.true_period !== 'P' && d.ml.alias.p > 0.5 && out.some((q) => q !== d && q.snr > d.snr && Math.abs(q.per / d.ml.alias.period - 1) < 0.01)) d.flag = 'alias';
+  // what could have been found (on the light curve with the known planets out)
+  const L1 = planets.length ? prepareSearch(L0.t, f, { rho }) : L0;
+  const limits = (opts.limit_periods || RESIDUAL_LIMIT_PERIODS).filter((p) => p >= pmin && p <= pmax).map((per) => { const x = fitAt(L1, per, L1.t[0] + 0.37 * per, centralDuration(per, rho), { ld, keep }); return x ? { per, depth_7_1: 7.1 * x.err, depth_flag: flagSnr * x.err } : null; }).filter(Boolean);
+  return { rho, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: nanMedian(Float64Array.from(S.snr).filter(fin)),
+    mode: S.mode, trial_periods: S.periods.length, window_days: P0.window, threshold: { snr: 7.1, sde: 7, flag_snr: flagSnr } };
 }
 
 // ---- TESS light curves from MAST ------------------------------------------------------------------------------------

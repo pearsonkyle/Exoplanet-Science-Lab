@@ -384,13 +384,20 @@ def characterize_transit(lc: Any, flux: Any = None, *, period: Optional[float] =
 
 class ResidualSearch(Model):
     """What :func:`residual_search` returns (the core's ``residualSearch`` record). ``masked``: per known planet, how
-    many transits were masked at a measured time (``measured_times``; 0: the linear ephemeris), the largest departure
-    of the measured times from the ephemeris (minutes) and the points taken out. ``peaks``: the strongest dips left, by
+    it was taken out (``removed``: "subtracted", its own mean transit at each transit's mid-time, or "masked"), how
+    many transits had a measured time (``measured_times``) and how many were timed here (``fitted_times``), the
+    largest departure of the measured times from the ephemeris (minutes), the mean transit's ``depth`` and the scatter
+    left in its windows against outside (``rms_in``, ``rms_out``). ``iterations``: the periodogram step by step (0:
+    as observed; 1: the known planets out; 2: the strongest dip out too), ``snr`` on ``spectrum["periods"]``.
+    ``floor_snr``: the SNR the best box reaches at a period without a signal. Each peak also has ``flag``
+    ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", or None),
+    ``repeats`` (2σ or more in every season) and, with the networks, ``ml``. ``peaks``: the strongest dips left, by
     SNR: ``per`` (days), ``t0``, ``dur`` (days), ``depth`` and ``err`` (fractions), ``snr``, ``snr_robust``, ``sde``,
     ``transits``, ``odd_even_sigma``, ``secondary``, ``seasons`` (depth and error in each season), ``near_ratio``
     (a simple ratio of a known planet's period), ``flags``, ``per_transit`` ([epoch, depth ppm, error ppm]).
-    ``limits``: the depth a transit would need to be found at 7.1σ (``depth_7_1``) at a few periods. ``threshold``:
-    the search's (SNR 7.1 with SDE 7); a peak below it is not a candidate."""
+    ``limits``: the depth a transit would need to be found at 7.1σ (``depth_7_1``) and at the flag level
+    (``depth_flag``) at a few periods. ``threshold``: the search's (SNR 7.1 with SDE 7) and ``flag_snr``. A flagged
+    dip is a reason to look, never a planet: compare its SNR with ``floor_snr``."""
 
     target: Optional[str] = None
     rho: float
@@ -405,7 +412,34 @@ class ResidualSearch(Model):
     spectrum: Dict[str, Any] = Field(default_factory=dict, repr=False)
     mode: Optional[str] = None
     trial_periods: Optional[int] = None
-    threshold: Dict[str, float] = Field(default_factory=lambda: {"snr": 7.1, "sde": 7})
+    threshold: Dict[str, float] = Field(default_factory=lambda: {"snr": 7.1, "sde": 7, "flag_snr": 4})
+    iterations: List[Dict[str, Any]] = Field(default_factory=list, repr=False)
+    floor_snr: Optional[float] = None
+
+    def candidates(self, repeats: bool = False) -> List[Dict[str, Any]]:
+        """The dips flagged "candidate" (SNR at or above the flag level with two transits; aliases left out): reasons
+        to look, not detections. ``repeats``: only those 2σ or more in every season."""
+        return [p for p in self.peaks if p.get("flag") == "candidate" and (p.get("repeats") or not repeats)]
+
+    def plot(self, ax=None):
+        """The periodogram step by step, one panel a step (matplotlib): as observed, the known planets subtracted,
+        the strongest dip subtracted. Returns the figure."""
+        import matplotlib.pyplot as plt
+        its = self.iterations or [{"step": 1, "label": "known transits removed", "snr": self.spectrum.get("snr", [])}]
+        fig, axes = plt.subplots(len(its), 1, figsize=(9, 2.3 * len(its)), sharex=True, squeeze=False)
+        for a, it in zip(axes[:, 0], its):
+            a.plot(it.get("periods") or self.spectrum["periods"], it["snr"], lw=0.6, color="0.2")
+            if it["step"] > 0:
+                a.axhline(self.threshold["snr"], color="C1", lw=0.8, label=f"threshold (SNR {self.threshold['snr']})")
+                a.axhline(self.threshold.get("flag_snr", 4), color="C2", lw=0.8, label=f"flag (SNR {self.threshold.get('flag_snr', 4)})")
+            for m in self.masked:
+                a.axvline(m["period"], color="C2", ls=":", lw=0.8)
+            a.set_xscale("log"); a.set_ylabel("SNR"); a.set_title(f"Step {it['step']}: {it['label']}", fontsize=9, loc="left")
+        axes[1 if len(its) > 1 else 0, 0].legend(fontsize=7, loc="upper left")
+        axes[-1, 0].set_xlabel("Period (d)")
+        fig.suptitle(f"{self.target or 'Light curve'}: periodogram as transits are subtracted", fontsize=10)
+        fig.tight_layout()
+        return fig
 
     def above_threshold(self) -> List[Dict[str, Any]]:
         """The peaks that reach the search's threshold (SNR 7.1 with SDE 7): to be vetted, not yet candidates."""
@@ -414,26 +448,34 @@ class ResidualSearch(Model):
     def table(self) -> str:
         """What was masked, the peaks one line each (marked when below the threshold) and the limits."""
         th = self.threshold
-        out = [f"{m['name']} (P {m['period']} d) taken out: {m['points']} points, {m['measured_times']} transits at their measured times"
-               + (f" (largest departure {m['largest_departure_min']} min)" if m["measured_times"] else " (linear ephemeris)") for m in self.masked]
+        out = [f"{m['name']} (P {m['period']} d) taken out ({m.get('removed', 'masked')}): {m['points']} points, {m['measured_times']} transits at their measured times"
+               + (f" (largest departure {m['largest_departure_min']} min)" if m["measured_times"] else f" ({m.get('fitted_times') or 0} timed here)") for m in self.masked]
         n = len(self.above_threshold())
-        out.append(f"{n} peak{'' if n == 1 else 's'} at or above SNR {th['snr']} with SDE {th['sde']}" + ("" if n == len(self.peaks) else "; those below it are not candidates:"))
+        out.append(f"{n} peak{'' if n == 1 else 's'} at or above SNR {th['snr']} with SDE {th['sde']}" + ("" if n == len(self.peaks) else f"; flagged from SNR {th.get('flag_snr', 4)} (a reason to look, nothing more"
+                   + (f"; the best box without a signal has SNR {self.floor_snr:.1f}" if self.floor_snr else "") + "):"))
         for p in self.peaks:
             ok = p["snr"] >= th["snr"] and p["sde"] >= th["sde"]
             out.append(f"  P {p['per']:.5f} d  depth {p['depth'] * 1e6:.0f} ± {p['err'] * 1e6:.0f} ppm  SNR {p['snr']:.1f}  SDE {p['sde']:.1f}  {p['transits']} transits"
-                       + (f"  [{p['near_ratio']}]" if p.get("near_ratio") else "") + ("" if ok else "  (below the threshold)"))
+                       + (f"  [{p['near_ratio']}]" if p.get("near_ratio") else "") + ("" if ok else f"  ({p.get('flag') or 'below the flag level'}{', repeats' if p.get('repeats') else ''})")
+                       + (f"  network: {p['ml']['alias']['true_period']} ({p['ml']['alias']['p']})" if p.get("ml") and p["ml"].get("alias") else ""))
         if self.limits:
             out.append("a transit would be found (7.1σ) if deeper than: " + ", ".join(f"{l['depth_7_1'] * 1e6:.0f} ppm at {l['per']} d" for l in self.limits))
         return "\n".join(out)
 
 
 def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] = None, *, pmin: float = 0.5, pmax: float = 30, peaks: int = 8,
-                    rho: Optional[float] = None, flat: bool = False, limit_periods: Optional[Sequence[float]] = None) -> ResidualSearch:
-    """What is left in a light curve once the star's known transiting planets are taken out, each transit masked at
-    the mid-time MEASURED for it rather than at a linear ephemeris (a planet with timing variations would leave its
-    ingress and egress behind): the box periodogram of the rest, its strongest dips refined and vetted (odd/even,
-    secondary eclipse, the depth season by season, a period ratio near a known planet's), and the depth a transit
-    would need to be found at 7.1σ at a few periods. The core's ``residualSearch`` (``src/core/searchapi.js``): the
+                    rho: Optional[float] = None, flat: bool = False, limit_periods: Optional[Sequence[float]] = None,
+                    flag_snr: float = 4, iterations: int = 1, remove: str = "subtract", network: Any = True, ttv_max_min: float = 0) -> ResidualSearch:
+    """What is left in a light curve once the star's known transiting planets are taken out, step by step. Each
+    known planet's own mean transit is subtracted from every one of its transits at the mid-time MEASURED for that
+    transit (one without a measured time is timed here), so its timing variations go out with it and no points are
+    lost; then the box periodogram of the rest, its strongest dips refined and vetted (odd/even, secondary eclipse,
+    the depth season by season, a period ratio near a known planet's) and read by the neural networks (``network``:
+    the period against its aliases, a score per transit); then the strongest dip is subtracted and the periodogram
+    taken again (``iterations``). ``remove="mask"`` cuts the known transits out instead. ``ttv_max_min``: how far (minutes) a transit
+    without a measured time may lie from the ephemeris (the default follows about 50 min; ``masked[i]["left_behind"]``
+    says when that was too little). Dips from SNR ``flag_snr``
+    with two transits are flagged candidates (``candidates()``); ``plot()`` draws the steps. The core's ``residualSearch`` (``src/core/searchapi.js``): the
     survey's ``tools/survey/residual.mjs`` and the MCP tool ``transit_residual_search`` give the same numbers.
 
     ``lc``: a :class:`TessLightCurves`, or ``(times, flux)`` (days; BJD_TDB when the measured times are). ``known``:
@@ -444,8 +486,8 @@ def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] 
     many inside the innermost known planet's orbit). ``rho`` (solar) defaults to the catalogue's, else 1. ``flat``:
     the light curve is flattened already.
 
-    The search's threshold is SNR 7.1 with SDE 7; peaks below it are listed so they can be judged and are not
-    candidates (``above_threshold()``, ``table()``)."""
+    The search's threshold is SNR 7.1 with SDE 7 (``above_threshold()``). The flag level is lower on purpose; a
+    flagged dip is a reason to look, never a planet (``floor_snr``, ``repeats``, ``table()``)."""
     if isinstance(lc, (tuple, list)) and len(lc) in (2, 3) and not np.isscalar(lc[0]):
         arg, tess = _lc_arg(lc[0], lc[1])
     else:
@@ -467,6 +509,7 @@ def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] 
     if rho is None and tess is not None and tess.known and tess.known.rho:
         rho = tess.known.rho
     r = core.invoke("searchapi.residualSearch", arg, ks, {"pmin": pmin, "pmax": pmax, "rho": rho, "peaks": peaks, "flatten": False if flat else None,
-                                                         "limit_periods": None if limit_periods is None else [float(x) for x in limit_periods]})
+                                                         "limit_periods": None if limit_periods is None else [float(x) for x in limit_periods],
+                                                         "flag_snr": flag_snr, "iterations": iterations, "remove": remove, "ttv_max_min": ttv_max_min, "classifier": _classifier(network)})
     r.pop("window_days", None)
     return ResidualSearch(target=tess.target if tess else None, **r)

@@ -54,25 +54,33 @@ def test_residual_search_finds_the_weaker_planet_once_the_known_one_is_out_at_it
     assert r.pmin == 1 and r.pmax == 12 and r.points > 30000 and abs(r.white / SIGMA - 1) < 0.1
     assert all(l["per"] <= 12 and 0 < l["depth_7_1"] < 1e-3 for l in r.limits) and len(r.limits) >= 5
     assert "taken out" in r.table() and f"P {top['per']:.5f} d" in r.table()
+    # subtracted at the measured times, the steps, the flag and the networks' reading
+    assert m["removed"] == "subtracted" and abs(m["rms_in"] / m["rms_out"] - 1) < 0.1
+    assert [it["step"] for it in r.iterations] == [0, 1, 2]
+    assert top["flag"] == "threshold" and top["ml"]["alias"]["true_period"] == "P" and 1 < r.floor_snr < 7.1
+    assert all(p["snr"] >= 4 for p in r.candidates()) and r.threshold["flag_snr"] == 4
 
 
-def test_residual_search_at_the_linear_ephemeris_leaves_the_known_planet_behind():
+def test_residual_search_with_the_known_transits_cut_out_at_the_linear_ephemeris_leaves_the_planet_behind():
     t, f, tcs = _light_curve()
-    r = esl.residual_search((t, f), _known(), pmin=1, pmax=12, peaks=4)
-    assert r.masked[0]["measured_times"] == 0 and r.masked[0]["largest_departure_min"] == 0
+    r = esl.residual_search((t, f), _known(), pmin=1, pmax=12, peaks=4, remove="mask", network=False, iterations=0)
+    assert r.masked[0]["measured_times"] == 0 and r.masked[0]["largest_departure_min"] == 0 and r.masked[0]["removed"] == "masked"
     assert abs(r.peaks[0]["per"] / WEAK["per"] - 1) > 1e-3 and r.peaks[0]["snr"] > 20, r.table()
-    # half of the times: the transits without one get a mask wider by the largest measured departure
-    some = esl.residual_search((t, f), _known(tcs[::2]), pmin=1, pmax=12, peaks=4)
-    full = esl.residual_search((t, f), _known(tcs), pmin=1, pmax=12, peaks=4)
+    # half of the times: the transits without one get a window wider by the largest measured departure
+    some = esl.residual_search((t, f), _known(tcs[::2]), pmin=1, pmax=12, peaks=4, remove="mask", network=False, iterations=0)
+    full = esl.residual_search((t, f), _known(tcs), pmin=1, pmax=12, peaks=4, remove="mask", network=False, iterations=0)
     assert some.masked[0]["measured_times"] == 8 and some.masked[0]["points"] > full.masked[0]["points"]
+    # subtracting instead: the transits without a measured time are timed here, and the weaker planet leads again
+    sub = esl.residual_search((t, f), _known(tcs[::2]), pmin=1, pmax=12, peaks=4, network=False, iterations=0)
+    assert sub.masked[0]["removed"] == "subtracted" and sub.masked[0]["fitted_times"] >= 5 and abs(sub.peaks[0]["per"] / WEAK["per"] - 1) < 1e-3, sub.table()
 
 
 def test_residual_search_calls_nothing_below_the_threshold_a_candidate():
     rng = np.random.default_rng(8)
     t = np.arange(0, 27, 10 / 1440) + 2459000
-    r = esl.residual_search((t, 1 + 5e-4 * rng.standard_normal(t.size)), [], pmin=1, pmax=8, flat=True, limit_periods=[2, 4])
+    r = esl.residual_search((t, 1 + 5e-4 * rng.standard_normal(t.size)), [], pmin=1, pmax=8, flat=True, limit_periods=[2, 4], network=False)
     assert r.masked == [] and r.above_threshold() == [] and len(r.peaks) > 0
-    assert "below the threshold" in r.table() and "not candidates" in r.table() and "detection" not in r.table()
+    assert "a reason to look" in r.table() and "detection" not in r.table()
     assert [l["per"] for l in r.limits] == [2, 4]
     # 7.1 sigma / sqrt(points in transit) at 2 d: the central duration of a 2-d orbit about a solar-density star is 2.3 h
     want = 7.1 * 5e-4 / np.sqrt(t.size * (2.3 / 24) / 2)

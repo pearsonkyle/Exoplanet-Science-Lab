@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "cc7eaba6716deb83",
+ "sourceHash": "d8132641af2b4995",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1891230,
-   "sha256": "1a9862193cb4b76d00b829ea0d72c08b5a8ebd0c3e5ae1074ad25f2457bc4c6c"
+   "bytes": 1899743,
+   "sha256": "ed5a2c8f6901d694dd18df4d3fafcb2205ca957b9943e2ebec6a114626c6223b"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1232,6 +1232,7 @@
   "searchapi": [
    "MAST_DOWNLOAD",
    "MAST_INVOKE",
+   "RESIDUAL_FLAG_SNR",
    "RESIDUAL_LIMIT_PERIODS",
    "RESIDUAL_RATIOS",
    "SEARCH_API_VERSION",
@@ -1250,6 +1251,7 @@
    "searchWindow",
    "signalSummary",
    "singleSector",
+   "subtractKnownTransits",
    "tessFileClass",
    "tessPartFromFits",
    "thinLike",

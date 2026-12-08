@@ -44,6 +44,8 @@ The domain stays registered at Namecheap; only its DNS records point at GitHub.
 
 Check from a terminal: `dig exoplanet.science +short` should list the four `185.199.x.153` addresses.
 
+5. **Search engines.** The build (`tools/seo/build.mjs`, from `SITE_URL`) adds a canonical URL and link-preview tags to every page and writes `sitemap.xml` (every page but the redirect stubs) and `robots.txt`. Google Search Console is verified by the `google-site-verification` tag in `index.html`; submit `https://exoplanet.science/sitemap.xml` there once after a deploy. Every surveyed system gets its own page, `survey/<system>/` (`tools/seo/survey_pages.mjs`: the survey page with the system's title, description and a plain table of its results in the markup), listed in the sitemap.
+
 ## The two addresses (checked 2026-12-08)
 
 With the custom domain set, GitHub answers every `https://pearsonkyle.github.io/Exoplanet-Science-Lab/...` address with a redirect (301) to the same path on `https://exoplanet.science/`, so old links, the Python package's fallback address and the labs' data files keep working. `http://` and `www.` redirect to `https://exoplanet.science/` too.

@@ -549,12 +549,26 @@ real WASP-148 b the planner gives ±53 min for May 2027. Not checked: a planet w
 
 **Follow-up of one star: WASP-148** (`tools/survey/residual.mjs`, `dynamics.mjs`; the card "Follow-up" of
 `survey/?system=WASP-148`). The survey flags WASP-148 b's timing (12 TESS times, χ² per degree of freedom 42, rms
-14.4 min). With b cut out at its measured times (they depart up to 54 min from the catalogue's ephemeris) the
-remaining 59,411 points of 7 sectors hold **no signal at the search's threshold** (SNR 7.1 and SDE 7) between 0.5
-and 30 d; the strongest dips are 605 ± 102 ppm at 7.513 d (SNR 5.9, SDE 1.7) and 378 ± 69 ppm at 4.600 d (SNR 5.5,
-SDE 3.2). A transit would have been found down to 306 ppm at 2 d, 442 ppm at 5 d and 547 ppm at 10 d. Added to
-the catalogue's two planets, a planet at 7.51 d meets b within 2.2 Hill radii (a close encounter in the
-integration) and one at 4.60 d is chaotic (MEGNO 8.9); only periods under 4 d are not excluded. The timing needs
+14.4 min). The search for another planet works step by step (`residualSearch`): b's own mean transit (8,022 ppm
+deep, its 15 transits laid on each other at their measured mid-times, which depart up to 54 min from the
+catalogue's ephemeris) is subtracted from each transit where it was observed, so b's timing variations go out with
+it and no points are lost; the scatter left in those windows is 2,387 ppm against 2,473 ppm outside. The
+periodogram's strongest peak falls from SNR 86 at b's period to 6.7, and the 59,426 points of 7 sectors hold **no
+signal at the search's threshold** (SNR 7.1 and SDE 7) between 0.5 and 30 d. Dips are flagged as candidates from
+SNR 4 with two transits. That level is inside the noise: the best box at a period without a signal already
+reaches SNR 5.3 here (the median over 50,620 trial periods), so a flag is a reason to look and nothing more. Of
+the 15 strongest dips, 9 are flagged and 6 are set aside as aliases (the alias network reads their period as a
+multiple of another, or it is a simple ratio of b's). One flagged dip has a depth of 2σ or more in each of the
+three seasons and does not rest on one transit: 447 ± 70 ppm at 7.513 d (SNR 6.4, 5.8 without its strongest
+transit, SDE 2.3; the network reads the period as its own, p = 0.94). A transit would reach SNR 7.1 down to 302 ppm
+at 2 d, 423 ppm at 5 d and 517 ppm at 10 d (170, 238 and 292 ppm at the flag level). Added to the catalogue's two
+planets, a planet at 7.51 d meets b within 2.3 Hill radii (a close encounter in the integration): the one dip
+that repeats is not a place a planet can stay, and only periods under 4 d are not excluded. Checked on injected
+light curves (`test/followup.test.mjs`): a 1.2% planet with ±40 min timing variations is subtracted to the noise
+(scatter in its windows 502 ppm against 498 outside; with no times given every transit is timed first and the
+planet's peak falls from SNR 349 to 5), a 500 ppm planet under it is recovered at SNR 14.5 with the points kept
+against 13.6 with them cut out (white-noise expectation 16.5), and its aliases at 2, 3, 1/2 and 1/3 of the period
+are flagged as aliases by the network. The timing needs
 no third planet: an integration of the catalogue's b and c (Almenara et al. 2022) moves b's transits by ±29 min
 over TESS's span against ±23 min measured. The 275 d of the O−C periodogram is not the cycle (449 and 606 d in the
 integration): 12 times in three seasons alias it. The archives searched held only Gaia RVS velocities (33, errors

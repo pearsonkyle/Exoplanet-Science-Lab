@@ -210,7 +210,7 @@ every one. Each stage is a resumable batch in `tools/survey/` that writes under 
 | Global fit | `fit.mjs` | Rp/R★, i, b, T14, P, T0 with uncertainties from all windows | 8 planets (1.5 to 9 min each; WASP-12 b's 121 transits longer) | about two days on 8 threads for the 4,621 |
 | Transit search | `search.mjs` | every periodic signal in the whole light curve, and which are not known | 9 stars (about 1 min each on 8 threads) | about 6 days; downloads every light curve from MAST again |
 | System page | `compile.mjs`, `survey/` | one page per star | 9 systems in `public/survey/` | 70 kB a system: 0.6 GB for all |
-| Follow-up of one star | `residual.mjs`, `dynamics.mjs` | the known planets cut out at their measured times and the rest searched; do the catalogue's planets explain the measured timing; could a planet at each residual dip stay; archive velocities | WASP-148 only (5 s and 1 min; `--grid` 20 s more) | on request, per flagged star |
+| Follow-up of one star | `residual.mjs`, `dynamics.mjs` | the known planets' transits subtracted at their measured times and the rest searched step by step (flags from SNR 4, aliases by the network); do the catalogue's planets explain the measured timing; could a planet at each residual dip stay; archive velocities | WASP-148 only (5 s and 1 min; `--grid` 20 s more) | on request, per flagged star |
 | Planning | `compile.mjs` → `ephemerides.json` | every timing-stage ephemeris for the planner (`eph=survey`), with a timing-variation allowance | 4,618 planets and candidates, 255 with an allowance | done with the timing stage |
 
 Order: known planets first (`--planets-only`), then TOIs. N-body fits wait until a timing candidate has been
