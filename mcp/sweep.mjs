@@ -62,7 +62,8 @@ for (let i = 0; i < timed.length; i++) {
     const n = r.data.times_written ?? 0;
     const f = await run('fit_ephemeris', nm, {}, (x) => (x.data && x.data.times === n ? null : `fit_ephemeris used ${x.data && x.data.times} times; find_transit_times loaded ${n}`));
     // times of a single transit cannot give a period: the tool must say so in those words
-    if (!f && /of one transit|has 1 mid-transit time/.test((problems.at(-1) || {}).detail || '')) problems.pop();
+    // nor can times in an empty session without a period (a TOI the timing catalogue gives no period for): the tool refuses
+    if (!f && /of one transit|has 1 mid-transit time|no planet is loaded/.test((problems.at(-1) || {}).detail || '')) problems.pop();
   }
 }
 await client.close(); rmSync(ws, { recursive: true, force: true });

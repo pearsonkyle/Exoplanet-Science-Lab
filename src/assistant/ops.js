@@ -200,24 +200,36 @@ export function compareRuns(runs, key) {
 }
 
 // ---- timing ----------------------------------------------------------------------------------------------------
-function timingOf(doc, letter) {
+/**
+ * True while the session still holds the placeholder system of a new session (docApi.blankSession: P = 3 d, Rp/R* = 0.1,
+ * a/R* = 8.8, i = 88°, T mid = 0, nothing from a catalogue): no planet has been loaded or described yet.
+ */
+export function isPlaceholderSystem(doc) {
+  const p = ((doc.planets || [])[0] || {}).parameters || {};
+  return !doc.sources && (doc.planets || []).length === 1 && p.per === 3 && p.rprs === 0.1 && p.ars === 8.8 && p.inc === 88 && !p.tmid;
+}
+export const NO_PLANET = 'no planet is loaded: the system is the placeholder of a new session (P = 3 d), so orbits between the times cannot be counted';
+function timingOf(doc, letter, period) {
   const i = letterIndex(doc, letter), pl = doc.planets[i], first = doc.planets[0].letter;
+  if (period !== undefined && !(period > 0)) throw new Error('period must be a number of days greater than zero');
+  // epochs counted with the placeholder's 3 days would give a complete-looking, wrong ephemeris (issue #40)
+  if (!(period > 0) && isPlaceholderSystem(doc)) throw new Error(`${NO_PLANET}. Call lookup_planet with the planet's name first (the timing list is kept), or pass the approximate period in days ("period"; set_parameters {"values": {"per": <days>}} also works).`);
   const rows = ((doc.data || {}).timing || []).filter((r) => (r.kind || 'transit') === 'transit' && (r.planet || first) === pl.letter).sort((a, b) => a.time - b.time);
-  const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = pl.parameters.per;
+  const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = period > 0 ? period : pl.parameters.per;
   if (t.length < 2) throw new Error(`planet ${pl.letter} has ${t.length} mid-transit time(s): at least 2 are needed. Load them with set_timings.`);
   const { epochs, maxFrac } = assignEpochs(t, per, t[0]);
-  return { letter: pl.letter, t, e, per, epochs, maxFrac };
+  return { letter: pl.letter, t, e, per, epochs, maxFrac, given: period > 0 };
 }
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
 const pm2 = (v, e) => { const d = dgFor(e); return `${v.toFixed(d)} ± ${e.toFixed(d)}`; };
 const jdToUTC = (jd) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 /** Linear and quadratic ephemeris of a planet's mid-transit times, as the Timing tab reports them. */
-export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}) {
-  const T = timingOf(doc, planet), lin = fitEphemeris(T.epochs, T.t, T.e, 1);
+export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now(), period } = {}) {
+  const T = timingOf(doc, planet, period), lin = fitEphemeris(T.epochs, T.t, T.e, 1);
   let quad = null; if (T.t.length >= 4) { try { quad = fitEphemeris(T.epochs, T.t, T.e, 2); } catch { /* not enough distinct epochs */ } }
   const row = (m) => ({ t0: pm2(m.t0, m.err.t0), period_d: pm2(m.per, m.err.per), chi2: sig(m.chi2, 4), dof: m.dof, bic: sig(m.bic, 5) });
   const out = { planet: T.letter, times: T.t.length, span_days: sig(T.t[T.t.length - 1] - T.t[0], 6), epochs_spanned: T.epochs[T.epochs.length - 1] - T.epochs[0],
-    epoch_note: `Epochs are counted from the first time using the system period, P = ${T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong: improve the period or give the epochs explicitly.` : ''),
+    epoch_note: `Epochs are counted from the first time using ${T.given ? 'the period given' : 'the system period'}, P = ${T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong and the fit below with it: load the planet (lookup_planet) or pass a better "period", then fit again.` : ''),
     linear: row(lin), residual_rms_min: sig(Math.sqrt(T.t.reduce((s, _, i) => s + lin.residual(i) ** 2, 0) / T.t.length) * 1440, 3) };
   if (lin.chi2 / Math.max(1, lin.dof) > 2) out.caution = `chi2/dof = ${(lin.chi2 / Math.max(1, lin.dof)).toFixed(1)} for the linear ephemeris: the timing errors are too small or the times vary; the quoted uncertainties are then too small.`;
   if (quad) {
@@ -227,7 +239,8 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}
       period_change: quad.dPdt < 0 ? 'negative: the period is getting SHORTER (the orbit shrinks, as in tidal decay)' : 'positive: the period is getting LONGER' };
     out.reading = `ΔBIC (linear − quadratic) = ${d.toFixed(1)}: ${d > 10 ? 'the changing period is strongly preferred' : d > 2 ? 'some preference for a changing period' : d > -2 ? 'the two models are not distinguished' : 'the constant period is preferred'}. The period change is ${z.toFixed(1)}σ from zero.`;
   } else out.reading = 'A quadratic ephemeris needs at least 4 times at distinct epochs; only the linear one was fitted.';
-  if (upcoming > 0 && T.t[0] > 2e6) {
+  if (upcoming > 0 && T.t[0] > 2e6 && T.maxFrac > 0.2) out.next_note = 'No transits are predicted: the orbit count is not reliable (see epoch_note).';
+  else if (upcoming > 0 && T.t[0] > 2e6) {
     const jdNow = now / 86400000 + 2440587.5, E0 = Math.max(T.epochs[T.epochs.length - 1] + 1, Math.ceil((jdNow - lin.t0) / lin.per));
     out.next_transits = Array.from({ length: upcoming }, (_, i) => { const p = lin.predict(E0 + i); return { epoch: E0 + i, time: Number(p.t.toFixed(dgFor(p.sigma))), sigma_min: sig(p.sigma * 1440, 3), utc: jdToUTC(p.t) }; });
     out.next_note = 'Predicted with the linear ephemeris; UTC is the calendar reading of the listed date and is not corrected between time systems (BJD_TDB is about a minute from UTC).';
@@ -235,8 +248,8 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}
   return out;
 }
 /** The periodogram of the timing residuals and the model comparison, with the page's own verdict and notes. */
-export function periodogramOf(doc, { planet, bootstrap = 0 } = {}) {
-  const T = timingOf(doc, planet);
+export function periodogramOf(doc, { planet, bootstrap = 0, period } = {}) {
+  const T = timingOf(doc, planet, period);
   const pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap, seed: 1 });
   const p1 = pg.periodograms ? pg.periodograms[0] : null;
   return { planet: T.letter, times: T.t.length,

@@ -400,7 +400,10 @@ export function createTools(ctx) {
     async set_timings(args) {
       const { text } = await sourceText(args, 'timings'), pv = ops.previewTimings(text);
       api.setTimings(pv.text);
-      return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing, next: 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
+      const none = ops.isPlaceholderSystem(doc(false));
+      return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing,
+        ...(none ? { no_planet_loaded: 'The times are stored, but no planet is loaded: the system is a placeholder with P = 3 d, which is not this planet\'s period.' } : {}),
+        next: none ? 'Call lookup_planet with the planet\'s name now (the times are kept), then fit_ephemeris. For a planet not in the catalogue, give fit_ephemeris its approximate "period" in days.' : 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
     },
     simulate_light_curve(args) {
       const night = args.mid_transit !== undefined ? nightOf(args.mid_transit) : null, at = () => { const t = tmidNow(); return night ? { mid_transit: sig(t.abs, 12), time_reference: t.tr || undefined, tmid_note: night.note } : {}; };
@@ -568,7 +571,7 @@ export function createTools(ctx) {
     },
 
     // ---- timing ---------------------------------------------------------------------------------------------
-    fit_ephemeris({ planet, upcoming }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3 }); },
+    fit_ephemeris({ planet, upcoming, period }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3, period }); },
     timing_periodogram({ planet, bootstrap }) { return ops.periodogramOf(doc(false), { planet, bootstrap: bootstrap || 0 }); },
     async compute_model({ file }) {
       const m = ops.modelOf(doc(false), { wantCurve: !!file }), text = m.csv; delete m.csv;
