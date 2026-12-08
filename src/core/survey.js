@@ -1,0 +1,101 @@
+// The ESL survey, stage 2: from one planet's measured mid-transit times (a product of the TESS timing survey,
+// src/core/tesstimes.js) to our own ephemeris, the O-C residuals from it, and a search of those residuals for a
+// period and for a changing period. No N-body: a planet is only *flagged* here (docs/ARCHIVE.md, "The survey").
+//
+//   times kept     not marked bad by the timing survey (low signal, partial, a neighbour's transit, an outlier)
+//   ephemeris      weighted least squares T(E) = T0 + P E on the kept times, epochs re-centred on the weighted mean
+//                  epoch so T0 and P are uncorrelated; the errors are scaled by sqrt(chi2/dof) when that is above 1
+//   O-C            each kept time minus that line, with the time's own error
+//   scatter        chi2 of the line and its probability: are the times as close to a line as their errors say?
+//   period change  a quadratic term (dP/dt), taken as a candidate only if it lowers the BIC by 10 and is 3 sigma
+//   periodic       timingPeriodogram (src/core/periodogram.js): generalised Lomb-Scargle of the residuals with the line
+//                  refitted at every frequency; a candidate only if the peak's false-alarm probability (Baluev, the
+//                  bootstrap when asked) is under the threshold AND a sinusoid lowers the BIC AND its amplitude is
+//                  3 sigma. TESS sectors are years apart, so a period near the gaps is noted as an alias risk.
+// Everything is deterministic; no DOM, no network.
+import { fitEphemeris } from './ephemeris.js';
+import { timingPeriodogram } from './periodogram.js';
+import { gammaln } from './periodogram.js';
+
+const fin = Number.isFinite;
+export const SURVEY_VERSION = 'esl-survey 0.1';
+export const SURVEY_LIMITS = { minLinear: 3, minPeriodic: 10, minQuadratic: 8, minSectors: 2, fap: 1e-3, dBic: 10, sigma: 3 };
+
+/** Upper tail of chi-square with k degrees of freedom at x (regularised incomplete gamma, series / continued fraction). */
+export function chi2Tail(x, k) {
+  if (!(x > 0) || !(k > 0)) return 1;
+  const a = k / 2, z = x / 2, lg = gammaln(a);
+  if (z < a + 1) { let s = 1 / a, t = s; for (let n = 1; n < 500; n++) { t *= z / (a + n); s += t; if (t < s * 1e-15) break; } return Math.max(0, 1 - s * Math.exp(-z + a * Math.log(z) - lg)); }
+  let b = z + 1 - a, c = 1e300, d = 1 / b, h = d;
+  for (let i = 1; i < 500; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-15) break; }
+  return Math.min(1, Math.exp(-z + a * Math.log(z) - lg) * h);
+}
+
+/** The kept times of a product: [{ epoch, t, err, sector }] in epoch order. */
+export function keptTimes(product) {
+  return (product.times || []).filter((r) => !(r.bad && r.bad.length) && fin(r.bjd_tdb) && r.err > 0 && Number.isInteger(r.epoch))
+    .map((r) => ({ epoch: r.epoch, t: r.bjd_tdb, err: r.err, sector: r.sector ?? null })).sort((a, b) => a.epoch - b.epoch);
+}
+
+/**
+ * The timing analysis of one planet. `product`: an esl-tess-times product (or { planet, ephemeris: { per, tmid },
+ * times: [{ epoch, bjd_tdb, err, bad }] }). opts: { bootstrap (number of resamplings for the false-alarm
+ * probability; 0 = analytic only), limits (SURVEY_LIMITS), at (BJD at which the two ephemerides are compared;
+ * default the last kept time + 1 yr) }.
+ * Returns { planet, n, n_all, sectors, span_days, status: 'no times' | 'too few' | 'ok',
+ *   ephemeris: { t0, per, t0_err, per_err, epoch0 (the catalogue epoch number T0 belongs to), chi2, dof, chi2r, p_chi2, scaled },
+ *   catalogue: { per, tmid, d_per_sigma, drift_min (ours minus the catalogue's prediction at `at`), at },
+ *   oc: [{ epoch, t, oc_min, err_min, sector }], rms_min, median_err_min,
+ *   quadratic: { dPdt_ms_yr, err_ms_yr, sigma, d_bic } | null,
+ *   periodic: { period_epochs, period_days, amp_min, amp_err_min, fap, fap_bootstrap, d_bic, power, alias_risk } | null,
+ *   flags: ['excess scatter', 'period change candidate', 'periodic candidate'], candidate: any flag, notes: [] }
+ */
+export function timingAnalysis(product, opts = {}) {
+  const L = { ...SURVEY_LIMITS, ...(opts.limits || {}) }, all = (product.times || []).length, K = keptTimes(product), n = K.length;
+  const out = { planet: product.planet ?? null, n, n_all: all, sectors: [...new Set(K.map((r) => r.sector).filter((s) => s != null))].length, span_days: n ? K[n - 1].t - K[0].t : 0,
+    status: n === 0 ? 'no times' : n < L.minLinear ? 'too few' : 'ok', ephemeris: null, catalogue: null, oc: [], rms_min: null, median_err_min: null, quadratic: null, periodic: null, flags: [], candidate: false, notes: [] };
+  if (out.status !== 'ok') return out;
+  // epochs re-centred on the weighted mean epoch: T0 is then the best-determined time, uncorrelated with P
+  let sw = 0, se = 0; for (const r of K) { const w = 1 / (r.err * r.err); sw += w; se += w * r.epoch; }
+  const e0 = Math.round(se / sw), E = K.map((r) => r.epoch - e0), T = K.map((r) => r.t), S = K.map((r) => r.err);
+  let lin; try { lin = fitEphemeris(E, T, S, 1); } catch (err) { out.status = 'too few'; out.notes.push(String(err.message || err)); return out; }
+  const chi2r = lin.dof > 0 ? lin.chi2 / lin.dof : null, scale = chi2r > 1 ? Math.sqrt(chi2r) : 1, p = lin.dof > 0 ? chi2Tail(lin.chi2, lin.dof) : null;
+  out.ephemeris = { t0: lin.t0, per: lin.per, t0_err: lin.err.t0 * scale, per_err: lin.err.per * scale, epoch0: e0, chi2: lin.chi2, dof: lin.dof, chi2r, p_chi2: p, scaled: scale > 1 };
+  out.oc = K.map((r, i) => ({ epoch: r.epoch, t: r.t, oc_min: (r.t - (lin.t0 + lin.per * E[i])) * 1440, err_min: r.err * 1440, sector: r.sector }));
+  out.rms_min = Math.sqrt(out.oc.reduce((s, r) => s + r.oc_min * r.oc_min, 0) / n);
+  out.median_err_min = S.slice().sort((a, b) => a - b)[n >> 1] * 1440;
+  const c = product.ephemeris;
+  if (c && c.per > 0 && fin(c.tmid)) {
+    const at = opts.at ?? K[n - 1].t + 365.25, Ec = Math.round((at - c.tmid) / c.per), tc = c.tmid + c.per * Ec, Eo = Math.round((tc - lin.t0) / lin.per), to = lin.t0 + lin.per * Eo;
+    out.catalogue = { per: c.per, tmid: c.tmid, d_per_sigma: (lin.per - c.per) / (lin.err.per * scale), drift_min: (to - tc) * 1440, drift_err_min: Math.hypot(lin.err.t0, lin.err.per * Eo) * scale * 1440, at };
+  }
+  if (p != null && p < L.fap && n >= 5) out.flags.push('excess scatter');
+
+  if (n >= L.minQuadratic && out.sectors >= L.minSectors) {
+    try {
+      const q = fitEphemeris(E, T, S, 2), yr = 365.25, dBic = q.bic - lin.bic, sig = Math.abs(q.dPdt) / (q.dPdtErr * scale);
+      out.quadratic = { dPdt_ms_yr: q.dPdt * yr * 86400e3, err_ms_yr: q.dPdtErr * scale * yr * 86400e3, sigma: sig, d_bic: dBic };
+      if (dBic < -L.dBic && sig >= L.sigma) out.flags.push('period change candidate');
+    } catch { /* the epochs cannot hold a curvature */ }
+  }
+  if (n >= L.minPeriodic) {
+    try {
+      const pg = timingPeriodogram(E, T, S, { fapThreshold: L.fap, bootstrap: opts.bootstrap || 0, seed: opts.seed ?? 1 });
+      const pk = pg.periodograms && pg.periodograms[0] && pg.periodograms[0].peaks && pg.periodograms[0].peaks[0], m = pg.models[1], term = m && m.terms && m.terms[0];
+      if (pk && term) {
+        const Pd = term.periodDays ?? term.period * lin.per, gaps = [];
+        for (let i = 1; i < n; i++) if (K[i].t - K[i - 1].t > 60) gaps.push(K[i].t - K[i - 1].t);
+        const alias = gaps.some((g) => Math.abs(Pd / g - 1) < 0.15 || Math.abs(2 * Pd / g - 1) < 0.1) || Pd > 0.8 * out.span_days;
+        out.periodic = { period_epochs: term.period, period_days: Pd, amp_min: term.amp * 1440, amp_err_min: term.ampErr * 1440, fap: pk.fap, fap_bootstrap: pk.fapBootstrap ?? null, d_bic: pg.deltaBic[1], power: pk.power, alias_risk: alias };
+        const strong = term.amp >= L.sigma * term.ampErr && pg.deltaBic[1] < -L.dBic;
+        if (pg.significant && strong) out.flags.push('periodic candidate');
+        if (pg.significant && strong && alias) out.notes.push('the period is close to a gap between sectors or to the span: it may be an alias');
+      }
+      for (const s of pg.notes || []) if (!/^Transits sample whole orbits|^False-alarm probabilities use/.test(s)) out.notes.push(s);   // the two notes every series gets are in the method text
+    } catch (err) { out.notes.push('periodogram: ' + String(err.message || err)); }
+  }
+  // any of the three is a reason to look: a period found, a curvature, or times that do not lie on a line at all
+  // (too few transits for a period to be significant, as for long-period planets with large TTVs)
+  out.candidate = out.flags.length > 0;
+  return out;
+}
