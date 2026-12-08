@@ -1,0 +1,3643 @@
+{
+ "built": "2026-12-08",
+ "sectors": 140,
+ "by_method": {
+  "residual": 140,
+  "comb": 0
+ },
+ "comb_alias_peaks": 2074,
+ "sectors_with_a_peak_left": {
+  "before": 136,
+  "after": 12
+ },
+ "median_strongest_other_peak": {
+  "before": 35.53,
+  "after": 0
+ },
+ "signals_found": 143,
+ "peaks_above_7_1_not_a_signal": {
+  "before": 14141,
+  "after": 438,
+  "before_at_a_known_period": 2,
+  "after_at_a_known_period": 0
+ },
+ "signals_still_a_peak": 137,
+ "network_on_unexplained_peaks": {
+  "n": 178,
+  "called_alias": 90,
+  "alias_pointing_at_a_known_period": 0,
+  "called_own_period": 88,
+  "own_period_and_known": 0
+ },
+ "rows": [
+  {
+   "host": "Qatar-8",
+   "sector": 40,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 110.401,
+   "top_clean": 0,
+   "raw": 160,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "Qatar-8",
+   "sector": 41,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 93.528,
+   "top_clean": 0,
+   "raw": 143,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.061823,
+     "says": "P/2",
+     "p": 1,
+     "to": 0.530911,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-184",
+   "sector": 64,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 27.307,
+   "top_clean": 0,
+   "raw": 88,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.960331,
+     "says": "P",
+     "p": 0.979,
+     "to": 2.960331,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-184",
+   "sector": 102,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 25.927,
+   "top_clean": 0,
+   "raw": 92,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.415372,
+     "says": "P",
+     "p": 0.964,
+     "to": 1.413221,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.553928,
+     "says": "2P",
+     "p": 0.997,
+     "to": 3.110289,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-141",
+   "sector": 5,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 37.008,
+   "top_clean": 0,
+   "raw": 100,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.589619,
+     "says": "P",
+     "p": 0.999,
+     "to": 11.589619,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-141",
+   "sector": 32,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 36.988,
+   "top_clean": 0,
+   "raw": 98,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.58231,
+     "says": "P",
+     "p": 0.999,
+     "to": 11.587545,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4495",
+   "sector": 40,
+   "found": 2,
+   "method": "residual",
+   "aliases": 25,
+   "top_raw": 13.513,
+   "top_clean": 0,
+   "raw": 22,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 2,
+   "net": []
+  },
+  {
+   "host": "WASP-132",
+   "sector": 11,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 61.527,
+   "top_clean": 0,
+   "raw": 174,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 1,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.793411,
+     "says": "3P",
+     "p": 1,
+     "to": 2.37885,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-132",
+   "sector": 38,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 99.785,
+   "top_clean": 0,
+   "raw": 173,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 1,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.648507,
+     "says": "P",
+     "p": 1,
+     "to": 0.648507,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "NGTS-17",
+   "sector": 98,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 14.861,
+   "top_clean": 0,
+   "raw": 26,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "NGTS-17",
+   "sector": 106,
+   "found": 1,
+   "method": "residual",
+   "aliases": 6,
+   "top_raw": 10.374,
+   "top_clean": 0,
+   "raw": 6,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-36",
+   "sector": 8,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 64.57,
+   "top_clean": 0,
+   "raw": 154,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-36",
+   "sector": 34,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 80.678,
+   "top_clean": 0,
+   "raw": 166,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "KELT-14",
+   "sector": 7,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 120.27,
+   "top_clean": 0,
+   "raw": 169,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "KELT-14",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 136.217,
+   "top_clean": 0,
+   "raw": 163,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HATS-5",
+   "sector": 5,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 54.073,
+   "top_clean": 0,
+   "raw": 156,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.68045,
+     "says": "P",
+     "p": 0.986,
+     "to": 0.68045,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.595486,
+     "says": "2P",
+     "p": 1,
+     "to": 1.190972,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-5",
+   "sector": 32,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 63.171,
+   "top_clean": 0,
+   "raw": 163,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.680557,
+     "says": "P",
+     "p": 1,
+     "to": 0.680185,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.595615,
+     "says": "2P",
+     "p": 1,
+     "to": 1.190578,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2200",
+   "sector": 27,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 22.72,
+   "top_clean": 0,
+   "raw": 60,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-2200",
+   "sector": 28,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 20.118,
+   "top_clean": 0,
+   "raw": 57,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.83796,
+     "says": "P/2",
+     "p": 0.997,
+     "to": 0.41898,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-183",
+   "sector": 35,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 39.861,
+   "top_clean": 0,
+   "raw": 165,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-183",
+   "sector": 45,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 47.242,
+   "top_clean": 0,
+   "raw": 174,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.587194,
+     "says": "P",
+     "p": 1,
+     "to": 0.587194,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-22",
+   "sector": 10,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 43.456,
+   "top_clean": 0,
+   "raw": 154,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.675132,
+     "says": "P",
+     "p": 0.988,
+     "to": 0.674846,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.524946,
+     "says": "3P",
+     "p": 1,
+     "to": 1.574837,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-22",
+   "sector": 36,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 51.049,
+   "top_clean": 0,
+   "raw": 160,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.674686,
+     "says": "P",
+     "p": 1,
+     "to": 0.674686,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.524703,
+     "says": "3P",
+     "p": 1,
+     "to": 1.574108,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-1278",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 10,
+   "top_raw": 12.548,
+   "top_clean": 0,
+   "raw": 82,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 0,
+   "net": [
+    {
+     "period": 0.630462,
+     "says": "P",
+     "p": 0.995,
+     "to": 0.62993,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.609471,
+     "says": "3P",
+     "p": 1,
+     "to": 4.82566,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.761875,
+     "says": "P",
+     "p": 0.727,
+     "to": 0.761147,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-1278",
+   "sector": 55,
+   "found": 1,
+   "method": "residual",
+   "aliases": 7,
+   "top_raw": 11.966,
+   "top_clean": 0,
+   "raw": 54,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 0,
+   "net": [
+    {
+     "period": 1.608486,
+     "says": "3P",
+     "p": 1,
+     "to": 4.825458,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.065733,
+     "says": "P",
+     "p": 0.937,
+     "to": 2.066193,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.315025,
+     "says": "P",
+     "p": 0.996,
+     "to": 1.315231,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.447658,
+     "says": "2P",
+     "p": 0.998,
+     "to": 2.895315,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4336 A",
+   "sector": 38,
+   "found": 1,
+   "method": "residual",
+   "aliases": 8,
+   "top_raw": 9.632,
+   "top_clean": 0,
+   "raw": 32,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 0,
+   "net": [
+    {
+     "period": 1.812576,
+     "says": "3P",
+     "p": 0.999,
+     "to": 5.441688,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.169097,
+     "says": "2P",
+     "p": 0.977,
+     "to": 2.338194,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.905268,
+     "says": "2P",
+     "p": 0.378,
+     "to": 1.811174,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.994799,
+     "says": "3P",
+     "p": 0.497,
+     "to": 2.984397,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.042193,
+     "says": "2P",
+     "p": 0.99,
+     "to": 4.08688,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-98",
+   "sector": 4,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 64.707,
+   "top_clean": 7.636,
+   "raw": 159,
+   "clean": 3,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-98",
+   "sector": 31,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 65.161,
+   "top_clean": 0,
+   "raw": 165,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HATS-63",
+   "sector": 31,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 15.966,
+   "top_clean": 0,
+   "raw": 50,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HATS-63",
+   "sector": 32,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 20.691,
+   "top_clean": 0,
+   "raw": 70,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 10.691213,
+     "says": "P",
+     "p": 0.996,
+     "to": 10.695526,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-53",
+   "sector": 85,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 24.075,
+   "top_clean": 0,
+   "raw": 93,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 6.867986,
+     "says": "P",
+     "p": 0.993,
+     "to": 6.867986,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "Qatar-5",
+   "sector": 17,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 35.85,
+   "top_clean": 0,
+   "raw": 134,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "Qatar-5",
+   "sector": 57,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 54.761,
+   "top_clean": 0,
+   "raw": 137,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-6038 A",
+   "sector": 18,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 14.39,
+   "top_clean": 0,
+   "raw": 36,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 10.085559,
+     "says": "P",
+     "p": 0.815,
+     "to": 10.085559,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-6038 A",
+   "sector": 86,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 17.487,
+   "top_clean": 0,
+   "raw": 87,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.497191,
+     "says": "3P",
+     "p": 0.508,
+     "to": 7.491574,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.185928,
+     "says": "2P",
+     "p": 0.972,
+     "to": 4.371856,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.832248,
+     "says": "3P",
+     "p": 0.57,
+     "to": 2.498357,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-71",
+   "sector": 1,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 43.646,
+   "top_clean": 0,
+   "raw": 151,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.54204,
+     "says": "P",
+     "p": 1,
+     "to": 0.542345,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-71",
+   "sector": 2,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 40.836,
+   "top_clean": 0,
+   "raw": 151,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.542503,
+     "says": "P",
+     "p": 1,
+     "to": 0.542207,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "KELT-16",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 15,
+   "top_raw": 61.196,
+   "top_clean": 0,
+   "raw": 142,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 6.783941,
+     "says": "P",
+     "p": 1,
+     "to": 6.783941,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "KELT-16",
+   "sector": 41,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 66.95,
+   "top_clean": 0,
+   "raw": 126,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 6.779248,
+     "says": "P",
+     "p": 1,
+     "to": 6.780617,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 7.750022,
+     "says": "P/2",
+     "p": 1,
+     "to": 3.875011,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "GJ 806",
+   "sector": 41,
+   "found": 1,
+   "method": "residual",
+   "aliases": 12,
+   "top_raw": 20.368,
+   "top_clean": 0,
+   "raw": 39,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "GJ 806",
+   "sector": 55,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 23.794,
+   "top_clean": 0,
+   "raw": 46,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-42",
+   "sector": 10,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 69.192,
+   "top_clean": 0,
+   "raw": 154,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.711514,
+     "says": "P",
+     "p": 0.996,
+     "to": 0.711514,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.846478,
+     "says": "P",
+     "p": 0.999,
+     "to": 2.846478,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-42",
+   "sector": 37,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 101.354,
+   "top_clean": 0,
+   "raw": 157,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.711156,
+     "says": "P",
+     "p": 1,
+     "to": 0.711827,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4329",
+   "sector": 52,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 19.154,
+   "top_clean": 0,
+   "raw": 46,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.507755,
+     "says": "3P",
+     "p": 0.771,
+     "to": 7.523266,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4329",
+   "sector": 57,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 24.424,
+   "top_clean": 0,
+   "raw": 76,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 10.229711,
+     "says": "P",
+     "p": 1,
+     "to": 10.229711,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TIC 257060897",
+   "sector": 40,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 55.999,
+   "top_clean": 0,
+   "raw": 115,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TIC 257060897",
+   "sector": 41,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 46.392,
+   "top_clean": 0,
+   "raw": 131,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 3.137818,
+     "says": "P/3",
+     "p": 0.814,
+     "to": 1.045939,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "GJ 3090",
+   "sector": 2,
+   "found": 1,
+   "method": "residual",
+   "aliases": 10,
+   "top_raw": 12.007,
+   "top_clean": 0,
+   "raw": 13,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "GJ 3090",
+   "sector": 3,
+   "found": 1,
+   "method": "residual",
+   "aliases": 11,
+   "top_raw": 14.67,
+   "top_clean": 0,
+   "raw": 33,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-151",
+   "sector": 42,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 31.039,
+   "top_clean": 0,
+   "raw": 124,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.295478,
+     "says": "2P",
+     "p": 0.999,
+     "to": 2.589102,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-151",
+   "sector": 70,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 34.35,
+   "top_clean": 0,
+   "raw": 134,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.566939,
+     "says": "2P",
+     "p": 1,
+     "to": 1.133877,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.698423,
+     "says": "2P",
+     "p": 0.994,
+     "to": 3.398601,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-5210",
+   "sector": 82,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 37.133,
+   "top_clean": 0,
+   "raw": 106,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.507614,
+     "says": "3P",
+     "p": 1,
+     "to": 1.522364,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.569956,
+     "says": "2P",
+     "p": 1,
+     "to": 1.141088,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HD 191939",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 13,
+   "top_raw": 22.912,
+   "top_clean": 16.764,
+   "raw": 116,
+   "clean": 79,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.183882,
+     "says": "3P",
+     "p": 1,
+     "to": 3.551645,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.109977,
+     "says": "2P",
+     "p": 1,
+     "to": 2.219953,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HD 191939",
+   "sector": 16,
+   "found": 2,
+   "method": "residual",
+   "aliases": 22,
+   "top_raw": 18.713,
+   "top_clean": 12.958,
+   "raw": 90,
+   "clean": 1,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 8.083826,
+     "says": "P",
+     "p": 0.996,
+     "to": 8.12091,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.537979,
+     "says": "P",
+     "p": 1,
+     "to": 2.535999,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "Kepler-17",
+   "sector": 41,
+   "found": 2,
+   "method": "residual",
+   "aliases": 28,
+   "top_raw": 37.633,
+   "top_clean": 7.461,
+   "raw": 100,
+   "clean": 1,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 2,
+   "net": []
+  },
+  {
+   "host": "Kepler-17",
+   "sector": 54,
+   "found": 1,
+   "method": "residual",
+   "aliases": 10,
+   "top_raw": 15.917,
+   "top_clean": 0,
+   "raw": 17,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.882659,
+     "says": "P/2",
+     "p": 0.951,
+     "to": 5.943775,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 10.406707,
+     "says": "P",
+     "p": 1,
+     "to": 10.402605,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2382",
+   "sector": 29,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 20.031,
+   "top_clean": 0,
+   "raw": 81,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-2382",
+   "sector": 69,
+   "found": 1,
+   "method": "residual",
+   "aliases": 15,
+   "top_raw": 18.329,
+   "top_clean": 0,
+   "raw": 89,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.66577,
+     "says": "P",
+     "p": 0.828,
+     "to": 0.666006,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2141",
+   "sector": 26,
+   "found": 1,
+   "method": "residual",
+   "aliases": 7,
+   "top_raw": 11.704,
+   "top_clean": 0,
+   "raw": 35,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 0,
+   "net": [
+    {
+     "period": 2.610592,
+     "says": "P",
+     "p": 0.99,
+     "to": 2.609088,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.760265,
+     "says": "3P",
+     "p": 0.997,
+     "to": 2.28385,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.659676,
+     "says": "P",
+     "p": 0.871,
+     "to": 0.659676,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-3585",
+   "sector": 56,
+   "found": 1,
+   "method": "residual",
+   "aliases": 15,
+   "top_raw": 16.523,
+   "top_clean": 0,
+   "raw": 42,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-3585",
+   "sector": 82,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 17.929,
+   "top_clean": 0,
+   "raw": 50,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HD 235088",
+   "sector": 14,
+   "found": 1,
+   "method": "residual",
+   "aliases": 1,
+   "top_raw": 0,
+   "top_clean": 0,
+   "raw": 0,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.54766,
+     "says": "P/2",
+     "p": 0.986,
+     "to": 0.273916,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 7.283303,
+     "says": "2P",
+     "p": 0.928,
+     "to": 14.571585,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.094097,
+     "says": "P",
+     "p": 0.857,
+     "to": 1.094097,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 8.475119,
+     "says": "2P",
+     "p": 0.61,
+     "to": 16.961207,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 5.806384,
+     "says": "3P",
+     "p": 0.856,
+     "to": 17.413626,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HD 235088",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 6,
+   "top_raw": 10.417,
+   "top_clean": 0,
+   "raw": 9,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.351802,
+     "says": "P/2",
+     "p": 0.999,
+     "to": 0.675901,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.675115,
+     "says": "P",
+     "p": 0.998,
+     "to": 0.675457,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.715579,
+     "says": "2P",
+     "p": 0.654,
+     "to": 3.433969,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-135",
+   "sector": 26,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 46.588,
+   "top_clean": 0,
+   "raw": 138,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-135",
+   "sector": 52,
+   "found": 1,
+   "method": "residual",
+   "aliases": 13,
+   "top_raw": 36.874,
+   "top_clean": 0,
+   "raw": 187,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 5.138665,
+     "says": "3P",
+     "p": 0.503,
+     "to": 15.415996,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 4.906765,
+     "says": "P",
+     "p": 0.856,
+     "to": 4.904018,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 4.670372,
+     "says": "3P",
+     "p": 0.996,
+     "to": 14.014974,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4087",
+   "sector": 40,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 95.966,
+   "top_clean": 0,
+   "raw": 158,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.128958,
+     "says": "P",
+     "p": 1,
+     "to": 11.123392,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4087",
+   "sector": 41,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 88.381,
+   "top_clean": 0,
+   "raw": 149,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.11745,
+     "says": "P",
+     "p": 1,
+     "to": 11.123343,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 5.560852,
+     "says": "2P",
+     "p": 1,
+     "to": 11.121705,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-55",
+   "sector": 25,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 32.287,
+   "top_clean": 0,
+   "raw": 129,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.049355,
+     "says": "P",
+     "p": 1,
+     "to": 2.049355,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-55",
+   "sector": 26,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 33.698,
+   "top_clean": 0,
+   "raw": 99,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.796212,
+     "says": "3P",
+     "p": 1,
+     "to": 2.389974,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-57",
+   "sector": 80,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 34.84,
+   "top_clean": 0,
+   "raw": 110,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 5.54368,
+     "says": "2P",
+     "p": 0.737,
+     "to": 11.094385,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 11.09461,
+     "says": "P",
+     "p": 0.98,
+     "to": 11.09461,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-480",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 2,
+   "top_raw": 8.358,
+   "top_clean": 0,
+   "raw": 5,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.723646,
+     "says": "P",
+     "p": 0.504,
+     "to": 0.721523,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.806605,
+     "says": "2P",
+     "p": 0.438,
+     "to": 1.61321,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.546993,
+     "says": "2P",
+     "p": 0.841,
+     "to": 1.095478,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.044929,
+     "says": "3P",
+     "p": 0.658,
+     "to": 3.136183,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.174283,
+     "says": "2P",
+     "p": 0.65,
+     "to": 2.348997,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-480",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 5,
+   "top_raw": 8.95,
+   "top_clean": 0,
+   "raw": 4,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.762815,
+     "says": "3P",
+     "p": 0.994,
+     "to": 2.289987,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.66386,
+     "says": "P",
+     "p": 0.674,
+     "to": 0.664004,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 9.290643,
+     "says": "P",
+     "p": 0.999,
+     "to": 9.330979,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HD 3167",
+   "sector": 70,
+   "found": 1,
+   "method": "residual",
+   "aliases": 3,
+   "top_raw": 11.22,
+   "top_clean": 11.22,
+   "raw": 46,
+   "clean": 42,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-5292 A",
+   "sector": 70,
+   "found": 1,
+   "method": "residual",
+   "aliases": 10,
+   "top_raw": 13.899,
+   "top_clean": 0,
+   "raw": 33,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-5292 A",
+   "sector": 92,
+   "found": 1,
+   "method": "residual",
+   "aliases": 13,
+   "top_raw": 14.654,
+   "top_clean": 0,
+   "raw": 16,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-2136",
+   "sector": 26,
+   "found": 1,
+   "method": "residual",
+   "aliases": 1,
+   "top_raw": 7.176,
+   "top_clean": 0,
+   "raw": 1,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.335688,
+     "says": "P",
+     "p": 0.957,
+     "to": 2.336038,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.873063,
+     "says": "3P",
+     "p": 0.777,
+     "to": 2.61919,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 10.33253,
+     "says": "P",
+     "p": 0.94,
+     "to": 10.323522,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 11.928746,
+     "says": "P",
+     "p": 0.955,
+     "to": 11.921818,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.168226,
+     "says": "2P",
+     "p": 0.857,
+     "to": 2.336822,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2136",
+   "sector": 40,
+   "found": 1,
+   "method": "residual",
+   "aliases": 2,
+   "top_raw": 8.011,
+   "top_clean": 0,
+   "raw": 2,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.507018,
+     "says": "P",
+     "p": 0.931,
+     "to": 0.507099,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.872375,
+     "says": "3P",
+     "p": 0.998,
+     "to": 2.617126,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-481",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 11,
+   "top_raw": 66.205,
+   "top_clean": 0,
+   "raw": 124,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.300902,
+     "says": "2P",
+     "p": 1,
+     "to": 2.58196,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.745111,
+     "says": "2P",
+     "p": 0.998,
+     "to": 1.476875,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-481",
+   "sector": 7,
+   "found": 1,
+   "method": "residual",
+   "aliases": 12,
+   "top_raw": 61.921,
+   "top_clean": 0,
+   "raw": 141,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.282972,
+     "says": "2P",
+     "p": 1,
+     "to": 2.580358,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.482398,
+     "says": "P",
+     "p": 0.997,
+     "to": 1.47443,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-6699",
+   "sector": 13,
+   "found": 1,
+   "method": "residual",
+   "aliases": 1,
+   "top_raw": 0,
+   "top_clean": 0,
+   "raw": 0,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.664086,
+     "says": "2P",
+     "p": 0.996,
+     "to": 1.328173,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 3.433393,
+     "says": "P",
+     "p": 0.834,
+     "to": 3.433393,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 4.71058,
+     "says": "P",
+     "p": 0.433,
+     "to": 4.70182,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.999392,
+     "says": "2P",
+     "p": 0.766,
+     "to": 3.99598,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.531861,
+     "says": "P",
+     "p": 0.526,
+     "to": 0.531373,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-6699",
+   "sector": 94,
+   "found": 1,
+   "method": "residual",
+   "aliases": 4,
+   "top_raw": 0,
+   "top_clean": 0,
+   "raw": 0,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 7.708704,
+     "says": "P",
+     "p": 0.961,
+     "to": 7.711713,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.838305,
+     "says": "P",
+     "p": 0.923,
+     "to": 0.838305,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 4.81835,
+     "says": "P/2",
+     "p": 0.412,
+     "to": 2.409175,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2158",
+   "sector": 40,
+   "found": 1,
+   "method": "residual",
+   "aliases": 15,
+   "top_raw": 35.53,
+   "top_clean": 0,
+   "raw": 138,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.07462,
+     "says": "2P",
+     "p": 1,
+     "to": 2.150484,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.229663,
+     "says": "P",
+     "p": 0.988,
+     "to": 1.228476,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.956929,
+     "says": "3P",
+     "p": 1,
+     "to": 2.869191,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2158",
+   "sector": 53,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 32.23,
+   "top_clean": 0,
+   "raw": 130,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.23036,
+     "says": "P",
+     "p": 1,
+     "to": 1.229522,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.452575,
+     "says": "P/2",
+     "p": 1,
+     "to": 1.226874,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-25",
+   "sector": 42,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 62.126,
+   "top_clean": 0,
+   "raw": 151,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HAT-P-25",
+   "sector": 43,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 59.461,
+   "top_clean": 10.955,
+   "raw": 155,
+   "clean": 34,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.042961,
+     "says": "P/2",
+     "p": 1,
+     "to": 0.521757,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "CoRoT-1",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 32.888,
+   "top_clean": 0,
+   "raw": 81,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "CoRoT-1",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 37.002,
+   "top_clean": 0,
+   "raw": 101,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-1288",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 30.106,
+   "top_clean": 0,
+   "raw": 119,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-1288",
+   "sector": 16,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 28.555,
+   "top_clean": 0,
+   "raw": 104,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 9.452137,
+     "says": "P",
+     "p": 0.999,
+     "to": 9.452137,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-5646",
+   "sector": 91,
+   "found": 1,
+   "method": "residual",
+   "aliases": 2,
+   "top_raw": 7.785,
+   "top_clean": 7.459,
+   "raw": 3,
+   "clean": 1,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 3.401357,
+     "says": "P",
+     "p": 0.995,
+     "to": 3.403403,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 8.502634,
+     "says": "P",
+     "p": 0.996,
+     "to": 8.502634,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-2015",
+   "sector": 24,
+   "found": 1,
+   "method": "residual",
+   "aliases": 8,
+   "top_raw": 9.629,
+   "top_clean": 0,
+   "raw": 5,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-2015",
+   "sector": 51,
+   "found": 1,
+   "method": "residual",
+   "aliases": 7,
+   "top_raw": 8.396,
+   "top_clean": 0,
+   "raw": 7,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "CoRoT-18",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 13,
+   "top_raw": 15.5,
+   "top_clean": 0,
+   "raw": 23,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "CoRoT-18",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 14,
+   "top_raw": 18.045,
+   "top_clean": 0,
+   "raw": 35,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-1431",
+   "sector": 15,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 163.899,
+   "top_clean": 0,
+   "raw": 165,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-1431",
+   "sector": 16,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 136.19,
+   "top_clean": 0,
+   "raw": 148,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 9.278452,
+     "says": "P",
+     "p": 1,
+     "to": 9.274508,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "K2-113",
+   "sector": 42,
+   "found": 1,
+   "method": "residual",
+   "aliases": 9,
+   "top_raw": 11.799,
+   "top_clean": 0,
+   "raw": 43,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.698667,
+     "says": "P",
+     "p": 0.995,
+     "to": 0.699,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.757915,
+     "says": "P",
+     "p": 0.981,
+     "to": 0.757915,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "K2-113",
+   "sector": 43,
+   "found": 1,
+   "method": "residual",
+   "aliases": 9,
+   "top_raw": 11.235,
+   "top_clean": 7.222,
+   "raw": 35,
+   "clean": 1,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.830855,
+     "says": "P",
+     "p": 0.997,
+     "to": 0.830855,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.645227,
+     "says": "3P",
+     "p": 1,
+     "to": 1.935681,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 7.047628,
+     "says": "P",
+     "p": 0.998,
+     "to": 7.0498,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-24",
+   "sector": 13,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 75.917,
+   "top_clean": 0,
+   "raw": 141,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HATS-24",
+   "sector": 39,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 74.019,
+   "top_clean": 0,
+   "raw": 147,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-145 A",
+   "sector": 27,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 45.975,
+   "top_clean": 0,
+   "raw": 163,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-145 A",
+   "sector": 67,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 48.618,
+   "top_clean": 0,
+   "raw": 161,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-50",
+   "sector": 4,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 117.472,
+   "top_clean": 0,
+   "raw": 163,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-50",
+   "sector": 31,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 127.352,
+   "top_clean": 0,
+   "raw": 172,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-4529",
+   "sector": 43,
+   "found": 1,
+   "method": "residual",
+   "aliases": 5,
+   "top_raw": 8.431,
+   "top_clean": 0,
+   "raw": 5,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 4.563083,
+     "says": "P",
+     "p": 0.957,
+     "to": 4.563083,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.65313,
+     "says": "3P",
+     "p": 0.849,
+     "to": 1.957585,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-530",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 13,
+   "top_raw": 14.113,
+   "top_clean": 0,
+   "raw": 51,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.639891,
+     "says": "2P",
+     "p": 1,
+     "to": 1.278233,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.912502,
+     "says": "P",
+     "p": 1,
+     "to": 0.91302,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-530",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 15,
+   "top_raw": 18.194,
+   "top_clean": 0,
+   "raw": 80,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.912511,
+     "says": "P",
+     "p": 1,
+     "to": 0.912511,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "NGTS-26",
+   "sector": 102,
+   "found": 1,
+   "method": "residual",
+   "aliases": 11,
+   "top_raw": 12.833,
+   "top_clean": 0,
+   "raw": 15,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.356186,
+     "says": "P",
+     "p": 0.625,
+     "to": 1.354846,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.004596,
+     "says": "3P",
+     "p": 0.998,
+     "to": 3.011783,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-1333",
+   "sector": 56,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 77.508,
+   "top_clean": 0,
+   "raw": 149,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.673781,
+     "says": "P",
+     "p": 1,
+     "to": 0.67446,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.590016,
+     "says": "2P",
+     "p": 1,
+     "to": 1.180032,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-1333",
+   "sector": 76,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 52.569,
+   "top_clean": 0,
+   "raw": 120,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.098318,
+     "says": "3P",
+     "p": 1,
+     "to": 6.294954,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.589572,
+     "says": "2P",
+     "p": 1,
+     "to": 1.180372,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-4",
+   "sector": 2,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 153.958,
+   "top_clean": 0,
+   "raw": 176,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-4",
+   "sector": 28,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 118.611,
+   "top_clean": 0,
+   "raw": 164,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-1478",
+   "sector": 34,
+   "found": 1,
+   "method": "residual",
+   "aliases": 12,
+   "top_raw": 88.196,
+   "top_clean": 0,
+   "raw": 156,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.27215,
+     "says": "2P",
+     "p": 1,
+     "to": 2.544301,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.677774,
+     "says": "3P",
+     "p": 1,
+     "to": 2.035719,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-1478",
+   "sector": 61,
+   "found": 1,
+   "method": "residual",
+   "aliases": 10,
+   "top_raw": 66.198,
+   "top_clean": 0,
+   "raw": 159,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.452629,
+     "says": "3P",
+     "p": 1,
+     "to": 4.357876,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.677501,
+     "says": "3P",
+     "p": 1,
+     "to": 2.032502,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 7.950208,
+     "says": "2P",
+     "p": 0.914,
+     "to": 15.912944,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.78277,
+     "says": "2P",
+     "p": 0.916,
+     "to": 1.565541,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4961",
+   "sector": 64,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 42.18,
+   "top_clean": 0,
+   "raw": 143,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.934598,
+     "says": "2P",
+     "p": 1,
+     "to": 1.869196,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.067742,
+     "says": "P",
+     "p": 1,
+     "to": 1.068385,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.831219,
+     "says": "3P",
+     "p": 1,
+     "to": 2.493656,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4961",
+   "sector": 65,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 45.077,
+   "top_clean": 0,
+   "raw": 142,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.534196,
+     "says": "2P",
+     "p": 1,
+     "to": 1.068393,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4641",
+   "sector": 42,
+   "found": 1,
+   "method": "residual",
+   "aliases": 0,
+   "top_raw": 22.948,
+   "top_clean": 22.948,
+   "raw": 87,
+   "clean": 87,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 9.510627,
+     "says": "2P",
+     "p": 0.89,
+     "to": 18.999913,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.075774,
+     "says": "3P",
+     "p": 0.994,
+     "to": 6.248364,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.768081,
+     "says": "3P",
+     "p": 0.986,
+     "to": 8.304242,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.038549,
+     "says": "P",
+     "p": 0.996,
+     "to": 1.037081,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-64",
+   "sector": 98,
+   "found": 1,
+   "method": "residual",
+   "aliases": 22,
+   "top_raw": 43.994,
+   "top_clean": 0,
+   "raw": 157,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "WASP-16",
+   "sector": 11,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 73.72,
+   "top_clean": 0,
+   "raw": 160,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 10.906597,
+     "says": "P",
+     "p": 1,
+     "to": 10.91296,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-16",
+   "sector": 91,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 69.003,
+   "top_clean": 8.75,
+   "raw": 164,
+   "clean": 7,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.692935,
+     "says": "3P",
+     "p": 1,
+     "to": 2.079586,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-3362",
+   "sector": 64,
+   "found": 1,
+   "method": "residual",
+   "aliases": 8,
+   "top_raw": 22.686,
+   "top_clean": 0,
+   "raw": 116,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 0,
+   "net": [
+    {
+     "period": 2.584437,
+     "says": "P",
+     "p": 0.999,
+     "to": 2.584437,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.809881,
+     "says": "2P",
+     "p": 0.987,
+     "to": 3.617926,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.861626,
+     "says": "3P",
+     "p": 1,
+     "to": 2.586255,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-101",
+   "sector": 6,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 116.667,
+   "top_clean": 0,
+   "raw": 150,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.56161,
+     "says": "P",
+     "p": 1,
+     "to": 2.560187,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-101",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 120.505,
+   "top_clean": 0,
+   "raw": 167,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "K2-417",
+   "sector": 92,
+   "found": 1,
+   "method": "residual",
+   "aliases": 0,
+   "top_raw": 0,
+   "top_clean": 0,
+   "raw": 0,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.544648,
+     "says": "P",
+     "p": 0.512,
+     "to": 1.544648,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.365455,
+     "says": "P",
+     "p": 0.945,
+     "to": 1.365069,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.708191,
+     "says": "P",
+     "p": 0.978,
+     "to": 0.708169,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.319177,
+     "says": "2P",
+     "p": 0.863,
+     "to": 4.63587,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 1.447468,
+     "says": "P",
+     "p": 0.581,
+     "to": 1.44726,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 3.090154,
+     "says": "P",
+     "p": 0.788,
+     "to": 3.090388,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HATS-66",
+   "sector": 33,
+   "found": 1,
+   "method": "residual",
+   "aliases": 5,
+   "top_raw": 8.83,
+   "top_clean": 0,
+   "raw": 3,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 0.643012,
+     "says": "P",
+     "p": 0.8,
+     "to": 0.643146,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.867761,
+     "says": "P",
+     "p": 0.717,
+     "to": 0.867966,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 3.597971,
+     "says": "P",
+     "p": 0.997,
+     "to": 3.598646,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.895182,
+     "says": "P",
+     "p": 0.943,
+     "to": 0.895371,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "HAT-P-28",
+   "sector": 57,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 51.191,
+   "top_clean": 0,
+   "raw": 145,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "HAT-P-28",
+   "sector": 84,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 40.108,
+   "top_clean": 0,
+   "raw": 142,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.406969,
+     "says": "P",
+     "p": 1,
+     "to": 11.400667,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "KELT-17",
+   "sector": 44,
+   "found": 1,
+   "method": "residual",
+   "aliases": 19,
+   "top_raw": 168.942,
+   "top_clean": 0,
+   "raw": 148,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "KELT-17",
+   "sector": 45,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 206.641,
+   "top_clean": 0,
+   "raw": 150,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 4.311549,
+     "says": "P",
+     "p": 1,
+     "to": 4.311549,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "WASP-67",
+   "sector": 92,
+   "found": 1,
+   "method": "residual",
+   "aliases": 17,
+   "top_raw": 47.11,
+   "top_clean": 0,
+   "raw": 164,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-3288",
+   "sector": 67,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 56.008,
+   "top_clean": 0,
+   "raw": 163,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-3288",
+   "sector": 105,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 49.11,
+   "top_clean": 0,
+   "raw": 151,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "LHS 1140",
+   "sector": 3,
+   "found": 1,
+   "method": "residual",
+   "aliases": 7,
+   "top_raw": 15.248,
+   "top_clean": 15.248,
+   "raw": 95,
+   "clean": 86,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 1.184122,
+     "says": "3P",
+     "p": 0.993,
+     "to": 3.552365,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 6.870412,
+     "says": "P",
+     "p": 0.598,
+     "to": 6.867359,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 0.541107,
+     "says": "P",
+     "p": 0.987,
+     "to": 0.541107,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 2.663084,
+     "says": "2P",
+     "p": 0.984,
+     "to": 5.328056,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 5.323098,
+     "says": "3P",
+     "p": 0.575,
+     "to": 15.990108,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 3.434112,
+     "says": "3P",
+     "p": 0.58,
+     "to": 10.302336,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "LHS 1140",
+   "sector": 30,
+   "found": 1,
+   "method": "residual",
+   "aliases": 8,
+   "top_raw": 16.826,
+   "top_clean": 16.826,
+   "raw": 107,
+   "clean": 96,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 7.929988,
+     "says": "3P",
+     "p": 1,
+     "to": 23.793427,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 11.903676,
+     "says": "P",
+     "p": 0.991,
+     "to": 11.897054,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 5.945342,
+     "says": "2P",
+     "p": 0.955,
+     "to": 11.893912,
+     "known": false,
+     "self_known": false
+    },
+    {
+     "period": 5.410486,
+     "says": "3P",
+     "p": 0.997,
+     "to": 16.231458,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "KELT-2 A",
+   "sector": 43,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 168.702,
+   "top_clean": 0,
+   "raw": 129,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.573586,
+     "says": "P",
+     "p": 0.886,
+     "to": 2.571694,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "KELT-2 A",
+   "sector": 44,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 161.464,
+   "top_clean": 0,
+   "raw": 126,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 2.345786,
+     "says": "P",
+     "p": 1,
+     "to": 2.349857,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "TOI-4379",
+   "sector": 39,
+   "found": 1,
+   "method": "residual",
+   "aliases": 20,
+   "top_raw": 19.506,
+   "top_clean": 0,
+   "raw": 48,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "TOI-4379",
+   "sector": 66,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 19.549,
+   "top_clean": 0,
+   "raw": 60,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": [
+    {
+     "period": 11.394339,
+     "says": "P",
+     "p": 1,
+     "to": 11.383236,
+     "known": false,
+     "self_known": false
+    }
+   ]
+  },
+  {
+   "host": "NGTS-33",
+   "sector": 87,
+   "found": 1,
+   "method": "residual",
+   "aliases": 16,
+   "top_raw": 20.892,
+   "top_clean": 0,
+   "raw": 64,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  },
+  {
+   "host": "NGTS-33",
+   "sector": 88,
+   "found": 1,
+   "method": "residual",
+   "aliases": 18,
+   "top_raw": 21.784,
+   "top_clean": 0,
+   "raw": 58,
+   "clean": 0,
+   "clean_known": 0,
+   "raw_known": 0,
+   "own": 1,
+   "net": []
+  }
+ ]
+}

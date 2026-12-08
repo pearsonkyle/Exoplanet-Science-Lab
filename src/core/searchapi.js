@@ -12,7 +12,9 @@
 //   tessPartFromFits(bytes | base64) a TESS light-curve FITS file as a part
 //
 // No DOM, no network: Node, the browser and the Python package's embedded engine.
-import { transitSearch, transitSearchAsync, characterize, centralDuration, template } from './transitsearch.js';
+import { transitSearch, transitSearchAsync, characterize, centralDuration, template, prepareSearch, refine } from './transitsearch.js';
+import { loadVetModel, aliasResolver, scoreTransits, aliasProbabilities } from './vetnet.js';
+import { ALIAS } from './mlsets.js';
 import { flatten, clipOutliers, trimAfterGaps, nanMedian, nanStd } from './lcprep.js';
 import { lightCurveFromFits } from './lcfits.js';
 
@@ -136,6 +138,106 @@ export function foldSignal(t, f, s, { bins = 60, half = 2.5, orbitBins = 200 } =
   };
 }
 
+// ---- networks (opts.classifier) ---------------------------------------------------------------------------------------
+// opts.classifier: { alias, event }: the bytes of model files (.eslm; the host fetches them) or loaded models. With
+// `alias` the network joins the decision between a period and its aliases (after the rules; src/core/vetnet.js);
+// with `event` every transit of every signal gets the network's score, reported as the signal's `ml`.
+const modelOf = (m, task) => (!m ? null : m.layers ? m : loadVetModel(typeof m === 'string' ? base64Bytes(m) : m, task)); // bytes, base64 (Python's bridge) or a loaded model
+function classifierOf(opts) {
+  const c = opts.classifier; if (!c) return null;
+  if (!c._nets) Object.defineProperty(c, '_nets', { value: { alias: modelOf(c.alias, 'alias'), event: modelOf(c.event, 'event') } });
+  return c._nets;
+}
+/** The networks' view of a signal (found by the search or characterised): { model, transits: [{ epoch, tc, score }],
+ * median, doubtful (transits scored under 0.5), transit_snr (the signal's SNR over √transits), scorable (transit_snr ≥ 4:
+ * below it single transits are in the noise and low scores are expected) } from the event network, and with the alias network
+ * alias: { true_period ('P', 'P/2', 'P/3', '2P', '3P': the true period in units of this one), p, period (days) }.
+ * null without an event model. */
+function mlOf(nets, L, x) {
+  if (!nets || !nets.event || !x) return null;
+  const Lp = prepareSearch(L.t, L.f), tr = scoreTransits(nets.event, Lp, x), sc = tr.map((q) => q.score).sort((a, b) => a - b);
+  const out = { model: nets.event.meta.name || 'event', transits: tr.map((q) => ({ epoch: q.epoch, tc: r(q.tc, 6), score: r(q.score, 3), coverage: r(q.coverage, 2) })), median: sc.length ? r(sc[sc.length >> 1], 3) : null, doubtful: sc.filter((v) => v < 0.5).length,
+    // one transit's own SNR: under about 4 a single transit is in the noise and its score says little (recovery at 1% false
+    // alarms is 64% at SNR 4 to 6, 37% under 4), however sure the folded signal is
+    transit_snr: x.transits > 0 ? r(x.snr / Math.sqrt(x.transits), 2) : null, scorable: x.transits > 0 && x.snr / Math.sqrt(x.transits) >= 4 };
+  if (nets.alias) { const q = aliasProbabilities(nets.alias, Lp, x); out.alias = { true_period: ALIAS.classes[q.best], p: r(q.p[q.best], 3), period: r(x.per * ALIAS.ratios[q.best], 6) }; }
+  return out;
+}
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+/**
+ * The periodogram without the aliases of the signals found. A planet of period P raises the spectrum at every simple
+ * ratio of P (P/2, 2P, 3P/2, ...), the same dips counted at another period, and a strong one lifts the whole spectrum.
+ * spec: a thinned spectrum { periods, snr } (periods in either order); found: [{ period, duration_hours }]; span (days).
+ * With `residual` (the spectrum of the light curve after the transits of every signal found were taken out, in the same
+ * bins: what the search computes last, when it stopped because nothing more passed) snr_clean is that spectrum, with
+ * the signals' own peaks kept from the first (clean_method 'residual'): nothing is assumed about where aliases fall.
+ * Without it ('comb'): a point within the width of a peak (2 D / span in relative period, at least 0.5%) of
+ * period × a/b (a, b ≤ max, not the period itself) is replaced by the median of the 60 nearest points that are not.
+ * Returns { snr_clean, clean_method, aliases: [{ signal (index), ratio 'a/b', period, snr (the peak in the first
+ * spectrum) }] (the comb's peaks that rose above the spectrum's median by 3 at least) }.
+ */
+export function cleanSpectrum(spec, found, span, { max = 6, residual = null } = {}) {
+  const P = spec.periods, n = P.length, own = new Uint8Array(n), al = new Int32Array(n).fill(-1), list = [];
+  let lo = Infinity, hi = -Infinity; for (const p of P) { if (p < lo) lo = p; if (p > hi) hi = p; } // either order
+  found.forEach((s, k) => {
+    const tol = Math.max(0.005, (2 * (s.duration_hours / 24)) / span);
+    for (let a = 1; a <= max; a++) for (let b = 1; b <= max; b++) {
+      if (gcd(a, b) !== 1) continue;
+      const pr = (s.period * a) / b; if (pr < lo * (1 - tol) || pr > hi * (1 + tol)) continue;
+      let top = -Infinity;
+      for (let i = 0; i < n; i++) if (Math.abs(P[i] / pr - 1) < tol) { if (a === b) own[i] = 1; else if (al[i] < 0) al[i] = list.length; top = Math.max(top, spec.snr[i]); }
+      if (a !== b) list.push({ signal: k, ratio: `${a}/${b}`, period: r(pr, 6), snr: r(top, 2) });
+    }
+  });
+  const free = []; for (let i = 0; i < n; i++) if (al[i] < 0 && !own[i]) free.push(i);
+  const med = (xs) => { const v = xs.map((i) => spec.snr[i]).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : 0; }, base = med(free), clean = spec.snr.slice();
+  const aliases = list.filter((x) => fin(x.snr) && x.snr > base + 3);
+  if (residual && residual.length === n && found.length) {
+    for (let i = 0; i < n; i++) if (!own[i]) clean[i] = r(Math.min(spec.snr[i], residual[i]), 3);
+    return { snr_clean: clean, clean_method: 'residual', aliases };
+  }
+  let q = 0;
+  for (let i = 0; i < n; i++) if (al[i] >= 0 && !own[i]) { while (q < free.length && free[q] < i) q++; clean[i] = r(Math.min(spec.snr[i], med(free.slice(Math.max(0, q - 30), q + 30))), 3); }
+  return { snr_clean: clean, clean_method: found.length ? 'comb' : null, aliases };
+}
+
+/** The spectrum S2 (same trial periods as S) in the bins thinSpectrum(S, n) made: the highest SNR of each; null when
+ * the periods differ. */
+function thinLike(S, S2, n) {
+  const P = S.periods, m = P.length; if (!S2 || S2.periods.length !== m) return null;
+  if (m <= n) return Array.from(S2.snr, (x) => r(x, 3));
+  const l0 = Math.log(P[0]), l1 = Math.log(P[m - 1]), out = [];
+  let b = -1, best = -Infinity;
+  for (let i = 0; i < m; i++) { const k = Math.min(n - 1, Math.floor(((Math.log(P[i]) - l0) / (l1 - l0 || 1)) * n)); if (k !== b) { if (b >= 0) out.push(r(best, 3)); b = k; best = S2.snr[i]; } else if (S2.snr[i] > best) best = S2.snr[i]; }
+  out.push(r(best, 3));
+  return out;
+}
+
+/** The strongest peaks of a search's first spectrum (S.peaks: by SDE), each named: one of the signals found, an alias
+ * of one (period × a/b, a and b to 6; × 1/b to 12), or, with the alias network, what the network makes of it: its own
+ * period, or an alias of a period it names (true period = this × 1/2, 1/3, 2, 3). snr_left: the SNR at that period in
+ * the search's last spectrum (the transits of every signal found taken out), when there is one. */
+function namePeaks(S, L, found, span, nets, o, left = null, top = 8) {
+  const out = [], Lp = nets && nets.alias ? prepareSearch(L.t, L.f) : null;
+  for (const c of S.peaks || []) {
+    if (out.length >= top) break;
+    const row = { period: r(c.per, 6), sde: r(c.sde, 2), is: 'unexplained' };
+    for (const [k, s] of found.entries()) {
+      const tol = Math.max(0.005, (2 * (s.duration_hours / 24)) / span);
+      for (let a = 1; a <= 6 && row.is === 'unexplained'; a++) for (let b = 1; b <= (a === 1 ? 12 : 6); b++) if (gcd(a, b) === 1 && Math.abs((c.per * b) / (s.period * a) - 1) < tol) { row.is = a === b ? 'signal' : 'alias'; row.signal = k; row.ratio = `${a}/${b}`; break; }
+      if (row.is !== 'unexplained') break;
+    }
+    if (row.is === 'unexplained' && Lp) {
+      const x = refine(Lp, c.per, c.t0, c.dur, { ld: o.ld }); if (x) { const q = aliasProbabilities(nets.alias, Lp, x); row.snr = r(x.snr, 2); row.network = { true_period: ALIAS.classes[q.best], p: r(q.p[q.best], 3), period: r(x.per * ALIAS.ratios[q.best], 6) }; }
+    }
+    // what the search's last spectrum (every signal's transits out) has at this period
+    if (left) { let m = -Infinity; for (let i = 0; i < left.periods.length; i++) if (Math.abs(left.periods[i] / c.per - 1) < 0.01 && left.snr[i] > m) m = left.snr[i]; if (fin(m)) row.snr_left = r(m, 2); }
+    out.push(row);
+  }
+  return out;
+}
+
 function searchOpts(lc, opts) {
   const span = lc.t.length ? lc.t[lc.t.length - 1] - lc.t[0] : 0;
   return { pmin: opts.pmin ?? 0.5, pmax: opts.pmax ?? Math.min(100, span / 2), rho: opts.rho ?? 1, max_planets: opts.max_planets ?? 5, snr_min: opts.snr_min ?? 7.1, sde_min: opts.sde_min ?? 7, min_transits: opts.min_transits ?? 2, oversample: opts.oversample ?? 1 };
@@ -166,7 +268,7 @@ function report(lc, L0, res, o, opts, t0ms) {
     const x = characterize(L.t, L.f, { per: k.period, t0: k.t0, dur: k.duration_hours > 0 ? k.duration_hours / 24 : null }, { rho: o.rho, snr_min: o.snr_min, others: res.planets.filter((z) => !same(z)) });
     return { name: k.name || null, period_given: k.period, t0_given: k.t0, ...(x ? signalSummary(x) : { verdict: 'no transit with data' }) };
   });
-  const found = res.planets.map((p) => signalSummary(p));
+  const nets = classifierOf(opts), found = res.planets.map((p) => { const s = signalSummary(p), ml = mlOf(nets, L, p); return ml ? { ...s, ml } : s; });
   // which found signal is which known one (the period within 0.2%, or a simple ratio of it)
   for (const s of found) {
     for (const k of opts.known || []) {
@@ -179,7 +281,7 @@ function report(lc, L0, res, o, opts, t0ms) {
     version: SEARCH_API_VERSION, points: res.points, span_days: r(res.span, 3), window_days: L.window == null ? null : r(L.window, 3), parts: L.parts,
     noise: { white_ppm: r(res.noise.white * 1e6, 1), beta: res.noise.betas.map(([d, b]) => ({ hours: r(d * 24, 2), beta: r(b, 3) })) },
     options: o, mode: S ? S.mode : null, trial_periods: S ? S.periods.length : 0, found, known,
-    spectrum: S ? thinSpectrum(S, opts.spectrum_points ?? 1500) : null,
+    spectrum: S ? (() => { const np = opts.spectrum_points ?? 1500, sp = thinSpectrum(S, np), left = res.spectra.length > res.planets.length ? thinLike(S, res.spectra[res.planets.length], np) : null; return { ...sp, ...cleanSpectrum(sp, found, res.span, { residual: left }), peaks: namePeaks(S, L0, found, res.span, nets, o, left && { periods: sp.periods, snr: left }) }; })() : null,
     folds: opts.folds === false ? null : res.planets.map((p) => foldSignal(L.t, L.f, p)),
     ms: Math.round((globalThis.performance || Date).now() - t0ms),
   };
@@ -190,19 +292,21 @@ function report(lc, L0, res, o, opts, t0ms) {
  * f, e? }, or { parts: [{ name, t, f, e?, sector? }] } (several sectors or files: each normalised and flattened apart). opts: pmin (0.5 d), pmax (span/2, ≤ 100 d), rho (stellar density, solar; 1),
  * max_planets (5), snr_min (7.1), sde_min (7), min_transits (2), flatten (true; false: lc is flat already), window
  * (days; searchWindow), known: [{ name, period, t0, duration_hours? }] (refitted and vetted at their own ephemerides, and
- * matched to what is found), folds (true). Returns JSON: { found: [signalSummary + known match], known, noise,
- * spectrum (thinned), folds, ... }.
+ * matched to what is found), folds (true), classifier ({ alias, event }: model files' bytes; see above). Returns JSON: { found: [signalSummary + known match], known, noise,
+ * spectrum (thinned: periods, snr, sde; snr_clean and aliases: the same without the aliases of the signals found,
+ * cleanSpectrum; peaks: the strongest peaks named), folds, ... }.
  */
 export function searchLightCurve(lc, opts = {}) {
   const t0ms = (globalThis.performance || Date).now(), L = prepared(lc, opts), o = searchOpts(L, opts);
-  const res = transitSearch(L.t, L.f, o);
+  const nets = classifierOf(opts), res = transitSearch(L.t, L.f, nets && nets.alias ? { ...o, resolveAlias: aliasResolver(nets.alias) } : o);
   return report(lc, L, res, o, opts, t0ms);
 }
 
 /** The same with the spectra computed by opts.spectrum (workers; see transitSearchAsync) and opts.onProgress. */
 export async function searchLightCurveAsync(lc, opts = {}) {
   const t0ms = (globalThis.performance || Date).now(), L = prepared(lc, opts), o = searchOpts(L, opts);
-  const res = await transitSearchAsync(L.t, L.f, { ...o, spectrum: opts.spectrum, onProgress: opts.onProgress });
+  const nets = classifierOf(opts);
+  const res = await transitSearchAsync(L.t, L.f, { ...o, spectrum: opts.spectrum, onProgress: opts.onProgress, ...(nets && nets.alias ? { resolveAlias: aliasResolver(nets.alias) } : {}) });
   return report(lc, L, res, o, opts, t0ms);
 }
 
@@ -223,9 +327,10 @@ export function characterizeSignal(lc, signal, opts = {}) {
   let L = L0, x = x0;
   if (x0 && !(opts.flatten === false && !lc.parts)) {
     L = prepared(lc, o, [{ per: x0.per, t0: x0.t0, dur: x0.dur }, ...others]);
-    x = characterize(L.t, L.f, { per: x0.per, t0: x0.t0, dur: x0.dur }, { rho: opts.rho, snr_min: opts.snr_min, others }) || x0;
+    x = characterize(L.t, L.f, { per: x0.per, t0: x0.t0, dur: x0.dur }, { rho: opts.rho, refine: opts.refine, snr_min: opts.snr_min, others }) || x0;
   }
-  return { points: L.t.length, window_days: L.window == null ? null : r(L.window, 3), signal: signalSummary(x), fold: x ? foldSignal(L.t, L.f, x) : null };
+  const ml = mlOf(classifierOf(opts), L, x), sum = signalSummary(x);
+  return { points: L.t.length, window_days: L.window == null ? null : r(L.window, 3), signal: ml ? { ...sum, ml } : sum, fold: x ? foldSignal(L.t, L.f, x) : null };
 }
 
 // ---- TESS light curves from MAST ------------------------------------------------------------------------------------

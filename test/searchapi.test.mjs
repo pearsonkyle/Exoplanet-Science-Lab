@@ -3,7 +3,7 @@
 // the depth measured again with the transits masked from the trend, the JSON it returns, the verdicts, the choice of
 // TESS light curves on MAST and a FITS file read from base64 (as Python hands it over).
 import { readFileSync } from 'node:fs';
-import { prepareForSearch, searchLightCurve, characterizeSignal, signalSummary, thinSpectrum, pickLightCurves, mastRequests, base64Bytes, tessPartFromFits, searchWindow } from '../src/core/searchapi.js';
+import { prepareForSearch, searchLightCurve, characterizeSignal, signalSummary, thinSpectrum, pickLightCurves, mastRequests, base64Bytes, tessPartFromFits, searchWindow, cleanSpectrum } from '../src/core/searchapi.js';
 import { centralDuration, characterize } from '../src/core/transitsearch.js';
 import { synth } from './transitsearch_data.mjs';
 
@@ -34,6 +34,16 @@ const S = [[0, 27], [27.5, 54]], P1 = { per: 4.31, t0: 1.9, depth: 1200e-6, dur:
     r.found.map((s) => `${s.known && s.known.name}: P ${s.period} SNR ${s.snr} ${s.depth_ppm} ppm (${s.verdict})`).join('; ') + `; ${(r.ms / 1000).toFixed(1)} s`);
   check('search: the result is plain JSON (no typed arrays, no NaN), with a thinned spectrum and a fold per signal', back.found.length === 2 && !/NaN|Infinity/.test(txt) && Array.isArray(back.spectrum.periods) && back.spectrum.periods.length <= 1500 && back.folds.length === 2 && back.folds[0].transit.hours.length > 20,
     `${(txt.length / 1024).toFixed(0)} kB; spectrum ${back.spectrum.periods.length} of ${r.trial_periods} periods`);
+  { // the periodogram without the aliases: the search's last spectrum (both planets' transits out), the two peaks kept
+    const sp = r.spectrum, near = (i) => r.found.some((s) => Math.abs(sp.periods[i] / s.period - 1) < 0.02), mx = (y, own) => y.reduce((m, v, i) => (near(i) === own ? Math.max(m, v) : m), 0);
+    const med = (y) => { const v = y.filter((_, i) => !near(i)).sort((a, b) => a - b); return v[v.length >> 1]; }, strong = sp.aliases.filter((a) => a.snr > 10);
+    check('periodogram without aliases: the peaks at simple ratios of the two periods are listed and gone, the planets\' own peaks stay, the rest falls to the noise',
+      sp.clean_method === 'residual' && strong.length >= 4 && mx(sp.snr, false) > 15 && mx(sp.snr_clean, false) < 7.1 && mx(sp.snr_clean, true) === mx(sp.snr, true) && med(sp.snr_clean) < 0.6 * med(sp.snr) && sp.snr_clean.length === sp.snr.length,
+      `${sp.aliases.length} alias peaks (${strong.length} above SNR 10: ${strong.slice(0, 4).map((a) => `${a.period.toFixed(3)} d = ${a.ratio} of signal ${a.signal + 1}, SNR ${a.snr}`).join('; ')}); strongest peak away from the planets ${mx(sp.snr, false).toFixed(1)} → ${mx(sp.snr_clean, false).toFixed(1)}; median ${med(sp.snr).toFixed(1)} → ${med(sp.snr_clean).toFixed(1)}`);
+    const comb = cleanSpectrum({ periods: sp.periods, snr: sp.snr }, r.found, r.span_days);
+    check('the same from the comb alone (no second spectrum): every listed alias is lowered, nothing else is touched', comb.clean_method === 'comb' && comb.aliases.length === sp.aliases.length && comb.snr_clean.every((v, i) => v <= sp.snr[i]) && comb.snr_clean.filter((v, i) => v < sp.snr[i]).length < 0.5 * sp.snr.length && mx(comb.snr_clean, true) === mx(sp.snr, true),
+      `${comb.snr_clean.filter((v, i) => v < sp.snr[i]).length} of ${sp.snr.length} points lowered`);
+  }
   const th = thinSpectrum({ periods: Float64Array.from({ length: 10000 }, (_, i) => 1 + i / 1000), snr: Float64Array.from({ length: 10000 }, (_, i) => (i === 4321 ? 50 : 1)), sde: new Float64Array(10000) }, 500);
   check('thinSpectrum: at most n points, the highest in each bin (a one-period peak survives)', th.periods.length <= 500 && th.snr.includes(50), `${th.periods.length} points`);
 }

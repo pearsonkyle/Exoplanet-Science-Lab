@@ -1,0 +1,117 @@
+{
+ "task": "event",
+ "name": "event v1",
+ "built": "2026-12-08",
+ "classes": [
+  "no transit",
+  "transit"
+ ],
+ "input": {
+  "bins": 64,
+  "half": 3
+ },
+ "trained_on": "240000 injections into TESS 2-min light curves of the training stars (tools/ml/fetch_lc.mjs) and 80000 into synthetic noise; gaps, 2, 10 and 30 min, thinned sampling",
+ "examples": 480000,
+ "threshold_1pct": 0.8908292651176453,
+ "scores": {
+  "injections in held-out stars": {
+   "n": 16000,
+   "auc": 0.9708821793443247,
+   "threshold": 0.8908292651176453,
+   "false_alarms": 0.0099694120312677,
+   "bins": [
+    {
+     "label": "2–4",
+     "recall": 0.37373737373737376,
+     "n": 990
+    },
+    {
+     "label": "4–6",
+     "recall": 0.6363636363636364,
+     "n": 1485
+    },
+    {
+     "label": "6–8",
+     "recall": 0.8700934579439252,
+     "n": 1070
+    },
+    {
+     "label": "8–12",
+     "recall": 0.9471753484959647,
+     "n": 1363
+    },
+    {
+     "label": "12+",
+     "recall": 0.9842857142857143,
+     "n": 2100
+    }
+   ]
+  },
+  "real transits of held-out stars": {
+   "n": 2412,
+   "auc": 0.9837263372220999,
+   "threshold": 0.882319986820221,
+   "false_alarms": 0.00974025974025974,
+   "bins": [
+    {
+     "label": "2–4",
+     "recall": 0.2553191489361702,
+     "n": 94
+    },
+    {
+     "label": "4–6",
+     "recall": 0.8181818181818182,
+     "n": 77
+    },
+    {
+     "label": "6–8",
+     "recall": 0.98,
+     "n": 150
+    },
+    {
+     "label": "8–12",
+     "recall": 1,
+     "n": 98
+    },
+    {
+     "label": "12+",
+     "recall": 1,
+     "n": 761
+    }
+   ]
+  },
+  "injections, half the bins dropped": {
+   "n": 16000,
+   "auc": 0.9108274974926982,
+   "threshold": 0.8986738324165344,
+   "false_alarms": 0.0099694120312677,
+   "bins": [
+    {
+     "label": "2–4",
+     "recall": 0.12121212121212122,
+     "n": 990
+    },
+    {
+     "label": "4–6",
+     "recall": 0.301010101010101,
+     "n": 1485
+    },
+    {
+     "label": "6–8",
+     "recall": 0.5560747663551402,
+     "n": 1070
+    },
+    {
+     "label": "8–12",
+     "recall": 0.772560528246515,
+     "n": 1363
+    },
+    {
+     "label": "12+",
+     "recall": 0.8928571428571429,
+     "n": 2100
+    }
+   ]
+  }
+ }
+}

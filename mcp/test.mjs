@@ -60,7 +60,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 10 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 11 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -244,6 +244,21 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('transit_search: a 1500 ppm planet in a workspace file is found at its period, a planet candidate; the spectrum, fold and flattened light curve are written',
     !s1.isError && d1.found.length === 1 && Math.abs(f1.period / P.per - 1) < 1e-3 && f1.verdict === 'planet candidate' && Math.abs(f1.depth_ppm / 1500 - 1) < 0.2 && fold.length > 20 && existsSync(join(ws, d1.files.spectrum)) && existsSync(join(ws, d1.files.light_curve)),
     s1.isError ? s1.text : d1.reading);
+  const sn = await call('transit_search', { file: 'planet_lc.csv', max_planets: 2, network: true }, { timeout: 600000 }), dn = sn.data || {}, fn = (dn.found || [])[0] || {};
+  const specCols = dn.files && existsSync(join(ws, dn.files.spectrum)) ? readFileSync(join(ws, dn.files.spectrum), 'utf8').split('\n')[0] : '';
+  check('transit_search with network: the same planet, every transit scored by the event network, the periodogram\'s peaks named and its aliases taken out',
+    !sn.isError && dn.found.length === 1 && Math.abs(fn.period - f1.period) < 1e-6 && fn.verdict === f1.verdict && fn.ml && fn.ml.median_score > 0.8 && fn.ml.transits_scored === fn.transits && !f1.ml && dn.periodogram.peaks.some((q) => q.is === 'signal') && dn.periodogram.aliases_removed >= 1 && /snr_without_aliases/.test(specCols),
+    sn.isError ? sn.text : `median score ${fn.ml && fn.ml.median_score} over ${fn.ml && fn.ml.transits_scored} transits; ${dn.periodogram && dn.periodogram.aliases_removed} alias peaks removed; peaks: ${dn.periodogram && dn.periodogram.peaks.map((q) => `${q.period} ${q.is}${q.ratio ? ' ' + q.ratio : ''}`).join(', ')}`);
+  { // a classifier trained here, validated, and used by the search in place of the site's
+    const tr = await call('classifier_train', { steps: 250, validate: 2000, out: 'clf' }, { timeout: 600000 }), td = tr.data || {}, rec = Object.fromEntries(((td.validation || {}).recovery_by_snr || []).map((b) => [b.snr, b]));
+    const csvHead = td.files && existsSync(join(ws, td.files.validation)) ? readFileSync(join(ws, td.files.validation), 'utf8') : '';
+    const su = await call('transit_search', { file: 'planet_lc.csv', max_planets: 1, event_model: 'clf/event-model.eslm' }, { timeout: 600000 }), fu = ((su.data || {}).found || [])[0] || {};
+    const bad = [await call('classifier_train', { steps: 0 }), await call('transit_search', { file: 'planet_lc.csv', event_model: 'nothing.eslm' }), await call('transit_search', { file: 'planet_lc.csv', event_model: 'planet_lc.csv' })];
+    check('classifier_train: a network trained on simulated noise, validated on new noise (recovery rises with the SNR of one transit, 95% intervals, how SNR is calculated), written as .eslm and CSV; transit_search scores with it; bad input refused',
+      !tr.isError && existsSync(join(ws, td.files.model)) && /snr_from,snr_to/.test(csvHead) && /depth × √/.test(td.snr) && td.validation.false_alarms_percent <= 1.5 && rec['2–3'].recovered_percent < 40 && rec['16–24'].recovered_percent > 90 && rec['16–24'].interval95_percent[0] <= rec['16–24'].recovered_percent
+        && !su.isError && fu.ml && /trained/.test(fu.ml.model) && fu.ml.median_score > 0.8 && bad.every((b) => b.isError),
+      tr.isError ? tr.text : `${td.examples} examples in ${td.seconds} s; recovered at SNR 2–3 ${rec['2–3'].recovered_percent}%, 6–7 ${rec['6–7'].recovered_percent}%, 16–24 ${rec['16–24'].recovered_percent}%; search with it: model "${fu.ml && fu.ml.model}", median score ${fu.ml && fu.ml.median_score}; ${bad.map((b) => (b.text || '').slice(0, 50)).join(' | ')}`);
+  }
   const c1 = await call('transit_characterize', { file: 'planet_lc.csv', period: P.per, t0: 2459000 + P.t0, signal: 'X b' }), cd = c1.data || {};
   const s2 = await call('transit_search', { file: 'eb_lc.csv', max_planets: 1, flat: true }, { timeout: 600000 }), f2 = ((s2.data || {}).found || [])[0] || {};
   const c2 = await call('transit_characterize', { file: 'eb_lc.csv', period: 2.8, t0: 2459001, flat: true }), cd2 = c2.data || {};
@@ -266,7 +281,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 10 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 11 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

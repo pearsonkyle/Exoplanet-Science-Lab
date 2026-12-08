@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "5abd79c2527def47",
+ "sourceHash": "837e611b7073cb61",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1793445,
-   "sha256": "3f6deac937d2dfea94a3cc0cf9f3534a24ffe7da13d9994857ee20e6aabd2afe"
+   "bytes": 1851008,
+   "sha256": "7235d6acd5d8a6fc75a747bf4d952e1d9cb4a5fcf17275dcbf6eaecec740630e"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -63,11 +63,14 @@
   "src/core/methodsText.js",
   "src/core/mie.js",
   "src/core/missionbands.js",
+  "src/core/mlsets.js",
   "src/core/model.js",
   "src/core/nbody.js",
   "src/core/nested.js",
   "src/core/nightdates.js",
   "src/core/nmea.js",
+  "src/core/nn.js",
+  "src/core/nntrain.js",
   "src/core/observability.js",
   "src/core/opacity.js",
   "src/core/optical.js",
@@ -120,6 +123,8 @@
   "src/core/transit.js",
   "src/core/transitsearch.js",
   "src/core/transmission.js",
+  "src/core/vetnet.js",
+  "src/core/vettrain.js",
   "src/core/worlds.js",
   "src/core/xp.js",
   "src/core/zip.js",
@@ -720,6 +725,23 @@
    "bandsOf",
    "instrumentChannels"
   ],
+  "mlsets": [
+   "ALIAS",
+   "EVENT",
+   "aliasSample",
+   "aliasViews",
+   "cutGaps",
+   "deepestDip",
+   "drawTransit",
+   "eventSample",
+   "eventWindow",
+   "foldWindow",
+   "injectTransit",
+   "rebin",
+   "seeded",
+   "syntheticCarrier",
+   "withGeometry"
+  ],
   "model": [
    "A1_PRIOR_WIDTH",
    "ALIAS_PARAMS",
@@ -794,6 +816,30 @@
    "nmeaChecksum",
    "nmeaStream",
    "parseNmea"
+  ],
+  "nn": [
+   "NN_FORMAT",
+   "NN_VERSION",
+   "accumulate",
+   "adam",
+   "addVector",
+   "backward",
+   "createNet",
+   "crossEntropy",
+   "decodeModel",
+   "encodeModel",
+   "forward",
+   "getVector",
+   "paramCount",
+   "predict",
+   "setVector",
+   "softmax",
+   "zeroGrad"
+  ],
+  "nntrain": [
+   "stepRate",
+   "trainParallel",
+   "trainingWorker"
   ],
   "observability": [
    "AU_KM",
@@ -1170,6 +1216,7 @@
    "SEARCH_API_VERSION",
    "base64Bytes",
    "characterizeSignal",
+   "cleanSpectrum",
    "foldSignal",
    "knownTransits",
    "lcRank",
@@ -1439,6 +1486,28 @@
    "expint1",
    "isothermalRadius",
    "transmissionSpectrum"
+  ],
+  "vetnet": [
+   "EVENT_SPEC",
+   "aliasProbabilities",
+   "aliasResolver",
+   "loadVetModel",
+   "recoveryBySnr",
+   "scoreTransits",
+   "wilson"
+  ],
+  "vettrain": [
+   "SNR_NOTE",
+   "VALIDATION",
+   "bytesBase64",
+   "decodeCarriers",
+   "exampleMaker",
+   "splitCarriers",
+   "trainEventModel",
+   "trainEventModelJson",
+   "trainingOptions",
+   "validationCsv",
+   "validationOf"
   ],
   "worlds": [
    "WORLDS"

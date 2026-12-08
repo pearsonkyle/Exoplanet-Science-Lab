@@ -1,7 +1,7 @@
 // The MCP tools transit_search and transit_characterize (src/core/searchapi.js): a light curve from the session, a
 // workspace file or MAST's TESS light curves of a star; the search or one ephemeris vetted; results written to the
 // workspace (JSON, CSV of the spectrum and the folds, the prepared light curve) and summarised in the reply.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { searchLightCurveAsync, characterizeSignal, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
 import { parseLightCurve } from '../src/core/data.js';
@@ -21,12 +21,16 @@ export const SEARCH_TOOL = {
     pmin: { type: 'number', description: 'Shortest period searched (days; default 0.5).' }, pmax: { type: 'number', description: 'Longest period (days; default half the span, at most 100).' },
     max_planets: { type: 'integer', description: 'Stop after this many signals (default 5).' }, snr_min: { type: 'number', description: 'Detection threshold on the signal-to-noise (default 7.1, as SPOC\'s).' },
     signals: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, period: { type: 'number' }, t0: { type: 'number' }, duration_hours: { type: 'number' } }, required: ['period', 't0'] }, description: 'Other ephemerides to refit and vet as the known ones are (t0 in the light curve\'s times: BJD_TDB for TESS).' },
+    network: { type: 'boolean', description: 'Use the neural networks (public/ml/*.eslm): the period is checked against its aliases (P/2, P/3, 2P, 3P) by a network after the rules, and every transit of a signal gets a score between 0 and 1 (ml.median_score, ml.under_half; ml.scorable false: one transit has SNR under 4, so low scores are expected and say nothing against the signal). The verdict stays with the rules. Default false.' },
+    event_model: { type: 'string', description: 'A model file (.eslm) in the workspace to score the transits with instead of the site\'s event network: one written by classifier_train or saved from the Classifier page. Implies network.' },
     load: { type: 'boolean', description: 'Also load the prepared light curve into the session. Default false.' } } },
 };
 export const CHARACTERIZE_TOOL = {
   name: 'transit_characterize', readOnly: false,
   description: 'Vet one transit signal (a candidate, a TOI, a planet) at its ephemeris in a light curve: refined from there (period, mid-time, duration), its depth and signal-to-noise (white and correlated noise), the robust signal-to-noise (its strongest transit left out), each transit\'s depth, the odd/even test of an eclipsing binary (odd and even transits fitted apart: depths and mid-times, in σ), a secondary eclipse at any phase (as a fraction of the transit: over 20% is a star), and a verdict. The star\'s other known planets and TOIs (with name) are masked. The same light-curve sources as transit_search; period and t0 from the arguments or, with name and no period, the catalogue\'s first match (a TOI by "TOI-2302.01"). Writes search/<target>/characterize_<name>.json and its fold CSV.',
   parameters: { type: 'object', properties: { ...SRC,
+    network: { type: 'boolean', description: 'Also score every transit with the event network (public/ml/event.eslm): signal.ml. Default false.' },
+    event_model: { type: 'string', description: 'A model file (.eslm) in the workspace to score the transits with instead of the site\'s event network: one written by classifier_train or saved from the Classifier page. Implies network.' },
     period: { type: 'number', description: 'Period (days).' }, t0: { type: 'number', description: 'A mid-transit time in the light curve\'s times (BJD_TDB for TESS).' }, duration_hours: { type: 'number', description: 'Transit duration (hours; default from the period and the stellar density).' },
     signal: { type: 'string', description: 'Which known planet or TOI of the star to vet (its name, e.g. "TOI-2302.01"), instead of period and t0.' } } },
 };
@@ -79,21 +83,34 @@ async function source(args, { files, api, pub, log }) {
   return { lc: { t: L.time.map((x) => x + ref), f: L.flux, e: L.err || null }, from: `the session's light curve (${L.name || 'unnamed'})`, cat, target: d.name || L.name || 'session' };
 }
 
+// the networks' files, read once (the core takes their bytes)
+let nets = null;
+function classifier(args, pub, files) {
+  if (!args.network && !args.event_model) return undefined;
+  nets ??= { event: new Uint8Array(readFileSync(resolve(pub, 'ml/event.eslm'))), alias: new Uint8Array(readFileSync(resolve(pub, 'ml/alias.eslm'))) };
+  if (!args.event_model) return nets;
+  // a model of the user's (classifier_train, or saved from the Classifier page) in place of the site's event network
+  const p = files.inside(args.event_model); if (!existsSync(p)) throw new Error(`there is no file "${args.event_model}" in the workspace`);
+  return { alias: nets.alias, event: new Uint8Array(readFileSync(p)) };
+}
+
 /** The search: light curve, prepare, search, write, summarise. */
 export async function transitSearchTool(args, { files, api, tools, pub, log = () => {} }) {
   const S = await source(args, { files, api, pub, log });
   const rho = args.rho > 0 ? args.rho : S.cat.rho || 1, known = [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))];
-  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, max_planets: args.max_planets, snr_min: args.snr_min, known, flatten: args.flat ? false : undefined });
+  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, max_planets: args.max_planets, snr_min: args.snr_min, known, flatten: args.flat ? false : undefined, classifier: classifier(args, pub, files) });
   const dir = `search/${slug(S.target)}`;
   await files.write(`${dir}/result.json`, JSON.stringify({ target: S.target, from: S.from, catalogue: S.cat, ...res }));
-  if (res.spectrum) await files.write(`${dir}/spectrum.csv`, csv('period_days,snr,sde', [res.spectrum.periods, res.spectrum.snr, res.spectrum.sde]));
+  if (res.spectrum) await files.write(`${dir}/spectrum.csv`, csv('period_days,snr,sde,snr_without_aliases', [res.spectrum.periods, res.spectrum.snr, res.spectrum.sde, res.spectrum.snr_clean]));
   const foldFiles = [];
   for (const [k, F] of (res.folds || []).entries()) { const n = `${dir}/fold_${k + 1}.csv`; await files.write(n, `# signal ${k + 1}: P ${res.found[k].period} d, T0 ${res.found[k].t0}\n` + csv('hours_from_mid_transit,flux,err,points,model', [F.transit.hours, F.transit.flux, F.transit.err, F.transit.n, F.transit.model])); foldFiles.push(n); }
   const lcName = `${dir}/light_curve.csv`, P = prepareForSearch(S.parts || [{ name: 'light curve', t: S.lc.t, f: S.lc.f, e: S.lc.e }], { pmax: args.pmax, rho, signals: res.found.map((s) => ({ per: s.period, t0: s.t0, dur: s.duration_hours / 24 })) });
   await files.write(lcName, `# ${S.target}: flattened for the transit search (${S.from}); found transits masked from the trend\ntime_bjd_tdb,flux,flux_err\n` + Array.from(P.t, (x, i) => `${x.toFixed(7)},${P.f[i].toFixed(7)},${Number.isFinite(P.e[i]) ? P.e[i].toPrecision(4) : ''}`).join('\n') + '\n');
   const out = {
     target: S.target, light_curve: S.from, points: res.points, span_days: res.span_days, noise: res.noise, rho, mode: res.mode, trial_periods: res.trial_periods, seconds: Math.round(res.ms / 100) / 10,
-    found: res.found.map((s) => ({ ...s, per_transit: undefined, transits_measured: s.per_transit.length })),
+    found: res.found.map((s) => ({ ...s, per_transit: undefined, transits_measured: s.per_transit.length, ml: s.ml && { model: s.ml.model, median_score: s.ml.median, transits_scored: s.ml.transits.length, under_half: s.ml.doubtful, one_transit_snr: s.ml.transit_snr, scorable: s.ml.scorable, alias: s.ml.alias } })),
+    // the periodogram's peaks: which are the signals, which their aliases (taken out in spectrum.csv's last column), and the rest
+    periodogram: res.spectrum && { aliases_removed: res.spectrum.aliases.length, method: res.spectrum.clean_method, strongest_left_snr: res.spectrum.snr_clean.reduce((m, v, i) => (res.found.some((s) => Math.abs(res.spectrum.periods[i] / s.period - 1) < 0.02) ? m : Math.max(m, v)), 0), peaks: res.spectrum.peaks },
     known: res.known.map((k) => ({ name: k.name, period: k.period, snr: k.snr, depth_ppm: k.depth_ppm, verdict: k.verdict, eclipsing_binary: k.eclipsing_binary, odd_even: k.odd_even && { depth_sigma: k.odd_even.depth_sigma, dt_sigma: k.odd_even.dt_sigma }, flags: k.flags })),
     files: { result: `${dir}/result.json`, spectrum: `${dir}/spectrum.csv`, folds: foldFiles, light_curve: lcName },
     reading: res.found.length ? `${res.found.length} signal${res.found.length > 1 ? 's' : ''}: ${res.found.map((s) => `P ${s.period.toFixed(5)} d, ${s.depth_ppm} ppm, SNR ${s.snr} — ${s.verdict}${s.known ? ` (${s.known.ratio === '1' ? '' : s.known.ratio + ' of '}${s.known.name})` : ''}`).join('; ')}` : 'nothing above the threshold',
@@ -112,7 +129,7 @@ export async function transitCharacterizeTool(args, { files, api, pub, log = () 
     if (!sig) throw new Error(`give period and t0, or signal: one of ${S.cat.known.map((k) => k.name).join(', ') || '(no known planet or TOI here)'}`);
   }
   const others = S.cat.known.filter((k) => Math.abs(k.period / sig.period - 1) > 2e-3);
-  const c = characterizeSignal(S.parts ? { parts: S.parts } : S.lc, sig, { rho: args.rho > 0 ? args.rho : S.cat.rho || 1, flatten: args.flat ? false : undefined, others });
+  const c = characterizeSignal(S.parts ? { parts: S.parts } : S.lc, sig, { rho: args.rho > 0 ? args.rho : S.cat.rho || 1, flatten: args.flat ? false : undefined, others, classifier: classifier(args, pub, files) });
   if (!c.signal) throw new Error(`no transit of ${sig.name || 'the signal'} falls in the light curve (${S.from})`);
   const dir = `search/${slug(S.target)}`, base = `${dir}/characterize_${slug(sig.name || 'signal')}`;
   await files.write(`${base}.json`, JSON.stringify({ target: S.target, from: S.from, given: sig, ...c }));

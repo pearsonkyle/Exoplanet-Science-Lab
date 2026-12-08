@@ -101,6 +101,15 @@ Eight tools are the server's own, apart from the session (they read the tables a
   secondary eclipse at any phase, deeper than a fifth of the transit means a star). Signals are matched to the star's
   planets and TOIs, which are also refitted at their own ephemerides. Writes `search/<target>/` (the result, the
   spectrum, a fold per signal, the flattened light curve); `load: true` loads that light curve. Network for MAST.
+  `network: true` adds the two vetting networks (`public/ml/*.eslm`): each signal's transits scored between 0 and 1
+  (`found[].ml`: median, how many under 0.5), the period checked against its aliases, and `periodogram`: the alias
+  peaks taken out (`spectrum.csv` gains `snr_without_aliases`), the strongest SNR left away from the signals, and
+  the strongest peaks named (a signal, an alias of one, or unexplained). The verdicts stay with the rules.
+  `event_model: "classifier/event-model.eslm"` scores with a model of your own instead of the site's.
+- `classifier_train`: trains the event network (`light_curves: "simulated"` or `"tess"`, `steps`, `batch`) and
+  validates it on light curves kept out of the training: the fraction of transits recovered at 1% false alarms
+  against the SNR of one transit, with 95% intervals, and how that SNR is calculated. Writes the model (`.eslm`),
+  `validation.csv` and `result.json` into the workspace.
   Try: *"Search TOI-270's sectors 3 to 5 for transits and tell me which signals are planets."*
 - `transit_characterize`: one ephemeris vetted (a TOI, a candidate, a signal of the search: `period` and `t0`, or
   `name` of a catalogue planet or TOI), the star's other planets masked: the same tests, each transit's depth, a

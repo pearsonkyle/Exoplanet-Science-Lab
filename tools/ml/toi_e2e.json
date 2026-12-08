@@ -1,0 +1,1100 @@
+{
+ "built": "2026-12-08",
+ "summary": {
+  "hosts": 12,
+  "failed": 0,
+  "tois": 20,
+  "found_at_the_toi_period": 9,
+  "found_at_a_ratio": 0,
+  "signals_not_a_toi": 10
+ },
+ "stars": [
+  {
+   "tic": 4206066,
+   "tois": [
+    {
+     "toi": 7930.01,
+     "period": 11.1327267,
+     "depth_ppm": 910.2831406
+    },
+    {
+     "toi": 7930.02,
+     "period": 3.1827878,
+     "depth_ppm": 461.5345195
+    }
+   ],
+   "sectors": [
+    6,
+    32,
+    98
+   ],
+   "points": 41926,
+   "white_ppm": 740.6,
+   "seconds": 28,
+   "found": [
+    {
+     "period": 14.4138668,
+     "t0": 2458469.518344,
+     "depth_ppm": 24863.2,
+     "snr": 420.07,
+     "snr_robust": 307.78,
+     "transits": 8,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "inconsistent depths: \u03c7\u00b2/dof 36978.4",
+      "odd/even depths differ by 37.8\u03c3 (22771 and 27237 ppm): an eclipsing binary at 28.8277 d?",
+      "secondary eclipse at phase 0.971, 3544 ppm (SNR 55.7): the planet's dayside, or an eclipsing binary"
+     ],
+     "known": null,
+     "score_median": 0.939,
+     "scores_under_half": 3,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 14.413867
+     }
+    },
+    {
+     "period": 28.8000802,
+     "t0": 2458486.171151,
+     "depth_ppm": 33553.5,
+     "snr": 362.35,
+     "snr_robust": 193.08,
+     "transits": 4,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 56% of the SNR\u00b2",
+      "inconsistent depths: \u03c7\u00b2/dof 53565.0",
+      "odd/even depths differ by 284.4\u03c3 (83167 and 20183 ppm): an eclipsing binary at 57.6002 d?",
+      "secondary eclipse at phase 0.992, 22% of the transit's depth (SNR 79.1): a companion that bright is a star (eclipsing binary)"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 2,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 28.80008
+     }
+    },
+    {
+     "period": 28.8797281,
+     "t0": 2458494.002906,
+     "depth_ppm": 27199.2,
+     "snr": 230.94,
+     "snr_robust": 35.2,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 99% of the SNR\u00b2",
+      "one transit deviates (epoch 87, 138.0\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 190.9\u03c3 (50776 and 5745 ppm): an eclipsing binary at 57.7595 d?"
+     ],
+     "known": null,
+     "score_median": 0.283,
+     "scores_under_half": 2,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 28.879728
+     }
+    },
+    {
+     "period": 28.8991366,
+     "t0": 2458491.889283,
+     "depth_ppm": 58464.6,
+     "snr": 359.53,
+     "snr_robust": 104.29,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 94% of the SNR\u00b2",
+      "one transit deviates (epoch 87, -149.0\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 208.2\u03c3 (25778 and 93721 ppm): an eclipsing binary at 57.7983 d?"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P/2",
+      "p": 1,
+      "period": 14.449568
+     }
+    },
+    {
+     "period": 42.6116432,
+     "t0": 2458478.06305,
+     "depth_ppm": 21190.2,
+     "snr": 177.18,
+     "snr_robust": 73.75,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 85% of the SNR\u00b2",
+      "one transit deviates (epoch 59, -51.5\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 72.9\u03c3 (12487 and 29935 ppm): an eclipsing binary at 85.2233 d?"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P/3",
+      "p": 1,
+      "period": 14.203881
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7930.01",
+     "period": 11.1326378,
+     "snr": 18.58,
+     "verdict": "eclipsing binary?"
+    },
+    {
+     "name": "TOI-7930.02",
+     "period": 3.182765,
+     "snr": 21.72,
+     "verdict": "eclipsing binary?"
+    }
+   ],
+   "periodogram": {
+    "method": "comb",
+    "alias_peaks": 57,
+    "strongest_other_before": 384.277,
+    "strongest_other_after": 320.652,
+    "left": []
+   }
+  },
+  {
+   "tic": 110795273,
+   "tois": [
+    {
+     "toi": 7504.01,
+     "period": 9.4715404,
+     "depth_ppm": 1186.7670333
+    },
+    {
+     "toi": 7504.02,
+     "period": 4.4443069,
+     "depth_ppm": 686.1966722
+    }
+   ],
+   "sectors": [
+    7,
+    34,
+    61
+   ],
+   "points": 13795,
+   "white_ppm": 636.6,
+   "seconds": 7,
+   "found": [],
+   "known": [
+    {
+     "name": "TOI-7504.01",
+     "period": 9.4715404,
+     "snr": 7.91,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-7504.02",
+     "period": 4.444321,
+     "snr": 8.3,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": null,
+    "alias_peaks": 0,
+    "strongest_other_before": 18.704,
+    "strongest_other_after": 18.704,
+    "left": []
+   }
+  },
+  {
+   "tic": 303204165,
+   "tois": [
+    {
+     "toi": 4647.01,
+     "period": 8.8346147,
+     "depth_ppm": 646.0966072
+    },
+    {
+     "toi": 4647.02,
+     "period": 11.0696104,
+     "depth_ppm": 591.1055416
+    }
+   ],
+   "sectors": [
+    42,
+    43,
+    57
+   ],
+   "points": 42607,
+   "white_ppm": 828.5,
+   "seconds": 24,
+   "found": [
+    {
+     "period": 8.8334923,
+     "t0": 2459451.578859,
+     "depth_ppm": 689.0,
+     "snr": 16.73,
+     "snr_robust": 14.81,
+     "transits": 7,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-4647.01",
+      "ratio": "1"
+     },
+     "score_median": 0.977,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 8.833492
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-4647.01",
+     "period": 8.8335993,
+     "snr": 16.45,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-4647.02",
+     "period": 11.0704513,
+     "snr": 9.03,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 7,
+    "strongest_other_before": 11.909,
+    "strongest_other_after": 9.549,
+    "left": [
+     {
+      "period": 14.609277,
+      "sde": 3.04,
+      "is": "unexplained",
+      "snr": 6.17,
+      "network": {
+       "true_period": "P/2",
+       "p": 0.364,
+       "period": 7.304639
+      },
+      "snr_left": 8.17
+     },
+     {
+      "period": 14.125593,
+      "sde": 3.01,
+      "is": "unexplained",
+      "snr": 7.83,
+      "network": {
+       "true_period": "P",
+       "p": 0.485,
+       "period": 14.125045
+      },
+      "snr_left": 8.63
+     }
+    ]
+   }
+  },
+  {
+   "tic": 120183168,
+   "tois": [
+    {
+     "toi": 4499.01,
+     "period": 3.4902115,
+     "depth_ppm": 366
+    },
+    {
+     "toi": 4499.02,
+     "period": 5.5387718,
+     "depth_ppm": 439
+    }
+   ],
+   "sectors": [
+    14,
+    26,
+    40
+   ],
+   "points": 6243,
+   "white_ppm": 340.3,
+   "seconds": 4,
+   "found": [],
+   "known": [
+    {
+     "name": "TOI-4499 b",
+     "period": 3.4902115,
+     "snr": 9.47,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-4499.02",
+     "period": 5.5388959,
+     "snr": 9.59,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": null,
+    "alias_peaks": 0,
+    "strongest_other_before": 9.786,
+    "strongest_other_after": 9.786,
+    "left": [
+     {
+      "period": 1.745121,
+      "sde": 7.2,
+      "is": "unexplained",
+      "snr": 7.41,
+      "network": {
+       "true_period": "2P",
+       "p": 0.991,
+       "period": 3.490242
+      },
+      "snr_left": 8.36
+     },
+     {
+      "period": 5.538753,
+      "sde": 6.5,
+      "is": "unexplained",
+      "snr": 9.46,
+      "network": {
+       "true_period": "P",
+       "p": 0.999,
+       "period": 5.538753
+      },
+      "snr_left": 9.79
+     },
+     {
+      "period": 3.490117,
+      "sde": 5.63,
+      "is": "unexplained",
+      "snr": 9.44,
+      "network": {
+       "true_period": "P",
+       "p": 0.998,
+       "period": 3.490211
+      },
+      "snr_left": 9.74
+     },
+     {
+      "period": 6.980438,
+      "sde": 4.31,
+      "is": "unexplained",
+      "snr": 6.97,
+      "network": {
+       "true_period": "P/2",
+       "p": 0.999,
+       "period": 3.490219
+      },
+      "snr_left": 8.28
+     },
+     {
+      "period": 5.253018,
+      "sde": 4.09,
+      "is": "unexplained",
+      "snr": 5.71,
+      "network": {
+       "true_period": "2P",
+       "p": 0.958,
+       "period": 10.506035
+      },
+      "snr_left": 7.7
+     },
+     {
+      "period": 1.846322,
+      "sde": 3.72,
+      "is": "unexplained",
+      "snr": 6.3,
+      "network": {
+       "true_period": "3P",
+       "p": 0.997,
+       "period": 5.539111
+      },
+      "snr_left": 7.39
+     },
+     {
+      "period": 12.216677,
+      "sde": 3.26,
+      "is": "unexplained",
+      "snr": 6.38,
+      "network": {
+       "true_period": "P",
+       "p": 0.661,
+       "period": 12.216677
+      },
+      "snr_left": 7.55
+     },
+     {
+      "period": 10.506073,
+      "sde": 3.13,
+      "is": "unexplained",
+      "snr": 6.38,
+      "network": {
+       "true_period": "P",
+       "p": 0.698,
+       "period": 10.506073
+      },
+      "snr_left": 8.67
+     }
+    ]
+   }
+  },
+  {
+   "tic": 394672497,
+   "tois": [
+    {
+     "toi": 3485.01,
+     "period": 11.8413467,
+     "depth_ppm": 770
+    },
+    {
+     "toi": 3485.02,
+     "period": 6.0379203,
+     "depth_ppm": 469
+    }
+   ],
+   "sectors": [
+    11,
+    12,
+    38
+   ],
+   "points": 5760,
+   "white_ppm": 259.5,
+   "seconds": 18,
+   "found": [
+    {
+     "period": 11.8415447,
+     "t0": 2458601.181093,
+     "depth_ppm": 947.8,
+     "snr": 18.53,
+     "snr_robust": 16.16,
+     "transits": 5,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-3485.01",
+      "ratio": "1"
+     },
+     "score_median": 1,
+     "scores_under_half": 1,
+     "alias_network": {
+      "true_period": "P",
+      "p": 0.997,
+      "period": 11.841545
+     }
+    },
+    {
+     "period": 6.0380515,
+     "t0": 2458602.472474,
+     "depth_ppm": 409.0,
+     "snr": 11.12,
+     "snr_robust": 9.87,
+     "transits": 12,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-3485.02",
+      "ratio": "1"
+     },
+     "score_median": 0.645,
+     "scores_under_half": 5,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 6.038051
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-3485.01",
+     "period": 11.8413467,
+     "snr": 18.52,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-3485.02",
+     "period": 6.0379203,
+     "snr": 11.15,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 12,
+    "strongest_other_before": 14.609,
+    "strongest_other_after": 6.342,
+    "left": []
+   }
+  },
+  {
+   "tic": 367630162,
+   "tois": [
+    {
+     "toi": 2104.01,
+     "period": 3.2723118,
+     "depth_ppm": 464
+    },
+    {
+     "toi": 2104.02,
+     "period": 5.904369,
+     "depth_ppm": 351
+    },
+    {
+     "toi": 2104.04,
+     "period": 1.9803146,
+     "depth_ppm": 306
+    },
+    {
+     "toi": 2104.05,
+     "period": 9.56111,
+     "depth_ppm": 381.556764
+    }
+   ],
+   "sectors": [
+    14,
+    19,
+    20
+   ],
+   "points": 52325,
+   "white_ppm": 1035.6,
+   "seconds": 27,
+   "found": [
+    {
+     "period": 15.1793832,
+     "t0": 2458696.365961,
+     "depth_ppm": 729.5,
+     "snr": 10.57,
+     "snr_robust": 7.25,
+     "transits": 5,
+     "verdict": "single event",
+     "flags": [
+      "single event: one transit carries 57% of the SNR\u00b2"
+     ],
+     "known": {
+      "name": "TOI-2104.03",
+      "ratio": "1"
+     },
+     "score_median": 0.983,
+     "scores_under_half": 1,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 15.179383
+     }
+    },
+    {
+     "period": 3.2720606,
+     "t0": 2458683.655462,
+     "depth_ppm": 359.1,
+     "snr": 9.18,
+     "snr_robust": 8.4,
+     "transits": 22,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-2104.01",
+      "ratio": "1"
+     },
+     "score_median": 0.248,
+     "scores_under_half": 14,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 3.272061
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-2104 b",
+     "period": 5.9039332,
+     "snr": 6.2,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-2104.01",
+     "period": 3.2721199,
+     "snr": 9.22,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-2104.03",
+     "period": 15.1780479,
+     "snr": 10.16,
+     "verdict": "single event"
+    },
+    {
+     "name": "TOI-2104.04",
+     "period": 1.9803146,
+     "snr": 6.17,
+     "verdict": "planet candidate"
+    },
+    {
+     "name": "TOI-2104.05",
+     "period": 9.56111,
+     "snr": 5.74,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 1,
+    "strongest_other_before": 8.875,
+    "strongest_other_after": 7.116,
+    "left": [
+     {
+      "period": 1.980321,
+      "sde": 6.05,
+      "is": "unexplained",
+      "snr": 6.54,
+      "network": {
+       "true_period": "P",
+       "p": 0.998,
+       "period": 1.980321
+      },
+      "snr_left": 7.32
+     }
+    ]
+   }
+  },
+  {
+   "tic": 264626874,
+   "tois": [
+    {
+     "toi": 7928.01,
+     "period": 6.2599786,
+     "depth_ppm": 2342.4006376
+    }
+   ],
+   "sectors": [
+    32,
+    98
+   ],
+   "points": 27471,
+   "white_ppm": 500.5,
+   "seconds": 13,
+   "found": [
+    {
+     "period": 43.1888463,
+     "t0": 2459177.708897,
+     "depth_ppm": 112559.9,
+     "snr": 981.44,
+     "snr_robust": 565.2,
+     "transits": 3,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 55% of the SNR\u00b2",
+      "inconsistent depths: \u03c7\u00b2/dof 281253.0",
+      "odd/even depths differ by 445.1\u03c3 (190823 and 80712 ppm): an eclipsing binary at 86.3777 d?"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 43.188846
+     }
+    },
+    {
+     "period": 29.111145,
+     "t0": 2459201.308967,
+     "depth_ppm": 131596.2,
+     "snr": 870.2,
+     "snr_robust": 48.19,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 100% of the SNR\u00b2",
+      "one transit deviates (epoch 62, 567.1\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 801.4\u03c3 (10539 and 252901 ppm): an eclipsing binary at 58.2223 d?",
+      "secondary eclipse at phase 0.989, 24746 ppm (SNR 162.4): the planet's dayside, or an eclipsing binary"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P/2",
+      "p": 1,
+      "period": 14.555572
+     }
+    },
+    {
+     "period": 28.3943367,
+     "t0": 2459174.769559,
+     "depth_ppm": 73430.5,
+     "snr": 634.26,
+     "snr_robust": 250.97,
+     "transits": 3,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 81% of the SNR\u00b2",
+      "inconsistent depths: \u03c7\u00b2/dof 158265.4",
+      "odd/even depths differ by 435.8\u03c3 (159024 and 50233 ppm): an eclipsing binary at 56.7887 d?",
+      "secondary eclipse at phase 0.514, 21% of the transit's depth (SNR 117.2): a companion that bright is a star (eclipsing binary)"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 1,
+     "alias_network": {
+      "true_period": "P/2",
+      "p": 1,
+      "period": 14.197168
+     }
+    },
+    {
+     "period": 31.3789095,
+     "t0": 2459200.770723,
+     "depth_ppm": 34431.4,
+     "snr": 227.58,
+     "snr_robust": 143.87,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 60% of the SNR\u00b2",
+      "one transit deviates (epoch 57, 17.1\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 27.3\u03c3 (39029 and 30781 ppm): an eclipsing binary at 62.7578 d?"
+     ],
+     "known": null,
+     "score_median": 1,
+     "scores_under_half": 0,
+     "alias_network": {
+      "true_period": "P/2",
+      "p": 0.872,
+      "period": 15.689455
+     }
+    },
+    {
+     "period": 95.9174489,
+     "t0": 2459184.119472,
+     "depth_ppm": 34094.4,
+     "snr": 191.09,
+     "snr_robust": 15.29,
+     "transits": 2,
+     "verdict": "eclipsing binary?",
+     "flags": [
+      "single event: one transit carries 100% of the SNR\u00b2",
+      "one transit deviates (epoch 19, 135.5\u03c3; another planet's transit or a gap's edge?)",
+      "odd/even depths differ by 184.3\u03c3 (69963 and 3894 ppm): an eclipsing binary at 191.8349 d?"
+     ],
+     "known": null,
+     "score_median": 0.649,
+     "scores_under_half": 1,
+     "alias_network": {
+      "true_period": "P",
+      "p": 0.593,
+      "period": 95.917449
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7928.01",
+     "period": 6.2599786,
+     "snr": 54.93,
+     "verdict": "eclipsing binary?"
+    }
+   ],
+   "periodogram": {
+    "method": "comb",
+    "alias_peaks": 43,
+    "strongest_other_before": 1198.049,
+    "strongest_other_after": 1042.282,
+    "left": []
+   }
+  },
+  {
+   "tic": 346792281,
+   "tois": [
+    {
+     "toi": 7927.01,
+     "period": 1.7154769,
+     "depth_ppm": 339.7294407
+    }
+   ],
+   "sectors": [
+    12,
+    13,
+    27
+   ],
+   "points": 5291,
+   "white_ppm": 341,
+   "seconds": 4,
+   "found": [
+    {
+     "period": 1.7154857,
+     "t0": 2458629.795999,
+     "depth_ppm": 288.0,
+     "snr": 8.04,
+     "snr_robust": 7.26,
+     "transits": 36,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-7927.01",
+      "ratio": "1"
+     },
+     "score_median": 0.156,
+     "scores_under_half": 32,
+     "alias_network": {
+      "true_period": "P",
+      "p": 0.999,
+      "period": 1.715486
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7927.01",
+     "period": 1.7155291,
+     "snr": 8.16,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 0,
+    "strongest_other_before": 7.22,
+    "strongest_other_after": 7.007,
+    "left": []
+   }
+  },
+  {
+   "tic": 225040372,
+   "tois": [
+    {
+     "toi": 7926.01,
+     "period": 7.5760123,
+     "depth_ppm": 1195.7932493
+    }
+   ],
+   "sectors": [
+    12,
+    39,
+    66
+   ],
+   "points": 26955,
+   "white_ppm": 913.3,
+   "seconds": 14,
+   "found": [],
+   "known": [
+    {
+     "name": "TOI-7926.01",
+     "period": 7.5760123,
+     "snr": 10.75,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": null,
+    "alias_peaks": 0,
+    "strongest_other_before": 15.72,
+    "strongest_other_after": 15.72,
+    "left": [
+     {
+      "period": 7.15948,
+      "sde": 6.01,
+      "is": "unexplained",
+      "snr": 6.89,
+      "network": {
+       "true_period": "P",
+       "p": 0.974,
+       "period": 7.1594
+      },
+      "snr_left": 13.1
+     }
+    ]
+   }
+  },
+  {
+   "tic": 410399327,
+   "tois": [
+    {
+     "toi": 7925.01,
+     "period": 2.607096,
+     "depth_ppm": 392.7482631
+    }
+   ],
+   "sectors": [
+    13,
+    27,
+    66
+   ],
+   "points": 29860,
+   "white_ppm": 1055.5,
+   "seconds": 22,
+   "found": [
+    {
+     "period": 2.6071041,
+     "t0": 2458654.977734,
+     "depth_ppm": 475.8,
+     "snr": 11.71,
+     "snr_robust": 11.08,
+     "transits": 24,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-7925.01",
+      "ratio": "1"
+     },
+     "score_median": 0.153,
+     "scores_under_half": 16,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 2.607104
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7925.01",
+     "period": 2.607096,
+     "snr": 11.62,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 0,
+    "strongest_other_before": 8.333,
+    "strongest_other_after": 6.926,
+    "left": []
+   }
+  },
+  {
+   "tic": 347030355,
+   "tois": [
+    {
+     "toi": 7923.01,
+     "period": 3.1117561,
+     "depth_ppm": 306.9991219
+    }
+   ],
+   "sectors": [
+    12,
+    39,
+    66
+   ],
+   "points": 28099,
+   "white_ppm": 708.2,
+   "seconds": 11,
+   "found": [
+    {
+     "period": 3.1117132,
+     "t0": 2458630.070274,
+     "depth_ppm": 328.7,
+     "snr": 11.8,
+     "snr_robust": 11.34,
+     "transits": 22,
+     "verdict": "planet candidate",
+     "flags": [
+      "one transit deviates (epoch 476, 4.9\u03c3; another planet's transit or a gap's edge?)"
+     ],
+     "known": {
+      "name": "TOI-7923.01",
+      "ratio": "1"
+     },
+     "score_median": 0.525,
+     "scores_under_half": 11,
+     "alias_network": {
+      "true_period": "P",
+      "p": 0.999,
+      "period": 3.111713
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7923.01",
+     "period": 3.111711,
+     "snr": 11.8,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 3,
+    "strongest_other_before": 9.517,
+    "strongest_other_after": 9.185,
+    "left": []
+   }
+  },
+  {
+   "tic": 288769849,
+   "tois": [
+    {
+     "toi": 7922.01,
+     "period": 1.2294447,
+     "depth_ppm": 498.0919894
+    }
+   ],
+   "sectors": [
+    39,
+    65,
+    66
+   ],
+   "points": 23489,
+   "white_ppm": 843.3,
+   "seconds": 24,
+   "found": [
+    {
+     "period": 1.2294467,
+     "t0": 2459362.837612,
+     "depth_ppm": 431.6,
+     "snr": 14.11,
+     "snr_robust": 13.65,
+     "transits": 60,
+     "verdict": "planet candidate",
+     "flags": [],
+     "known": {
+      "name": "TOI-7922.01",
+      "ratio": "1"
+     },
+     "score_median": 0.216,
+     "scores_under_half": 43,
+     "alias_network": {
+      "true_period": "P",
+      "p": 1,
+      "period": 1.229447
+     }
+    }
+   ],
+   "known": [
+    {
+     "name": "TOI-7922.01",
+     "period": 1.2294447,
+     "snr": 14.18,
+     "verdict": "planet candidate"
+    }
+   ],
+   "periodogram": {
+    "method": "residual",
+    "alias_peaks": 3,
+    "strongest_other_before": 11.34,
+    "strongest_other_after": 8.233,
+    "left": [
+     {
+      "period": 9.214516,
+      "sde": 6.38,
+      "is": "unexplained",
+      "snr": 7.45,
+      "network": {
+       "true_period": "P",
+       "p": 0.994,
+       "period": 9.214516
+      },
+      "snr_left": 7.59
+     }
+    ]
+   }
+  }
+ ]
+}

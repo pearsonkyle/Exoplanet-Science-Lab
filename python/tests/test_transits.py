@@ -101,3 +101,39 @@ def test_lookup_falls_back_to_the_encyclopaedia():
     assert abs(s.session.planets[0].parameters.rprs - 0.087514) < 2e-5
     assert esl.lookup("WASP-12 b", catalog=str(PUBLIC / "catalog")).catalogue == "nasa"
     assert esl.lookup("Nowhere-9 b", catalog=str(PUBLIC / "catalog")) is None
+
+
+def test_the_networks_score_every_transit_and_the_aliases_leave_the_periodogram():
+    t, f = _light_curve(5, [(4.31, 1.9, 1500e-6, 0.11)])
+    plain, r = esl.transit_search(t, f, max_planets=2), esl.transit_search(t, f, max_planets=2, network=True)
+    assert len(r.found) == 1 and abs(r.found[0].period - plain.found[0].period) < 1e-6 and r.found[0].verdict == plain.found[0].verdict
+    assert plain.found[0].ml is None
+    ml = r.found[0].ml
+    assert ml["model"] and len(ml["transits"]) == r.found[0].transits and ml["median"] > 0.8 and all(0 <= q["score"] <= 1 for q in ml["transits"])
+    sp = np.asarray(r.spectrum["snr"]), np.asarray(r.spectrum["snr_clean"])
+    away = np.abs(np.asarray(r.spectrum["periods"]) / r.found[0].period - 1) > 0.02
+    assert r.spectrum["clean_method"] == "residual" and len(r.spectrum["aliases"]) >= 3
+    assert sp[0][away].max() > 15 and sp[1][away].max() < 7.1 and sp[1].max() == sp[0].max()
+    assert any(q["is"] == "signal" for q in r.spectrum["peaks"]) and any(q["is"] == "alias" for q in r.spectrum["peaks"])
+    # a third of the period: the event network sees a transit at about one epoch in three
+    v = esl.characterize_transit((t, f), period=4.31 / 3, t0=2459001.9, network=True)
+    frac = np.mean([q["score"] > 0.5 for q in v.ml["transits"]])
+    assert 0.2 < frac < 0.5, frac
+
+
+def test_a_classifier_is_trained_validated_saved_and_used_by_the_search(tmp_path):
+    c = esl.train_classifier(steps=250, validate=2000)
+    v = c.validation
+    by = {b["label"]: b for b in v["bins"]}
+    assert c.parameters == 21034 and c.examples == 250 * 64 and v["examples"] == 2000 and v["false_alarms"] <= 0.015
+    assert by["2–3"]["recall"] < 0.4 and by["16–24"]["recall"] > 0.9 and by["16–24"]["lo"] <= by["16–24"]["recall"] <= by["16–24"]["hi"]
+    assert "depth × √" in v["snr_note"] and c.validation_csv.splitlines()[3].startswith("snr_from,snr_to") and "SNR" in c.table()
+    path = c.save(tmp_path / "mine.eslm")
+    t, f = _light_curve(5, [(4.31, 1.9, 1500e-6, 0.11)])
+    for net in (path, c):
+        r = esl.transit_search(t, f, max_planets=1, network=net)
+        assert len(r.found) == 1 and "trained" in r.found[0].ml["model"] and r.found[0].ml["median"] > 0.8
+    with pytest.raises(ValueError):
+        esl.train_classifier("kepler")
+    with pytest.raises(Exception):
+        esl.transit_search(t, f, network=str(tmp_path / "nothing.eslm"))

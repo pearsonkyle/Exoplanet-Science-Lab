@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional, Sequence, Union
@@ -22,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 import numpy as np
 from pydantic import Field
 
-from .functions import _site_json, core, site_location
+from .functions import _site_bytes, _site_json, core, site_location
 from .models import Model
 
 MAST_INVOKE = "https://mast.stsci.edu/api/v0/invoke"
@@ -56,11 +57,24 @@ def known_transits(name: Optional[str] = None, *, tic: Optional[Union[int, str]]
 
 # ---- TESS light curves from MAST -------------------------------------------------------------------------------------
 
+def _read(req: urllib.request.Request, timeout: float, tries: int = 3) -> bytes:
+    """The bytes of a request to MAST; a stalled connection is tried again (each try gets a third of `timeout`)."""
+    last: Optional[Exception] = None
+    for _ in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=max(20.0, timeout / tries)) as r:  # noqa: S310 - MAST only
+                return r.read()
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as err:
+            if isinstance(err, urllib.error.HTTPError):
+                raise
+            last = err
+    raise TimeoutError(f"MAST did not answer in {tries} tries ({last})")
+
+
 def _mast(request: Dict[str, Any], timeout: float) -> List[Dict[str, Any]]:
     body = urllib.parse.urlencode({"request": json.dumps(request)}).encode()
     req = urllib.request.Request(MAST_INVOKE, data=body, headers={**_UA, "Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - MAST's portal API
-        j = json.loads(r.read().decode("utf-8"))
+    j = json.loads(_read(req, timeout).decode("utf-8"))
     if j.get("status") != "COMPLETE":
         raise RuntimeError(f"MAST: {j.get('status')} {j.get('msg', '')}")
     return j.get("data") or []
@@ -98,10 +112,11 @@ class TessLightCurves(Model):
 
 
 def tess_light_curves(name: Optional[str] = None, *, tic: Optional[Union[int, str]] = None, sectors: Optional[Sequence[int]] = None, timeout: float = 300,
-                      progress: bool = False) -> TessLightCurves:
+                      progress: bool = False, max_sectors: Optional[int] = None) -> TessLightCurves:
     """A star's TESS light curves from MAST: one per sector (SPOC 2 min, else SPOC 20 s, else TESS-SPOC, else QLP),
     lightkurve's default quality mask, PDCSAP flux. By TIC id, or by ``name`` (a host, planet or TOI in the site's
-    catalogue, which also gives the star's known planets and TOIs). Network: about 2 MB a sector."""
+    catalogue, which also gives the star's known planets and TOIs). ``sectors``: only these; ``max_sectors``: at most
+    this many, the earliest. Network: about 2 MB a sector."""
     known = known_transits(name, tic=tic) if (name or tic is not None) else None
     tic_id = str(tic).replace("TIC", "").strip() if tic is not None else (known.tic if known else None)
     if not tic_id:
@@ -114,12 +129,13 @@ def tess_light_curves(name: Optional[str] = None, *, tic: Optional[Union[int, st
     picks = core.invoke("searchapi.pickLightCurves", products, {"sectors": list(sectors) if sectors else None})
     if not picks:
         raise RuntimeError(f"no TESS light curve of TIC {tic_id}" + (f" in sectors {list(sectors)}" if sectors else ""))
+    if max_sectors:
+        picks = picks[: int(max_sectors)]
     parts = []
     for p in picks:
         if progress:
             print(f"  sector {p['sector']} ({p['author']}, {p['cadence']} s): {p['name']}")
-        with urllib.request.urlopen(urllib.request.Request(p["url"], headers=_UA), timeout=timeout) as r:  # noqa: S310 - MAST's download
-            raw = r.read()
+        raw = _read(urllib.request.Request(p["url"], headers=_UA), timeout)
         parts.append(core.invoke_async("searchapi.tessPartFromFits", base64.b64encode(raw).decode("ascii"), p["name"]))
     return TessLightCurves(tic=tic_id, target=(known.host if known else None) or f"TIC {tic_id}", parts=parts, files=picks, known=known)
 
@@ -149,6 +165,7 @@ class TransitSignal(Model):
     reasons: List[str] = Field(default_factory=list)
     flags: List[str] = Field(default_factory=list)
     alias: str = "none"
+    ml: Optional[Dict[str, Any]] = None  # with network=True: the event network's score of every transit, their median, how many under 0.5
     alternatives: List[Dict[str, Any]] = Field(default_factory=list)
     known: Optional[Dict[str, Any]] = None
     per_transit: List[Dict[str, Any]] = Field(default_factory=list, repr=False)
@@ -174,7 +191,7 @@ class TransitSearch(Model):
     mode: Optional[str] = None
     trial_periods: int = 0
     seconds: float = 0
-    spectrum: Optional[Dict[str, List[float]]] = Field(None, repr=False)
+    spectrum: Optional[Dict[str, Any]] = Field(None, repr=False)
     folds: Optional[List[Dict[str, Any]]] = Field(None, repr=False)
     options: Dict[str, Any] = Field(default_factory=dict, repr=False)
 
@@ -215,6 +232,86 @@ class TransitVetting(TransitSignal):
     fold: Optional[Dict[str, Any]] = Field(None, repr=False)
 
 
+def _classifier(network: Any, site: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """The networks for the core, as base64: the site's (``ml/alias.eslm``, ``ml/event.eslm``) with ``network=True``;
+    with a path to an .eslm file, the bytes of one, or a :class:`ClassifierTraining`, that event model in place of the
+    site's. None unless ``network``."""
+    if network is None or network is False:
+        return None
+    root = site if site is not None else site_location()
+    nets = {k: base64.b64encode(_site_bytes(root, f"ml/{k}.eslm")).decode("ascii") for k in ("alias", "event")}
+    if network is True:
+        return nets
+    if isinstance(network, ClassifierTraining):
+        nets["event"] = network.model
+    elif isinstance(network, (bytes, bytearray)):
+        nets["event"] = base64.b64encode(bytes(network)).decode("ascii")
+    else:
+        with open(network, "rb") as fh:
+            nets["event"] = base64.b64encode(fh.read()).decode("ascii")
+    return nets
+
+
+class ClassifierTraining(Model):
+    """A trained event network and its validation (``esl.train_classifier``). ``validation['bins']``: per range of the
+    SNR of one transit, ``n`` transits, the fraction ``recall`` recovered at 1% false alarms and its 95% interval
+    (``lo``, ``hi``); ``validation['snr_note']`` says how that SNR is calculated."""
+    model: str = Field(repr=False)             # the .eslm file, base64
+    meta: Dict[str, Any] = Field(repr=False)
+    validation: Dict[str, Any] = Field(repr=False)
+    validation_csv: str = Field(repr=False)
+    parameters: int
+    steps: int
+    examples: int
+    loss: float
+    seconds: float
+
+    def save(self, path: Any) -> str:
+        """Write the model file (.eslm): usable as ``network=path`` in the search, and by the site and the MCP tools."""
+        with open(path, "wb") as fh:
+            fh.write(base64.b64decode(self.model))
+        return str(path)
+
+    def table(self) -> str:
+        v = self.validation
+        rows = [f"SNR {b['label']:>6}: {100 * b['recall']:5.1f}% recovered ({100 * b['lo']:.0f} to {100 * b['hi']:.0f}%, {b['n']} transits)" for b in v["bins"] if b["n"]]
+        return f"{v['examples']} examples from {v['on']}; threshold {v['threshold']:.3f} ({100 * v['false_alarms']:.1f}% false alarms)\n" + "\n".join(rows)
+
+    def plot(self, path: Optional[Any] = None):
+        """Recovery at 1% false alarms against the SNR of one transit, with 95% intervals."""
+        import matplotlib.pyplot as plt
+        b = [q for q in self.validation["bins"] if q["n"]]
+        x, y = [q["snr"] for q in b], [100 * q["recall"] for q in b]
+        fig, ax = plt.subplots(figsize=(9, 4.5))
+        ax.fill_between(x, [100 * q["lo"] for q in b], [100 * q["hi"] for q in b], color="#0b6fb8", alpha=0.2, lw=0, label="95% interval")
+        ax.plot(x, y, "o-", color="#0b6fb8", ms=4, label="recovered at 1% false alarms")
+        ax.set_xscale("log"); ax.set_ylim(0, 105); ax.set_xlabel("SNR of one transit"); ax.set_ylabel("Transits recovered (%)")
+        ax.set_title(f"Transit classifier trained on {self.validation['trained_on']}: validation on {self.validation['on']}", fontsize=9, loc="left")
+        ax.legend(frameon=False, fontsize=8, loc="lower right")
+        fig.tight_layout()
+        if path:
+            fig.savefig(path, dpi=200, facecolor="white")
+        return fig
+
+
+def train_classifier(light_curves: str = "simulated", *, steps: int = 600, batch: int = 64, validate: int = 4000, seed: int = 1,
+                     site: Optional[str] = None) -> ClassifierTraining:
+    """Train the event network (the transit / no transit classifier the search uses with ``network``) and validate it:
+    the same code as the site's Classifier page and the MCP tool ``classifier_train``. ``light_curves``: "simulated"
+    noise, or "tess" (the site's 24 real light curves: 18 to train on, 6 other stars for the validation). Transits are
+    injected, cut by gaps and rebinned; after ``steps`` batches of ``batch`` the network is scored on ``validate`` new
+    examples from light curves it never saw. Simulated noise makes about a thousand examples a second, TESS about a
+    hundred. SNR in the validation is that of one transit: depth × √(points in transit with data) ÷ (σ × β)."""
+    if light_curves not in ("simulated", "tess"):
+        raise ValueError('light_curves is "simulated" or "tess"')
+    carriers = None
+    if light_curves == "tess":
+        root = site if site is not None else site_location()
+        carriers = {"index": _site_json(root, "ml/carriers.json", 60), "bin": base64.b64encode(_site_bytes(root, "ml/carriers.bin")).decode("ascii")}
+    r = core.invoke_async("vettrain.trainEventModelJson", {"carriers": carriers, "steps": steps, "batch": batch, "validate": validate, "seed": seed})
+    return ClassifierTraining(**r)
+
+
 def _lc_arg(lc: Any, flux: Any = None):
     """A light curve as the core takes it: a TessLightCurves (its sectors), or (t, flux[, err]) arrays."""
     if isinstance(lc, TessLightCurves):
@@ -228,7 +325,8 @@ def _lc_arg(lc: Any, flux: Any = None):
 
 
 def transit_search(lc: Any, flux: Any = None, *, pmin: float = 0.5, pmax: Optional[float] = None, rho: Optional[float] = None, max_planets: int = 5,
-                   snr_min: float = 7.1, known: Union[bool, Sequence[Dict[str, Any]]] = True, flat: bool = False, window: Optional[float] = None) -> TransitSearch:
+                   snr_min: float = 7.1, known: Union[bool, Sequence[Dict[str, Any]]] = True, flat: bool = False, window: Optional[float] = None,
+                   network: Any = False) -> TransitSearch:
     """Search a light curve for transiting planets and vet every signal found.
 
     ``lc``: a :class:`TessLightCurves` (each sector prepared on its own), or times (days; BJD_TDB for TESS) with
@@ -236,7 +334,12 @@ def transit_search(lc: Any, flux: Any = None, *, pmin: float = 0.5, pmax: Option
     found is measured again with its transits masked from the trend. Each signal gets the odd/even test (odd and even
     transits fitted apart: depths and mid-times), a secondary eclipse at any phase, its robust SNR and a verdict.
     ``known``: True takes the star's planets and TOIs from a TessLightCurves; or a list of {name, period, t0,
-    duration_hours} to refit and match. ``rho`` (solar) defaults to the catalogue's."""
+    duration_hours} to refit and match. ``rho`` (solar) defaults to the catalogue's. ``network``: two small neural
+    networks join in (the site's ``ml/*.eslm``): one checks each period against its aliases after the rules have, the
+    other scores every transit of a signal between 0 and 1 (``signal.ml``); the verdicts stay with the rules.
+    ``network`` may also be your own event model: a path to an .eslm file or an ``esl.train_classifier`` result.
+    ``spectrum`` holds the periodogram (``periods``, ``snr``), the same without the aliases of the signals found
+    (``snr_clean``, ``aliases``) and its strongest peaks named (``peaks``)."""
     arg, tess = _lc_arg(lc, flux)
     ks: List[Dict[str, Any]] = []
     if known is True and tess is not None and tess.known:
@@ -246,17 +349,17 @@ def transit_search(lc: Any, flux: Any = None, *, pmin: float = 0.5, pmax: Option
     if rho is None and tess is not None and tess.known and tess.known.rho:
         rho = tess.known.rho
     r = core.invoke("searchapi.searchLightCurve", arg, {"pmin": pmin, "pmax": pmax, "rho": rho, "max_planets": max_planets, "snr_min": snr_min, "known": ks,
-                                                       "flatten": False if flat else None, "window": window})
+                                                       "flatten": False if flat else None, "window": window, "classifier": _classifier(network)})
     return TransitSearch(target=tess.target if tess else None, found=[TransitSignal(**s) for s in r["found"]], known=r["known"], noise=r["noise"], points=r["points"],
                          span_days=r["span_days"], mode=r["mode"], trial_periods=r["trial_periods"], seconds=r["ms"] / 1000, spectrum=r["spectrum"], folds=r["folds"], options=r["options"])
 
 
 def characterize_transit(lc: Any, flux: Any = None, *, period: Optional[float] = None, t0: Optional[float] = None, duration_hours: Optional[float] = None,
-                         signal: Optional[str] = None, rho: Optional[float] = None, flat: bool = False, refine: bool = True) -> TransitVetting:
+                         signal: Optional[str] = None, rho: Optional[float] = None, flat: bool = False, refine: bool = True, network: Any = False) -> TransitVetting:
     """Vet one transit signal at its ephemeris: refined from there, its depth and SNR, each transit, the odd/even test
     (depths and mid-times of odd and even transits, in σ), a secondary eclipse, and the verdict. Give ``period`` and
     ``t0`` (BJD_TDB for TESS), or ``signal``: the name of one of a TessLightCurves' known planets or TOIs. The star's
-    other known planets and TOIs are masked."""
+    other known planets and TOIs are masked. ``network``: every transit also gets the event network's score (``ml``)."""
     arg, tess = _lc_arg(lc, flux)
     name = signal
     if period is None or t0 is None:
@@ -271,7 +374,7 @@ def characterize_transit(lc: Any, flux: Any = None, *, period: Optional[float] =
         rho = tess.known.rho
     # the star's other known planets and TOIs are masked (their transits would be read as this one's secondary eclipse)
     others = [k for k in (tess.known.known if tess is not None and tess.known else []) if abs(k["period"] / period - 1) > 2e-3]
-    r = core.invoke("searchapi.characterizeSignal", arg, {"period": period, "t0": t0, "duration_hours": duration_hours}, {"rho": rho, "flatten": False if flat else None, "refine": refine, "others": others})
+    r = core.invoke("searchapi.characterizeSignal", arg, {"period": period, "t0": t0, "duration_hours": duration_hours}, {"rho": rho, "flatten": False if flat else None, "refine": refine, "others": others, "classifier": _classifier(network)})
     if not r["signal"]:
         raise ValueError("no transit of the signal falls in the light curve")
     return TransitVetting(**r["signal"], fold=r["fold"], name=name)

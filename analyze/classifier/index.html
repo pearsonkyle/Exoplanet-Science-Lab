@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classifier · Exoplanet Science Lab</title>
+<meta name="description" content="Train a neural network to recognise transits, in the browser: transits are injected into light curves, the network learns from them on several workers, and the trained model is saved for the transit search. Nothing is uploaded.">
+<meta name="esl-root" content="../../">
+<!-- the site theme before first paint (src/site/theme.js) -->
+<script>try{var t=localStorage.getItem('esl.theme');if(t&&t!=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../../src/site/site.css">
+<link rel="stylesheet" href="../../src/photometry/photometry.css">
+</head>
+<body class="page photpage">
+<header id="sitebar" data-active="analyze"></header>
+<nav id="subnav" class="subnav" data-active="classifier"></nav>
+<main id="classifier">
+  <div class="phead">
+    <div>
+      <h1>Classifier</h1>
+      <p class="lead">A neural network that tells a transit from noise, trained here in your browser. Transits are injected into light curves (real TESS ones, or simulated noise), cut by gaps and rebinned to other cadences; the network learns from them on several workers at once. The trained model can be saved and used by the transit search. Nothing is uploaded.</p>
+    </div>
+  </div>
+  <div id="app"></div>
+  <noscript><p class="note">This page needs JavaScript.</p></noscript>
+</main>
+<script type="module" src="../../src/site/nav.js"></script>
+<script type="module" src="../../src/site/subnav.js"></script>
+<script type="module" src="../../src/classifier/main.js"></script>
+</body>
+</html>

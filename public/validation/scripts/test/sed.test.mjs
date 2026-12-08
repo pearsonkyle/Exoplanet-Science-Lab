@@ -21,7 +21,7 @@ const gb = readFileSync(new URL('../public/stellar/phoenix.esls', import.meta.ur
 {
   const rows = Object.entries(PASSBANDS).map(([name, b]) => { const r = ref.pivots[b.id], f = E.magnitudeToFlux(name, 0); return { name, dp: f.pivot / r.pivot - 1, zp: b.system === 'AB' ? b.zp === 3631 : Math.abs(b.zp / r.zp_vega - 1) < 1e-4, n: b.wl.length }; });
   const worst = rows.reduce((a, b) => (Math.abs(b.dp) > Math.abs(a.dp) ? b : a)), f0 = E.magnitudeToFlux('Johnson V', 0);
-  check('passbands: pivot wavelengths and zero points as the filter service states them', rows.length === 31 && rows.every((r) => Math.abs(r.dp) < 0.004 && r.zp && r.n <= 91) && Math.abs(f0.flam / 3.63e-8 - 1) < 0.03,
+  check('passbands: pivot wavelengths and zero points as the filter service states them', rows.length === 39 && rows.every((r) => Math.abs(r.dp) < 0.004 && r.zp && r.n <= 91) && Math.abs(f0.flam / 3.63e-8 - 1) < 0.03,
     `${rows.length} bands, each on at most 90 points: pivots within ${(100 * Math.abs(worst.dp)).toFixed(2)}% of the service's (worst: ${worst.name}; tolerance 0.4%); Vega zero points as given, 3631 Jy for the AB surveys. Magnitude 0 in Johnson V is ${f0.flam.toExponential(3)} W m⁻² µm⁻¹ (3.63e-8 in the usual tables; tolerance 3%)`);
 }
 {

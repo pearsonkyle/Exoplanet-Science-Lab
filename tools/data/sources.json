@@ -123,6 +123,18 @@
       "used_by": "tools/stellar/build_xp_sampling.mjs -> public/stellar/xp_dr3_sampling.json"
     },
     {
+      "id": "ml-tess-lc",
+      "path": "data-src/ml/lc",
+      "match": "*",
+      "pack": "tar",
+      "what": "TESS 2-min PDCSAP light curves of 297 hosts of transiting planets (569 sectors; per star a JSON with its planets' ephemerides, per sector BTJD float64 then flux float32): the carriers and real transits the vetting networks are trained and tested on",
+      "origin": "MAST, mission TESS, SPOC light curves (https://archive.stsci.edu/missions-and-data/tess); fetched by tools/ml/fetch_lc.mjs",
+      "licence": "public (MAST: TESS mission data carry no copyright)",
+      "redistribute": "yes",
+      "credit": "Ricker et al. 2015, JATIS 1, 014003 (TESS); Jenkins et al. 2016, SPIE 9913 (SPOC); MAST, STScI (doi:10.17909/t9-nmc8-f686)",
+      "used_by": "tools/ml/train_event.mjs, alias.mjs, experiments.mjs, build_pack.mjs -> public/ml/event.eslm, alias.eslm, carriers.bin"
+    },
+    {
       "id": "jwst-wasp39-g395h",
       "path": "test/data/jwst",
       "match": "*.fits",

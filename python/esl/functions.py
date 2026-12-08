@@ -491,6 +491,19 @@ def _site_json(root: str, path: str, timeout: float = 30) -> Any:
     return _tally_cache[key]
 
 
+def _site_bytes(root: str, path: str, timeout: float = 60) -> bytes:
+    """A binary file of the site (a local folder or a web address), read once per session."""
+    key = root + "|" + path
+    if key not in _tally_cache:
+        if root.startswith(("http://", "https://")):
+            url = (root if root.endswith("/") else root + "/") + path
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
+                _tally_cache[key] = r.read()
+        else:
+            _tally_cache[key] = (Path(root) / path).read_bytes()
+    return _tally_cache[key]
+
+
 class TransitTimes(Model):
     """What :func:`find_transit_times` found: every published time of the planet (``times``, BJD_TDB days), each
     marked ``unique`` unless a better-ranked catalogue holds the same transit from the same data."""

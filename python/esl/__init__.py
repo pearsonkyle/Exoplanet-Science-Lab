@@ -26,8 +26,8 @@ from ._version import __version__
 from .functions import (CatalogSystem, EphemerisFit, LimbDarkeningCoefficients, Periodogram, TimingPeriodogram, atmosphere, atmosphere_worlds, bands, catalog_location, core, derive, events,
                         fit_ephemeris, limb_darkening, lookup, mass_from_k, periodogram, radial_velocity, read_light_curve, read_rv, retrieve_atmosphere, search, semi_amplitude, star_bands, star_fit, gaia_xp, transit,
                         ArchiveVelocities, TransitTimes, archive_holdings, find_radial_velocities, find_transit_times, site_location, TessProduct, tess_product)
-from .transits import (KnownTransits, TessLightCurves, TransitSearch, TransitSignal, TransitVetting, characterize_transit, known_transits, tess_light_curves,
-                       transit_search)
+from .transits import (ClassifierTraining, KnownTransits, TessLightCurves, TransitSearch, TransitSignal, TransitVetting, characterize_transit, known_transits, tess_light_curves,
+                       train_classifier, transit_search)
 from .models import (FORMAT, FORMAT_VERSION, Chi2Parts, Data, Detrend, FitSettings, FreeParameter, LightCurve, LightCurveEpoch, LightCurveModel, Likelihood, LimbDarkening,
                      ModelEvaluation, ParameterSummary, Planet, PlanetParameters, Prior, Progress, Quantity, RadialVelocity, Result, RVModel, RVZeroPoint, Sampler,
                      Samples, Session, Software, Star, TimingModel, TimingPoint, Use)
@@ -37,7 +37,7 @@ __all__ = [
     "FitSettings", "FreeParameter", "Prior", "Use", "Sampler", "Result", "ParameterSummary", "Quantity", "Chi2Parts", "RVZeroPoint", "Samples", "Software",
     "ModelEvaluation", "LightCurveModel", "RVModel", "TimingModel", "Likelihood", "Progress", "FORMAT", "FORMAT_VERSION",
     "transit", "radial_velocity", "semi_amplitude", "mass_from_k", "limb_darkening", "bands", "fit_ephemeris", "periodogram", "derive", "events",
-    "read_light_curve", "read_rv", "lookup", "search", "catalog_location", "core", "atmosphere", "atmosphere_worlds", "retrieve_atmosphere", "star_fit", "star_bands", "gaia_xp", "find_radial_velocities", "archive_holdings", "find_transit_times", "tess_product", "TessProduct", "transit_search", "characterize_transit", "tess_light_curves", "known_transits",
+    "read_light_curve", "read_rv", "lookup", "search", "catalog_location", "core", "atmosphere", "atmosphere_worlds", "retrieve_atmosphere", "star_fit", "star_bands", "gaia_xp", "find_radial_velocities", "archive_holdings", "find_transit_times", "tess_product", "TessProduct", "transit_search", "train_classifier", "ClassifierTraining", "characterize_transit", "tess_light_curves", "known_transits",
     "TransitSearch", "TransitSignal", "TransitVetting", "TessLightCurves", "KnownTransits", "TransitTimes", "ArchiveVelocities", "site_location",
     "EphemerisFit", "TimingPeriodogram", "Periodogram", "LimbDarkeningCoefficients", "CatalogSystem",
     "set_runtime", "available_runtimes", "runtime_info", "CoreError", "RuntimeUnavailable",

@@ -1,0 +1,220 @@
+{
+ "built": "2026-12-08",
+ "model": "alias.eslm",
+ "stars": 93,
+ "held_out": true,
+ "A": [
+  {
+   "noise": "as observed",
+   "shown": "all",
+   "n": 555,
+   "correct": {
+    "rules": 427,
+    "network": 555,
+    "rules, then network": 555
+   }
+  },
+  {
+   "noise": "as observed",
+   "shown": "P",
+   "n": 120,
+   "correct": {
+    "rules": 120,
+    "network": 120,
+    "rules, then network": 120
+   }
+  },
+  {
+   "noise": "as observed",
+   "shown": "2P",
+   "n": 110,
+   "correct": {
+    "rules": 107,
+    "network": 110,
+    "rules, then network": 110
+   }
+  },
+  {
+   "noise": "as observed",
+   "shown": "3P",
+   "n": 85,
+   "correct": {
+    "rules": 81,
+    "network": 85,
+    "rules, then network": 85
+   }
+  },
+  {
+   "noise": "as observed",
+   "shown": "P/2",
+   "n": 120,
+   "correct": {
+    "rules": 119,
+    "network": 120,
+    "rules, then network": 120
+   }
+  },
+  {
+   "noise": "as observed",
+   "shown": "P/3",
+   "n": 120,
+   "correct": {
+    "rules": 0,
+    "network": 120,
+    "rules, then network": 120
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "all",
+   "n": 492,
+   "correct": {
+    "rules": 386,
+    "network": 491,
+    "rules, then network": 491
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "P",
+   "n": 105,
+   "correct": {
+    "rules": 105,
+    "network": 105,
+    "rules, then network": 105
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "2P",
+   "n": 100,
+   "correct": {
+    "rules": 100,
+    "network": 100,
+    "rules, then network": 100
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "3P",
+   "n": 77,
+   "correct": {
+    "rules": 77,
+    "network": 77,
+    "rules, then network": 77
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "P/2",
+   "n": 105,
+   "correct": {
+    "rules": 104,
+    "network": 104,
+    "rules, then network": 104
+   }
+  },
+  {
+   "noise": "SNR 12",
+   "shown": "P/3",
+   "n": 105,
+   "correct": {
+    "rules": 0,
+    "network": 105,
+    "rules, then network": 105
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "all",
+   "n": 555,
+   "correct": {
+    "rules": 428,
+    "network": 545,
+    "rules, then network": 548
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "P",
+   "n": 120,
+   "correct": {
+    "rules": 120,
+    "network": 120,
+    "rules, then network": 120
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "2P",
+   "n": 110,
+   "correct": {
+    "rules": 109,
+    "network": 108,
+    "rules, then network": 109
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "3P",
+   "n": 85,
+   "correct": {
+    "rules": 84,
+    "network": 83,
+    "rules, then network": 85
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "P/2",
+   "n": 120,
+   "correct": {
+    "rules": 115,
+    "network": 116,
+    "rules, then network": 118
+   }
+  },
+  {
+   "noise": "SNR 8",
+   "shown": "P/3",
+   "n": 120,
+   "correct": {
+    "rules": 0,
+    "network": 118,
+    "rules, then network": 116
+   }
+  }
+ ],
+ "B": [
+  {
+   "who": "rules",
+   "n": 147,
+   "found": 133,
+   "alias": 1,
+   "missed": 13,
+   "aliases": [
+    {
+     "planet": "TOI-4495 b",
+     "sector": 14,
+     "per": 2.56907523232,
+     "at": 5.182946148728941
+    }
+   ]
+  },
+  {
+   "who": "network",
+   "n": 147,
+   "found": 133,
+   "alias": 1,
+   "missed": 13,
+   "aliases": [
+    {
+     "planet": "TOI-4495 b",
+     "sector": 14,
+     "per": 2.56907523232,
+     "at": 5.182946148728941
+    }
+   ]
+  }
+ ]
+}

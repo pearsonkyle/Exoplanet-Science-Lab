@@ -3,6 +3,7 @@
 // transits fitted apart; a secondary eclipse at any phase), matched to the star's planets and TOIs; and the vetting of
 // those planets at their own ephemerides. UI only: the science is src/core/searchapi.js (the same code as the MCP
 // tools transit_search / transit_characterize and Python's esl.transit_search), run in the photometry worker.
+import { loadVetModel } from '../core/vetnet.js';
 import { renderPanel, fitCanvas, PHOT_THEME, PHOT_PRINT } from './plots.js';
 
 const fin = Number.isFinite;
@@ -20,10 +21,27 @@ export const densityFromArs = (ars, perDays) => (ars > 1 && perDays > 0 ? (0.013
  */
 export function createSearchCard(ctx) {
   const { S, h, $ } = ctx;
-  const R = S.search = S.search || { opts: { pmin: 0.5, pmax: null, max_planets: 5, snr_min: 7.1 }, res: null, vet: null, busy: false };
+  const R = S.search = S.search || { opts: { pmin: 0.5, pmax: null, max_planets: 5, snr_min: 7.1, network: false, hideAliases: true }, res: null, vet: null, busy: false };
 
   const known = () => S.planets.filter((p) => p.per > 0 && fin(p.tmid)).map((p) => ({ name: p.name, period: p.per, t0: p.tmid, duration_hours: fin(p.t14) && p.t14 > 0 ? 24 * p.t14 : null }));
   const rho = () => { for (const p of S.planets) { const d = densityFromArs(p.ars, p.per); if (d) return d; } return null; };
+
+  // the networks (public/ml/*.eslm, trained by tools/ml/ or on the Classifier page), fetched once when asked for
+  let models = null, own = null; // own: { name, bytes } of a model file the user loaded (saved from the Classifier page)
+  async function loadOwn(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    loadVetModel(bytes, 'event'); // throws when the file is not an event model
+    own = { name: file.name, bytes }; R.opts.network = true; ctx.render();
+  }
+  async function classifier() {
+    if (!R.opts.network) return undefined;
+    if (!models) {
+      const root = (document.querySelector('meta[name="esl-root"]') || {}).content || './';
+      const get = async (f) => { const r = await fetch(`${root}ml/${f}`); if (!r.ok) throw new Error(`The network's file ${f} is not on this site (HTTP ${r.status}).`); return new Uint8Array(await r.arrayBuffer()); };
+      models = { event: await get('event.eslm'), alias: await get('alias.eslm') };
+    }
+    return own ? { alias: models.alias, event: own.bytes } : models;
+  }
 
   function card() {
     const O = R.opts, num = (k, v, int) => { const x = int ? parseInt(v, 10) : parseFloat(v); O[k] = fin(x) ? x : null; };
@@ -36,6 +54,13 @@ export function createSearchCard(ctx) {
         field('sPmax', 'Longest period [d]', 'pmax', 'The longest period searched (auto: half the span, at most 100 d; two transits are needed).'),
         field('sMax', 'Signals at most', 'max_planets', 'The search stops after this many signals, or at the first under the threshold.', 1, true),
         field('sSnr', 'SNR threshold', 'snr_min', 'Signal-to-noise (with the correlated noise) a signal needs (7.1 is the Kepler pipeline\'s).', 0.1)),
+      h('label', { class: 'check', style: 'display:block;margin-top:8px', title: 'Two small neural networks (0.5 MB, loaded once; trained on transits injected into TESS light curves, see the Classifier page). One checks the period against its aliases after the rules have; the other scores every transit of a signal between 0 and 1. The verdict stays with the rules.' },
+        h('input', { type: 'checkbox', id: 'sNet', checked: !!O.network, onchange: (e) => { O.network = e.target.checked; } }), ' Use the neural network (alias check, and a score for every transit)'),
+      h('div', { class: 'row', id: 'sOwn', style: 'margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap' },
+        h('input', { type: 'file', id: 'sModelFile', accept: '.eslm', hidden: true, onchange: (e) => { const f = e.target.files[0]; if (f) loadOwn(f).catch((err) => ctx.setStatus('stSearch', `${f.name}: ${err.message || err}`, 'err')); } }),
+        h('button', { class: 'btn', id: 'bModel', type: 'button', title: 'Score the transits with a model you trained and saved on the Classifier page (.eslm) instead of the site\'s', onclick: () => $('sModelFile').click() }, own ? 'Change model' : 'Use my own model'),
+        own ? h('span', { class: 'hint', id: 'sModelName', style: 'margin:0;overflow-wrap:anywhere' }, `Scoring with ${own.name}`) : null,
+        own ? h('button', { class: 'btn', id: 'bModelClear', type: 'button', onclick: () => { own = null; ctx.render(); } }, 'Use the site\'s') : null),
       h('div', { class: 'row', style: 'margin-top:10px' },
         h('button', { class: 'btn primary', id: 'bSearch', disabled: R.busy, onclick: () => search().catch((err) => ctx.setStatus('stSearch', String(err.message || err), 'err')) }, 'Search'),
         h('button', { class: 'btn', id: 'bVet', disabled: R.busy || !known().length, title: known().length ? 'Vet each planet and TOI above at its own ephemeris' : 'No planet above: look them up first', onclick: () => vet().catch((err) => ctx.setStatus('stSearch', String(err.message || err), 'err')) }, 'Vet the planets above'),
@@ -51,7 +76,7 @@ export function createSearchCard(ctx) {
     ctx.setStatus('stSearch', 'Searching… (the periodogram of every period takes a few seconds per sector)');
     const t0 = performance.now(); let n = 0;
     try {
-      R.res = await ctx.call({ type: 'search', parts: S.parts, opts: { ...R.opts, pmax: R.opts.pmax || undefined, rho: rho() || undefined, known: known() } }, (m) => {
+      R.res = await ctx.call({ type: 'search', parts: S.parts, opts: { ...R.opts, pmax: R.opts.pmax || undefined, rho: rho() || undefined, known: known(), classifier: await classifier() } }, (m) => {
         if (m.found) { n++; ctx.setStatus('stSearch', `Signal ${n}: P ${m.found.per.toFixed(4)} d, ${(m.found.depth * 1e6).toFixed(0)} ppm; searching for more…`); }
         else if (m.stop) ctx.setStatus('stSearch', 'Measuring what was found with its transits masked from the trend…');
       });
@@ -71,7 +96,7 @@ export function createSearchCard(ctx) {
       for (const [i, k] of K.entries()) {
         ctx.setStatus('stSearch', `Vetting ${k.name} (${i + 1} of ${K.length})…`);
         const others = K.filter((q) => q !== k && Math.abs(q.period / k.period - 1) > 2e-3);
-        const r = await ctx.call({ type: 'characterize', parts: S.parts, signal: k, opts: { rho: rho() || undefined, others } });
+        const r = await ctx.call({ type: 'characterize', parts: S.parts, signal: k, opts: { rho: rho() || undefined, others, classifier: await classifier() } });
         out.push({ name: k.name, ...r });
       }
       R.vet = out;
@@ -95,8 +120,15 @@ export function createSearchCard(ctx) {
     const list = rows();
     if (R.res && R.res.spectrum) { const cv = h('canvas', { id: 'searchSpec', style: 'display:block;width:100%', role: 'img', 'aria-label': 'Transit search periodogram: signal-to-noise against period; dashed lines mark the signals found' }); box.append(h('div', { style: 'margin-top:10px' }, cv)); drawSpectrum(cv, PHOT_THEME); }
     if (R.res) box.append(h('p', { class: 'note2' }, `White noise ${fmt(R.res.noise.white_ppm, 0)} ppm per point; correlated noise β ${R.res.noise.beta.map((b) => `${fmt(b.beta, 2)} at ${fmt(b.hours, 1)} h`).join(', ')}. ${R.res.window_days ? `Trend window ${fmt(R.res.window_days, 2)} d.` : ''}`));
+    if (R.res && R.res.spectrum && R.res.found.length) {
+      const sp = R.res.spectrum, al = sp.aliases || [], un = (sp.peaks || []).filter((q) => q.is === 'unexplained');
+      box.append(h('label', { class: 'check', style: 'display:block;margin:4px 0', title: 'A planet raises the periodogram at every simple ratio of its period (half, twice, three halves ...): the same dips counted at another period. Those peaks are taken out here; the full periodogram stays behind, faint.' },
+        h('input', { type: 'checkbox', id: 'sClean', checked: !!R.opts.hideAliases, onchange: (e) => { R.opts.hideAliases = e.target.checked; drawSpectrum($('searchSpec'), PHOT_THEME); } }), ` Hide the aliases of the signals found (${al.length} peak${al.length === 1 ? '' : 's'})`));
+      if (un.length) box.append(h('p', { class: 'note2', id: 'searchPeaks' }, `Other peaks: ${un.slice(0, 4).map((q) => `${fmt(q.period, 4)} d${q.network ? ` (network: ${q.network.true_period === 'P' ? 'its own period' : `an alias, true period ${fmt(q.network.period, 4)} d`}, p ${fmt(q.network.p, 2)})` : ''}`).join('; ')}.`));
+    }
     if (!list.length) { if (R.res) box.append(h('p', { class: 'hint' }, 'No signal above the threshold.')); return; }
-    const th = ['', 'P [d]', 'depth [ppm]', 'SNR', 'robust SNR', 'transits', 'odd−even depth', 'odd−even time', 'secondary [ppm]', 'verdict', 'is'];
+    const th = ['', 'P [d]', 'depth [ppm]', 'SNR', 'robust SNR', 'transits', 'odd−even depth', 'odd−even time', 'secondary [ppm]', ...(list.some((x) => x.s.ml) ? ['network'] : []), 'verdict', 'is'];
+    const net = list.some((x) => x.s.ml);
     box.append(h('div', { class: 'tried', style: 'margin-top:8px;padding:0' }, h('div', { class: 'scroll xscroll' }, h('table', { id: 'searchTable' },
       h('thead', {}, h('tr', {}, th.map((x) => h('th', {}, x)))),
       h('tbody', {}, list.map(({ label, match, s }) => {
@@ -104,6 +136,7 @@ export function createSearchCard(ctx) {
         return h('tr', {}, h('td', {}, label), h('td', { class: 'mono' }, fmt(s.period, 5)), h('td', {}, `${fmt(s.depth_ppm, 0)} ± ${fmt(s.depth_err_ppm, 0)}`), h('td', {}, fmt(s.snr, 1)), h('td', {}, fmt(s.snr_robust, 1)), h('td', {}, s.transits),
           h('td', { class: Math.abs(oe.depth_sigma) > 3 ? 'bad' : '' }, sig(oe.depth_sigma)), h('td', { class: Math.abs(oe.dt_sigma) > 3 ? 'bad' : '' }, `${sig(oe.dt_sigma)}${fin(oe.dt_min) ? ` (${fmt(oe.dt_min, 1)} min)` : ''}`),
           h('td', { class: sec && sec.ratio > 0.2 && sec.snr > 3 ? 'bad' : '' }, sec ? `${fmt(sec.depth_ppm, 0)} ± ${fmt(sec.err_ppm, 0)} at ${fmt(sec.phase, 2)}` : '—'),
+          net ? h('td', { class: s.ml && s.ml.scorable && s.ml.median < 0.5 ? 'bad' : '', title: s.ml && !s.ml.scorable ? `One transit of this signal has SNR ${s.ml.transit_snr}: too shallow for the network to judge singly, so low scores are expected and say nothing against the signal` : 'The network\'s score of a typical transit of this signal (the median; 1: a transit), and how many of its transits score under 0.5' }, s.ml ? `${fmt(s.ml.median, 2)}${!s.ml.scorable ? ' (shallow)' : s.ml.doubtful ? ` (${s.ml.doubtful} of ${s.ml.transits.length} under 0.5)` : ''}` : '—') : null,
           h('td', {}, h('span', { class: 'sverdict ' + verdictClass(s.verdict) }, s.verdict)), h('td', {}, match));
       }))))));
     const flagged = list.filter((x) => (x.s.reasons && x.s.reasons.length) || (x.s.flags && x.s.flags.length));
@@ -134,7 +167,9 @@ export function createSearchCard(ctx) {
 
   function drawSpectrum(cv, th, size) {
     const sp = R.res.spectrum, g = size ? size : fitCanvas(cv, 200);
-    renderPanel(g.ctx, g.W, g.H, { x: sp.periods, xLog: true, series: [{ y: sp.snr, color: th.data, kind: 'line', size: 1 }], marks: R.res.found.map((s) => ({ x: s.period, color: s.eclipsing_binary ? th.bad : th.model })),
+    // without the aliases of the signals found (spectrum.snr_clean): the full spectrum stays behind it, faint
+    const clean = R.opts.hideAliases && sp.snr_clean && R.res.found.length;
+    renderPanel(g.ctx, g.W, g.H, { x: sp.periods, xLog: true, series: clean ? [{ y: sp.snr, color: th.text, kind: 'line', size: 1, label: 'all' }, { y: sp.snr_clean, color: th.ok, kind: 'line', size: 1.3, label: 'without aliases' }] : [{ y: sp.snr, color: th.data, kind: 'line', size: 1 }], marks: R.res.found.map((s) => ({ x: s.period, color: s.eclipsing_binary ? th.bad : th.model })),
       xLabel: 'Period (d)', yLabel: 'SNR', title: `${S.info.name ? S.info.name + ': ' : ''}transit search` }, th);
   }
 

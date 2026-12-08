@@ -50,6 +50,8 @@ PAGES = [
     ('photometry-focus', 'analyze/photometry/?demo=2&inspect', False, 'window.__phot && window.__phot.ready === true && window.__phot.stars.length > 0',
      ["window.__phot.inspector.setTool('focus')", "void 0", "void 0"]),
     ('spectroscopy', 'analyze/spectroscopy/', False, None, []),
+    # the Classifier page (training the event network): before training, and with a short run shown
+    ('classifier', 'analyze/classifier/', False, 'window.eslClassifier && true', []),
     ('analyze', 'analyze/?skipintro', False, None, []),
     ('analyze-start', 'analyze/', False, None, []),
     # the plot made taller and shorter by its grips (sizes remembered in localStorage), with the eclipse-map example's views

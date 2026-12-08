@@ -132,6 +132,43 @@ goes from a name to the search, the vetting of each signal, the survey's TESS ti
 ephemeris and a Lomb-Scargle search of the timing residuals (TOI-270 c's vary by about 13 minutes: c and d are near
 the 2:1 resonance).
 
+Three shorter examples teach the search step by step, each on real TESS data and each with its own checks:
+
+| Example | What it adds |
+|---|---|
+| [`11_first_transit_search.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/11_first_transit_search.py) | One star, one sector, one planet (WASP-121 b): the light curve, the search, how to read a signal, the match to the catalogue. |
+| [`12_multi_planet_search.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/12_multi_planet_search.py) | Several planets (TOI-270 b, c, d): find one, take its transits out, search again; the same from the automatic loop; the periodogram without the aliases of what was found. |
+| [`13_network_vetting.py`](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/python/examples/13_network_vetting.py) | `network=True`: a score for every transit from the event network, a planet shown at a third of its period read as "3P" by the alias network, and the periodogram's peaks named. |
+
+```python
+res = esl.transit_search(lc, network=True)       # the site's ml/event.eslm and ml/alias.eslm join the search
+s = res.found[0]
+s.ml["median"], s.ml["doubtful"]                 # the transits' scores (0 to 1): their median, how many under 0.5
+s.ml["alias"]                                    # {'true_period': 'P', 'p': 1.0, 'period': 5.66}
+sp = res.spectrum
+sp["snr_clean"], sp["clean_method"]              # the periodogram without the aliases of the signals found
+sp["aliases"], sp["peaks"]                       # the alias peaks (period, ratio, SNR); the strongest peaks, named
+```
+
+Your own classifier: `esl.train_classifier` trains the event network and validates it on light curves it never saw,
+the same code as the site's Classifier page.
+
+```python
+c = esl.train_classifier("simulated", steps=600)   # or "tess": the site's real light curves (several minutes)
+print(c.table())                                   # recovered at 1% false alarms against the SNR of one transit, 95% intervals
+c.plot("classifier_validation.png"); c.save("mine.eslm")
+res = esl.transit_search(lc, network="mine.eslm")  # or network=c: your model scores the transits
+```
+
+SNR in the validation is that of one transit: depth × √(points in the transit with data) ÷ (σ × β), with σ the white
+noise of one point and β the excess of correlated noise over one transit duration (`c.validation["snr_note"]`).
+
+The verdict of a signal stays with the rules (odd/even, secondary eclipse, single events); the scores are a second
+opinion. `snr_clean` is the search's own last periodogram (the transits of every signal found taken out) with the
+signals' peaks kept, so nothing is assumed about where aliases fall; when the search stopped at `max_planets` it is
+the first periodogram with the points at simple ratios of the found periods lowered instead (`clean_method`
+`'comb'`). Numbers: [Validation, "Neural vetting"](./validation.md#neural-vetting).
+
 ## From a clone
 
 ```sh

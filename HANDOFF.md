@@ -101,12 +101,25 @@ tracking errors, real planets' transits on a rehearsal clock: `src/core/rehearsa
 `src/core/timescale.js`. Python: `esl.time`, `esl.bridge`, `esl.cameras`, `esl.observe`. Guide: docs/guide/observing.md.
 Next: a real ZWO run, plate solving in Run, mount and filter-wheel control (Alpaca telescope/filterwheel), INDI.
 
+**Neural vetting** (plan, state and findings: `docs/ML.md`; numbers: docs/guide/validation.md "Neural vetting"). A
+network trained by core code (`src/core/nn.js`, `nntrain.js`, `mlsets.js`; no ML dependency) scores single transits
+(`public/ml/event.eslm`) and reads a period against its aliases (`alias.eslm`); `src/core/vetnet.js` puts both into
+the search (`opts.classifier`; the search card's switch, MCP `network`, Python `network=True`), and the periodogram is
+shown without the aliases of what was found (`cleanSpectrum`). The Classifier page trains the event network in the
+browser. Python examples 11 to 13 teach the search in three steps. Training light curves: source `ml-tess-lc` of the
+data repository (release `sources-2026-12-08`). Next: negatives (eclipsing binaries, systematics) so that a score
+separates a planet from a deep dip, solo events (`findSingleEvents`), the blind search's acceptance for sectors years
+apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and blind surveys.
+
 ## Not verified
 
+- Neural vetting: `tools/uiaudit.mjs` not run on the Classifier page (Node Playwright missing); the offline check
+  does not list the page; training was only run in the Browser pane's Chromium and in Node; the Validation tab does
+  not quote its numbers (no topic in `tools/validation/project_reference.mjs`); `npm test` as a whole was not rerun
+  after these changes (the suites touched were: nn, mlsets, vetnet, searchapi, transitsearch, python_bundle).
 - Data repository (`tools/data/README.md`): `sources.mjs` publish and fetch were tested against a local stand-in
   for GitHub (packing, SHA-256, retry, skip when unchanged, repair of a corrupted file, byte-identical result), and
-  `init_data_repo.sh` against a local bare repository. Nothing has been uploaded to the real data repository yet,
-  and `.github/workflows/archives.yml` has never run on GitHub (it was invalid YAML until 2026-12-06). Still to
+  `init_data_repo.sh` against a local bare repository. The source releases exist (`sources-2026-12-06`, `sources-2026-12-08`); `.github/workflows/archives.yml` has never run on GitHub (it was invalid YAML until 2026-12-06). Still to
   decide: whether HITRAN CIA, Verner's `phfit2.f` and the PHOENIX spectra may be published (`redistribute: check`).
 - ESL TESS timing survey (`tools/tess/`, `src/core/tesstimes.js`, 2026-12-06): run on four planets only (WASP-12 b,
   HAT-P-7 b, TrES-2 b, TOI-519 b; docs/guide/validation.md "Our own TESS times"). Never run: the full batch (`--all`,

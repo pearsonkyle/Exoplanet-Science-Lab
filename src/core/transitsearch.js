@@ -582,7 +582,8 @@ function searchStep(L, o, keep, S) {
   if (!fits.length) return null;
   // rank by the robust SNR (a single event cannot win), then resolve aliases of the winner
   const ranked = fits.map((x) => ({ x, v: vet(x, { minTransits: o.min_transits }) })).sort((a, b) => Math.min(b.x.snr, b.v.snrRobust * 1.5) - Math.min(a.x.snr, a.v.snrRobust * 1.5));
-  const res = resolveAlias(L, ranked[0].x, { ld: o.ld, keep, pmin: o.pmin, minTransits: o.min_transits }), alias = res.alias, sde = ranked[0].x.sde;
+  // o.resolveAlias: another decision between the aliases (src/core/vetnet.js aliasResolver: a network's), same signature
+  const res = (o.resolveAlias || resolveAlias)(L, ranked[0].x, { ld: o.ld, keep, pmin: o.pmin, minTransits: o.min_transits }), alias = res.alias, sde = ranked[0].x.sde;
   let fit = res.fit;
   // seasons years apart: the cycle count across the gaps may not be settled. The periods one or two cycles over the
   // baseline away (P ± kP²/span) are refitted; the best is taken, the others within Δχ² = 9 of it named.

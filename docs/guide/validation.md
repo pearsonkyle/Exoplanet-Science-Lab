@@ -566,6 +566,161 @@ Not checked: the flattening against SPOC's (TOI-2123 suggests a shorter window o
 completeness by injection on real light curves; periods over 30 d on real data (the pair search is tested only on
 synthetic light curves); single-transit candidates (by design never reported).
 
+### Neural vetting
+
+Two small networks, trained by code that runs in the browser (plan and decisions: `docs/ML.md`), join the transit
+search as an option. The **event network** scores one dip between 0 and 1; the **alias network** says whether a
+signal's true period is the one shown or 1/2, 1/3, 2 or 3 times it. The network and its trainer are
+`src/core/nn.js` (partial convolutions that sum over data only, so a gap is not a flux of zero; pooling; dense
+layers; the backward pass; Adam) and `src/core/nntrain.js` (workers each make their own examples and return a
+gradient; the page sums them). Training sets come from `src/core/mlsets.js` (a dip binned in units of its trial
+duration with a mask of the empty bins; nine folded views of a signal; injected transits; rebinning, gaps, thinned
+sampling); `src/core/vetnet.js` applies a model to a fitted signal. The shipped models are `public/ml/event.eslm`
+(21,034 parameters, 86 kB) and `public/ml/alias.eslm` (172 kB), written by `tools/ml/train_event.mjs` and
+`tools/ml/alias.mjs`.
+
+Checks of the network (`test/nn.test.mjs`, 6; reference `test/make_nn_reference.py`, an independent numpy
+implementation):
+- *Forward pass*: two networks (pooled to a vector; flattened with position kept), five sequences each (no gaps,
+  gaps wider than the kernels, missing ends, one point, no data): logits equal numpy's to 3.6e-15 in float64 and
+  3.7e-6 in float32; the loss to 6.7e-16.
+- *Backward pass*: all 2,130 derivatives equal numpy's central differences of its own loss to 1.3e-8 (largest
+  derivative 36.6).
+- *Model file* (`.eslm`): written and read back with the same weights, outputs and meta; a cut file is refused.
+- *Workers*: the gradients of the parts of a batch add up to the batch's (1.9e-6, float32 vectors); three workers
+  sharing each batch learn what one does (99.7% and 99.7% correct on 2,000 new sequences).
+- *Training on the mask*: dips of 3σ a point with data against noise and against the same dip written under a gap:
+  after 700 batches of 32, 97.9% of dips found, 99.8% of noise and 99.5% of dips under gaps rejected.
+
+Checks of the training sets (`test/mlsets.test.mjs`, 5):
+- *Event window against analytic limits*: a central transit of a uniform star (P 5 d, a/R★ 12, k 0.1): depth
+  10,000.00 ppm (k²); width at half depth 3.287 h against P/π asin(1/(a/R★)) = 3.187 h, within one bin (0.329 h).
+- *Scale*: in white noise, flux over the window's scale has scatter 1.001 (2 min), 0.988 (20 s), 0.975 (10 min).
+- *Gaps and cadence*: a gap masks its bins and leaves the others unchanged; with 30-min exposures 42 of 64 bins have
+  data and equal the model averaged over the exposure to 39 ppm of 10,000.
+- *Injections*: T14 of 500 drawn planets equals the value from the period and the stellar density to 8e-14.
+- *A network trained from scratch* on 48,000 injected events in synthetic noise, threshold at 1% false alarms:
+  recovered 79% at SNR 4–6, 93% at 6–8, 97% at 8–12, 100% at 12–30 (SNR of one transit).
+
+Checks of the models in the search (`test/vetnet.test.mjs`, 5): the alias views of a noise-free planet show what
+they should (at 2P the dip is also half an orbit on; at P/2 only every other epoch has it; at P/3 one in three); of
+24 simulated planets shown at a third of their period the search's rules bring back 0 and the rules followed by the
+network 24, with nothing lost at P or 2P and the SNR never lower; a model for another task is refused; a planet's
+transits score 1.000 (median of 8) and the same ephemeris half an orbit on 0.045; the search with the networks finds
+the same planet with a score for every transit.
+
+**Real light curves.** 297 hosts of transiting planets with TESS 2-min light curves (569 sectors, MAST, fetched by
+`tools/ml/fetch_lc.mjs`; in the data repository as the source `ml-tess-lc`), split by star: 93 held out (TIC ending
+in 7, 8 or 9), never used in training. Transits are injected into the raw light curve before it is flattened, with
+the known planets' transits cut out.
+
+*Architectures and training data* (`tools/ml/experiments.mjs` → `tools/ml/experiments.json`; 160,000 training events
+each; recall at 1% false alarms). Trained on real light curves, tested on held-out stars:
+
+| Network | Injections, all | SNR 4–6 | 6–8 | 8–12 | 12+ | Real transits (2,405), all | SNR 4–6 |
+|---|---|---|---|---|---|---|---|
+| mask-aware, position kept (shipped) | 77.0% | 62.0% | 85.7% | 94.5% | 98.3% | 92.5% | 83.1% |
+| 2018 convolutional network | 66.2% | 40.6% | 72.2% | 88.3% | 97.1% | 90.6% | 64.9% |
+| 2018 dense network | 60.2% | 29.6% | 61.9% | 84.1% | 95.9% | 91.4% | 70.1% |
+
+Trained on white noise only, as in 2018, the networks recover 33 to 38% at SNR 6–8 on injections into real light
+curves: the training data matter more than the architecture. What helps in the architecture is keeping the position
+of each bin (flattening instead of pooling to a vector) and the channel that says how many points a bin holds; the
+partial convolution's mask made no measurable difference on these sets. With half to three quarters of the bins
+dropped at random the new network is no better than the 2018 ones.
+
+*The shipped event model* (`tools/ml/train_event.mjs` → `tools/ml/event.json`; 240,000 injections into the training
+stars and 80,000 into synthetic noise, with gaps, 2, 10 and 30 min cadences and thinned sampling), at 1% false
+alarms:
+
+| Test set | AUC | SNR 2–4 | 4–6 | 6–8 | 8–12 | 12+ |
+|---|---|---|---|---|---|---|
+| Injections in held-out stars (16,000) | 0.971 | 37.4% | 63.6% | 87.0% | 94.7% | 98.4% |
+| Real transits of held-out stars (2,412) | 0.984 | 25.5% | 81.8% | 98.0% | 100% | 100% |
+| Injections, half the bins dropped (16,000) | 0.911 | 12.1% | 30.1% | 55.6% | 77.3% | 89.3% |
+
+*The alias network* (`tools/ml/alias.mjs` → `tools/ml/alias.json`): on injections into held-out real light curves,
+shown at the true period or at 2, 3, 1/2 or 1/3 of it, the network names the true period in 98.8% against 85.0% for
+the search's rules. By presentation the rules get 99.6% (P), 94.5% (2P), 94.4% (3P), 92.8% (P/2) and 0.0% (P/3:
+they have no case for a peak at a third of the period); the network 98.9, 98.4, 99.7, 97.9 and 98.9%. On the real
+confirmed planets of the 93 held-out stars (`tools/ml/alias_real.mjs` → `tools/ml/alias_real.json`; 69 planets,
+1,602 presentations): as observed, rules 76.9%, network 100%, rules then network 100%; with noise added to SNR 12,
+78.5%, 99.8%, 99.8%; to SNR 8, 77.1%, 98.2%, 98.7%. A correct period was never changed. In the whole search of those
+sectors the outcome is the same with either (133 of 147 planets found, 1 at an alias, 13 missed): the search rarely
+ends at an alias in the first place, so the network's gain there is in the cases the rules have no rule for.
+
+**The periodogram without aliases** (`cleanSpectrum` in `src/core/searchapi.js`: the search's last periodogram, the
+transits of every signal found taken out, with the signals' own peaks kept; `test/searchapi.test.mjs`, two checks:
+two simulated planets, 34 alias peaks listed, the strongest peak away from the planets falls from SNR 22.0 to 5.0
+and the median from 6.2 to 3.3). On the held-out sectors (`tools/ml/clean_spectrum.mjs` →
+`tools/ml/clean_spectrum.json`; 140 sectors with 143 signals found): peaks above SNR 7.1 that are not a signal,
+14,141 before and 438 after; sectors with any such peak, 136 before and 12 after. The 438 are in 12 sectors where
+something else stands in the light curve once the found planet is out (LHS 1140, HD 191939, TOI-4641, HD 3167,
+HAT-P-25 and others): a second planet under the threshold, stellar variability or systematics; they are left
+because they are not aliases. Two peaks before cleaning sat within 1% of a known planet that the search did not
+report (WASP-132 c, 1.01 d, in sectors 11 and 38): 7.13 d / 7 = 1.019 d is within 1% of it, so these are
+read as the seventh harmonic of WASP-132 b and go with it; WASP-132 c itself is not detected in either sector.
+
+**Open TESS candidates, end to end** (`tools/ml/toi_e2e.py` → `tools/ml/toi_e2e.json`, through the Python package:
+MAST → `esl.transit_search(network=True)`). Twelve hosts of candidates the TFOP working group lists as PC (Tmag
+under 10.5, periods 1 to 12 d, depths 300 to 5000 ppm; six with two or more such candidates, six single, newest
+first), at most three sectors each, 20 such candidates among them:
+- 8 of the 20 were found blind at the TOI's period (and TOI-2104.03, outside the selection), none at an alias, all
+  "planet candidate" except TOI-2104.03 ("single event": one transit carries 57% of its SNR²). The alias network
+  read every one as P (probability 0.997 to 1).
+- 12 were not found. Six of them have SNR 7.9 to 10.8 at their own ephemerides (TOI-7504.01/.02, 4499.01/.02,
+  4647.02, 7926.01) in sectors one to two years apart, where the blind search's acceptance (SNR that survives losing
+  the strongest transit, and SDE 7) did not pass anything; three of TOI-2104's are at SNR 5.7 to 6.2, under the
+  threshold; and in two stars (TIC 4206066 = TOI-7930, TIC 264626874 = TOI-7928, both with sector 98) the five
+  signals allowed were all taken by dips of 2 to 13% with two to eight events, every one given "eclipsing binary?"
+  (odd/even depths 27σ to 800σ apart), which hid the candidates. Whether those dips are a blended binary or
+  systematics of the newest sectors was not looked into.
+- No signal that is not a TOI was a planet candidate: the 10 are those eclipse-like dips. Nothing new was found.
+- The event network's scores follow the SNR of one transit: the candidates with one transit at SNR 4.7 to 8.3
+  (TOI-4647.01, 3485.01, 2104.03) have median scores 0.98 to 1.00; those with one transit at SNR 1.3 to 3.2 (found
+  from 12 to 60 transits) have medians 0.15 to 0.65. So `ml.scorable` (one transit at SNR 4 or more) now says when
+  the scores mean something, and the page marks the others "shallow" instead of doubtful. The deep eclipse-like dips
+  score 1.00: the event network tells a dip from noise, not a planet from a binary or a ramp.
+- The periodogram without aliases: where signals were found, the strongest peak away from them fell (14.6 → 6.3 for
+  TOI-3485, 11.9 → 9.5 for TOI-4647, 11.3 → 8.2 for TOI-7922); where the eclipse-like dips were not all taken out
+  it stayed high (384 → 321, 1198 → 1042).
+
+**In the browser.** The Classifier page (`analyze/classifier/`) trains the event network on the page's pack of 24
+real TESS sectors (`public/ml/carriers.bin`, 3.1 MB; 24 stars) or on simulated noise, then validates it: every fourth
+light curve (6 stars) is kept out of the training, and 12,000 new examples are made from those (or from new simulated
+noise), with the SNR of one transit drawn from 2 to 40. The page shows the recovery at 1% false alarms against that
+SNR as a curve with 95% Wilson intervals (`wilson` and `recoveryBySnr` in `src/core/vetnet.js`; `test/vetnet.test.mjs`:
+the intervals equal scipy's to 6e-6, and a set made by hand is counted as made), the same as a table, how the SNR is
+calculated, and saves the figure and its numbers (CSV). SNR there is depth × √(points in the transit with data) ÷
+(σ × β): σ the white noise of one point of the flattened light curve, β the excess of the scatter of averages over one
+transit duration above white noise (`eventSample` in `src/core/mlsets.js`). A run in the Browser pane: 1,500 steps of
+64 (96,000 examples) on 18 light curves in 198 s on six workers; on the 6 held-out stars 10% recovered at SNR 2–3
+(8–13%), 51% at 4–5 (46–55%), 83% at 6–7 (78–87%), 93% at 8–10 (90–95%), 98% at 10–16, 100% at 16 and over (99–100%).
+The page and the Photometry page's search card (network
+switch, score column, "Hide the aliases of the signals found") were checked at 375×812, 852×393, 768×1024 and
+1600×900: no sideways scroll of the page, no wrapped button, nothing off the screen; the signals table scrolls in
+its own frame on narrow screens.
+
+**Through the tools.** Training and validation outside the page are `trainEventModel` in `src/core/vettrain.js` (one
+thread; the page's workers use the same example makers, split and counting): the MCP tool `classifier_train` and
+Python's `esl.train_classifier` (250 steps on simulated noise in a few seconds, then the model scores a search:
+`mcp/test.mjs`, `python/tests/test_transits.py`). A model of the user's goes into the search as MCP `event_model`,
+Python `network=path`, and "Use my own model" on the Photometry page's search card (a file that is not an event
+model is refused with the reason). MCP `transit_search` / `transit_characterize` with `network: true` (`mcp/test.mjs`;
+56 pass), Python `esl.transit_search(..., network=True)` / `esl.characterize_transit` (`python/tests/test_transits.py`; 10 pass), and the examples `python/examples/11_first_transit_search.py`,
+`12_multi_planet_search.py` and `13_network_vetting.py`, each with its own checks (all pass on WASP-121 sector 7
+and TOI-270 sectors 3 to 5).
+
+`test/layout_check.py` has the Classifier page (390, 768 and 1440 px: pass; 94 of 94 with the rest of the site), and
+the built site holds the page and the four `ml/` files in its service worker's list.
+
+Not checked or not built: `tools/uiaudit.mjs` was not run (Node Playwright is not installed here); the offline
+check's page list does not include the Classifier page; training in a browser other than the pane's Chromium; solo events (`findSingleEvents`), classes
+beyond transit / no transit, calibrated scores and a blind survey are not built; the scores are not a planet
+probability (no centroid or contamination information); the network was trained and tested on hosts of known
+transiting planets, which are brighter and quieter than a typical TESS star; the Validation tab does not quote
+these numbers yet (no topic in `tools/validation/project_reference.mjs`).
+
 ### Periodic signals in the timing residuals
 
 Under the O − C plot the Timing tab runs `timingPeriodogram` (`src/core/periodogram.js`): a generalised
