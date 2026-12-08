@@ -310,7 +310,7 @@ export function createTools(ctx) {
     set_limb_darkening(args) {
       if (has('setLimbDarkening')) {
         const o = api.setLimbDarkening({ ...(args.law ? { law: args.law } : {}), ...(args.coefficients ? { coeffs: args.coefficients } : args.follow_star ? { coeffs: 'star' } : {}), ...(args.follow_star !== undefined ? { mode: args.follow_star ? 'star' : 'coeffs' } : {}), ...(args.band !== undefined ? { band: args.band } : {}) }), names = LD_LAWS[o.law].names;
-        return { law: o.law, mode: o.mode === 'star' ? 'the coefficients follow the star (Teff, [Fe/H]) in the band' : 'the coefficients are parameters', band: o.band || undefined, coefficients: Object.fromEntries(names.map((n, i) => [`ld${i} (${n})`, sig((o.coeffs || [])[i], 6)])) };
+        return { law: o.law, mode: o.mode === 'star' ? 'the coefficients follow the star (Teff, [Fe/H]) in the band' : 'the coefficients are parameters', band: o.band || undefined, coefficients: Object.fromEntries(names.map((n, i) => [`ld${i} (${n})`, sig((o.coeffs || [])[i], 6)])), ...(o.note ? { note: o.note } : {}) };
       }
       if (!args.law) throw new Error('give "law"'); if (args.follow_star || args.band !== undefined) throw new Error('limb darkening that follows the star is only available in the web app: give the coefficients');
       const o = roundTrip((d) => ops.setLimbDarkening(d, args));

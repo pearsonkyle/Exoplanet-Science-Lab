@@ -176,7 +176,10 @@ and its times. `ESL_TESS_PRODUCTS` (a folder or web address) reads them from els
 
 ## What differs from the web app
 
-- Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.
+- Limb darkening that follows the star (`set_limb_darkening` with `follow_star: true` and a `band`) takes the
+  coefficients from the bundled PHOENIX table at the star's Teff, log g and [Fe/H] and sets them again when those
+  values change. The page and Python can also sample Teff and [Fe/H] with the coefficients following them; this
+  server does not (it refuses to free `teff` or `feh` in that mode): free the coefficients instead.
 - `edit_data` removes an epoch, a velocity set or the timing list and sets the exposure; trimming, clipping
   and binning are in the page only. Figures are in the page only.
 - `set_nbody` writes the N-body block of the session; the fit then integrates the system as the page does.

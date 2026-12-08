@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { createTools, memoryFiles } from '../src/assistant/tools.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
 import { makeRV, massFromK } from '../src/core/rv.js';
+import { LD_TABLE } from '../src/data/ld_table.js';
+import { TOOL_SPECS, lintSpecs } from '../src/assistant/toolspec.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
 const pub = (p) => readFileSync(fileURLToPath(new URL('../public/' + p, import.meta.url)), 'utf8');
 const fetchText = async (p) => pub(p), fetchJson = async (n) => JSON.parse(pub('catalog/' + n));
 /** A fresh session with its tools, as mcp/server.mjs makes them. */
-const fresh = () => { const api = createDocApi({ fetchText, fetchJson }), files = memoryFiles(), T = createTools({ api, files, fetchJson, where: 'mcp', blankSession }); return { api, files, T, call: (n, a = {}) => T.call(n, a) }; };
+const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: LD_TABLE }), files = memoryFiles(), T = createTools({ api, files, fetchJson, where: 'mcp', blankSession }); return { api, files, T, call: (n, a = {}) => T.call(n, a) }; };
 
 // ---- #40: mid-transit times with no planet loaded ---------------------------------------------------------------------
 {
@@ -124,6 +126,35 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson }), files 
     for (const L of r.data.planets) { const tr = flag.get(`${h[0]} ${L}`); if (tr === undefined) continue; tr ? nT++ : nNT++; if (tr === nt.includes(L)) wrong.push(`${h[0]} ${L}: catalogue transit flag ${tr}, marked not transiting ${nt.includes(L)}`); const key = L === r.data.planets[0] ? 'rprs' : `rprs@${L}`; if (tr !== free.includes(key)) wrong.push(`${h[0]} ${L}: transit flag ${tr} but ${key} free: ${free.includes(key)}`); }
   }
   check('#45 on one catalogue host in ten, exactly the planets without the catalogue\'s transit flag are marked, and rprs is free by default exactly for the others', wrong.length === 0 && nNT > 50 && nT > 200, `${nT} transiting, ${nNT} not${wrong.length ? '; ' + wrong.slice(0, 3).join(' | ') : ''}`);
+}
+
+// ---- #47: set_limb_darkening without "law"; coefficients that follow the star ------------------------------------------
+{
+  const spec = TOOL_SPECS.find((t) => t.name === 'set_limb_darkening'), S = fresh();
+  await S.call('load_example', { id: 'single', fresh: true });
+  const noLaw = await S.call('set_limb_darkening', { coefficients: [0.41, 0.22] }), ld = S.api.exportSession(false).limb_darkening;
+  check('#47 the schema and the behaviour agree: "law" is optional and a call without it keeps the current law (here quadratic, with new coefficients)',
+    !(spec.parameters.required || []).includes('law') && /defaults to the current law/.test(spec.description) && !/always needed|web app/.test(spec.description) && lintSpecs().length === 0 && noLaw.ok && noLaw.data.law === 'quadratic' && ld.coefficients.join() === '0.41,0.22', noLaw.text.slice(0, 140));
+  // the anchor of test/limbdark.test.mjs: HD 80606 in the TESS band, the ExoTETHyS (PHOENIX) coefficients EXOTIC's examples use,
+  // published for Teff 5565 K, log g 4.4, [Fe/H] 0. Compared as profiles, I(mu) = 1 - sum a_n (1 - mu^(n/2)), over mu in [0.05, 1].
+  const A = JSON.parse(readFileSync(fileURLToPath(new URL('./limbdark_reference.json', import.meta.url)), 'utf8')).anchor;
+  await S.call('set_parameters', { values: { teff: A.teff, logg: A.logg, feh: A.feh } });
+  const tie = await S.call('set_limb_darkening', { law: 'nonlinear', follow_star: true, band: 'TESS' }), c = S.api.exportSession(false).limb_darkening;
+  const I = (a, mu) => 1 - a.reduce((s, x, n) => s + x * (1 - Math.pow(mu, (n + 1) / 2)), 0); let rms = 0, n = 0;
+  for (let mu = 0.05; mu <= 1.0001; mu += 0.01) { rms += (I(c.coefficients, mu) - I(A.nonlinear, mu)) ** 2; n++; } rms = Math.sqrt(rms / n);
+  check('#47 follow_star with band "TESS": the four Claret coefficients of HD 80606 from the bundled table give the published (ExoTETHyS) profile to 1e-4, and the session says they follow the star',
+    tie.ok && c.mode === 'star' && c.band === 'TESS (approx.)' && c.coefficients.length === 4 && rms < 1e-4 && /PHOENIX table at Teff 5565 K, log g 4.4, \[Fe\/H\] 0 in TESS/.test(tie.data.note) && /follow the star/.test(tie.data.mode), tie.ok ? `[${c.coefficients.join(', ')}] against [${A.nonlinear.map((x) => x.toFixed(5)).join(', ')}]: I(mu) rms ${rms.toExponential(1)}` : tie.text);
+  // they stay in step with the star, are not free, and become parameters again when one is freed
+  const before = c.coefficients.slice(); await S.call('set_parameters', { values: { teff: 4500 } }); const cool = S.api.exportSession(false).limb_darkening.coefficients;
+  const law2 = await S.call('set_limb_darkening', { law: 'quadratic' }), q = S.api.exportSession(false).limb_darkening;
+  const teffFree = await S.call('set_free', { free: ['teff'] }), ldFree = await S.call('set_free', { free: ['ld0'] }), q2 = S.api.exportSession(false).limb_darkening;
+  check('#47 the coefficients move when the star\'s temperature is set (a cooler star is more limb-darkened at the limb), another law keeps following the star, teff is not a parameter that can be sampled here, and freeing a coefficient makes them parameters again',
+    I(cool, 0.2) < I(before, 0.2) - 0.02 && law2.ok && q.mode === 'star' && q.coefficients.length === 2 && q.coefficients[0] > 0.3 && !teffFree.ok && /not parameters/.test(teffFree.text) && ldFree.ok && q2.mode === 'coeffs' && /ld0 ~/.test(ldFree.data.free.join(' ')),
+    `I(0.2): ${I(before, 0.2).toFixed(3)} at 5565 K, ${I(cool, 0.2).toFixed(3)} at 4500 K; quadratic at 4500 K [${q.coefficients.join(', ')}]; ${teffFree.text.slice(0, 70)}`);
+  const noBand = await fresh().call('set_limb_darkening', { follow_star: true }), badBand = await S.call('set_limb_darkening', { follow_star: true, band: 'Z9' }), amb = await S.call('set_limb_darkening', { follow_star: true, band: 'R' }), short = await S.call('set_limb_darkening', { follow_star: true, band: 'V' });
+  const both = await S.call('set_limb_darkening', { follow_star: true, band: 'TESS', coefficients: [0.3, 0.2] }), off = await S.call('set_limb_darkening', { follow_star: false });
+  check('#47 a missing, unknown or ambiguous band is answered with the list of bands; "V" means Johnson V; coefficients together with follow_star are refused; follow_star=false makes them parameters',
+    !noBand.ok && /give "band"/.test(noBand.text) && /TESS, Kepler/.test(noBand.text) && !badBand.ok && /Johnson V/.test(badBand.text) && !amb.ok && /several match/.test(amb.text) && short.ok && short.data.band === 'Johnson V' && !both.ok && /not both/.test(both.text) && off.ok && S.api.exportSession(false).limb_darkening.mode === 'coeffs', badBand.text.slice(0, 90));
 }
 
 process.exit(ok ? 0 : 1);

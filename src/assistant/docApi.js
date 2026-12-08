@@ -4,9 +4,10 @@
 //
 // It follows the page where that matters for an analysis (parameter keys, relative times in state(), what
 // loading data does to T mid and to the tick boxes) and is simpler elsewhere: default priors are plain
-// rules rather than the page's (which use the transit duration), limb darkening that follows the star is
-// not available (the document says mode "star"; the coefficients are used as given), and a catalogue
-// look-up does not invent a stand-in light curve.
+// rules rather than the page's (which use the transit duration), limb darkening that follows the star takes
+// its coefficients from the bundled table at the star's values and keeps them in step when those are set, but
+// Teff and [Fe/H] are not sampled with the coefficients following them (the page and Python do that), and a
+// catalogue look-up does not invent a stand-in light curve.
 
 import { activeParams, PLANET_FIELDS, planetKey, ECC_PARAMS, lcJitterKey } from '../core/model.js';
 import { LD_LAWS } from '../core/limbdark.js';
@@ -19,7 +20,9 @@ import { FORMAT, FORMAT_VERSION, validateSession, valuesFromSession, planetValue
 import { buildProblem } from '../core/model.js';
 import { loadIndex, lookupHost, systemFromRows, encyclopaediaRows } from '../core/catalog.js';
 import EU_SOURCE from '../core/sources/eu.js';
-import { lcBlock, isPlanetExtra, companionSearchOf, addCompanionInto } from './ops.js';
+import { lcBlock, isPlanetExtra, companionSearchOf, addCompanionInto, setLimbDarkening as lawInto } from './ops.js';
+import { ldSourceFor, ldFromStar } from '../core/pyentry.js';
+import { FILTERS } from '../core/ldest.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const base = (k) => String(k).split('@')[0];
@@ -61,8 +64,9 @@ export function blankSession(name = 'New system') {
  *   fetchText(path)   text of a file under the site's public folder ("examples/results/single.json")
  *   fetchJson(name)   parsed JSON of a file of the catalogue folder ("index.json")
  *   store             { save(doc, name) -> meta, list() -> [meta], get(id) -> doc|null, delete(id) } for save/open
+ *   ldTable           the bundled limb-darkening table (LD_TABLE of src/data/ld_table.js), for coefficients that follow the star
  */
-export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
+export function createDocApi({ session, fetchText, fetchJson, store, ldTable = null } = {}) {
   let doc = session ? clone(validateSession(session)) : blankSession(), running = false, stopFlag = false, catalog = null, euRecords = null;
   const UNDO = [], REDO = [];
   const push = () => { UNDO.push(JSON.stringify(doc)); if (UNDO.length > 30) UNDO.shift(); REDO.length = 0; };
@@ -178,6 +182,27 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     doc.fit.free = doc.fit.free.map((f) => (f.prior && !validatePrior(f.prior) ? f : { ...f, prior: (doc.fit.priors[f.key] = defaultPrior(f.key)) }));
   }
 
+  // ---- limb darkening that follows the star (issue #47) ------------------------------------------------------------
+  /** The bundled passband a name means: its own name, without "(approx.)", or the one band that ends with it ("V": Johnson V). */
+  function bandOf(name) {
+    const all = Object.keys(FILTERS), q = String(name || '').trim(), low = q.toLowerCase(), short = (k) => k.replace(' (approx.)', '');
+    const hit = all.find((k) => k === q) || all.find((k) => k.toLowerCase() === low || short(k).toLowerCase() === low);
+    if (hit) return hit;
+    for (const set of [all.filter((k) => short(k).endsWith(' ' + q)), all.filter((k) => short(k).toLowerCase().endsWith(' ' + low)), all.filter((k) => short(k).toLowerCase().includes(low))]) if (q && set.length === 1) return set[0];
+    throw new Error(`"${name}" is not ${q && all.some((k) => short(k).toLowerCase().includes(low)) ? 'one passband (several match)' : 'a passband of the table'}. Give band as one of: ${all.map(short).join(', ')}.`);
+  }
+  /** The coefficients the star implies for a law in a band: { coeffs, band, source: 'table' | 'grey', clamped }. */
+  function starLD(law, band) {
+    if (!ldTable) throw new Error('limb darkening that follows the star needs the coefficient table, which is not available here: give the coefficients');
+    const st = doc.star || {}; if (!Number.isFinite(st.teff)) throw new Error('limb darkening that follows the star needs the stellar temperature: set_parameters {"values": {"teff": <K>}} or lookup_planet first');
+    const src = ldSourceFor({ limb_darkening: { law, band } }, { ld: ldTable, spectral: null }, law), r = ldFromStar(src, st);
+    return { coeffs: r.coeffs.map((c) => Number(c.toFixed(5))), band: src.band, source: src.source, clamped: !!r.clamped };
+  }
+  /** Keep the coefficients in step with the star while they follow it. */
+  function syncLD() { const ld = doc.limb_darkening; if (ld && ld.mode === 'star' && ld.law !== 'uniform' && ld.band && ldTable) { try { ld.coefficients = starLD(ld.law, ld.band).coeffs; } catch { /* the star has no temperature: the coefficients stay */ } } }
+  /** A coefficient set or freed by hand is a parameter again. */
+  const ownLD = (key) => { if (/^ld[0-3]$/.test(key) && doc.limb_darkening && doc.limb_darkening.mode === 'star') doc.limb_darkening.mode = 'coeffs'; };
+
   /** Rp/R* given or freed by the user: the planet is treated as transiting from here on. */
   const transits = (key) => { const sfx = key.split('@')[1] || '', p = doc.planets.find((x, i) => sfxOf(i) === sfx); if (p && p.transiting === false) delete p.transiting; };
 
@@ -255,10 +280,11 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     async companionSearch(o = {}) { if (running) throw new Error('a fit is running'); return companionSearchOf(doc, o); },
     /** Add the companion a search found as a planet with the N-body model on (ops.addCompanionInto). Returns its letter. */
     addCompanion(cell) { const o = addCompanionInto(doc, cell); push(); doc = o.doc; return o.letter; },
-    setValue(key, v) { if (!STAR_KEYS.includes(key)) known(key); push(); setValue(key, v); doc.result = null; if (base(key) === 'rprs') transits(key); },
+    setValue(key, v) { if (!STAR_KEYS.includes(key)) known(key); push(); ownLD(key); setValue(key, v); doc.result = null; if (base(key) === 'rprs') transits(key); if (STAR_KEYS.includes(key)) syncLD(); },
     setFree(key, on) {
       if (base(key) === 'ars') throw new Error('a/R★ cannot be fitted: use Kepler\'s law and fit M★');
-      known(key); push(); doc.result = null; if (on && base(key) === 'rprs') transits(key);
+      if (on && (key === 'teff' || key === 'feh') && (doc.limb_darkening || {}).mode === 'star') throw new Error(`${key} cannot be sampled here: this server takes the limb-darkening coefficients from the star's fixed values. Sampling Teff or [Fe/H] with the coefficients following them is done by the web app and by the Python package (Session.run); here, free the coefficients instead (set_free ld0, ld1).`);
+      known(key); push(); doc.result = null; if (on && base(key) === 'rprs') transits(key); if (on) ownLD(key);
       const f = freeEntry(key);
       if (on && !f) { const p = known(key) || {}, pr = priors()[key] || (priors()[key] = defaultPrior(key)); doc.fit.free.push({ key, label: p.label || key, unit: p.unit || '', prior: { ...pr } }); }
       if (!on && f) { priors()[key] = f.prior; doc.fit.free = doc.fit.free.filter((x) => x !== f); }
@@ -266,6 +292,26 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     setPrior(key, prior) {
       const bad = validatePrior(prior); if (bad) throw new Error(`prior for ${key}: ${bad}`);
       push(); const p = abs(key, { type: prior.type, a: Number(prior.a), b: Number(prior.b) }); priors()[key] = p; const f = freeEntry(key); if (f) f.prior = { ...p };
+    },
+    /**
+     * The law and where its coefficients come from, as the page's call: { law, coeffs: [..] | 'star', mode: 'star' | 'coeffs', band }.
+     * law defaults to the current one. In "star" mode the coefficients are the bundled table's at the star's Teff, log g and
+     * [Fe/H] in the band, and are no longer free. Returns { law, mode, band, coeffs, note }.
+     */
+    setLimbDarkening(o = {}) {
+      const old = doc.limb_darkening || {}, law = o.law || old.law || 'quadratic', given = Array.isArray(o.coeffs) ? o.coeffs : null;
+      const star = law !== 'uniform' && (o.mode ? o.mode === 'star' : o.coeffs === 'star' || (old.mode === 'star' && !given));
+      if (star && given) throw new Error('give the coefficients, or follow_star=true to take them from the star, not both');
+      const band = o.band !== undefined && o.band !== '' ? bandOf(o.band) : old.band && FILTERS[old.band] ? old.band : '';
+      if (star && !band) throw new Error(`give "band", the passband of the light curve: one of ${Object.keys(FILTERS).map((k) => k.replace(' (approx.)', '')).join(', ')}`);
+      const info = star ? starLD(law, band) : null, out = lawInto(doc, { law, coefficients: info ? info.coeffs : given || undefined });
+      push(); doc = out.doc; doc.limb_darkening = { ...doc.limb_darkening, mode: star ? 'star' : 'coeffs', band };
+      if (star) doc.fit.free = doc.fit.free.filter((f) => !/^ld[0-3]$/.test(f.key));
+      const st = doc.star || {}, note = star
+        ? `${info.source === 'grey' ? 'From a grey-atmosphere estimate (the table does not hold this band)' : 'From the bundled PHOENIX table'} at Teff ${st.teff} K, log g ${st.logg ?? 4.44}, [Fe/H] ${st.feh ?? 0} in ${info.band}${info.clamped ? '; the star is outside the table, so the nearest edge was used' : ''}. The coefficients are fixed and are set again when the star's values change. To fit them instead, free them (set_free ld0, ...).`
+        : out.defaulted ? 'The coefficients are the law\'s generic defaults, not values for this star and band: set follow_star=true with a band, set them, or free them (set_free).'
+          : o.band !== undefined && !given && law !== 'uniform' ? 'The band was noted; the coefficients did not change. follow_star=true takes them from the star in this band.' : undefined;
+      return { law, mode: star ? 'star' : 'coeffs', band, coeffs: [...doc.limb_darkening.coefficients], note };
     },
     setUse(use) { push(); doc.fit.use = { ...doc.fit.use, ...use }; if (doc.fit.use.rv) ensureRV(); doc.result = null; },
     setKepler(on) {

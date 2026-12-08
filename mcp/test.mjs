@@ -215,6 +215,12 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
     && Math.abs(val('secosw') ** 2 + val('sesinw') ** 2 - 0.93) < 0.01 && !lcx.isError && /jitlc ~/.test(lcx.data.free.join(' ')) && /dil ~/.test(lcx.data.free.join(' ')) && noRV.isError && /needs radial velocities/.test(noRV.text) && bad.isError && /not parameters/.test(bad.text),
     rm.isError ? rm.text : `${(on.data.turned_on || []).join(' ').slice(0, 60)}…; secosw ${val('secosw')}, sesinw ${val('sesinw')}; ${noRV.text.slice(0, 60)}`);
 }
+{ // issue #47: limb darkening from the star (the bundled table), and a call without "law"
+  await call('lookup_planet', { name: 'HD 80606 b' });
+  const ld = await call('set_limb_darkening', { follow_star: true, band: 'TESS' }), c = Object.values((ld.data || {}).coefficients || {}), co = await call('set_limb_darkening', { coefficients: [0.4, 0.2] });
+  check('set_limb_darkening: follow_star with a band takes the coefficients from the bundled table at the star\'s values; a call without "law" keeps the law',
+    !ld.isError && /follow the star/.test(ld.data.mode) && ld.data.band === 'TESS (approx.)' && c.length === 2 && c[0] > 0.2 && c[0] < 0.6 && /PHOENIX table/.test(ld.data.note) && !co.isError && co.data.law === 'quadratic', ld.isError ? ld.text : `${JSON.stringify(ld.data.coefficients)}; ${ld.data.note.slice(0, 80)}`);
+}
 { // published mid-transit times: WASP-12 b's decay from the site's copy
   await call('lookup_planet', { name: 'WASP-12 b' });
   const tt = await call('find_transit_times', { load: true }), d = tt.data || {}, csv = d.file && existsSync(join(ws, d.file)) ? readFileSync(join(ws, d.file), 'utf8') : '';
