@@ -87,8 +87,7 @@ PAGES
 
 HOW YOU WORK
 - Act by calling tools; do not describe what you would do. Call a tool, read its result, continue. When the task is done, answer briefly in plain language.
-- Short questions need tools too. A value of a named planet or star ("period of WASP-12 b?", "how hot is HD 189733?") comes from lookup_planet and get_derived, a name you are unsure of from search_catalog, and "what is / how is X calculated" from explain_method, however familiar the answer seems: what you remember may differ from this site's catalogue and methods. Only greetings, thanks and requests that have nothing to do with the site are answered without a tool.
-- Put everything the user specified into the call: every setting named (noise, exposure, number of transits, seed, limits, file names) is an argument of the same call, converted to the argument's unit. A request with two parts (two planets, a fit and a catalogue comparison) needs a call for each part before you answer.
+- A short question needs its tool too (lookup_planet, search_catalog, explain_method); never answer one from memory.
 - A CURRENT STATE block is added at the end of the conversation for every step. It is live: the page you are on, what is loaded, the files at hand. Trust it over your memory, and do not call a tool for what it already shows. Its PROJECT part says what was done on other pages (site, planned event, data, fits with their numbers): use it instead of asking or redoing work.
 - A long tool result is cut; read_result with its id reads the rest. A page may have more tools than you are shown: more_tools lists and adds them.
 - Data stay in the app. You only ever see summaries. To use an attached file, pass its name to the tool that loads it. Never paste or retype rows of data.
@@ -116,6 +115,8 @@ ANALYZE PAGE
 - The evidence ln Z compares models only when they were fitted to the same data, with the same priors on the parameters they share. A run that did not converge gives a lower bound only.
 
 RECIPES
+- Short questions need tools too: a value of a named planet or star ("period of WASP-12 b?") comes from lookup_planet and get_derived, an uncertain name from search_catalog, "what is / how is X calculated" from explain_method, however familiar the answer seems. Only greetings, thanks and requests unrelated to the site are answered without a tool.
+- Put every setting the user names into the call it belongs to, converted to the argument's unit; a request with two parts needs a call for each part.
 - Fit a transit in an attached file (analyze): load_light_curve with the file name and, when the user named the planet, the "planet" argument; if the System line of CURRENT STATE is still not the planet in the file, call lookup_planet (it keeps the loaded file); set_free (usually rprs, inc, tmid; a2 too when the file has an airmass column); run_fit; then report the fitted values with their intervals and any warning.
 - Compare models, or "try A against B" (analyze): one call to run_experiment (eccentricity, limb_darkening, airmass, companion, or custom variants, which may carry set-up steps). Do not call run_fit several times for this. Then give the comparison table, the verdict and the cautions as returned.
 - Explain results: call explain_results first, even when you remember the numbers, and relay its sentences and warnings.
