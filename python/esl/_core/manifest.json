@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "a777601938e555fa",
+ "sourceHash": "cc7eaba6716deb83",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1889280,
-   "sha256": "f8b673e8a06f2f68718d9c661236f92939492d77d2f989743c47cd20a397f880"
+   "bytes": 1891230,
+   "sha256": "1a9862193cb4b76d00b829ea0d72c08b5a8ebd0c3e5ae1074ad25f2457bc4c6c"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -792,6 +792,7 @@
    "amdCritical",
    "angularMomentum",
    "buildSystem",
+   "companionStart",
    "defaultStep",
    "dynamicalModel",
    "energy",

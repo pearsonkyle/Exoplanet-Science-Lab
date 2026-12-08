@@ -11,6 +11,9 @@ import { LD_LAWS } from '../core/limbdark.js';
 import { specFromSession, valuesFromSession, planetValuesOf, planetSuffixes, validateSession } from '../core/session.js';
 import { deriveSystem } from '../core/derive.js';
 import { dataSummary, formatValue, describeKey, pythonScriptFor, markdownReportFor, latexTablesFor } from '../core/exportScript.js';
+import { measureTimes } from '../core/tesstimes.js';
+import { durationT14 } from '../core/lcprep.js';
+import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
 export const sig = (x, n = 6) => (Number.isFinite(x) ? Number(Number(x).toPrecision(n)) : null);
@@ -36,7 +39,7 @@ export function describeData(doc) {
       const dt = []; for (let i = 1; i < L.time.length; i++) if (!L.epoch || L.epoch[i] === L.epoch[i - 1]) dt.push(L.time[i] - L.time[i - 1]);
       out.push({ handle: 'light_curve', name: r.name, points: r.n, span_days: sig(r.to - r.from, 4), from: sig(r.from, 12), to: sig(r.to, 12), cadence_min: sig(median(dt) * 1440, 3), median_error_ppm: Math.round(r.medianErr * 1e6),
         epochs: r.epochs, epoch_names: r.epochs > 1 ? L.epochs.map((e) => e.name).slice(0, 12) : undefined, airmass_column: r.airmass, exposure_min: sig(r.exposure_min, 4), simulated: !!L.synthetic,
-        flux_range: [sig(Math.min(...L.flux), 5), sig(Math.max(...L.flux), 5)], notes: (L.notes || []).slice(0, 4) });
+        flux_range: (() => { let lo = Infinity, hi = -Infinity; for (const v of L.flux) { if (v < lo) lo = v; if (v > hi) hi = v; } return [sig(lo, 5), sig(hi, 5)]; })(), notes: (L.notes || []).slice(0, 4) });
     } else if (r.kind === 'radial velocity') {
       const set = doc.data.radial_velocity.find((x) => x.name === r.name);
       out.push({ handle: `velocities:${r.name}`, name: r.name, points: r.n, span_days: sig(r.to - r.from, 5), from: sig(r.from, 11), to: sig(r.to, 11), median_error_ms: sig(r.medianErr, 3), velocity_range_ms: [sig(Math.min(...set.velocity), 4), sig(Math.max(...set.velocity), 4)] });
@@ -555,13 +558,194 @@ export function setMoon(doc, { planet, on = true, parameters = {} } = {}) {
   for (const [k, v] of Object.entries({ ...defaults, ...Object.fromEntries(MOON_KEYS.filter((k) => q[k] !== undefined).map((k) => [k, q[k]])), ...parameters })) q[k] = v;
   return { doc: d, planet: d.planets[i].letter, on: true, keys: MOON_KEYS.map((k) => (sfx ? `${k}@${sfx}` : k)) };
 }
-export function setNbody(doc, { on = true, epoch, linear } = {}) {
+// ---- dynamics: planets that pull on each other (src/core/nbody.js) ------------------------------------------------
+/** The system as nbody.js takes it: masses, and each planet's orbit with times relative to the session's reference. */
+function systemOf(doc) {
+  const values = valuesFromSession(doc), sfx = planetSuffixes(doc), st = doc.star || {};
+  const planets = doc.planets.map((p, i) => { const q = planetValuesOf(values, sfx[i], false); return { letter: p.letter, sfx: sfx[i], per: q.per, tmid: q.tmid, ecc: q.ecc || 0, omega: q.omega || 0, inc: q.inc, mplanet: q.mplanet, ars: q.ars }; });
+  return { mstar: st.mstar, rstar: st.rstar, planets, tRef: doc.time_reference || 0 };
+}
+/** Refuse what cannot be integrated, as the page does: fewer than two planets, a planet without a mass, a star without one. */
+function needMasses(sys, { two = true } = {}) {
+  if (two && sys.planets.length < 2) throw new Error('N-body dynamics need at least two planets: add one first (add_planet), or search the mid-transit times for an unseen companion (companion_search)');
+  const no = sys.planets.filter((p) => !(p.mplanet > 0));
+  if (no.length) throw new Error(`planet${no.length > 1 ? 's' : ''} ${no.map((p) => p.letter).join(', ')} need${no.length > 1 ? '' : 's'} a mass before the system can be integrated: set_parameters {"values": {"${planetKey('mplanet', no[0].sfx)}": <Jupiter masses>}}`);
+  if (!(sys.mstar > 0)) throw new Error('the star needs a mass before the system can be integrated: set_parameters {"values": {"mstar": <solar masses>}}');
+}
+/** The reference epoch of an integration (document time): half an orbit of the innermost planet before the earliest datum. */
+function dynamicsEpochOf(doc, sys) {
+  let t0 = Infinity;
+  for (const r of (doc.data || {}).timing || []) t0 = Math.min(t0, r.time);
+  for (const d of (doc.data || {}).radial_velocity || []) for (const t of d.time) t0 = Math.min(t0, t);
+  if (!Number.isFinite(t0)) t0 = Math.min(...sys.planets.map((p) => p.tmid)) + sys.tRef;
+  return t0 - 0.5 * Math.min(...sys.planets.map((p) => p.per));
+}
+const INTEGRATORS = ['wh', 'ias15'];
+/**
+ * Turn the N-body model on or off. Options (all optional): epoch (reference epoch, the session's dates), linear (a
+ * straight line in epoch profiled for each planet with times), integrator 'wh' | 'ias15', steps_per_orbit, exact_sync,
+ * step_days (Wisdom-Holman step; overrides steps_per_orbit). Every planet and the star need a mass.
+ */
+export function setNbody(doc, { on = true, epoch, linear, integrator, steps_per_orbit, exact_sync, step_days } = {}) {
   const d = bare(doc);
   if (!on) { delete d.nbody; return { doc: d, on: false }; }
-  if (d.planets.length < 2) throw new Error('N-body dynamics need at least two planets: add one first (add_planet)');
-  if (!d.kepler) throw new Error('N-body dynamics need the masses: turn Kepler mode on first (set_kepler)');
-  d.nbody = { ...(d.nbody || {}), epoch: Number.isFinite(epoch) ? epoch : (d.nbody || {}).epoch ?? d.planets[0].parameters.tmid, ...(linear !== undefined ? { linear: !!linear } : {}) };
-  return { doc: d, on: true, nbody: d.nbody };
+  const sys = systemOf(d); needMasses(sys);
+  const nb = { ...(d.nbody || {}) }, tRef = d.time_reference || 0;
+  if (Number.isFinite(epoch)) nb.epoch = epoch < 1e5 && tRef > 1e5 ? epoch + tRef : epoch; else if (!Number.isFinite(nb.epoch)) nb.epoch = dynamicsEpochOf(d, sys);
+  if (linear !== undefined) nb.linear = !!linear;
+  if (integrator !== undefined) { const g = String(integrator).toLowerCase().replace(/[^a-z0-9]/g, ''), id = g === 'wisdomholman' || g === 'whfast' ? 'wh' : g; if (!INTEGRATORS.includes(id)) throw new Error(`integrator must be "wh" (Wisdom-Holman map, the default: fast, for planets that stay apart) or "ias15" (adaptive, for close encounters and high eccentricity); got "${integrator}"`); nb.integrator = id; }
+  if (steps_per_orbit !== undefined) { if (!(steps_per_orbit >= 8 && steps_per_orbit <= 2000)) throw new Error('steps_per_orbit must be between 8 and 2000 (default 30; 20 is good to about 0.1 s in the mid-transit times)'); nb.stepsPerOrbit = Math.round(steps_per_orbit); }
+  if (exact_sync !== undefined) nb.exactSync = !!exact_sync;
+  if (step_days !== undefined) { if (!(step_days > 0)) throw new Error('step_days must be greater than zero'); nb.dt = step_days; }
+  d.nbody = nb;
+  return { doc: d, on: true, nbody: nb };
+}
+
+/**
+ * Stability of the system as it stands (stabilityReport of nbody.js): Hill separation, orbit crossing, AMD stability and
+ * nearby resonances from the elements, and with orbits > 0 a direct integration over that many orbits of the outer
+ * planet with MEGNO (2 for regular motion). Returns sentences and the numbers behind them.
+ */
+export function stabilityOf(doc, { orbits = 1000, megno = true } = {}) {
+  const sys = systemOf(doc); needMasses(sys);
+  if (!(orbits >= 0 && orbits <= 1e6)) throw new Error('orbits must be between 0 (criteria only, no integration) and 1000000');
+  const nb = doc.nbody || {}, epoch = Number.isFinite(nb.epoch) ? nb.epoch - sys.tRef : Math.min(...sys.planets.map((p) => p.tmid));
+  const r = stabilityReport({ mstar: sys.mstar, rstar: sys.rstar, epoch, planets: sys.planets.map((p) => ({ letter: p.letter, per: p.per, tmid: p.tmid, ecc: p.ecc, omega: p.omega, inc: p.inc, mplanet: p.mplanet })) }, { integrate: Math.round(orbits), megno: megno !== false });
+  const L = (i) => sys.planets[i].letter, ig = r.integration;
+  return { planets: sys.planets.map((p) => `${p.letter}: P = ${sig(p.per, 7)} d, e = ${sig(p.ecc, 3)}, ${sig(p.mplanet, 4)} M Jup`), star_mass_msun: sys.mstar,
+    stable: r.stable === null ? 'not decided by these criteria' : r.stable, findings: r.findings,
+    pairs: r.pairs.map((q) => ({ inner: L(q.inner), outer: L(q.outer), period_ratio: sig(q.periodRatio, 6), separation_mutual_hill_radii: sig(q.deltaHill, 4), hill_stable: q.hillStable, orbits_cross: q.crossing, nearest_resonance: `${q.resonance.j}:${q.resonance.j - 1}`, distance_from_resonance_percent: sig(100 * q.resonance.delta, 3) })),
+    amd_stable: r.amdStable,
+    integration: ig ? { orbits_of_outer_planet: ig.orbits, days: sig(ig.days, 6), completed: ig.ok, status: ig.status, closest_approach_mutual_hill_radii: sig(ig.minSepHill, 4), energy_error: sig(ig.energyErr, 2), megno: sig(ig.megno, 4), megno_stopped_early: !!ig.megnoStopped, chaotic: ig.chaotic, lyapunov_time_days: Number.isFinite(ig.lyapunovTime) ? sig(ig.lyapunovTime, 2) : null, seconds: sig(ig.seconds, 3) } : null,
+    note: 'Stated for the current parameter values, not for a posterior. Chaotic is not the same as unstable, and a regular integration of this length does not prove stability over the age of the system.' };
+}
+
+/** Weighted straight line t = a + b E. */
+function lineFit(E, t, e) {
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i]); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
+  const det = sw * sxx - sx * sx; if (!(det > 0)) return { a: t[0], b: 0 };
+  return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
+}
+const shownIndex = (doc) => Math.max(0, planetSuffixes(doc).indexOf((doc.ui || {}).planet || ''));
+/**
+ * Search a planet's mid-transit times for an unseen companion, as the page's Dynamics block does (src/ui/dynamics.js):
+ * one simulation per mass, period and starting phase of the companion on a grid, each scored against the times after a
+ * straight line in epoch; the best cells that are not neighbours are then polished. On one thread.
+ * opts: { planet (letter; default the one on show), phases = 8, masses: [M Jup], ratios: [companion period / planet period],
+ *         refine = true, maxSim = 300 }.
+ * Returns the companion in the form addCompanionInto takes (dates in the session's time system) with the statistics.
+ */
+export function companionSearchOf(doc, opts = {}) {
+  const sys = systemOf(doc), i = opts.planet ? letterIndex(doc, opts.planet) : shownIndex(doc), me = sys.planets[i], tRef = sys.tRef, first = doc.planets[0].letter;
+  const rows = ((doc.data || {}).timing || []).filter((r) => (r.kind || 'transit') === 'transit' && (r.planet || first) === me.letter).sort((a, b) => a.time - b.time);
+  if (rows.length < 8) throw new Error(`a search for an unseen companion needs at least eight mid-transit times of planet ${me.letter}; ${rows.length} ${rows.length === 1 ? 'is' : 'are'} listed. Load them with set_timings, find_transit_times or measure_transit_times.`);
+  if (!(me.mplanet > 0)) throw new Error(`the search needs the mass of planet ${me.letter}: set_parameters {"values": {"${planetKey('mplanet', me.sfx)}": <Jupiter masses>}}`);
+  if (!(sys.mstar > 0)) throw new Error('the search needs the stellar mass: set_parameters {"values": {"mstar": <solar masses>}}');
+  const obs = { t: rows.map((r) => r.time - tRef), e: rows.map((r) => r.err) };
+  const E = obs.t.map((x) => Math.round((x - me.tmid) / me.per)), ln = lineFit(E, obs.t, obs.e);
+  const base = { mstar: sys.mstar, rstar: sys.rstar, planet: { per: ln.b || me.per, tmid: ln.a, ecc: me.ecc || 0, omega: me.omega || 0, inc: me.inc, mplanet: me.mplanet }, perturber: { inc: me.inc } };
+  const P = base.planet.per, opt = { phases: opts.phases > 0 ? Math.min(64, Math.round(opts.phases)) : 8 };
+  // outside companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; masses from 5 Earth masses to 3 Jupiters
+  let ratio = opts.ratios;
+  if (!Array.isArray(ratio) || !ratio.length) { ratio = []; for (let r = 0.34; r < 0.8; r += 0.02) ratio.push(r); for (let r = 1.25; r <= 3.3; r += 0.02) ratio.push(r); }
+  const period = ratio.map((r) => Number(r) * P), mass = Array.isArray(opts.masses) && opts.masses.length ? opts.masses.map(Number) : Array.from({ length: 14 }, (_, k) => 0.015 * Math.pow(3 / 0.015, k / 13));
+  if (period.some((x) => !(x > 0)) || mass.some((x) => !(x > 0))) throw new Error('masses and period ratios of the grid must be positive numbers');
+  const nm = mass.length, np = period.length, N = nm * np;
+  if (N * opt.phases > 400000) throw new Error(`the grid asks for ${N * opt.phases} simulations: give fewer masses, ratios or phases (the default grid is ${14 * 127 * 8})`);
+  const chi2 = new Float64Array(N).fill(Infinity), amp = new Float64Array(N), phase = new Float64Array(N), stable = new Uint8Array(N), hill = new Float64Array(N);
+  const t0 = Date.now(), prep = ttvGridPrepare(obs, base, opt);
+  for (let im = 0; im < nm; im++) for (let ip = 0; ip < np; ip++) { const q = im * np + ip, r = ttvGridCell(prep, mass[im], period[ip]); chi2[q] = r.chi2; amp[q] = r.amp; phase[q] = r.phase; stable[q] = r.stable && r.chi2 < Infinity ? 1 : 0; }
+  const g = ttvGridAssemble(ttvGridPrepare(obs, base, opt), base, mass, period, chi2, amp, phase, stable, hill, {});
+  let best = null;
+  if (opts.refine !== false) {
+    const order = Array.from({ length: N }, (_, q) => q).filter((q) => Number.isFinite(chi2[q])).sort((a, x) => chi2[a] - chi2[x]), starts = [];
+    for (const q of order) { const im = (q / np) | 0, ip = q % np; if (starts.every((s) => Math.abs(s.ip - ip) > 2)) starts.push({ im, ip, mass: mass[im], period: period[ip], phase: phase[q] }); if (starts.length === 4) break; }
+    for (const s of starts) { try { const rf = ttvGridRefine(obs, base, s, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }); if (!best || rf.chi2 < best.chi2) best = rf; } catch { /* a start that fails is skipped */ } }
+  }
+  const rf = best || (Number.isFinite(g.best.chi2) ? { mass: g.best.mass, period: g.best.period, phase: g.best.phase } : null);
+  let cs = null; if (rf) { try { cs = companionStart(obs, base, rf); } catch { cs = null; } }
+  if (!cs) throw new Error('no companion on the grid could be simulated against these times (every cell was unstable or lost the transits)');
+  const c2 = best ? best.chi2 : g.best.chi2, r9 = (x) => Number(Number(x).toPrecision(10)), day = (x) => Number((x + tRef).toFixed(7));   // dates to 0.01 s
+  return { planet: me.letter, mass: sig(rf.mass, 5), period: r9(cs.comp.per), tmid: day(cs.comp.tmid), inc: me.inc, epoch: day(cs.epoch), host: { per: r9(cs.host.per), tmid: day(cs.host.tmid) },
+    chi2: sig(c2, 6), chi2_no_companion: sig(g.chi2Linear, 6), delta_chi2: sig(g.chi2Linear - c2, 5), n_times: g.ndata, significant: g.chi2Linear - c2 >= 12,
+    period_ratio: sig((best ? best.periodMean : g.best.period) / P, 6), refined: !!best, simulations: prep.nSim + (best ? best.nSim || 0 : 0), seconds: sig((Date.now() - t0) / 1000, 3),
+    units: 'mass in Jupiter masses, period in days, tmid and epoch in the dates of the timing list; significant means the companion lowers chi-squared by 12 or more (three parameters)' };
+}
+/**
+ * Put a companion found by companionSearchOf into the system as a planet, with the N-body model on and its mass, period
+ * and phase free (what the page's "Add it as a planet and fit" does). The transiting planet's T0 and period are not
+ * sampled: the likelihood fits a straight line in epoch to its simulated times (nbody.linear). Only the times stay in the fit.
+ */
+export function addCompanionInto(doc, cell) {
+  if (!cell || typeof cell !== 'object') throw new Error('give the object companion_search returned');
+  for (const k of ['mass', 'period', 'tmid', 'epoch']) if (!Number.isFinite(Number(cell[k]))) throw new Error(`the companion's ${k} is missing: pass what companion_search returned`);
+  if (!(cell.mass > 0) || !(cell.period > 0)) throw new Error('the companion needs a mass and a period greater than zero');
+  if (!cell.host || !Number.isFinite(cell.host.per) || !Number.isFinite(cell.host.tmid)) throw new Error('host: { per, tmid } is missing: the period and mid-transit time of the transiting planet at the reference epoch');
+  const d = bare(doc), sfx = planetSuffixes(d), hi = cell.planet ? letterIndex(d, cell.planet) : shownIndex(d), host = d.planets[hi], used = d.planets.map((p) => p.letter), letter = 'bcdefghijklmnop'.split('').find((c) => !used.includes(c));
+  if (!letter) throw new Error('no letter is left for another planet');
+  if (!((d.star || {}).mstar > 0)) throw new Error('the star needs a mass: set_parameters {"values": {"mstar": <solar masses>}}');
+  const r9 = (x) => Number(Number(x).toPrecision(9)), day = (x) => Number(Number(x).toFixed(7)), U = (a, b) => ({ type: 'uniform', a: r9(a), b: r9(b) }), UT = (a, b) => ({ type: 'uniform', a: day(a), b: day(b) }), K = (f) => `${f}@${letter}`, HK = (f) => planetKey(f, sfx[hi]);
+  const me = host.parameters, inc = Number.isFinite(cell.inc) ? cell.inc : me.inc, P = Number(cell.period), T = Number(cell.tmid), M = Number(cell.mass);
+  d.fit.priors = d.fit.priors || {};
+  host.parameters = { ...me, per: Number(Number(cell.host.per).toPrecision(10)), tmid: day(cell.host.tmid) };
+  d.fit.priors[HK('per')] = U(cell.host.per - 2e-4, cell.host.per + 2e-4); d.fit.priors[HK('tmid')] = UT(cell.host.tmid - 0.002, cell.host.tmid + 0.002);
+  const pr = { [K('per')]: U(P * 0.999, P * 1.001), [K('tmid')]: UT(T - 0.04 * P, T + 0.04 * P), [K('mplanet')]: { type: 'uniform', a: 0, b: Number((3 * M).toPrecision(3)) } };   // narrow in period: the neighbouring aliases fit almost as well
+  const q = { rprs: 0.03, inc, per: Number(P.toPrecision(10)), tmid: day(T), ecc: 0, omega: 0, mplanet: Number(M.toPrecision(4)) };
+  if (Number.isFinite(me.ars)) q.ars = Number((me.ars * Math.pow(P / me.per, 2 / 3)).toPrecision(6));
+  d.planets.push({ letter, parameters: q });
+  Object.assign(d.fit.priors, pr);
+  const LABEL = { per: 'P', tmid: 'T mid', mplanet: 'Mp' }, UNIT = { per: 'd', tmid: 'd', mplanet: 'M Jup' };
+  d.fit.free = ['per', 'tmid', 'mplanet'].map((f) => ({ key: K(f), label: `${LABEL[f]} · ${letter}`, unit: UNIT[f], prior: { ...pr[K(f)] } }));
+  // the grid's integrator settings: transit times good to about 0.1 s, twice as fast as the defaults
+  d.nbody = { epoch: Number(cell.epoch), stepsPerOrbit: 20, exactSync: false, linear: true };
+  d.fit.use = { lc: false, rv: false, timing: true };
+  d.ui = { ...(d.ui || {}), planet: sfx[hi] };
+  return { doc: d, letter, free: d.fit.free.map((f) => f.key) };
+}
+
+// ---- mid-transit times from the loaded light curve (src/core/tesstimes.js) ------------------------------------------
+/**
+ * Measure each transit's mid-time in the session's light curve: every predicted transit of the planet with data is cut
+ * out as a window of ±3 durations, the transit shape is fitted to all windows jointly, and each window's mid-time is the
+ * marginal posterior with that shape fixed (measureTimes of tesstimes.js: errors scaled to a reduced chi-square of one
+ * and widened for red noise; flags for partial transits, low signal and outliers).
+ * Returns { rows: [{ epoch, time, err, bad: [], flags: [], oc }], good, text (the good rows as "time, error" lines for
+ * setTimings), ... } with times in the session's dates.
+ */
+export function measureTimesOf(doc, { planet } = {}) {
+  const L = (doc.data || {}).light_curve;
+  if (!L || !L.time || !L.time.length) throw new Error('there is no light curve to measure: load one (load_light_curve, or tess_windows with load=true) or make one with simulate_light_curve and n_epochs');
+  const i = letterIndex(doc, planet), sfx = planetSuffixes(doc)[i], pl = doc.planets[i], tRef = doc.time_reference || 0;
+  const values = valuesFromSession(doc), q = planetValuesOf(values, sfx, doc.kepler), T0 = q.tmid + tRef, P = q.per;
+  const t14 = durationT14(P, q.rprs, q.ars, q.inc, q.ecc || 0, q.omega || 0);
+  if (!(P > 0) || !(t14 > 0)) throw new Error(`planet ${pl.letter} does not transit with the current values (Rp/R* ${q.rprs}, a/R* ${sig(q.ars, 5)}, i ${q.inc}): set the catalogue values first (lookup_planet) so the transits can be found`);
+  const n = L.time.length, idx = Array.from({ length: n }, (_, k) => k).filter((k) => Number.isFinite(L.time[k]) && Number.isFinite(L.flux[k]) && L.flux_err[k] > 0).sort((a, b) => L.time[a] - L.time[b]);
+  const tt = idx.map((k) => L.time[k]);
+  if (tt.length < 10) throw new Error('the light curve has fewer than 10 usable points');
+  const gaps = []; for (let k = 1; k < tt.length; k++) gaps.push(tt[k] - tt[k - 1]);
+  const cadence = median(gaps.filter((x) => x > 0)), exposure = L.exposure_min > 0 ? L.exposure_min / 1440 : cadence;
+  const half = 3 * t14, E0 = Math.ceil((tt[0] - half - T0) / P), E1 = Math.floor((tt[tt.length - 1] + half - T0) / P), wins = [];
+  let lo = 0, skipped = 0;
+  for (let E = E0; E <= E1; E++) {
+    const tc = T0 + E * P;
+    while (lo < tt.length && tt[lo] < tc - half) lo++;
+    let hi = lo; while (hi < tt.length && tt[hi] <= tc + half) hi++;
+    if (hi === lo) continue;
+    const ks = idx.slice(lo, hi), t = Float64Array.from(ks, (k) => L.time[k]);
+    let inT = 0, before = 0, after = 0; for (const x of t) { if (Math.abs(x - tc) <= t14 / 2) inT++; else if (x < tc) before++; else after++; }
+    if (inT < 3 || ks.length < 8) { skipped++; continue; }
+    wins.push({ t, f: Float64Array.from(ks, (k) => L.flux[k]), e: Float64Array.from(ks, (k) => L.flux_err[k]), tc, epoch: E, exptime: exposure, coverage: Math.min(1, inT / Math.max(1, t14 / cadence)), before, after, overlaps: [] });
+  }
+  if (!wins.length) throw new Error(`no transit of planet ${pl.letter} falls in the light curve with P = ${P} d and mid-transit ${sig(T0, 12)}: check the period and mid-transit time (lookup_planet, set_parameters)`);
+  const law = (doc.limb_darkening || {}).law, c = (doc.limb_darkening || {}).coefficients || [], ld = law === 'quadratic' && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? [c[0], c[1]] : [0.3, 0.2];
+  const M = measureTimes(wins, { name: pl.letter, per: P, tmid: T0, t14, rprs: q.rprs, ars: q.ars, inc: q.inc, ecc: q.ecc || 0, omega: q.omega ?? 0, ld });
+  const dg = (e) => Math.min(8, Math.max(4, 2 - Math.floor(Math.log10(Math.max(1e-9, e)))));
+  const rows = M.rows.map((r) => ({ epoch: r.epoch, time: Number(r.tc.toFixed(dg(r.e))), err: sig(r.e, 3), points: r.n, bad: r.bad || [], flags: r.flags || [], oc: Number.isFinite(r.oc) ? r.oc : null }));
+  const good = rows.filter((r) => !r.bad.length);
+  return { planet: pl.letter, windows: wins.length, skipped_windows: skipped, rows, good: good.length, cadence_min: sig(cadence * 1440, 4), exposure_min: sig(exposure * 1440, 4), t14_days: sig(t14, 5),
+    shape: { rprs: sig(M.shape.rprs, 5), ars: sig(M.shape.ars, 5), inc: sig(M.shape.inc, 5), period_d: sig(M.shape.per, 10) },
+    text: good.map((r) => `${r.time}, ${r.err}`).join('\n') };
 }
 
 // ---- tables for the reader -------------------------------------------------------------------------------------
