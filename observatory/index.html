@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exoplanet Transits Tonight from Observatories Worldwide · Exoplanet Science Lab</title>
+<meta name="description" content="Which exoplanet transits can be observed tonight from each of the planner's observatories: times, altitudes and uncertainties computed in your browser, and the best transiting planets from each site's latitude.">
+<meta name="esl-root" content="../">
+<!-- the site theme before first paint (src/site/theme.js) -->
+<script>try{var t=localStorage.getItem('esl.theme');if(t&&t!=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../src/site/site.css">
+<link rel="stylesheet" href="../src/planet/planet.css">
+</head>
+<body class="page planetpage">
+<header id="sitebar" data-active="plan"></header>
+<main id="observatories">
+  <h1>Observatories</h1>
+  <p class="lead">This page and one page per observatory are written by the build (<code>tools/seo/observatories.mjs</code>) from the planner's list of sites; the dev server renders them on request. Open the <a href="../plan/">planner</a>.</p>
+</main>
+<script type="module" src="../src/site/nav.js"></script>
+<script type="module" src="../src/observatory/main.js"></script>
+</body>
+</html>

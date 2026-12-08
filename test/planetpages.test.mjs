@@ -1,8 +1,9 @@
 // The static planet pages (tools/seo/planets.mjs) rendered from public/ (catalogue, published times, archive tally,
 // survey) and the template planet/index.html: one address per planet, no two alike; every confirmed planet of the
 // catalogue and every survey planet has a page; titles and descriptions carry the name and the numbers; the
-// schema.org Dataset parses and points at the CSV files; each CSV lists what the page says it does (the survey's
-// times, the timing index's unique times); links stay inside the site except to papers and the archive. Checked
+// schema.org Dataset parses and points at the CSV files; each CSV lists what the page says it does (the timing
+// index's unique times); a survey planet links to its system's survey page; links stay inside the site except to
+// papers and the archive. The observing times: test/observing_pages.test.mjs. Checked
 // against the data files themselves (no other reference applies).
 import { readFileSync } from 'node:fs';
 import { planetSlug, planetSite, readSiteData, pm } from '../tools/seo/planets.mjs';
@@ -17,7 +18,7 @@ check("slug: Teegarden's Star b", planetSlug("Teegarden's Star b") === 'teegarde
 check('slug: Kepler-1625 b (spaces, case)', planetSlug('  Kepler-1625  B ') === 'kepler-1625-b');
 check('pm: two significant figures of the smaller error', pm({ median: 1.234567, lo: 1.2335, hi: 1.2356 }) === '1.2346 +0.0010 −0.0011', pm({ median: 1.234567, lo: 1.2335, hi: 1.2356 }));
 
-const D = readSiteData(root + 'public'), tpl = readFileSync(root + 'planet/index.html', 'utf8'), site = 'https://example.org/';
+const D = await readSiteData(root + 'public'), tpl = readFileSync(root + 'planet/index.html', 'utf8'), site = 'https://example.org/';
 const S = planetSite(tpl, D, site), slugs = new Set(S.entries.map((e) => e.slug));
 const surveyPlanets = D.survey.systems.flatMap((Sy) => Sy.planets.map((P) => ({ S: Sy, P })));
 check('a page per catalogue planet', D.catalogue.records.every((r) => slugs.has(planetSlug(r.name))), `${D.catalogue.records.length} planets`);
@@ -48,16 +49,13 @@ for (const e of S.entries) {
 }
 check('every page: title, description, paths, links, Dataset', !bad.size, bad.size ? [...bad].slice(0, 5).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ') : `${S.entries.length} pages, ${csvs} CSV files`);
 
-// the survey's planets: its times on the page and in transit_times.csv
-for (const { P } of surveyPlanets) {
-  const t = P.timing && P.timing.status === 'ok' ? P.timing : null, p = S.page(planetSlug(P.name)), why = [];
-  if (t) {
-    const rows = p.files['transit_times.csv'].trim().split('\n').filter((l) => !l.startsWith('#')).slice(1);
-    if (rows.length !== t.n || Math.abs(+rows[0].split(',')[1] - t.oc[0].t) > 1e-9) why.push(`csv rows ${rows.length} of ${t.n}`);
-    const cells = (p.html.match(/<div class="times">[\s\S]*?<\/table>/) || [''])[0].match(/<tr><td/g) || [];
-    if (cells.length !== t.n) why.push(`table rows ${cells.length} of ${t.n}`);
-  } else if (p.files['transit_times.csv']) why.push('survey CSV without an ephemeris');
-  check(`survey page ${P.name}`, !why.length, why.join(', ') || (t ? `${t.n} times` : 'no ephemeris'));
+// the survey's planets: a card of our results, linked to the system's survey page (which holds the times and O−C)
+for (const { S: Sy, P } of surveyPlanets) {
+  const h = S.page(planetSlug(P.name)).html, t = P.timing && P.timing.status === 'ok' ? P.timing : null, why = [];
+  if (!/Our TESS results \(ESL survey\)/.test(h)) why.push('no survey card');
+  if (t && !h.slice(h.indexOf("Our TESS results (ESL")).includes(String(t.ephemeris.per).slice(0, 5))) why.push('our period not shown');
+  if (!new RegExp(`href="\\.\\./\\.\\./survey/${Sy.host.toLowerCase().replace(/[^a-z0-9+]+/g, '-')}/"`).test(h)) why.push('no link to survey/<system>/');
+  check(`survey planet ${P.name}`, !why.length, why.join(', ') || (t ? `${t.n} times on the survey page` : 'no ephemeris'));
 }
 
 // published times: the CSV holds the timing index's unique times of the planet

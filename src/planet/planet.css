@@ -37,3 +37,17 @@
 .planetpage ul.hosts a { display: inline-block; padding: 0 3px; }
 @media (pointer: coarse), (max-width: 760px) { .planetpage ul.hosts a { min-width: 32px; min-height: 32px; line-height: 32px; text-align: center; } }
 .planetpage .card a { overflow-wrap: anywhere; }
+/* observing: the site picker and the live tables (src/planet/live.js, src/observatory/main.js) */
+.planetpage #observing { margin: 14px 0; }
+.planetpage .obs-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0; }
+.planetpage .obs-controls label { display: flex; align-items: center; gap: 8px; flex: 1 1 280px; min-width: 0; max-width: 520px; }
+.planetpage .obs-controls select { flex: 1; width: 100%; min-width: 0; max-width: 100%; min-height: 40px; font-size: 16px; }
+.planetpage .obs-controls .btn { min-height: 40px; }
+.planetpage table.obs td, .planetpage table.obs th { white-space: nowrap; }
+.planetpage table.obs td .hint { white-space: normal; }
+.planetpage table.obs tr.night th { background: var(--panel); color: var(--lab); font-weight: 600; padding-top: 10px; }
+.planetpage .hint.inline { display: inline; font-size: 11px; color: var(--dim); }
+.planetpage td.obs-full b, .planetpage td.obs-event b { color: var(--ok, var(--model)); }
+.planetpage td.obs-day b, .planetpage td.obs-low b, .planetpage td.obs-none b { color: var(--dim); }
+.planetpage ul.plain { margin: 0; padding-left: 18px; font-size: 13px; }
+.planetpage ul.plain li { padding: 3px 0; }

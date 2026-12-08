@@ -4,11 +4,15 @@
 //   planet/<slug>/          one planet. Every confirmed planet of the NASA Exoplanet Archive (composite parameters,
 //                           catalog-table/nea.json): ephemeris, planet and star with each value's reference, what
 //                           the archives hold (published mid-transit times by catalogue, radial velocities by archive,
-//                           spectra; archive/tally.json). A planet of the ESL survey (survey/) adds our TESS
-//                           ephemeris, global fit, SED fit of the star, O−C figure (inline SVG) and every time.
+//                           spectra; archive/tally.json). A transiting planet gets its observing facts (period,
+//                           duration, depth, position, the latitudes that see it) and the planner's target (src/plan/
+//                           targets.js makeTargets, packed by src/plan/events.js): src/planet/live.js predicts the next
+//                           transits and eclipses in the browser with clock.now(), never at build time, and for a site
+//                           the altitudes and darkness as the Plan page does. A planet of the ESL survey gets a short
+//                           card of our results and a link to its system's page survey/<system>/ (tools/seo/
+//                           survey_pages.mjs), which is about our results; this page stays about the planet.
 //                           Links into the live app; schema.org Dataset JSON-LD where there are times to download.
 //   planet/<slug>/published_times.csv   the published times (timing/, as the Timing tab's "Published times" saves them)
-//   planet/<slug>/transit_times.csv     the survey's own times and O−C
 // Read from the built site's data files (or public/ on the dev server), all optional.
 // The template is built by Vite like any page (hashed CSS and the site bar's script), so the pages share the site's
 // look. Run by vite.config.js after the bundle, before the service worker's manifest; tools/seo/build.mjs then adds
@@ -21,13 +25,17 @@ import { fileURLToPath } from 'node:url';
 import nea from '../../src/core/sources/nea.js';
 import { readTimingIndex, timingOf, timingCsv, timingSourceById } from '../../src/core/timesources.js';
 import { readTally, rvSummary } from '../../src/core/archivetally.js';
+import { loadSources, buildTable } from '../../src/core/sources/index.js';
+import { makeTargets } from '../../src/plan/targets.js';
+import { packTarget, latitudesFor, PLAN_DEFAULTS } from '../../src/plan/events.js';
+import { planetSlug, systemSlug } from '../../src/site/slugs.js';
+import { hms, dms } from '../../src/search/format.js';
 
 const SITE_NAME = 'Exoplanet Science Lab';
 const fin = Number.isFinite;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The address of a planet's page: "WASP-12 b" → "wasp-12-b", "TOI-216.01" → "toi-216-01". */
-export const planetSlug = (name) => String(name).toLowerCase().normalize('NFKD').replace(/['’]/g, '').replace(/[^a-z0-9+]+/g, '-').replace(/^-+|-+$/g, '');
+export { planetSlug, esc };   // src/site/slugs.js: "WASP-12 b" → "wasp-12-b", "TOI-216.01" → "toi-216-01"
 
 /** median +hi −lo with the digits the error asks for (as `pm` in src/survey/main.js, which is DOM code). */
 export function pm(p, unit = '') {
@@ -45,14 +53,10 @@ const isoDate = (bjd) => new Date((bjd - 2440587.5) * 86400000).toISOString().sl
 const appQuery = (v) => encodeURIComponent(v);
 
 // ---- what a page says ------------------------------------------------------------------------------------------------
-/** The page's description (search results show about 155 characters). */
+/** The description of a survey planet the catalogue does not list (search results show about 155 characters). */
 export function describe(P, S) {
-  const t = P.timing && P.timing.status === 'ok' ? P.timing : null, f = P.fit && P.fit.status === 'ok' ? P.fit : null;
-  const parts = [];
-  if (t) parts.push(`${t.n} TESS mid-transit times of ${P.name} (${t.sectors} sector${t.sectors > 1 ? 's' : ''}, ${isoDate(t.oc[0].t).slice(0, 4)}–${isoDate(t.oc[t.oc.length - 1].t).slice(0, 4)}) and the ephemeris through them: P = ${perText(t.ephemeris)}`);
-  else return `${P.name}, a planet of ${S.host}, in the Exoplanet Science Lab survey of TESS light curves: ${P.timing ? `${P.timing.n} TESS transit time${P.timing.n === 1 ? '' : 's'}, too few for an ephemeris` : 'no TESS transit times yet'}; the host star from its magnitudes.`;
-  parts.push(f ? `O−C, a global transit fit (Rp/R★ ${pm(f.parameters.rprs)}) and the host star` : 'O−C diagram and the host star');
-  return parts.join('; ') + '. Times as CSV.';
+  const t = timed(P) ? P.timing : null;
+  return `${P.name}, a planet candidate of ${S.host}${t ? ` with ${t.n} TESS mid-transit times and a period of ${perText(t.ephemeris)} from the Exoplanet Science Lab survey` : ', in the Exoplanet Science Lab survey of TESS light curves'}. Our full results are on the survey's page of ${S.host}.`;
 }
 
 /** [label, value, note, note as HTML (a reference link)] → table rows; null rows and rows without a value are left out. */
@@ -61,32 +65,6 @@ function rows(list) {
 }
 const card = (title, body) => `<section class="card"><h2>${esc(title)}</h2>${body}</section>`;
 const tableOf = (list) => `<div class="tbl"><table><tbody>\n${rows(list)}\n</tbody></table></div>`;
-
-/** O−C against the linear ephemeris as an inline SVG (colours from the site's tokens through planet.css). */
-export function ocSvg(oc, name) {
-  const W = 720, H = 300, L = 62, R = 14, T = 14, B = 42, x = oc.map((r) => r.t - 2457000);
-  const lo = Math.min(...oc.map((r) => r.oc_min - r.err_min)), hi = Math.max(...oc.map((r) => r.oc_min + r.err_min));
-  const pad = (hi - lo) * 0.08 || 1, y0 = Math.min(lo - pad, -pad), y1 = Math.max(hi + pad, pad);
-  const xa = Math.min(...x), xb = Math.max(...x), xs = (xb - xa) * 0.04 || 1, x0 = xa - xs, x1 = xb + xs;
-  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), Y = (v) => T + ((y1 - v) / (y1 - y0)) * (H - T - B);
-  const ticks = (a, b, n) => { const s = 10 ** Math.floor(Math.log10((b - a) / n)), m = [1, 2, 5, 10].find((k) => (b - a) / (k * s) <= n) * s, out = []; for (let v = Math.ceil(a / m) * m; v <= b; v += m) out.push(+v.toPrecision(12)); return out; };
-  const f = (v) => v.toFixed(1);
-  const g = [`<svg class="oc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Observed minus calculated mid-transit times of ${name} against the linear ephemeris, from TESS`)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<rect class="ax" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>`, `<line class="zero" x1="${L}" x2="${W - R}" y1="${f(Y(0))}" y2="${f(Y(0))}"/>`];
-  for (const v of ticks(x0, x1, 6)) g.push(`<text x="${f(X(v))}" y="${H - B + 16}" text-anchor="middle">${v}</text>`);
-  for (const v of ticks(y0, y1, 5)) g.push(`<text x="${L - 6}" y="${f(Y(v) + 4)}" text-anchor="end">${v}</text>`);
-  g.push(`<text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">Time (BJD_TDB − 2457000)</text>`, `<text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">O−C (min)</text>`);
-  oc.forEach((r, i) => g.push(`<line class="eb" x1="${f(X(x[i]))}" x2="${f(X(x[i]))}" y1="${f(Y(r.oc_min - r.err_min))}" y2="${f(Y(r.oc_min + r.err_min))}"/><circle class="pt" cx="${f(X(x[i]))}" cy="${f(Y(r.oc_min))}" r="2.6"/>`));
-  return g.join('\n') + '\n</svg>';
-}
-
-/** CSV of the transit times on a page. */
-export function timesCsv(P) {
-  const t = P.timing, e = t.ephemeris;
-  return `# ${P.name}: mid-transit times from TESS light curves, Exoplanet Science Lab survey (built ${t.built})\n`
-    + `# linear ephemeris: T0 = ${e.t0} +- ${e.t0_err} BJD_TDB, P = ${e.per} +- ${e.per_err} d; O-C against it\n`
-    + 'epoch,bjd_tdb,err_min,oc_min,sector\n' + t.oc.map((r) => [r.epoch, r.t, r.err_min, r.oc_min, r.sector].join(',')).join('\n') + '\n';
-}
 
 /** schema.org Dataset for a page with times to download (https://developers.google.com/search/docs/appearance/structured-data/dataset). */
 export function datasetLd({ name, description, url, identifier, keywords, dateModified, temporalCoverage, files, technique }) {
@@ -123,7 +101,7 @@ const year = (jd) => (fin(jd) ? isoDate(jd).slice(0, 4) : '');
 const span = (a, b) => (year(a) && year(b) ? (year(a) === year(b) ? year(a) : `${year(a)}–${year(b)}`) : '');
 const count = (n, one, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-/** Everything a page knows of a planet: { slug, name, host, survey: { P, S } | null, rec (NEA record) | null, tt, rv, sp, timing }. */
+/** Everything a page knows of a planet: { slug, name, host, survey: { P, S } | null, rec (NEA record) | null, tt, rv, sp, timing, target }. */
 function facts(entry, D) {
   const name = entry.name, host = entry.host;
   const timing = D.timing ? D.timing.idx.find(name) : null;
@@ -131,14 +109,15 @@ function facts(entry, D) {
   const rvBy = D.tally && host ? D.tally.T.rvOf(host) : null;
   const rv = rvBy ? rvSummary(rvBy, D.tally.families) : null;
   const sp = D.tally ? D.tally.T.spectraOf(name) : null;
-  return { ...entry, timing, tt, rvBy, rv: rv && rv.listed ? rv : null, sp };
+  const target = D.targets ? D.targets.get(name) || null : null;   // the planner's target: a planet seen to transit, with an ephemeris and a position
+  return { ...entry, timing, tt, rvBy, rv: rv && rv.listed ? rv : null, sp, target };
 }
 
 /** Title and description of a page. */
 export function headOf(F) {
   const P = F.survey && F.survey.P, rec = F.rec;
-  if (P && timed(P)) return { title: `${F.name}: Transit Times, Ephemeris and Fit`, desc: describe(P, F.survey.S) };
-  if (!rec) return { title: `${F.name}: TESS Transits and Host Star`, desc: describe(P, F.survey.S) };
+  // a survey planet is titled as the planet (the survey's page of its system is titled by our results: survey_pages.mjs)
+  if (!rec) return { title: `${F.name}: Planet Candidate and Host Star`, desc: describe(P, F.survey.S) };
   const v = rec.v, tr = !!v.transit, times = F.tt && F.tt.unique;
   const title = tr ? (times ? `${F.name}: Transit Times, Ephemeris and Parameters` : `${F.name}: Ephemeris and Parameters`) : (F.rv ? `${F.name}: Orbit, Mass and Radial Velocities` : `${F.name}: Orbit and Parameters`);
   const star = [v.sptype, fin(v.vmag) && `V = ${v.vmag.toFixed(1)}`, fin(v.dist) && `${v.dist < 100 ? v.dist.toFixed(1) : Math.round(v.dist)} pc`].filter(Boolean).join(', ');
@@ -146,45 +125,40 @@ export function headOf(F) {
   const parts = [`${F.name}: ${tr ? 'a transiting planet' : 'a planet'} of ${F.host}${star ? ` (${star})` : ''}${fin(v.per) ? `, P = ${+v.per.toPrecision(8)} d` : ''}${size ? `, ${size}` : ''}${v.method ? `; found by ${v.method.toLowerCase()}${fin(v.year) ? ` in ${v.year}` : ''}` : ''}.`];
   const data = [times && `${count(times, 'published mid-transit time')}${F.tt.tess ? ` (TESS ${F.tt.tess.toLocaleString('en')})` : ''}`, F.rv && `${count(F.rv.distinct, 'radial velocity', 'radial velocities')} in ${count(F.rv.archives, 'archive')}`, F.sp && `${count(F.sp.transmission + F.sp.emission + F.sp.other, 'published spectrum', 'published spectra')}`].filter(Boolean);
   parts.push(data.length ? `${data.join(', ')}. Each value with its reference${times ? '; times as CSV' : ''}.` : 'Each value with its reference.');
+  if (F.target) parts.push('Next transits from any observatory.');
   return { title, desc: parts.join(' ') };
 }
 
-// ---- the survey's sections ------------------------------------------------------------------------------------------------
-function surveyCards(P, S) {
-  const t = timed(P) ? P.timing : null, f = P.fit && P.fit.status === 'ok' ? P.fit : null, s = S.star && S.star.status === 'ok' ? S.star : null, cards = [];
-  if (t) {
-    const e = t.ephemeris, qd = t.quadratic, pr = t.periodic;
-    cards.push(card('Ephemeris from TESS (ESL survey)', `<p class="note">${t.n} transits in ${t.sectors} sector${t.sectors > 1 ? 's' : ''} over ${num(t.span_days, 0)} days, each timed on its own with the transit's shape held fixed.</p>` + tableOf([
-      ['Period', perText(e), t.catalogue && fin(t.catalogue.d_per_sigma) ? `${Math.abs(t.catalogue.d_per_sigma).toFixed(1)}σ from the catalogue's` : ''],
-      ['Mid-transit T0', `${e.t0.toFixed(Math.max(5, digits(e.t0_err)))} ± ${e.t0_err.toFixed(Math.max(5, digits(e.t0_err)))} BJD_TDB`, `${isoDate(e.t0)}, at the weighted mean epoch`],
-      ['χ² per degree of freedom', num(e.chi2r, 2), e.scaled ? 'the ephemeris errors are scaled by its square root' : ''],
-      ['Scatter of O−C', `${num(t.rms_min, 2)} min`, `median error ${num(t.median_err_min, 2)} min`],
-      qd && ['Change of period', `${num(qd.dPdt_ms_yr, 1)} ± ${num(qd.err_ms_yr, 1)} ms/yr`, `ΔBIC ${num(qd.d_bic, 1)} against a constant period`],
-      pr && ['Strongest period in O−C', `${num(pr.period_days, 1)} d, ${num(pr.amp_min, 2)} ± ${num(pr.amp_err_min, 2)} min`, `false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; may be an alias of the sectors' : ''}`],
-    ])));
-  } else if (P.timing) cards.push(card('Ephemeris from TESS (ESL survey)', `<p class="note">${P.timing.n} transit time${P.timing.n === 1 ? '' : 's'} kept: too few for an ephemeris of our own.</p>`));
-  if (f) {
-    const p = f.parameters;
-    cards.push(card('All transits in one fit (ESL survey)', `<p class="note">${f.windows} transits, ${f.points.toLocaleString('en')} points. a/R★ is not fitted: it follows from Kepler's law with the star's mass and radius.${f.converged ? '' : ' The sampler did not converge: the uncertainties are approximate.'}</p>` + tableOf([
-      ['Rp/R★', pm(p.rprs)], ['Transit depth', pm(p.depth_ppm, ' ppm'), '(Rp/R★)²'], ['Inclination', pm(p.inc, '°')], ['Impact parameter', pm(p.b)],
-      ['a/R★', pm(p.ars), "from Kepler's law"], ['Duration T14', pm(p.t14_h, ' h')], ['Stellar density', pm(p.rho_star, ' g cm⁻³')],
-    ])));
-  }
-  if (s) {
-    const p = s.parameters, c = s.catalogue || {};
-    cards.push(card(`Host star: ${S.host} (ESL survey)`, `<p class="note">Fitted to ${s.bands.length} catalogue magnitudes with PHOENIX model atmospheres and Gaia's parallax.</p>` + tableOf([
-      ['Effective temperature', pm(p.teff, ' K'), fin(c.teff) ? `catalogue ${c.teff} K` : ''], p.rstar && ['Radius', pm(p.rstar, ' R☉'), fin(c.rad) ? `catalogue ${c.rad} R☉` : ''],
-      p.dist_pc && ['Distance', pm(p.dist_pc, ' pc'), "from Gaia's parallax"], ['TESS Input Catalog', `TIC ${S.tic}`], s.ids && s.ids.gaia && ['Gaia DR3', s.ids.gaia],
-    ])));
-  }
-  return cards;
+// ---- the survey's card: a summary and the way to its system's page ------------------------------------------------------
+function surveyCard(P, S, root) {
+  const t = timed(P) ? P.timing : null, f = P.fit && P.fit.status === 'ok' ? P.fit.parameters : null;
+  const page = `${root}survey/${systemSlug(S)}/`;
+  return card('Our TESS results (ESL survey)', `<p class="note">The Exoplanet Science Lab survey times every TESS transit of ${esc(S.host)} on its own and fits them together. The O−C diagram, every time, the fit, the host star's SED and the search for other planets are on <a href="${page}">the survey's page of ${esc(S.host)}</a>.</p>` + tableOf([
+    t ? ['Period', perText(t.ephemeris), `${t.n} TESS transits over ${num(t.span_days, 0)} days`] : ['TESS transits timed', String(P.timing ? P.timing.n : 0), 'too few for an ephemeris of our own'],
+    t && ['Mid-transit T0', `${t.ephemeris.t0.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} ± ${t.ephemeris.t0_err.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} BJD_TDB`],
+    f && ['Rp/R★', pm(f.rprs), 'all transits in one fit'],
+    t && t.flags && t.flags.length && ['Timing flags', t.flags.join('; '), 'a reason to look, not a detection'],
+  ]) + `<p><a class="btn" href="${page}">All our results for ${esc(S.host)}</a></p>`);
 }
-function surveyTimes(P, S, root) {
-  const t = P.timing;
-  return [`<h2>O−C diagram (ESL survey)</h2><figure>${ocSvg(t.oc, P.name)}<figcaption>Each TESS transit's measured mid-time minus the survey's linear ephemeris, with its 1σ error. <a href="${root}survey/?system=${appQuery(S.host)}">On the survey page</a> each point opens the photometry it was measured from.</figcaption></figure>`,
-    `<h2>Mid-transit times from TESS (ESL survey)</h2><p class="note">${t.n} times in BJD_TDB (<a href="transit_times.csv" download>CSV</a>); O−C against the survey's ephemeris.</p>`,
-    `<div class="times"><table><thead><tr><th scope="col" class="n">Epoch</th><th scope="col" class="n">Mid-transit (BJD_TDB)</th><th scope="col" class="n">Error (min)</th><th scope="col" class="n">O−C (min)</th><th scope="col" class="n">Sector</th></tr></thead><tbody>\n`
-    + t.oc.map((r) => `<tr><td class="n">${r.epoch}</td><td class="n">${r.t.toFixed(5)}</td><td class="n">${r.err_min.toFixed(2)}</td><td class="n">${r.oc_min.toFixed(2)}</td><td class="n">${r.sector}</td></tr>`).join('\n') + '\n</tbody></table></div>'];
+
+// ---- observing: what does not go stale on the page, the rest computed in the browser (src/planet/live.js) ------------------
+const latText = (x) => `${Math.abs(x).toFixed(0)}° ${x >= 0 ? 'N' : 'S'}`;
+function observingSection(F, tg, root) {
+  const lat = latitudesFor(tg.dec, PLAN_DEFAULTS.minAlt), q = appQuery(F.name);
+  const facts = [
+    ['Period', `${+tg.per.toPrecision(9)} d`], fin(tg.t14) && ['Duration T14', `${(tg.t14 * 24).toFixed(2)} h`],
+    fin(tg.depth) && ['Depth', `${(tg.depth * 1000).toPrecision(3)} ppt`, `${(tg.depth * 1e6).toFixed(0)} ppm`],
+    ['Host star (J2000)', `RA ${hms(tg.ra)}, Dec ${dms(tg.dec)}`, `${tg.ra.toFixed(5)}°, ${tg.dec.toFixed(5)}°`],
+    fin(tg.mag) && ['Brightness', `${tg.band} = ${tg.mag.toFixed(2)}`],
+    ['Seen above 30° from', lat ? `latitudes ${latText(lat[0])} to ${latText(lat[1])}` : 'nowhere', 'where the star culminates at least 30° above the horizon, the planner\'s limit'],
+  ];
+  const data = JSON.stringify({ target: packTarget(tg), name: F.name }).replace(/</g, '\\u003c');
+  return `<section id="observing" class="card"><h2>Observing ${esc(F.name)}</h2>${tableOf(facts)}`
+    + `<p class="note">Upcoming transits${tg.t14 > 0 ? ' and secondary eclipses' : ''} are computed in your browser from this ephemeris and the time now, with the planner's code; choose a site for the altitudes and darkness (Sun below −${-PLAN_DEFAULTS.sun}°, star above ${PLAN_DEFAULTS.minAlt}°, ${PLAN_DEFAULTS.base} h of baseline).</p>`
+    + `<div class="obs-controls"><label>Site <select id="obs-site" aria-label="Observatory for the altitudes and darkness"><option value="">No site: times only</option></select></label>`
+    + `<a class="btn" id="obs-plan" href="${root}plan/?planet=${q}">Open in Plan</a><a class="btn" id="obs-sitepage" href="${root}observatory/" hidden>Tonight from this site</a></div>`
+    + `<div id="obs-live" aria-live="polite"><p class="note">Needs JavaScript: or open <a href="${root}plan/?planet=${q}">the planner</a>.</p></div>`
+    + `<script type="application/json" id="esl-target">${data}</script></section>`;
 }
 
 // ---- the catalogue's sections ---------------------------------------------------------------------------------------------
@@ -234,30 +208,28 @@ function archiveSection(F, D, root) {
 /** The <main> of one planet's page; links relative to planet/<slug>/. */
 export function planetBody(F, D, slugOf) {
   const P = F.survey && F.survey.P, S = F.survey && F.survey.S, rec = F.rec, v = rec ? rec.v : {}, root = '../../', q = appQuery(F.name), out = [];
-  const st = timed(P || {}), { desc } = headOf(F);
+  const { desc } = headOf(F);
   const tr = rec ? !!v.transit : true, hasTimes = !!(F.tt && F.tt.unique);
-  out.push(S ? `<p class="crumbs"><a href="${root}survey/">Survey</a> › <a href="${root}survey/?system=${appQuery(S.host)}">${esc(S.host)}</a> › ${esc(F.name)}</p>` : `<p class="crumbs"><a href="../">Planets</a> › ${esc(F.host)} › ${esc(F.name)}</p>`,
+  out.push(`<p class="crumbs"><a href="../">Planets</a> › ${esc(F.host)} › ${esc(F.name)}</p>`,
     `<h1>${esc(F.name)}<small>${esc(headOf(F).title.slice(F.name.length + 2))}${P && P.candidate_of_tess ? ' · a TESS candidate, not a confirmed planet' : ''}</small></h1>`,
-    `<p class="lead">${esc(desc)} ${S ? `Our own results come from the <a href="${root}survey/">${SITE_NAME} survey</a>, the same way for every star with transits in TESS.` : ''}${rec ? ` Catalogue values: the NASA Exoplanet Archive's composite parameters${D.catalogue.date ? ` (snapshot ${esc(D.catalogue.date)})` : ''}, each from the paper named under it.` : ''}</p>`);
+    `<p class="lead">${esc(desc)}${rec ? ` Catalogue values: the NASA Exoplanet Archive's composite parameters${D.catalogue.date ? ` (snapshot ${esc(D.catalogue.date)})` : ''}, each from the paper named under it.` : ''}</p>`);
   const links = [
-    S && [`${root}survey/?system=${appQuery(S.host)}`, "Survey: interactive figures and each transit's photometry"],
     tr && hasTimes ? [`${root}analyze/?planet=${q}&amp;tt=find`, 'Fit it with the published times'] : [`${root}analyze/?planet=${q}`, 'Open it in the analyzer'],
     F.rv && [`${root}analyze/?planet=${q}&amp;rv=find`, 'Radial velocities'],
     [`${root}search/?planet=${q}`, 'Catalogue entry, all references'],
     tr && [`${root}plan/?planet=${q}`, 'Plan its transits'],
     rec && fin(v.ra) && [`${root}observe/?planet=${q}&amp;host=${appQuery(F.host)}&amp;ra=${v.ra.toFixed(5)}&amp;dec=${v.dec.toFixed(5)}`, 'Sky view'],
-    st && ['transit_times.csv', 'Survey times (CSV)', true], hasTimes && ['published_times.csv', 'Published times (CSV)', true],
+    hasTimes && ['published_times.csv', 'Published times (CSV)', true],
+    S && [`${root}survey/${systemSlug(S)}/`, `Our TESS results for ${S.host}`],
   ].filter(Boolean);
   out.push(`<div class="links">${links.map(([h, t, dl], i) => `<a class="btn${i ? '' : ' primary'}" href="${h}"${dl ? ' download' : ''}>${esc(t)}</a>`).join('')}</div>`);
-  if (st && P.timing.flags && P.timing.flags.length) out.push(`<p class="flag">Timing: ${esc(P.timing.flags.join('; '))}. A candidate for follow-up, not a detection of a companion: no dynamical model has been fitted.</p>`);
-  const surveyStar = S && S.star && S.star.status === 'ok';
-  const cards = [...(P ? surveyCards(P, S) : []), ...(rec ? catalogueCards(rec, !surveyStar) : [])];
+  const cards = [...(rec ? catalogueCards(rec, true) : []), ...(P ? [surveyCard(P, S, root)] : [])];
   if (cards.length) out.push(`<div class="grid">${cards.join('\n')}</div>`);
+  if (F.target) out.push(observingSection(F, F.target, root));
   if (rec) out.push(...archiveSection(F, D, root));
-  if (st) out.push(...surveyTimes(P, S, root));
   const others = D.byHost.get(hostKey(F.host)).filter((o) => o.slug !== F.slug);
   if (others.length) out.push(`<h2>Other planets of ${esc(F.host)}</h2><p>${others.map((o) => `<a href="../${o.slug}/">${esc(o.name)}</a>`).join(' · ')}</p>`);
-  const built = [S && `survey built ${S.built} (${S.version}; <a href="${root}docs/guide/validation.html#the-survey-our-own-ephemerides-stars-global-fits-and-search">how it is checked</a>)`, rec && D.catalogue.date && `catalogue ${D.catalogue.date}`, D.tally && D.tally.T.built && `archive counts ${D.tally.T.built}`, D.timing && hasTimes && `published times ${D.timing.idx.built}`].filter(Boolean);
+  const built = [S && `survey built ${S.built} (${S.version})`, rec && D.catalogue.date && `catalogue ${D.catalogue.date}`, D.tally && D.tally.T.built && `archive counts ${D.tally.T.built}`, D.timing && hasTimes && `published times ${D.timing.idx.built}`].filter(Boolean);
   out.push(`<p class="note">${built.length ? `Built from: ${built.join('; ')}. ` : ''}<a href="../">All planet pages</a>${rec ? ` · <a href="${esc(nea.planetUrl(rec))}" rel="noopener">${esc(F.name)} at the NASA Exoplanet Archive</a>` : ''}</p>`);
   if (rec) out.push(`<p class="note">${esc(nea.acknowledgement)}</p>`);
   return out.join('\n');
@@ -267,11 +239,11 @@ export function planetBody(F, D, slugOf) {
 export function hubBody(D, entries) {
   const out = [], n = entries.length;
   out.push(`<h1>Planet pages<small>Ephemerides, transit times and parameters of every known exoplanet</small></h1>`,
-    `<p class="lead">${n.toLocaleString('en')} planets, one page each: the catalogue's ephemeris, planet and star with each value's reference, the published mid-transit times (as CSV), and what the archives hold of radial velocities and spectra. Planets of the ESL survey add our own TESS ephemeris, O−C and fit. To search, filter and compare them, use <a href="../search/">Search</a>.</p>`);
+    `<p class="lead">${n.toLocaleString('en')} planets, one page each: the catalogue's ephemeris, planet and star with each value's reference, the published mid-transit times (as CSV), and what the archives hold of radial velocities and spectra. A transiting planet's page predicts its next transits for any observatory, in your browser; the <a href="../observatory/">observatory pages</a> list tonight's transits from each site. Planets of the ESL survey link to our own TESS results. To search, filter and compare them, use <a href="../search/">Search</a>.</p>`);
   if (D.survey) {
-    const tr = D.survey.systems.flatMap((S) => S.planets.map((P) => { const t = timed(P) ? P.timing : null; return `<tr><td><a href="${D.slugOf.get(P.name)}/">${esc(P.name)}</a>${P.candidate_of_tess ? ' <span class="note">(candidate)</span>' : ''}</td><td>${esc(S.host)}</td><td class="n">${t ? t.ephemeris.per.toFixed(6) : '—'}</td><td class="n">${P.timing ? P.timing.n : 0}</td><td>${t && t.flags.length ? esc(t.flags.join('; ')) : '—'}</td></tr>`; }));
-    out.push(`<h2>The ESL survey (built ${esc(D.survey.index.built)})</h2><p class="note">Our own TESS transit times, ephemeris, O−C and global fit; interactive on the <a href="../survey/">Survey</a> page.</p>`,
-      `<div class="tbl"><table class="hub"><thead><tr><th scope="col">Planet</th><th scope="col">Star</th><th scope="col" class="n">Period (d)</th><th scope="col" class="n">TESS transits</th><th scope="col">Timing flags</th></tr></thead><tbody>\n${tr.join('\n')}\n</tbody></table></div>`);
+    const tr = D.survey.systems.flatMap((S) => S.planets.map((P) => { const t = timed(P) ? P.timing : null; return `<tr><td><a href="${D.slugOf.get(P.name)}/">${esc(P.name)}</a>${P.candidate_of_tess ? ' <span class="note">(candidate)</span>' : ''}</td><td><a href="../survey/${systemSlug(S)}/">${esc(S.host)}</a></td><td class="n">${t ? t.ephemeris.per.toFixed(6) : '—'}</td><td class="n">${P.timing ? P.timing.n : 0}</td><td>${t && t.flags.length ? esc(t.flags.join('; ')) : '—'}</td></tr>`; }));
+    out.push(`<h2>The ESL survey (built ${esc(D.survey.index.built)})</h2><p class="note">Our own TESS transit times, ephemeris, O−C and global fit are on each system's survey page.</p>`,
+      `<div class="tbl"><table class="hub"><thead><tr><th scope="col">Planet</th><th scope="col">System (our results)</th><th scope="col" class="n">Period (d)</th><th scope="col" class="n">TESS transits</th><th scope="col">Timing flags</th></tr></thead><tbody>\n${tr.join('\n')}\n</tbody></table></div>`);
   }
   const groups = new Map();
   for (const e of [...entries].sort((a, b) => a.host.localeCompare(b.host, 'en', { numeric: true }) || a.name.localeCompare(b.name, 'en', { numeric: true }))) {
@@ -297,11 +269,24 @@ export function readSurvey(dir) {
   return index ? { index, systems: index.systems.map((e) => readJson(join(dir, 'systems', `${e.tic}.json`))).filter(Boolean) } : null;
 }
 
-/** Every file the pages read, from the built site (dist/) or public/: { survey, catalogue, timing, tally }, each null when absent. */
-export function readSiteData(dir) {
+/**
+ * The planner's targets (src/plan/targets.js makeTargets on the archive's and the TESS candidates' snapshots, the
+ * best-timed ephemerides, as the Plan page builds them): every target, and those its default filters keep.
+ */
+export async function readPlanTargets(dir) {
+  const ok = ['nea', 'toi'].every((id) => existsSync(join(dir, 'catalog-table', `${id}.json`)));
+  if (!ok) return null;
+  const loaded = await loadSources(async (f) => JSON.parse(readFileSync(join(dir, f), 'utf8')), ['nea', 'toi']);
+  return makeTargets(buildTable(loaded).rows, PLAN_DEFAULTS.eph);
+}
+
+/** Every file the pages read, from the built site (dist/) or public/: { survey, catalogue, timing, tally, targets }, each null when absent. */
+export async function readSiteData(dir) {
   const neaJson = readJson(join(dir, 'catalog-table', 'nea.json')), tim = readJson(join(dir, 'timing', 'index.json')), tal = readJson(join(dir, 'archive', 'tally.json'));
-  const shards = new Map();
+  const shards = new Map(), plan = await readPlanTargets(dir);
   return {
+    planTargets: plan,
+    targets: plan ? new Map(plan.filter((t) => t.cat === 'nea').map((t) => [t.name, t])) : null,
     survey: readSurvey(join(dir, 'survey')),
     catalogue: neaJson ? { date: neaJson.date, records: nea.records(neaJson).records } : null,
     timing: tim ? { raw: tim, idx: readTimingIndex(tim), shard: (k) => { if (!shards.has(k)) shards.set(k, readJson(join(dir, 'timing', `s${k}.json`))); return shards.get(k); } } : null,
@@ -331,16 +316,14 @@ export function planetSite(tpl, data, siteUrl = '') {
   const page = (slug) => {
     const e = bySlug.get(slug); if (!e) return null;
     const F = facts(e, D), { title, desc } = headOf(F), url = `${site}planet/${slug}/`, files = {};
-    const P = e.survey && e.survey.P;
-    if (P && timed(P)) files['transit_times.csv'] = timesCsv(P);
     if (F.timing && F.tt && F.tt.unique && data.timing) { const sh = data.timing.shard(F.timing.shard); if (sh) { const times = timingOf(data.timing.raw, sh, F.timing.name); if (times.length) files['published_times.csv'] = timingCsv(F.name, times); } }
     const ids = e.rec ? e.rec.hostAliases || [] : e.survey ? [`TIC ${e.survey.S.tic}`] : [];
     const ld = Object.keys(files).length ? datasetLd({
-      name: `${F.name}: mid-transit times${files['transit_times.csv'] ? ' and ephemeris from TESS' : ''}`,
-      description: `${desc} ${files['published_times.csv'] ? 'The published mid-transit times of each catalogue (TESS, Kepler and the literature), in BJD_TDB with their errors, each transit once, with the catalogue and paper of each time. ' : ''}${files['transit_times.csv'] ? 'The Exoplanet Science Lab survey\'s own TESS mid-transit times with their O−C against its linear ephemeris.' : ''}`.trim(),
+      name: `${F.name}: published mid-transit times`,
+      description: `${desc} The published mid-transit times of each catalogue (TESS, Kepler and the literature), in BJD_TDB with their errors, each transit once, with the catalogue and paper of each time.`,
       url: site ? url : `planet/${slug}/`, identifier: ids, keywords: [F.name, F.host, 'exoplanet', 'transit times', 'ephemeris', 'mid-transit times', 'O-C', 'TESS'],
-      dateModified: (P && P.timing && P.timing.built) || (data.timing && data.timing.idx.built) || '',
-      temporalCoverage: F.tt && fin(F.tt.first) && fin(F.tt.last) ? `${isoDate(F.tt.first)}/${isoDate(F.tt.last)}` : P && timed(P) ? `${isoDate(P.timing.oc[0].t)}/${isoDate(P.timing.oc[P.timing.oc.length - 1].t)}` : '',
+      dateModified: (data.timing && data.timing.idx.built) || '',
+      temporalCoverage: F.tt && fin(F.tt.first) && fin(F.tt.last) ? `${isoDate(F.tt.first)}/${isoDate(F.tt.last)}` : '',
       files: Object.keys(files), technique: 'Transit photometry',
     }) : '';
     const head = [ogTags(site, url, `${title} · ${SITE_NAME}`, desc), ld].filter(Boolean).join('\n');
@@ -350,24 +333,24 @@ export function planetSite(tpl, data, siteUrl = '') {
 }
 
 // ---- writing them -----------------------------------------------------------------------------------------------------
-const setHead = (html, { title, desc, extra = '' }) => html
+export const setHead = (html, { title, desc, extra = '' }) => html
   .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
   .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(desc)}">`)
   .replace('</head>', extra ? extra + '\n</head>' : '</head>');
-const setMain = (html, body) => html.replace(/(<main id="planets">)[\s\S]*?(<\/main>)/, `$1\n${body}\n$2`);
+export const setMain = (html, body) => html.replace(/(<main id="[a-z]+">)[\s\S]*?(<\/main>)/, `$1\n${body}\n$2`);
 /** The template one folder deeper: its relative links to the site get one more ../ */
-const deeper = (html) => html.replace(/((?:href|src|content)=")\.\.\//g, '$1../../');
+export const deeper = (html) => html.replace(/((?:href|src|content)=")\.\.\//g, '$1../../');
 
 /** Link-preview tags, absolute (only with SITE_URL; tools/seo/build.mjs adds the canonical URL). */
-const ogTags = (site, url, title, desc) => (site ? [`<meta property="og:type" content="website">`, `<meta property="og:site_name" content="${SITE_NAME}">`,
+export const ogTags = (site, url, title, desc, image = 'search') => (site ? [`<meta property="og:type" content="website">`, `<meta property="og:site_name" content="${SITE_NAME}">`,
   `<meta property="og:title" content="${esc(title)}">`, `<meta property="og:description" content="${esc(desc)}">`, `<meta property="og:url" content="${esc(url)}">`,
-  `<meta property="og:image" content="${esc(site + 'home/search.webp')}">`, `<meta property="og:image:width" content="960">`, `<meta property="og:image:height" content="480">`,
+  `<meta property="og:image" content="${esc(site + `home/${image}.webp`)}">`, `<meta property="og:image:width" content="960">`, `<meta property="og:image:height" content="480">`,
   `<meta name="twitter:card" content="summary_large_image">`].join('\n') : '');
 
-export function buildPlanetPages(dist = 'dist', siteUrl = process.env.SITE_URL) {
+export async function buildPlanetPages(dist = 'dist', siteUrl = process.env.SITE_URL, data = null) {
   const tplFile = join(dist, 'planet', 'index.html');
   if (!existsSync(tplFile)) { console.log('planet pages: no template in ' + dist); return []; }
-  const t0 = Date.now(), S = planetSite(readFileSync(tplFile, 'utf8'), readSiteData(dist), siteUrl);
+  const t0 = Date.now(), S = planetSite(readFileSync(tplFile, 'utf8'), data || await readSiteData(dist), siteUrl);
   // a page of a planet no longer listed must not linger (a fresh build starts empty; this is for reruns on dist)
   const keep = new Set(S.entries.map((e) => e.slug));
   for (const d of readdirSync(join(dist, 'planet'), { withFileTypes: true })) if (d.isDirectory() && !keep.has(d.name)) rmSync(join(dist, 'planet', d.name), { recursive: true });

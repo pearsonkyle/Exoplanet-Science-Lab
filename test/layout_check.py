@@ -59,6 +59,10 @@ PAGES = [
     ('planets', 'planet/', False, None, []),
     ('planet', 'planet/wasp-148-b/', False, None, []),
     ('planet-catalogue', 'planet/51-peg-b/', False, None, []),
+    # a planet's next transits from a site, and the observatory pages (tools/seo/observatories.mjs), with their tables drawn
+    ('planet-observing', 'planet/hd-189733-b/', False, "document.querySelector('#obs-live table.obs') !== null", ["const s = document.getElementById('obs-site'); s.value = 'lapalma'; s.dispatchEvent(new Event('change'))"]),
+    ('observatories', 'observatory/', False, None, []),
+    ('observatory', 'observatory/maunakea-observatories-hawaii/', False, "document.querySelector('#obs-live table.obs') !== null", []),
     ('analyze', 'analyze/?skipintro', False, None, []),
     ('analyze-start', 'analyze/', False, None, []),
     # the plot made taller and shorter by its grips (sizes remembered in localStorage), with the eclipse-map example's views

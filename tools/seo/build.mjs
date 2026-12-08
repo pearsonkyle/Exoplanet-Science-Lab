@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 // the preview picture of each part of the site (960 x 480 captures, tools/docs/home_art.py)
-const IMAGE = [['docs/', 'docs'], ['plan/', 'plan'], ['observe/', 'observe'], ['search/', 'search'], ['survey/', 'search'],
+const IMAGE = [['docs/', 'docs'], ['plan/', 'plan'], ['observe/', 'observe'], ['search/', 'search'], ['survey/', 'search'], ['planet/', 'search'], ['observatory/', 'plan'],
   ['methods/', 'methods'], ['', 'analyze']];
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

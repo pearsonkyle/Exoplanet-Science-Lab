@@ -17,6 +17,7 @@ import { nightFrame, nightData, renderAltitude, renderSkyTrack, prepareCanvas, a
 import { createGlobe, GLOBE_COLOURS } from './globe.js';
 import * as DM from '../sky/discovery.js';
 import * as T from './targets.js';
+import * as E from './events.js';
 import { ephemerisLookup } from '../core/survey.js';
 import { horizonAt, ATTRIBUTION as TERRAIN_ATTRIBUTION } from '../core/horizon.js';
 import clock, { mountClockBadge } from '../site/clock.js';
@@ -25,18 +26,10 @@ import { fromPlanEvent } from '../core/sequence.js';
 
 const $ = (id) => document.getElementById(id);
 const fetchJson = (file) => siteJson(new URL(file, siteRoot()), file);
-const STORE = 'esl.plan.v3', OLD_STORE = 'esl.plan.v2', MAX_SHOWN = 300;
+const STORE = E.PLAN_STORE, OLD_STORE = E.PLAN_STORE_OLD, MAX_SHOWN = 300;
 const fin = Number.isFinite;
 
-// The defaults the owner asked for: altitude 30 deg, one hour of baseline each side, the Sun below -18 deg.
-// For small telescopes (2026-11-15): a week of nights (3 nights listed 11 observable transits from Kitt Peak; a
-// week 18 of confirmed planets alone), depth from 2 ppt (2.2 mmag: what a 20-40 cm telescope reaches on a V 12-13
-// star in a transit's duration; 5 ppt left out 70% of the planets brighter than V 13) and the TESS candidates
-// included, marked as candidates (most targets of small-telescope follow-up are TOIs). test/plan_targets.test.mjs
-// counts what each filter leaves.
-const DEFAULTS = { obs: FALLBACK_SITE.id, lat: FALLBACK_SITE.lat, lon: FALLBACK_SITE.lon, elev: FALLBACK_SITE.elev, tz: 'site', date: 'auto', nights: 7, minAlt: 30, sun: -18, base: 1, show: 'transit',
-  magMin: null, magMax: 13, depth: 2, src: { nea: true, toi: true, eu: false }, eph: 'best', name: '', sort: 'time', view: 'list', chosen: false, disc: DM.GROUP_IDS, terrain: false,
-  events: ['transit'], phSpan: 0.5, phCenter: 'eclipse', phMaxPer: 3, cFrom: 0.4, cTo: 0.6, scale: 'site' };
+const DEFAULTS = E.PLAN_DEFAULTS;                                             // src/plan/events.js: shared with the planet and observatory pages
 const LIMIT_KEYS = ['minAlt', 'sun', 'base', 'show', 'magMin', 'magMax', 'depth'];
 /** Settings of the earlier version: what was left at its defaults (3 nights, 5 ppt, no candidates) takes the new ones. */
 function migrate(old) {
@@ -53,7 +46,7 @@ const P = (() => {
   } catch { return { ...DEFAULTS }; }
 })();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(P)); } catch { /* private mode */ } };
-const single = new URLSearchParams(location.search).get('planet');
+const single = new URLSearchParams(location.search).get('planet'), siteParam = new URLSearchParams(location.search).get('site');
 { const q = new URLSearchParams(location.search).get('eph'); if (['best', 'default', 'eu', 'survey'].includes(q)) P.eph = q; }   // ?eph=survey: the link from a survey page          // ?planet=<name>: one planet, a year ahead
 
 const KINDS = O.EVENT_KINDS;
@@ -164,8 +157,7 @@ function compute() {
   if (!A.loaded.nea) return;
   formatters();
   const s = site(), n = single ? 365 : Math.max(1, Math.min(90, Math.round(P.nights) || 1)), jd0 = startNoon(), jd1 = jd0 + n;
-  const opts = { jd0, jd1, minAlt: P.minAlt, sunLimit: P.sun, baseline: (P.base || 0) / 24, include: P.show, kinds: kindsOn(), padSigma: true,
-    phase: { span: P.phSpan, center: P.phCenter, maxPer: P.phMaxPer }, custom: { from: P.cFrom, to: P.cTo } };
+  const opts = E.eventOptions(P, jd0, jd1, kindsOn());
   const key = [s.lat, s.lon, jd0, jd1, P.sun].join('|');
   if (A.darkKey !== key) { A.dark = O.darkIntervals(jd0 - 1.5, jd1 + 1.5, s, P.sun); A.darkKey = key; }
   opts.dark = A.dark;
@@ -730,6 +722,7 @@ async function start() {
   const obs = loadObservatories(fetchJson).then((o) => {
     A.obs = o;
     if (P.obs !== 'custom' && !o.byId.has(P.obs)) { P.obs = FALLBACK_SITE.id; P.lat = FALLBACK_SITE.lat; P.lon = FALLBACK_SITE.lon; P.elev = FALLBACK_SITE.elev; }
+    if (siteParam && o.byId.has(siteParam)) chooseSite(siteParam);                // ?site=<id>: the link from an observatory or planet page
     fillForm(); formatters();
     globe = createGlobe($('p-globe'), { onPick: (st) => { chooseSite(st.id); recompute(); } });
     globe.setLand(o.land); globe.setSites(o.sites); globe.resize(); globe.lookAt(P.lat, P.lon, false);

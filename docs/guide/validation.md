@@ -2992,6 +2992,18 @@ In 61 planets the archive's best-timed ephemeris has another planet's period (ro
 sibling: HD 106315 c 1221 d instead of 21.06 d); a paired ephemeris more than 1% from the composite period is now
 ignored in `src/core/sources/nea.js` and `tools/build_catalog_table.py`.
 
+The static planet and observatory pages (`planet/<slug>/`, `observatory/<slug>/`, docs/guide/hosting.md) predict with
+the planner's code in the visitor's browser, from the planner's own targets packed into the page or into
+`observatory/targets.json` (`src/plan/events.js`). `test/observing_pages.test.mjs` runs the planner's path
+(`makeTargets`, `filterTargets`, `findObservableEvents` with the options `plan/main.js` builds) and the pages' path
+side by side: for Kitt Peak, Maunakea, Paranal, La Palma and Siding Spring on three dates a season apart (15 lists of
+155 to 369 transits each) the observatory pages list the same transits in the same order with the same times,
+uncertainties, altitudes and scores, to the last bit; the coverage fractions, which depend on the edges of the dark
+intervals found by bisection over each list's own window, agree within 1e-6. On six planet pages (WASP-12 b,
+HD 189733 b, HD 80606 b, TOI-270 d, KELT-9 b, TRAPPIST-1 e) the next 12 transits and eclipses from Kitt Peak have the
+planner's mid-times, contacts and 1σ, every event the planner lists as observable is marked so and none other is.
+It shows that the pages and the planner agree, not that either is right: that rests on the comparisons above.
+
 Search's "T unc. now" is σ(T_N) = sqrt(σ_T0² + (N σ_P)²) for the transit nearest today (N rounded), the errors
 the mean of + and −, P and T0 from one solution (`timingSigma` in `src/core/sources/index.js`; recomputed by hand
 on 5,037 best-timed archive pairs in `test/sources.test.mjs`, worst difference 4e-16). The huge KOI values were
