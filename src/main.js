@@ -2907,6 +2907,9 @@ async function init() {
   if (query.get('handoff')) {
     // a light curve produced on another page of the site (photometry), passed through local storage
     try { const hnd = JSON.parse(localStorage.getItem('esl.handoff') || 'null'); if (hnd && hnd.kind === 'lightcurve' && hnd.text) { S.parseOpts = { time: 'auto', flux: 'auto' }; loadHandoffText(hnd); handoffDetrend(hnd); if (hnd.exptimeDays > 0) { S.exptimeMin = Number((hnd.exptimeDays * 1440).toFixed(4)); refresh(); } showTab('data'); flash('Light curve received'); localStorage.removeItem('esl.handoff'); try { projectHandle().addFile({ kind: 'lightcurve', name: hnd.name || 'light curve', page: 'photometry', n: S.data.t.length }); } catch { /* no project */ } } } catch (err) { console.warn('hand-off failed', err); }
+  } else if (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) {
+    // ?example=<id>: a worked example, as from the start page (the survey's system pages link to theirs)
+    loadExample(EXAMPLES.find((e) => e.id === query.get('example'))).catch((err) => { flash(err.message); intro.open(); });
   } else if (query.get('planet')) {
     // ?rv=find: load the system straight from the catalogue and search the velocity archives for it (the project's
     // "Add archival velocities" step); otherwise the start page shows the system and its sources first

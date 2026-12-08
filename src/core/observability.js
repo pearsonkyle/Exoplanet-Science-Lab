@@ -311,7 +311,7 @@ export function upIntervalsHorizon(ra, dec, jd0, jd1, site, minAlt, horizon, ste
 // ------------------------------------------------------------------------------------------------ transits
 
 /** 1-sigma uncertainty [days] of the mid-time n orbits after the reference epoch: sqrt(sigma_T0^2 + (n sigma_P)^2). Assumes T0 and P are uncorrelated. */
-export const midTimeUncertainty = (n, tmidErr, perErr) => Math.hypot(tmidErr || 0, n * (perErr || 0));
+export const midTimeUncertainty = (n, tmidErr, perErr, ttvErr = 0) => Math.hypot(tmidErr || 0, n * (perErr || 0), ttvErr || 0);   // ttvErr: how far single transits fall from the linear ephemeris (the ESL survey's, for planets with timing variations)
 
 /**
  * Mid-transit times of a linear ephemeris inside [t0, t1], in the time scale of the ephemeris (normally BJD_TDB).
@@ -320,7 +320,7 @@ export const midTimeUncertainty = (n, tmidErr, perErr) => Math.hypot(tmidErr || 
 export function transitsBetween(eph, t0, t1) {
   const out = [];
   if (!(eph.per > 0) || !fin(eph.tmid)) return out;
-  for (let n = Math.ceil((t0 - eph.tmid) / eph.per); eph.tmid + n * eph.per <= t1; n++) out.push({ epoch: n, tmid: eph.tmid + n * eph.per, sigma: midTimeUncertainty(n, eph.tmidErr, eph.perErr) });
+  for (let n = Math.ceil((t0 - eph.tmid) / eph.per); eph.tmid + n * eph.per <= t1; n++) out.push({ epoch: n, tmid: eph.tmid + n * eph.per, sigma: midTimeUncertainty(n, eph.tmidErr, eph.perErr, eph.ttvErr) });
   return out;
 }
 
@@ -394,7 +394,7 @@ export const EVENT_KINDS = ['transit', 'eclipse', 'phase', 'custom'];
  * catalogued without omega is placed at phase 0.5 with sigma from e cos(omega) spread over all omega.
  */
 export function eventGeometry(tg, kind, o = {}) {
-  const P = tg.per, base = (n, ph) => midTimeUncertainty(n + ph, tg.tmidErr, tg.perErr);
+  const P = tg.per, base = (n, ph) => midTimeUncertainty(n + ph, tg.tmidErr, tg.perErr, tg.ttvErr);
   if (kind === 'transit') return { phase: 0, offset: 0, before: tg.t14 / 2, after: tg.t14 / 2, sigma: (n) => base(n, 0), baseline: true, assumed: '' };
   const hasE = fin(tg.ecc), hasW = fin(tg.omega), e = hasE ? Math.max(0, tg.ecc) : 0;
   let phase = 0.5, sPh = 0, assumed = '';

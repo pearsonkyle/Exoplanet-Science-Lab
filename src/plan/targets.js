@@ -8,6 +8,7 @@
 // imaging or microlensing have no transit ephemeris at all. discoveryCounts() says how many of each method there are.
 import { groupOf, isCandidateStatus, GROUP_IDS } from '../sky/discovery.js';
 import { rowEphemerides, chooseEphemeris } from '../core/sources/index.js';
+import { surveyEphemeris } from '../core/survey.js';
 
 const fin = Number.isFinite;
 const sig = (e) => (e ? (e[0] + e[1]) / 2 : 0);
@@ -15,9 +16,17 @@ const sig = (e) => (e ? (e[0] + e[1]) / 2 : 0);
 /**
  * The ephemeris a row's transits are predicted from. Archive planets carry two (sources/nea.js): the pair with the
  * smallest predicted uncertainty today and the archive's default parameter set; `which` ('best' | 'default') says
- * which is used. Returns { per, tmid, perErr, tmidErr, hasErr, ref, tsys, cat, how, other: the ephemeris not chosen or null }.
+ * which is used ('eu': exoplanet.eu's; 'survey': the ESL survey's, with `survey` the look-up of its file). Returns { per, tmid, perErr, tmidErr, hasErr, ref, tsys, cat, how, other: the ephemeris not chosen or null }.
  */
-export function ephemerisOf(r, which = 'best') {
+export function ephemerisOf(r, which = 'best', survey = null) {
+  // the ESL survey's own ephemeris (TESS transits timed one by one, src/core/survey.js), where it has one that holds a
+  // period; `survey` is ephemerisLookup() of public/survey/ephemerides.json. Elsewhere the best-timed pair, said so.
+  if (which === 'survey') {
+    const base = ephemerisOf(r, 'best'), s = survey && surveyEphemeris(survey(r.name));
+    if (!s) return { ...base, how: base.how + ' (the ESL survey has no ephemeris for it)', fallback: 'not in the ESL survey' };
+    const ttv = s.ttvErr > 0 ? `; its transits scatter ${(s.ttvErr * 1440).toFixed(0)} min about a constant period (timing variations), added to the uncertainty of every predicted time` : '';
+    return { ...s, cat: r.src.per, source: 'survey', how: `the ESL survey's fit of a constant period to ${s.n} transit times it measured in TESS light curves${ttv}`, other: base, fallback: '' };
+  }
   // exoplanet.eu's period and epoch (the same 1% and epoch rules as Search); without one, the archive's best-timed
   // pair, said so in `how` and `fallback`
   if (which === 'eu' && r.recs) {
@@ -50,7 +59,7 @@ export function ephemerisOf(r, which = 'best') {
  * disposition not yet updated (the rule of tools/build_sky_data.py for the Observe page). stats, if given, gets
  * { tessKnown, tessNotCandidate, tessSamePeriod }.
  */
-export function makeTargets(rows, which = 'best', stats = {}) {
+export function makeTargets(rows, which = 'best', stats = {}, survey = null) {
   const out = [], ticPer = new Map();
   Object.assign(stats, { tessKnown: 0, tessNotCandidate: 0, tessSamePeriod: 0 });
   for (const r of rows) {
@@ -68,11 +77,11 @@ export function makeTargets(rows, which = 'best', stats = {}) {
       if (!isCandidateStatus(v.status)) { if (/^Known/.test(v.status)) stats.tessKnown++; else stats.tessNotCandidate++; continue; }
       const ps = ticPer.get(+r.recs.toi.info.tic); if (ps && ps.some((p) => Math.abs(v.per - p) / p < 0.01)) { stats.tessSamePeriod++; continue; }
     }
-    const mf = fin(v.vmag) ? 'vmag' : fin(v.gmag) ? 'gmag' : fin(v.tmag) ? 'tmag' : null, e = ephemerisOf(r, which);
+    const mf = fin(v.vmag) ? 'vmag' : fin(v.gmag) ? 'gmag' : fin(v.tmag) ? 'tmag' : null, e = ephemerisOf(r, which, survey);
     // the orbit, for eclipses: only catalogued values (an estimate of e or omega would be a guess presented as data)
     const cat1 = (k) => (fin(v[k]) && !r.est[k] ? v[k] : NaN);
     const candidate = cat === 'toi', group = candidate ? 'c' : groupOf(v.method) || 'o';
-    out.push({ row: r, name: r.name, cat, candidate, group, method: v.method, ra: v.ra, dec: v.dec, per: e.per, tmid: e.tmid, perErr: e.perErr, tmidErr: e.tmidErr, hasErr: e.hasErr, eph: e,
+    out.push({ row: r, name: r.name, cat, candidate, group, method: v.method, ra: v.ra, dec: v.dec, per: e.per, tmid: e.tmid, perErr: e.perErr, tmidErr: e.tmidErr, ttvErr: e.ttvErr || 0, hasErr: e.hasErr, eph: e,
       t14: v.t14 > 0 ? v.t14 : NaN, depth: v.depth, mag: mf ? v[mf] : NaN, band: mf ? { vmag: 'V', gmag: 'G', tmag: 'T' }[mf] : '', key: r.name.toLowerCase(),
       ecc: cat1('ecc'), eccErr: sig(r.e.ecc), omega: cat1('omega'), omegaErr: sig(r.e.omega), ars: v.ars, inc: v.inc, rprs: v.rprs, a: v.a, teq: v.teq });
   }

@@ -160,3 +160,59 @@ export function matchByTimes(signal, planets, { share = 0.5, tol = null } = {}) 
   }
   return best;
 }
+
+// ---- the survey's ephemerides for planning ----------------------------------------------------------------------------------
+export const PLAN_LIMITS = { minTimes: 3, minSpan: 100 };   // transits, and days between the first and last: one sector does not hold a period
+/**
+ * What the planner needs of a timing result (timingAnalysis, as tools/survey/timing.mjs stores it): the linear
+ * ephemeris, and for a planet whose times scatter more than their errors an allowance for where a single transit
+ * falls about it: the O-C scatter with the measurement errors taken out in quadrature. The periodic term is NOT
+ * extrapolated: a sinusoid through a few seasons of TESS can sit on an alias (WASP-148 b: 275 d from 12 times, 450 d in
+ * the N-body model of its two planets), and a wrong period gives a wrong shift with a small error.
+ * Returns { per, per_err, t0, t0_err (days; with the seasons' term below when ttv_min > 0), n, span_days, last (BJD of
+ * the last transit used), ttv_min, flags } | null.
+ */
+export function planningEntry(t) {
+  if (!t || t.status !== 'ok' || !t.ephemeris || !(t.ephemeris.per > 0)) return null;
+  const e = t.ephemeris, flagged = (t.flags || []).some((f) => f === 'excess scatter' || f === 'periodic candidate');
+  let ttv = flagged && fin(t.rms_min) ? Math.sqrt(Math.max(0, t.rms_min ** 2 - (t.median_err_min || 0) ** 2)) : 0;
+  // The fit's errors assume independent departures. Timing variations are not: the transits of one season share a
+  // phase of the cycle, so each season is one draw of the scatter. The period then has the error of a line through the
+  // seasons' means (scatter / sqrt(sum of squared epoch distances from their mean)) and T0 scatter / sqrt(seasons),
+  // added in quadrature. Without this a planet like WASP-148 b is predicted three years on with a third of the true error.
+  let perT = 0, t0T = 0;
+  if (ttv > 0 && t.oc && t.oc.length) {
+    const groups = []; let last = -Infinity;
+    for (const r of [...t.oc].sort((x, y) => x.t - y.t)) { if (r.t - last > 60) groups.push([]); groups[groups.length - 1].push(r.epoch); last = r.t; }
+    // ... and the scatter seen is what a line through k seasons left of it: (k - 2) / k of the variance (k = 3 where
+    // fewer seasons leave nothing to measure it by). Conservative when the cycle is short enough to be sampled within a season.
+    const k = Math.max(3, groups.length); ttv *= Math.sqrt(k / (k - 2));
+    const m = groups.map((g) => g.reduce((x, y) => x + y, 0) / g.length), mean = m.reduce((x, y) => x + y, 0) / m.length, sxx = m.reduce((x, y) => x + (y - mean) ** 2, 0), d = ttv / 1440;
+    t0T = d / Math.sqrt(m.length); perT = sxx > 0 ? d / Math.sqrt(sxx) : Infinity;
+  }
+  if (!fin(perT)) return null;   // timing variations seen in one season only: no period to plan from
+  return { per: e.per, per_err: Math.hypot(e.per_err, perT), t0: e.t0, t0_err: Math.hypot(e.t0_err, t0T), n: t.n, span_days: t.span_days, last: t.oc && t.oc.length ? Math.max(...t.oc.map((r) => r.t)) : null, ttv_min: ttv, flags: t.flags || [] };
+}
+/**
+ * A planning entry as the ephemeris the planner predicts from (src/plan/targets.js, src/core/observability.js):
+ * { kind: 'survey', per, tmid, perErr, tmidErr, ttvErr (days, added in quadrature to every predicted time), hasErr,
+ * ref, tsys }, or null when the entry has too few transits or too short a span to hold a period (PLAN_LIMITS).
+ */
+export function surveyEphemeris(entry, limits = PLAN_LIMITS) {
+  if (!entry || !(entry.per > 0) || !fin(entry.t0) || !(entry.n >= limits.minTimes) || !(entry.span_days >= limits.minSpan)) return null;
+  return { kind: 'survey', per: entry.per, tmid: entry.t0, perErr: entry.per_err, tmidErr: entry.t0_err, ttvErr: (entry.ttv_min || 0) / 1440, hasErr: entry.per_err > 0 && entry.t0_err > 0,
+    ref: `ESL survey (${entry.n} TESS transits${entry.last ? ` to ${new Date((entry.last - 2440587.5) * 86400e3).toISOString().slice(0, 7)}` : ''})`, tsys: 'BJD-TDB', n: entry.n, last: entry.last };
+}
+/** The file of planning entries (public/survey/ephemerides.json) and its look-up by planet name. */
+const PLAN_COLUMNS = ['per', 'per_err', 't0', 't0_err', 'n', 'span_days', 'last', 'ttv_min'];
+const planKey = (s) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '');
+export function packEphemerides(list, meta = {}) {
+  const planets = {}, r = (x, d) => (fin(x) ? +x.toFixed(d) : null);
+  for (const { name, entry } of list) if (entry) planets[name] = [r(entry.per, 8), +entry.per_err.toExponential(3), r(entry.t0, 6), +entry.t0_err.toExponential(3), entry.n, r(entry.span_days, 1), r(entry.last, 4), r(entry.ttv_min, 2)];
+  return { format: 'esl-survey-ephemerides', ...meta, columns: PLAN_COLUMNS, planets };
+}
+export function ephemerisLookup(file) {
+  const m = new Map();
+  if (file && file.planets) for (const [name, row] of Object.entries(file.planets)) m.set(planKey(name), Object.fromEntries(file.columns.map((c, i) => [c, row[i]])));
+  return (name) => m.get(planKey(name)) || null;
+}

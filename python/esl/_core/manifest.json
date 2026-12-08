@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "c1b0ce87f8e79473",
+ "sourceHash": "a777601938e555fa",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1870370,
-   "sha256": "3ac241504fb87e893c8d3519d96bd72b18b483ef93e4e04949d0f04d98431c63"
+   "bytes": 1889280,
+   "sha256": "f8b673e8a06f2f68718d9c661236f92939492d77d2f989743c47cd20a397f880"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -47,6 +47,7 @@
   "src/core/fitRunner.js",
   "src/core/fits.js",
   "src/core/fitsheader.js",
+  "src/core/followup.js",
   "src/core/gp.js",
   "src/core/healpix.js",
   "src/core/horizon.js",
@@ -548,6 +549,14 @@
    "frameHeader",
    "pixelScaleArcsec",
    "raText"
+  ],
+  "followup": [
+   "MEARTH_PER_MJUP",
+   "REARTH_PER_RSUN",
+   "massFromRadius",
+   "radiusFromDepth",
+   "rvSemiAmplitude",
+   "systemDynamics"
   ],
   "gp": [
    "cholesky",
@@ -1222,6 +1231,8 @@
   "searchapi": [
    "MAST_DOWNLOAD",
    "MAST_INVOKE",
+   "RESIDUAL_LIMIT_PERIODS",
+   "RESIDUAL_RATIOS",
    "SEARCH_API_VERSION",
    "base64Bytes",
    "characterizeSignal",
@@ -1232,6 +1243,7 @@
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
+   "residualSearch",
    "searchLightCurve",
    "searchLightCurveAsync",
    "searchWindow",
@@ -1271,6 +1283,7 @@
    "ldNames",
    "planetSuffixes",
    "planetValuesOf",
+   "predictTransitTimes",
    "runSession",
    "specFromSession",
    "summarizeFit",
@@ -1378,15 +1391,20 @@
    "tailShape"
   ],
   "survey": [
+   "PLAN_LIMITS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
    "SURVEY_VERSION",
    "bandOffsets",
    "chi2Tail",
+   "ephemerisLookup",
    "keptTimes",
    "magnitudeCheck",
    "matchByTimes",
+   "packEphemerides",
+   "planningEntry",
    "robustStats",
+   "surveyEphemeris",
    "timingAnalysis"
   ],
   "surveyfit": [

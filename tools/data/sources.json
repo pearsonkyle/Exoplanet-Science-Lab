@@ -145,6 +145,18 @@
       "redistribute": "yes",
       "credit": "JWST Transiting Exoplanet Community ERS team; Alderson et al. 2023, Nature 614, 664",
       "used_by": "test/spectroscopy.test.mjs, test/spectroscopy_tools_check.py --jwst"
+    },
+    {
+      "id": "rv-papers",
+      "path": "data-src/rv-papers",
+      "match": "*.tsv",
+      "pack": "files",
+      "what": "Radial-velocity tables of single papers as VizieR serves them (first: J/A+A/640/A32 table 2, the 116 SOPHIE velocities of WASP-148)",
+      "origin": "CDS VizieR (asu-tsv of each table listed in PAPERS of tools/rv/build_papers.mjs)",
+      "licence": "VizieR catalogue data (CDS terms, https://cds.unistra.fr/vizier-org/licences_vizier.html)",
+      "redistribute": "yes, with the paper cited",
+      "credit": "Hébrard et al. 2020, A&A 640, A32 (WASP-148); VizieR (Ochsenbein et al. 2000)",
+      "used_by": "tools/rv/build_papers.mjs -> public/rv/papers/ (source `papers` of the radial-velocity search; the example wasp148)"
     }
   ]
 }

@@ -534,6 +534,36 @@ host through the star stage (the TOI table has no Gaia id: the star is picked wi
 a 20-s product, a grazing transit and an eccentric orbit through the global fit; the system page with a product
 the data repository does not hold.
 
+**Planning from the survey's ephemerides** (`planningEntry`, `surveyEphemeris` in `src/core/survey.js`; the
+planner's choice "ESL survey", `src/plan/targets.js`; `test/survey.test.mjs`, 2 checks). The file
+`public/survey/ephemerides.json` holds 4,618 ephemerides of the timing stage; 4,198 span more than 100 days and are
+used, the rest fall back to the best-timed published pair. For a planet whose times scatter more than their errors
+(255 of them) the scatter is added to the uncertainty of every predicted time, and the period and T0 errors are
+widened: transits of one season share a phase of the cycle, so each season counts as one draw, and the scatter
+seen is what a line through the seasons left of it. The periodic term is not extrapolated. Checked on an N-body
+integration of two giant planets near 4:1 (the published elements of WASP-148 b and c), 23 transits "observed" in
+three seasons with 2 min errors, O−C ±23 min: of the 203 transits of the following three years 66% fall within 1σ
+and 100% within 2σ of the prediction (σ 51 min at the end); with the line fit's own errors, 28% within 2σ. On the
+real WASP-148 b the planner gives ±53 min for May 2027. Not checked: a planet whose cycle is shorter than a season
+(the widening is then conservative), and planets with one season only (they get no survey ephemeris).
+
+**Follow-up of one star: WASP-148** (`tools/survey/residual.mjs`, `dynamics.mjs`; the card "Follow-up" of
+`survey/?system=WASP-148`). The survey flags WASP-148 b's timing (12 TESS times, χ² per degree of freedom 42, rms
+14.4 min). With b cut out at its measured times (they depart up to 54 min from the catalogue's ephemeris) the
+remaining 59,411 points of 7 sectors hold **no signal at the search's threshold** (SNR 7.1 and SDE 7) between 0.5
+and 30 d; the strongest dips are 605 ± 102 ppm at 7.513 d (SNR 5.9, SDE 1.7) and 378 ± 69 ppm at 4.600 d (SNR 5.5,
+SDE 3.2). A transit would have been found down to 306 ppm at 2 d, 442 ppm at 5 d and 547 ppm at 10 d. Added to
+the catalogue's two planets, a planet at 7.51 d meets b within 2.2 Hill radii (a close encounter in the
+integration) and one at 4.60 d is chaotic (MEGNO 8.9); only periods under 4 d are not excluded. The timing needs
+no third planet: an integration of the catalogue's b and c (Almenara et al. 2022) moves b's transits by ±29 min
+over TESS's span against ±23 min measured. The 275 d of the O−C periodogram is not the cycle (449 and 606 d in the
+integration): 12 times in three seasons alias it. The archives searched held only Gaia RVS velocities (33, errors
+of 1.9 km/s); the 116 SOPHIE velocities of Hébrard et al. 2020 (VizieR J/A+A/640/A32, errors of 9 m/s) are now a
+source of the search (`papers`, `tools/rv/build_papers.mjs`; `test/rvbundle.test.mjs`: the first time is 67.2 s
+after the published BJD_UTC, as TDB − UTC was in 2014). A planet of 2 R⊕ at these periods would give 1 to 4 m/s:
+these velocities cannot weigh one. Not done: injections into this light curve to check the quoted limits, and the
+dips' positions on the detector.
+
 **Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,
 `python/tests/test_retry.py`, 4): a request is tried at most three times (never more than five), each try with
 its own timeout; 408, 425, 429 and 5xx are tried again, for MAST also 404 and an answer still "EXECUTING"; any

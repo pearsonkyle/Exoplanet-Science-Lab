@@ -1,0 +1,134 @@
+// The follow-up analyses for scripts: residualSearch (src/core/searchapi.js: the known planets taken out at their
+// measured times, then the periodogram of what is left) and systemDynamics (src/core/followup.js: simulated against
+// measured timing variations; the stability of a planet added). References: the injected numbers themselves
+// (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
+// velocity amplitudes, and nbody() called directly.
+import { residualSearch } from '../src/core/searchapi.js';
+import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
+import { aRstar, centralDuration } from '../src/core/transitsearch.js';
+import { makeTransit } from '../src/core/transit.js';
+import { nbody } from '../src/core/nbody.js';
+import { rng } from '../src/core/lcprep.js';
+
+let ok = true;
+const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
+const gauss = (u) => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+
+// ---- the light curve: three "sectors" of 27 d at 10 min, 500 ppm white noise ------------------------------------------
+const SIGMA = 500e-6, CAD = 10 / 1440, T0 = 2459000;
+const B = { per: 3.7, t0: T0 + 1.3, rprs: 0.1 };            // the known planet: 1% deep, timing variations of ±ttv
+const C = { per: 5.93, t0: T0 + 2.1, rprs: 0.022 };         // the planet to be found in what is left: about 500 ppm
+const model = (p) => makeTransit({ rprs: p.rprs, per: p.per, tmid: 0, ars: aRstar(p.per, 1), inc: 90, ecc: 0, omega: 90, ldLaw: 'quadratic', ld: [0.4, 0.2] });
+function lightCurve(ttvMin, seed = 7) {
+  const u = rng(seed), t = [], f = [], dB = [], dC = [], mb = model(B), mc = model(C), ttv = (e) => (ttvMin / 1440) * Math.sin((2 * Math.PI * e * B.per) / 31 + 0.6);
+  for (const start of [0, 28, 56]) for (let x = T0 + start; x < T0 + start + 27; x += CAD) {
+    const e = Math.round((x - B.t0) / B.per), fb = mb(x - (B.t0 + e * B.per + ttv(e))), ec = Math.round((x - C.t0) / C.per), fc = mc(x - (C.t0 + ec * C.per));
+    t.push(x); f.push(fb * fc + SIGMA * gauss(u)); dB.push(1 - fb); dC.push(1 - fc);
+  }
+  const e0 = Math.ceil((t[0] - B.t0) / B.per), e1 = Math.floor((t[t.length - 1] - B.t0) / B.per), times = [];
+  for (let e = e0; e <= e1; e++) times.push({ epoch: e, tc: B.t0 + e * B.per + ttv(e) });
+  return { t, f, dB, dC, times };
+}
+// the masking rule, counted here: ±(D/2 + 1 h) about a measured time; about the ephemeris, widened by the largest departure
+function maskCount(t, known, times) {
+  const half = 0.5 * centralDuration(known.period, 1) + 1 / 24, at = new Map(times.map((x) => [x.epoch, x.tc])), dev = Math.max(0, ...times.map((x) => Math.abs(x.tc - (known.t0 + x.epoch * known.period))));
+  const out = new Uint8Array(t.length);
+  for (let i = 0; i < t.length; i++) { const e = Math.round((t[i] - known.t0) / known.period), tc = at.get(e) ?? known.t0 + e * known.period; if (Math.abs(t[i] - tc) < (at.has(e) ? half : half + dev)) out[i] = 1; }
+  return { out, n: out.reduce((a, b) => a + b, 0), dev };
+}
+const known = (times) => [{ name: 'Test b', period: B.per, t0: B.t0, ...(times ? { times: times.map((x) => x.tc) } : {}) }];
+const t0ms = Date.now();
+
+// ---- 1. the second planet is the strongest dip left, at the white-noise SNR ---------------------------------------------
+{
+  const L = lightCurve(40), R = residualSearch({ t: L.t, f: L.f }, known(L.times), { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per] }), p = R.peaks[0];
+  // the expectation from the injected numbers: mean depth of the injected transit × √(points in transit) / σ, over
+  // the points the mask leaves
+  const M = maskCount(L.t, known()[0], L.times); let n = 0, sum = 0;
+  for (let i = 0; i < L.t.length; i++) if (!M.out[i] && L.dC[i] > 0) { n++; sum += L.dC[i]; }
+  const depth = sum / n, snr = (depth / SIGMA) * Math.sqrt(n);
+  check('the known planet is masked at its measured times: every one counted, the largest departure as injected', R.masked.length === 1 && R.masked[0].measured_times === L.times.length && Math.abs(R.masked[0].largest_departure_min - M.dev * 1440) < 0.06, `${R.masked[0].measured_times} times, largest departure ${R.masked[0].largest_departure_min} min (injected ${(M.dev * 1440).toFixed(1)}), ${R.masked[0].points} points out`);
+  check('the weaker planet is the strongest peak left, at its period within 0.1%', p && Math.abs(p.per / C.per - 1) < 1e-3, p ? `P ${p.per.toFixed(5)} d against ${C.per} (${(1e2 * (p.per / C.per - 1)).toFixed(3)}%)` : 'no peak');
+  check('its SNR is depth/σ × √(points in transit) of the injected transit within 20%', p && Math.abs(p.snr / snr - 1) < 0.2, p ? `SNR ${p.snr.toFixed(2)} against ${snr.toFixed(2)} (${n} points of mean depth ${(depth * 1e6).toFixed(0)} ppm in ${SIGMA * 1e6} ppm); depth found ${(p.depth * 1e6).toFixed(0)} ± ${(p.err * 1e6).toFixed(0)} ppm` : '');
+  check('the record has the fields the survey page reads', ['per', 't0', 'dur', 'depth', 'err', 'snr', 'sde', 'transits', 'seasons', 'near_ratio', 'per_transit'].every((k) => k in p) && R.spectrum.periods.length === R.spectrum.snr.length && R.spectrum.snr.length === R.spectrum.sde.length && R.points > 0 && R.pmin === 1 && R.pmax === 12, `${R.points} points, ${R.trial_periods} trial periods, ${R.peaks.length} peaks`);
+  // ---- 3. the 7.1σ limit at that period: 7.1 σ / √(points in a transit of the central duration) ------------------------
+  let nIn = 0; const D = centralDuration(C.per, 1), tl = L.t[0] + 0.37 * C.per;
+  for (let i = 0; i < L.t.length; i++) if (!M.out[i]) { const d = L.t[i] - tl, x = d - C.per * Math.round(d / C.per); if (Math.abs(x) < D / 2) nIn++; }
+  const lim = R.limits.find((l) => l.per === C.per), want = (7.1 * SIGMA) / Math.sqrt(nIn);
+  check('the 7.1σ limit at that period is 7.1 σ/√N within 25%', lim && Math.abs(lim.depth_7_1 / want - 1) < 0.25, lim ? `${(lim.depth_7_1 * 1e6).toFixed(0)} ppm against ${(want * 1e6).toFixed(0)} ppm (${nIn} points in transit); white noise measured ${(R.white * 1e6).toFixed(0)} ppm (injected ${SIGMA * 1e6})` : 'no limit');
+}
+
+// ---- 2. the mask: measured times, the ephemeris, and the widening of the transits without a time -----------------------
+{
+  const L = lightCurve(40), lc = { t: L.t, f: L.f }, o = { pmin: 1, pmax: 12, rho: 1, flatten: false, peaks: 3 };
+  const half = L.times.filter((x) => x.epoch % 2 === 0);
+  const all = residualSearch(lc, known(L.times), o), some = residualSearch(lc, known(half), o), none = residualSearch(lc, known(null), o);
+  const cAll = maskCount(L.t, known()[0], L.times), cSome = maskCount(L.t, known()[0], half), cNone = maskCount(L.t, known()[0], []);
+  check('masked points equal the rule counted here: all times, every other time (the rest widened), no times', all.masked[0].points === cAll.n && some.masked[0].points === cSome.n && none.masked[0].points === cNone.n, `${all.masked[0].points}/${cAll.n}, ${some.masked[0].points}/${cSome.n}, ${none.masked[0].points}/${cNone.n}`);
+  check('transits without a measured time get a mask wider by the largest measured departure', some.masked[0].points > all.masked[0].points && Math.abs(some.masked[0].largest_departure_min - cSome.dev * 1440) < 0.06 && none.masked[0].largest_departure_min === 0 && none.masked[0].measured_times === 0, `largest departure ${some.masked[0].largest_departure_min} min from ${some.masked[0].measured_times} times; ${some.masked[0].points} points out against ${all.masked[0].points}`);
+  // in-transit points of the known planet the mask leaves (injected depth over 100 ppm)
+  const left = (M) => { let n = 0; for (let i = 0; i < L.t.length; i++) if (!M.out[i] && L.dB[i] > 1e-4) n++; return n; };
+  console.log(`      timing variations of ±40 min: the mask at the ephemeris leaves ${left(cNone)} in-transit points of the known planet, at the measured times ${left(cAll)} (the 1-h margin holds 40 min)`);
+}
+{
+  // larger variations than the mask's 1-h margin (±150 min): at the linear ephemeris the known planet's ingress or egress stays
+  const L = lightCurve(150, 11), lc = { t: L.t, f: L.f }, o = { pmin: 1, pmax: 12, rho: 1, flatten: false, peaks: 3 };
+  const withT = residualSearch(lc, known(L.times), o), without = residualSearch(lc, known(null), o);
+  const near = (R) => { let m = 0; for (let i = 0; i < R.spectrum.periods.length; i++) if (Math.abs(R.spectrum.periods[i] / B.per - 1) < 0.02 && R.spectrum.snr[i] > m) m = R.spectrum.snr[i]; return m; };
+  const cT = maskCount(L.t, known()[0], L.times), cN = maskCount(L.t, known()[0], []), left = (M) => { let n = 0; for (let i = 0; i < L.t.length; i++) if (!M.out[i] && L.dB[i] > 1e-4) n++; return n; };
+  check('variations of ±150 min: masked at the ephemeris the known planet stays in the spectrum; at the measured times it does not', near(without) > 7.1 && near(withT) < 7.1 && near(without) > 2 * near(withT) && left(cN) > 0 && left(cT) === 0, `SNR at the known period ${near(without).toFixed(1)} against ${near(withT).toFixed(1)}; in-transit points left ${left(cN)} against ${left(cT)}`);
+  check('and the weaker planet is then the top peak only with the measured times', Math.abs(withT.peaks[0].per / C.per - 1) < 1e-3 && Math.abs(without.peaks[0].per / C.per - 1) > 1e-3, `top peak ${withT.peaks[0].per.toFixed(4)} d with the times, ${without.peaks[0].per.toFixed(4)} d without`);
+}
+const msResidual = Date.now() - t0ms;
+
+// ---- 4. velocity amplitudes: textbook values ----------------------------------------------------------------------------
+{
+  const kJ = rvSemiAmplitude(1, 1, 4332.59), kE = rvSemiAmplitude(1 / 317.83, 1, 365.25);
+  check('K of Jupiter about the Sun is 12.5 m/s within 1%', Math.abs(kJ / 12.5 - 1) < 0.01, `${kJ.toFixed(3)} m/s`);
+  check('K of the Earth is 0.0894 m/s within 1%', Math.abs(kE / 0.0894 - 1) < 0.01, `${kE.toFixed(5)} m/s`);
+  check('K scales as sin i and 1/√(1 − e²)', Math.abs(rvSemiAmplitude(1, 1, 4332.59, { inc: 30 }) / kJ - 0.5) < 1e-12 && Math.abs(rvSemiAmplitude(1, 1, 4332.59, { ecc: 0.6 }) / kJ - 1.25) < 1e-12);
+  check('mass from radius: Earth at 1 R⊕, 2.7 × 2^1.3 M⊕ at 2 R⊕; radius from depth: 1 R⊕ on the Sun is 84 ppm', massFromRadius(1) === 1 && Math.abs(massFromRadius(2) - 2.7 * 2 ** 1.3) < 1e-12 && Math.abs(radiusFromDepth((1 / 109.2) ** 2, 1) - 1) < 1e-12, `${massFromRadius(2).toFixed(2)} M⊕`);
+}
+
+// ---- 5. simulated timing variations equal those of nbody() called here ------------------------------------------------
+{
+  const star = { mstar: 1, rstar: 1 }, planets = [
+    { name: 'Sys b', per: 10, tmid: 2459001, ecc: 0.02, omega: 90, inc: 90, mplanet: 0.1, transiting: true },
+    { name: 'Sys c', per: 20.4, tmid: 2459004, ecc: 0.03, omega: 40, inc: 90, mplanet: 0.3, transiting: false }];
+  const tEnd = 2459001 + 600;
+  const sim = nbody({ ...star, planets: planets.map((p) => ({ per: p.per, tmid: p.tmid, ecc: p.ecc, omega: p.omega, inc: p.inc, mplanet: p.mplanet })) }, { tEnd: tEnd + planets[0].per, transits: true });
+  const tr = sim.transits[0], T = Array.from(tr.t.subarray(0, tr.n));
+  // a straight line by least squares, here
+  const fit = (y) => { const n = y.length; let sx = 0, sy = 0, sxx = 0, sxy = 0; y.forEach((v, i) => { sx += i; sy += v - y[0]; sxx += i * i; sxy += i * (v - y[0]); }); const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a = (sy - b * sx) / n; return { per: b, oc: y.map((v, i) => (v - y[0] - a - b * i) * 1440) }; };
+  const F = fit(T), amp = 0.5 * (Math.max(...F.oc) - Math.min(...F.oc));
+  // "measured" times: the simulated ones from the 20th on (the span of the measured times is where the second amplitude is taken)
+  const meas = T.slice(20), Fm = fit(meas), last = meas[meas.length - 1];
+  const timing = { 'Sys b': { oc: meas.map((t, i) => ({ t, oc_min: Fm.oc[i], err_min: 0.5 })), ephemeris: { per: Fm.per, t0: meas[0] } } };
+  // the integration ends one period after the last measured time
+  const sim2 = nbody({ ...star, planets: planets.map((p) => ({ per: p.per, tmid: p.tmid, ecc: p.ecc, omega: p.omega, inc: p.inc, mplanet: p.mplanet })) }, { tEnd: last + planets[0].per, transits: true });
+  const T2 = Array.from(sim2.transits[0].t.subarray(0, sim2.transits[0].n)), F2 = fit(T2), amp2 = 0.5 * (Math.max(...F2.oc) - Math.min(...F2.oc));
+  const inSpan = T2.filter((x) => x > meas[0] - planets[0].per), F3 = fit(inSpan), amp3 = 0.5 * (Math.max(...F3.oc) - Math.min(...F3.oc));
+  const D = systemDynamics({ star, planets, timing }), r = D.ttv[0];
+  check('one entry per transiting planet with times; the non-transiting one has none', D.ttv.length === 1 && r.planet === 'Sys b' && r.status === 'ok');
+  check('simulated half-amplitude equals that of nbody() transit times fitted here (0.01 min)', r && Math.abs(r.simulated.half_amplitude_min - amp2) < 0.011 && Math.abs(r.simulated.half_amplitude_in_tess_span_min - amp3) < 0.011 && r.simulated.transits === T2.length, r ? `±${r.simulated.half_amplitude_min} min against ±${amp2.toFixed(3)}; over the measured span ±${r.simulated.half_amplitude_in_tess_span_min} against ±${amp3.toFixed(3)}; ${r.simulated.transits} transits (a first integration to ${tEnd - 2459001} d gave ±${amp.toFixed(2)})` : '');
+  check('measured half-amplitude and mean period are those given', r && Math.abs(r.measured.half_amplitude_min - 0.5 * (Math.max(...Fm.oc) - Math.min(...Fm.oc))) < 0.011 && r.measured.mean_period === Fm.per && r.measured.n === meas.length && Math.abs(r.simulated.mean_period - F2.per) < 1e-6, r ? `±${r.measured.half_amplitude_min} min, P ${r.measured.mean_period.toFixed(6)} d; simulated mean period ${r.simulated.mean_period}` : '');
+  check('amplitude is minutes, not seconds: a 0.3 MJ companion near 2:1 moves a 10-d planet by over a minute', amp2 > 1, `±${amp2.toFixed(2)} min`);
+  check('the catalogued pair is not reported unstable', D.stability && D.stability.known.stable !== false && D.stability.known.pairs.length === 1 && Math.abs(D.stability.known.pairs[0].ratio - 2.04) < 1e-9, D.stability ? `stable: ${D.stability.known.stable}; ${D.stability.known.pairs[0].delta_hill} Hill radii` : '');
+}
+
+// ---- 6. a planet next to a giant is unstable; one far inside is not -----------------------------------------------------
+// (the candidate starts 9° from the giant: started 50° ahead, near the giant's L4 point, the same period survives the
+// 2000 orbits as a co-orbital and the verdict is null, undecided)
+{
+  const star = { mstar: 1, rstar: 1 }, giant = [{ name: 'G b', per: 20, tmid: 2459000, ecc: 0, omega: 90, inc: 90, mplanet: 1, transiting: true }];
+  const D = systemDynamics({ star, planets: giant, candidates: [{ per: 21, t0: 2459000.5, depth: 4e-4, snr: 5 }, { per: 4, t0: 2459001, depth: 4e-4, snr: 5 }, { per: 4 }] }), [a, b, c] = D.stability.candidates;
+  check('a candidate at 1.05 × a giant planet\'s period is reported not stable', a.stable === false, `${a.min_delta_hill} Hill radii; ${a.findings[0] || ''}`);
+  check('a candidate at 0.2 × its period is not reported unstable', b.stable !== false, `stable: ${b.stable}, ${b.min_delta_hill} Hill radii, MEGNO ${b.megno == null ? '-' : b.megno.toFixed(2)}`);
+  const rE = Math.sqrt(4e-4) * 109.2, mE = 2.7 * rE ** 1.3, K = 28.4329 * (mE / 317.83) * (4 / 365.25) ** (-1 / 3);
+  check('its radius, assumed mass and K follow from the depth', Math.abs(b.radius_earth - rE) < 0.006 && Math.abs(b.mass_earth_assumed - mE) < 0.06 && Math.abs(b.k_ms - K) < 0.006, `${b.radius_earth} R⊕, ${b.mass_earth_assumed} M⊕, K ${b.k_ms} m/s`);
+  check('a candidate without a depth is given 1 M⊕ and no radius', c.radius_earth === null && c.mass_earth_assumed === 1 && c.snr === null && c.stable !== false);
+  check('a single planet has no timing comparison; no planet with a mass, no stability', D.ttv.length === 0 && systemDynamics({ star, planets: [{ name: 'x', per: 3, tmid: 1, transiting: true }] }).stability === null);
+}
+
+console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s; the residual searches ${(msResidual / 1000).toFixed(0)} s)`);
+process.exit(ok ? 0 : 1);

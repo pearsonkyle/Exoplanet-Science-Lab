@@ -1,7 +1,9 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats } from '../src/core/survey.js';
+import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup } from '../src/core/survey.js';
+import { nbody } from '../src/core/nbody.js';
+import { midTimeUncertainty } from '../src/core/observability.js';
 import { rng } from '../src/core/lcprep.js';
 
 let ok = true;
@@ -113,4 +115,29 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
   check('a band 0.05 mag off the others is found over 60 stars, none in 200 samples without an offset; another star\'s magnitude is caught', w2.off && o.filter((b) => b.off).length === 1 && Math.abs(w2.median - 0.05) < 0.01 && falseOff === 0 && st.median === 3 && Math.abs(st.scatter - 1.4826) < 1e-9 && good.ok === true && good.checks.length === 2 && bad.ok === false && none.ok === null,
     `WISE W2 ${w2.median.toFixed(3)} ± ${w2.err.toFixed(3)} mag (scatter ${w2.scatter.toFixed(3)}); ${falseOff} bands flagged in 200 × 8 without an offset`);
 }
+// ---- 9. planning from the survey's ephemeris: a planet with timing variations, predicted years ahead ----
+// Two giant planets near 4:1 (WASP-148 b and c's published elements) integrated with the N-body code; b's transits
+// "observed" in three seasons of two months with 2 min errors, as TESS would; the planning entry made from them must
+// predict the transits of the following three years: with the allowance for timing variations the departures are
+// within the stated uncertainty as often as a normal error would be; without it they are not.
+{
+  const sys = { mstar: 0.954, rstar: 0.912, planets: [{ per: 8.803809, tmid: 2457957.4876, ecc: 0.208, omega: 60.6, inc: 89.3, mplanet: 0.287 }, { per: 34.524, tmid: 2457935.6, ecc: 0.1809, omega: 26.1, inc: 104.9, mplanet: 0.392 }] };
+  const sim = nbody(sys, { tEnd: 2457957 + 3700, transits: true }), tr = sim.transits[0], T = Array.from(tr.t.subarray(0, tr.n));
+  const rand = rng(31), gauss = () => { let u = 0; while (u === 0) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+  const t0 = T[0], seasons = [[400, 480], [1130, 1190], [1870, 1930]], err = 2 / 1440;
+  const times = T.map((t, i) => ({ epoch: i, bjd_tdb: t + err * gauss(), err, sector: 1 + seasons.findIndex(([a, b]) => t - t0 >= a && t - t0 < b) })).filter((r) => r.sector > 0);
+  const a = timingAnalysis({ planet: 'two giants b', times }), e = planningEntry(a), eph = surveyEphemeris(e);
+  const future = T.map((t, i) => ({ t, i })).filter((r) => r.t - t0 > 1930), pull = (te, pe, ttv) => future.map((r) => { const n = Math.round((r.t - eph.tmid) / eph.per); return (r.t - (eph.tmid + n * eph.per)) / midTimeUncertainty(n, te, pe, ttv); });
+  const within = (v, k) => v.filter((x) => Math.abs(x) <= k).length / v.length, withT = pull(eph.tmidErr, eph.perErr, eph.ttvErr), without = pull(a.ephemeris.t0_err, a.ephemeris.per_err, 0);   // without: the line fit's own errors
+  const amp = 0.5 * (Math.max(...a.oc.map((r) => r.oc_min)) - Math.min(...a.oc.map((r) => r.oc_min)));
+  check('planning: the survey ephemeris of a planet with timing variations predicts its transits three years on within its stated uncertainty', sim.ok && a.flags.includes('excess scatter') && e.ttv_min > 5 && within(withT, 2) > 0.9 && within(withT, 1) > 0.5 && within(withT, 1) < 0.9 && within(without, 2) < 0.6,
+    `${times.length} times in 3 seasons, O−C ±${amp.toFixed(0)} min, allowance ${e.ttv_min.toFixed(1)} min; ${future.length} later transits of the integration: ${(100 * within(withT, 1)).toFixed(0)}% within 1σ and ${(100 * within(withT, 2)).toFixed(0)}% within 2σ with the allowance and the seasons' term (σ ${(1440 * midTimeUncertainty(future.length, eph.tmidErr, eph.perErr, eph.ttvErr)).toFixed(0)} min at the end), ${(100 * within(without, 2)).toFixed(0)}% within 2σ with the line fit's errors alone`);
+  // a quiet planet gets no allowance, and one sector is not an ephemeris to plan from
+  const q = timingAnalysis({ planet: 'quiet', times: Array.from({ length: 30 }, (_, i) => ({ epoch: i * 9, bjd_tdb: 2459000 + i * 9 * 3.3 + err * gauss(), err, sector: 1 + Math.floor(i / 6) })) }), qe = planningEntry(q);
+  const one = planningEntry(timingAnalysis({ planet: 'one sector', times: Array.from({ length: 7 }, (_, i) => ({ epoch: i, bjd_tdb: 2459000 + i * 3.3 + err * gauss(), err, sector: 1 })) }));
+  const L = ephemerisLookup(packEphemerides([{ name: 'Two Giants b', entry: e }, { name: 'quiet', entry: qe }]));
+  check('planning: no allowance without excess scatter; one sector is refused; the packed file gives the entry back by name', qe.ttv_min === 0 && surveyEphemeris(qe).ttvErr === 0 && surveyEphemeris(one) === null && Math.abs(L('two-giants b').per - e.per) < 1e-8 && Math.abs(L('TWO GIANTS B').ttv_min - e.ttv_min) < 0.01 && L('nobody') === null,
+    `quiet planet: P ± ${qe.per_err.toExponential(1)} d from 30 times; one sector: ${one.n} times over ${one.span_days.toFixed(0)} d`);
+}
+
 process.exit(ok ? 0 : 1);

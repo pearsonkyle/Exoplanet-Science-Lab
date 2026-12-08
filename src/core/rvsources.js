@@ -155,6 +155,13 @@ export const RV_SOURCES = [
     bibcode: null, doi: null, reference: 'NASA Exoplanet Archive (NExScI), radial-velocity curves from the literature: cite each table’s paper',
     about: 'About 1,070 radial-velocity tables from papers (UCLES, HIRES, Hamilton, HET/HRS, HARPS, CORALIE, ELODIE, MARVELS and others) that the NASA Exoplanet Archive serves; one set per table, credited to its paper. Kept with the site because the archive cannot be asked from a browser.',
   },
+  {
+    id: 'papers', short: 'Papers', kind: 'bundle', bundle: 'rv/papers/', label: 'Tables of single papers (VizieR)', instrument: 'various', family: '*', rank: 8,
+    catalog: 'radial-velocity tables of single papers (site copy)', url: 'https://vizier.cds.unistra.fr', data: 'rv/papers', rv: 'RV',
+    timeStandard: 'BJD_TDB (each table\'s frame converted when the copy is built)',
+    bibcode: null, doi: null, reference: 'CDS VizieR: cite each table\'s paper',
+    about: 'Velocity tables of papers that no archive above holds, added star by star when a follow-up of the ESL survey needs them (tools/rv/build_papers.mjs lists them with their columns, time frames and units).',
+  },
 ];
 /** Sources and sets ranked this or worse are papers' tables (DACE's, the NASA archive's): their repeats of an archive's
  * exposures are found by night (rvunique.js matchNights), as papers bin exposures and stamp times their own way. */

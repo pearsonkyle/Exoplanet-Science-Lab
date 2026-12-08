@@ -1,10 +1,10 @@
-// The MCP tools transit_search and transit_characterize (src/core/searchapi.js): a light curve from the session, a
+// The MCP tools transit_search, transit_characterize and transit_residual_search (src/core/searchapi.js): a light curve from the session, a
 // workspace file or MAST's TESS light curves of a star; the search or one ephemeris vetted; results written to the
 // workspace (JSON, CSV of the spectrum and the folds, the prepared light curve) and summarised in the reply.
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fetchRetry, askAgain } from '../src/core/retry.js';
-import { searchLightCurveAsync, characterizeSignal, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
+import { searchLightCurveAsync, characterizeSignal, residualSearch, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
 import { parseLightCurve } from '../src/core/data.js';
 
 const SRC = {
@@ -34,6 +34,14 @@ export const CHARACTERIZE_TOOL = {
     event_model: { type: 'string', description: 'A model file (.eslm) in the workspace to score the transits with instead of the site\'s event network: one written by classifier_train or saved from the Classifier page. Implies network.' },
     period: { type: 'number', description: 'Period (days).' }, t0: { type: 'number', description: 'A mid-transit time in the light curve\'s times (BJD_TDB for TESS).' }, duration_hours: { type: 'number', description: 'Transit duration (hours; default from the period and the stellar density).' },
     signal: { type: 'string', description: 'Which known planet or TOI of the star to vet (its name, e.g. "TOI-2302.01"), instead of period and t0.' } } },
+};
+export const RESIDUAL_TOOL = {
+  name: 'transit_residual_search', readOnly: false,
+  description: 'What is left in a light curve once the star\'s known transiting planets are taken out: each known transit is masked at the mid-time that was MEASURED for it (the ESL TESS survey\'s product of the planet, when it has one; a planet with timing variations masked at a linear ephemeris would leave its ingress and egress behind), then the periodogram of the rest, its strongest dips refined and vetted (odd/even, secondary eclipse, the depth in each season, a period ratio near a known planet\'s: near_ratio; same_dips_as: a weaker peak at 2, 3, 1/2 or 1/3 of a stronger peak\'s period), and the depth a transit would need to be found at 7.1σ at a few periods. The search\'s threshold is SNR 7.1 with SDE 7: peaks below it are listed so they can be judged, and are not candidates. The same light-curve sources as transit_search; known planets and TOIs from the catalogue (with name or tic) plus `signals`. masked[].measured_times is 0 when no measured time was to be had (the linear ephemeris was used; `note` says why). Writes search/<target>/residual.json (everything, per transit too) and residual_spectrum.csv. Seconds to a minute.',
+  parameters: { type: 'object', properties: { ...SRC,
+    pmin: { type: 'number', description: 'Shortest period searched (days; default 0.5).' }, pmax: { type: 'number', description: 'Longest period (days; default 30).' },
+    peaks: { type: 'integer', description: 'How many of the strongest peaks to refine (default 8; as many again inside the innermost known planet\'s orbit).' },
+    signals: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, period: { type: 'number' }, t0: { type: 'number' }, duration_hours: { type: 'number' }, times: { type: 'array', items: { type: 'number' }, description: 'Measured mid-transit times (the light curve\'s times: BJD_TDB for TESS).' } }, required: ['period', 't0'] }, description: 'Other transiting signals to take out (t0 in the light curve\'s times), each with its measured mid-transit times when there are any.' } } },
 };
 
 const slug = (s) => String(s || 'target').toLowerCase().replace(/[^a-z0-9.+-]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'target';
@@ -143,4 +151,38 @@ export async function transitCharacterizeTool(args, { files, api, pub, log = () 
   await files.write(`${base}.json`, JSON.stringify({ target: S.target, from: S.from, given: sig, ...c }));
   const F = c.fold.transit; await files.write(`${base}_fold.csv`, csv('hours_from_mid_transit,flux,err,points,model', [F.hours, F.flux, F.err, F.n, F.model]));
   return { target: S.target, light_curve: S.from, given: sig, ...c.signal, per_transit: undefined, transits_measured: c.signal.per_transit.length, files: { result: `${base}.json`, fold: `${base}_fold.csv` } };
+}
+
+/** What is left once the known planets are taken out at their measured times. ctx.tessProduct(names) -> the ESL TESS
+ * survey's product of a planet ({ planet, times: [{ bjd_tdb }] }), null when it has none; it throws when unreachable. */
+export async function transitResidualTool(args, { files, api, pub, tessProduct, log = () => {} }) {
+  const S = await source(args, { files, api, pub, log });
+  const rho = args.rho > 0 ? args.rho : S.cat.rho || 1, known = [], from = [];
+  for (const k of [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))]) {
+    if (!(k.period > 0) || !Number.isFinite(k.t0)) continue;
+    let times = Array.isArray(k.times) ? k.times.map(Number).filter(Number.isFinite) : null, how = times ? 'given' : null, note = null;
+    if (!times && k.kind !== 'given' && k.name && tessProduct) {
+      try {
+        const prod = await tessProduct([k.name]);
+        if (prod) { times = prod.times.map((x) => x.bjd_tdb).filter(Number.isFinite); how = `ESL TESS survey (product of ${prod.planet}, built ${prod.built})`; } else note = 'the ESL TESS survey has no product of this planet: masked at the linear ephemeris';
+      } catch (e) { note = `the ESL TESS survey's product could not be fetched (${String((e && e.message) || e).slice(0, 160)}): masked at the linear ephemeris`; }
+    } else if (!times) note = 'no measured times given: masked at the linear ephemeris';
+    known.push({ name: k.name || `P ${k.period} d`, period: k.period, t0: k.t0, duration_hours: k.duration_hours > 0 ? k.duration_hours : null, times: times || [] }); from.push({ kind: k.kind || null, times_from: times && times.length ? how : null, note: times && !times.length ? 'no measured time: masked at the linear ephemeris' : note });
+  }
+  const R = residualSearch(S.parts ? { parts: S.parts } : S.lc, known, { pmin: args.pmin, pmax: args.pmax, rho, peaks: args.peaks, flatten: args.flat ? false : undefined });
+  const masked = R.masked.map((m, i) => ({ ...m, kind: from[i].kind, times_from: m.measured_times ? from[i].times_from : null, ...(from[i].note ? { note: from[i].note } : {}) }));
+  const dir = `search/${slug(S.target)}`, r = (x, d) => (Number.isFinite(x) ? Number(x.toFixed(d)) : null), TH = R.threshold;
+  await files.write(`${dir}/residual.json`, JSON.stringify({ format: 'esl-residual-search', target: S.target, from: S.from, catalogue: S.cat, sectors: S.parts ? S.parts.map((p) => p.sector ?? null) : null, ...R, masked }));
+  await files.write(`${dir}/residual_spectrum.csv`, csv('period_days,snr,sde', [R.spectrum.periods, R.spectrum.snr, R.spectrum.sde]));
+  const peaks = R.peaks.map((p) => ({ period_days: r(p.per, 6), t0: r(p.t0, 5), duration_hours: r(p.dur * 24, 2), depth_ppm: r(p.depth * 1e6, 0), depth_err_ppm: r(p.err * 1e6, 0), snr: r(p.snr, 2), snr_robust: r(p.snr_robust, 2), sde: r(p.sde, 2), above_threshold: p.snr >= TH.snr && p.sde >= TH.sde,
+    transits: p.transits, odd_even_sigma: r(p.odd_even_sigma, 2), secondary: p.secondary && { phase: r(p.secondary.phase, 3), depth_ppm: r(p.secondary.depth * 1e6, 0), snr: r(p.secondary.snr, 2) }, seasons: p.seasons.map((s) => ({ depth_ppm: r(s.depth * 1e6, 0), err_ppm: r(s.err * 1e6, 0) })), seasons_positive: p.seasons_positive, near_ratio: p.near_ratio, flags: p.flags }));
+  // a weaker peak at 2, 3, 1/2 or 1/3 of a stronger one's period (within 1%) is most likely the same dips counted at another period
+  peaks.forEach((p, i) => { const q = peaks.slice(0, i).find((z) => [2, 3, 1 / 2, 1 / 3].some((k) => Math.abs(p.period_days / (z.period_days * k) - 1) < 0.01)); if (q) p.same_dips_as = `${p.period_days > q.period_days ? Math.round(p.period_days / q.period_days) + ' ×' : '1/' + Math.round(q.period_days / p.period_days) + ' of'} the ${q.period_days} d peak's period`; });
+  const over = peaks.filter((p) => p.above_threshold), top = peaks[0];
+  const reading = (over.length
+    ? `${over.length} peak${over.length > 1 ? 's reach' : ' reaches'} the search's threshold (SNR ${TH.snr} with SDE ${TH.sde}) once the known planets are out: ${over.map((p) => `P ${p.period_days} d, ${p.depth_ppm} ± ${p.depth_err_ppm} ppm, SNR ${p.snr}, SDE ${p.sde}${p.near_ratio ? ` (${p.near_ratio})` : ''}${p.same_dips_as ? ` (${p.same_dips_as}: likely the same dips)` : ''}`).join('; ')}. Vet ${over.length > 1 ? 'each' : 'it'} (transit_characterize; its flags, its depth in each season) before calling it a planet candidate.${peaks.length > over.length ? ' The other peaks listed are below the threshold: they are not candidates.' : ''}`
+    : `Nothing left reaches the search's threshold (SNR ${TH.snr} with SDE ${TH.sde}) once the known planets are out${top ? `: the strongest dip has SNR ${top.snr} and SDE ${top.sde} at ${top.period_days} d` : ''}. The peaks listed are below the threshold: they are not candidates, only the strongest dips left, listed so they can be judged.`)
+    + (masked.some((m) => !m.measured_times) ? ` Masked at the linear ephemeris (no measured times): ${masked.filter((m) => !m.measured_times).map((m) => m.name).join(', ')}.` : '');
+  return { target: S.target, light_curve: S.from, points: R.points, span_days: r(R.span, 2), white_noise_ppm: r(R.white * 1e6, 0), rho, pmin: R.pmin, pmax: R.pmax, mode: R.mode, trial_periods: R.trial_periods, threshold: TH,
+    masked, peaks, limits_7_1_sigma: R.limits.map((l) => ({ period_days: l.per, depth_ppm: r(l.depth_7_1 * 1e6, 0) })), files: { result: `${dir}/residual.json`, spectrum: `${dir}/residual_spectrum.csv` }, reading };
 }

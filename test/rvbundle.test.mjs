@@ -9,6 +9,7 @@ import { parseIPAC, tableTimes, familyOf } from '../tools/rv/build_nea.mjs';
 import { parseDR1 } from '../tools/rv/build_carmenes.mjs';
 import { readTarget, daceSets, daceFamily } from '../tools/rv/build_dace.mjs';
 import { parseEpochs, GAIA_JD0 } from '../tools/rv/build_gaia.mjs';
+import { parseTsv, PAPERS } from '../tools/rv/build_papers.mjs';
 import { regionPath, readFileList, regionOf, epochsFromFile } from '../tools/rv/gaia_bulk.mjs';
 import { tcbToTdb } from '../src/core/timescale.js';
 import { parseRVTable, parseEsoRV } from '../src/core/rvsources.js';
@@ -172,6 +173,22 @@ let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'o
       const dv = Math.max(...a.v.map((v, i) => Math.abs(v - b.v[i]))), same = a.t.length === b.t.length && a.t.every((t, i) => t === b.t[i]);
       check(`live: Gaia bulk file = DataLink for ${fx} (same epochs and times, velocities within 0.01 m/s)`, same && dv < 0.01 && a.rejectedT.length === b.rejectedT.length, `${a.t.length} epochs, max |dv| ${dv.toExponential(2)} m/s`);
     }
+  }
+}
+// ---- tables of single papers (tools/rv/build_papers.mjs): the VizieR answer's parser, and WASP-148's SOPHIE velocities ----
+{
+  const tsv = '#Name: J/A+A/640/A32/table2\nBJD\tRV\te_RV\nd\tkm/s\tkm/s\n---------\t------\t------\n6775.4133\t-5.586\t 0.011\n6807.4844\t-5.667\t 0.008\n \t \t \n';
+  const rows = parseTsv(tsv, ['BJD', 'RV', 'e_RV']); let threw = false; try { parseTsv(tsv, ['BJD', 'vrad']); } catch { threw = true; }
+  check('paper tables: a VizieR answer is read by column name; blank rows are left out; a missing column is an error', rows.length === 2 && rows[1][0] === 6807.4844 && rows[0][1] === -5.586 && rows[0][2] === 0.011 && threw);
+  const idx = new URL('../public/rv/papers/index.json', import.meta.url);
+  if (!existsSync(idx)) console.log('skip public/rv/papers not built (node tools/rv/build_papers.mjs)');
+  else {
+    const fetchSite = async (p) => readFileSync(new URL('../public/' + p, import.meta.url), 'utf8');
+    const out = await findRadialVelocities({ ra: 254.1305022, dec: 44.3025361, fetchSite, fetchText: async () => { throw new Error('offline'); }, sources: [sourceById('papers')] }), r = out[0], st = r.sets && r.sets[0];
+    // the table's first row, 2456775.4133 BJD_UTC, -5.586 ± 0.011 km/s: TDB - UTC was 35 leap seconds + 32.184 s = 67.184 s in 2014
+    const dt = st ? (st.t[0] - 2456775.4133) * 86400 : NaN;
+    check('paper tables: WASP-148\'s SOPHIE velocities (Hébrard et al. 2020) are found offline, on BJD_TDB and in m/s', r.status === 'found' && st.t.length === 116 && Math.abs(dt - 67.184) < 0.1 && st.v[0] === -5586 && st.e[0] === 11 && st.provenance.bibcode === '2020A&A...640A..32H' && PAPERS.every((p) => p.bibcode && p.reference),
+      `${r.status} ${r.star}: ${st && st.name}, ${st && st.t.length} velocities; first time ${dt.toFixed(2)} s after the published BJD_UTC (67.18 expected)`);
   }
 }
 process.exit(ok ? 0 : 1);

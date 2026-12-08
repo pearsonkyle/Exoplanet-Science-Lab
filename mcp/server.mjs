@@ -10,7 +10,8 @@
 // Files: every path a tool reads or writes is resolved inside the workspace folder given at start-up and
 // refused when it leaves it (also through a symbolic link). Nothing else on disk is touched. Network requests: only
 // find_radial_velocities (VizieR, ESO's TAP), star_fit with gaia_dr3_id (the Gaia archive, VizieR), tess_windows (the data
-// repository) and transit_search / transit_characterize with tic or name (MAST's TESS light curves). All logging goes to stderr (stdout is the protocol).
+// repository) and transit_search / transit_characterize / transit_residual_search with tic or name (MAST's TESS light
+// curves; the last also the data repository, for the measured times). All logging goes to stderr (stdout is the protocol).
 
 import { fetchRetry } from '../src/core/retry.js';
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, realpathSync, mkdirSync, unlinkSync } from 'node:fs';
@@ -36,7 +37,8 @@ import { loadIndex, lookupHost } from '../src/core/catalog.js';
 import { tallyTable, encyclopaediaStar } from '../src/core/archivetally.js';
 import { readTimingIndex, timingOf, timingCsv, TIMING_SOURCES, timingKey } from '../src/core/timesources.js';
 import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_PRODUCT_BASES, TESS_DATA_REPO, productOddEven } from '../src/core/tessproducts.js';
-import { SEARCH_TOOL, CHARACTERIZE_TOOL, transitSearchTool, transitCharacterizeTool } from './transitsearch.mjs';
+import { SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, transitSearchTool, transitCharacterizeTool, transitResidualTool } from './transitsearch.mjs';
+import { DYNAMICS_TOOL, systemDynamicsTool } from './followup.mjs';
 import { CLASSIFIER_TOOL, classifierTrainTool } from './classifier.mjs';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
@@ -335,6 +337,21 @@ async function tessWindowsTool(args, { files, api, tools }) {
   }
   return out;
 }
+// the survey's product of a planet for other tools (transit_residual_search): by any of its names, the ESL_TESS_PRODUCTS
+// override as tess_windows; null when the survey has none
+async function tessProductOf(names) {
+  const ti = timingIndex().ix, alias = names.map((n) => ti.find(n)).find((e) => e && e.tessProduct);
+  const env = process.env.ESL_TESS_PRODUCTS, bases = env ? [env.endsWith('/') ? env : env + '/'] : TESS_PRODUCT_BASES;
+  const got = await fetchTessProduct(alias ? [alias.tessProduct, ...names] : names, tessProductGet, bases);
+  return got ? got.product : null;
+}
+// a planet's published mid-transit times from the site's copy, as find_transit_times writes them by default (each
+// transit once, papers' reference epochs left out), for system_dynamics
+function publishedTimes(name) {
+  const { raw, ix } = timingIndex(), e = ix.find(name); if (!e) return null;
+  const all = timingOf(raw, JSON.parse(readFileSync(resolve(PUBLIC, `timing/s${e.shard}.json`), 'utf8')), e.name);
+  return { built: raw.built, times: all.filter((r) => r.unique && r.source !== 'nea-ps').map((r) => ({ t: r.t, e: r.e, source: r.source })) };
+}
 let timingIdx = null;
 const timingIndex = () => (timingIdx ??= (() => { const raw = JSON.parse(readFileSync(resolve(PUBLIC, 'timing/index.json'), 'utf8')); return { raw, ix: readTimingIndex(raw) }; })());
 async function findTimes(args, { files, api, tools }) {
@@ -479,7 +496,7 @@ The server holds ONE analysis (an ESL session) in memory; every tool acts on it.
 Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvquad, jit@rv1, mstar, rstar, teff, feh; later planets carry their letter (per@c). Times are days (BJD when dated).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
-Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; tess_windows writes (and with load=true loads) the ESL TESS survey's own light curve of a planet, the windows its TESS times were measured on; transit_search searches a star's TESS light curves (tic or name; or a file, or the session's light curve) for transiting planets and vets each signal for an eclipsing binary (odd/even, secondary eclipse), and transit_characterize vets one ephemeris (a TOI, a candidate); find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
+Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; tess_windows writes (and with load=true loads) the ESL TESS survey's own light curve of a planet, the windows its TESS times were measured on; transit_search searches a star's TESS light curves (tic or name; or a file, or the session's light curve) for transiting planets and vets each signal for an eclipsing binary (odd/even, secondary eclipse), and transit_characterize vets one ephemeris (a TOI, a candidate); transit_residual_search takes the star's known planets out at their measured transit times and lists the strongest dips left with detection limits (peaks under SNR 7.1 and SDE 7 are not candidates), and system_dynamics compares the timing variations the catalogued planets give by N-body integration with the measured ones and says whether a hypothetical planet at a given period could stay (it confirms nothing); find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -493,7 +510,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -513,6 +530,14 @@ export function createEslServer({ workspace, session } = {}) {
     }
     if (name === CLASSIFIER_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(await classifierTrainTool(normalizeArgs(args || {}, CLASSIFIER_TOOL.parameters), { files, pub: PUBLIC, log })) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === RESIDUAL_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await transitResidualTool(normalizeArgs(args || {}, RESIDUAL_TOOL.parameters), { files, api, pub: PUBLIC, log, tessProduct: tessProductOf })) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === DYNAMICS_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await systemDynamicsTool(normalizeArgs(args || {}, DYNAMICS_TOOL.parameters), { pub: PUBLIC, publishedTimes, log })) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
     }
     if (name === SEARCH_TOOL.name || name === CHARACTERIZE_TOOL.name) {

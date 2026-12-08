@@ -60,7 +60,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page, the companion search) are not offered here
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 11 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 13 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -131,7 +131,7 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   sed.data ? `Teff ${sed.data.teff_K.value} +${sed.data.teff_K.plus} −${sed.data.teff_K.minus} K (6092 ± 103), θ ${sed.data.angular_diameter_mas.value} mas (0.2254 ± 0.0072), R ${sed.data.radius_Rsun.value} R☉` : sed.text);
 { // with its Gaia DR3 id the XP spectrum is fetched (network: the Gaia archive, else VizieR) and fitted; offline, the fit falls back to the magnitudes and says so
   const mags = { 'Gaia BP': [7.793284, 0.002848], 'Gaia G': [7.521246, 0.002776], 'Gaia RP': [7.080288, 0.003844], 'Tycho BT': [8.334, 0.017], 'Tycho VT': [7.699, 0.012], '2MASS J': [6.591, 0.02], '2MASS H': [6.366, 0.038], '2MASS Ks': [6.308, 0.026], 'WISE W3': [6.32, 0.016], 'WISE W4': [6.265, 0.053] };
-  const x = await call('star_fit', { magnitudes: mags, parallax: [20.7694, 0.0266], logg: [4.28, 0.1], feh: [0, 0.1], av_max: 0, gaia_dr3_id: '1779546757669063552' }), d = x.data || {}, xs = d.xp_spectrum;
+  const x = await call('star_fit', { magnitudes: mags, parallax: [20.7694, 0.0266], logg: [4.28, 0.1], feh: [0, 0.1], av_max: 0, gaia_dr3_id: '1779546757669063552' }, { timeout: 300000 }), d = x.data || {}, xs = d.xp_spectrum;
   check('star_fit with gaia_dr3_id: the XP spectrum fitted with the magnitudes (or, offline, a note saying it was not)', !x.isError && d.converged && (xs ? xs.points_fitted === 246 && xs.systematics_fraction.value < 0.04 && Math.abs(d.teff_K.value - 6092) < 100 : /could not be fetched/.test(d.note)),
     xs ? `${xs.points_fitted} XP points (${xs.range_nm.join('-')} nm, ${xs.from}, ${xs.covariance}), systematics ${xs.systematics_fraction.value}; Teff ${d.teff_K.value} K, θ ${d.angular_diameter_mas.value} mas` : `offline: ${d.note}`);
 }
@@ -259,6 +259,46 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
         && !su.isError && fu.ml && /trained/.test(fu.ml.model) && fu.ml.median_score > 0.8 && bad.every((b) => b.isError),
       tr.isError ? tr.text : `${td.examples} examples in ${td.seconds} s; recovered at SNR 2–3 ${rec['2–3'].recovered_percent}%, 6–7 ${rec['6–7'].recovered_percent}%, 16–24 ${rec['16–24'].recovered_percent}%; search with it: model "${fu.ml && fu.ml.model}", median score ${fu.ml && fu.ml.median_score}; ${bad.map((b) => (b.text || '').slice(0, 50)).join(' | ')}`);
   }
+  { // the residual search: a deep planet with timing variations (±150 min) taken out at its measured times; a 700 ppm planet is what is left
+    const K = { per: 3.7, t0: 1.3, depth: 8000e-6, dur: centralDuration(3.7) }, W = { per: 5.93, t0: 2.1, depth: 700e-6, dur: centralDuration(5.93) }, tc = (e) => K.t0 + e * K.per + (150 / 1440) * Math.sin(1.1 * e + 0.6), eps = Array.from({ length: 15 }, (_, e) => e);
+    // each transit of the known planet as a dip at its own shifted time (template shape), the weak one periodic
+    const L = synth({ seed: 23, sectors: S2, sigma: 1e-3, planets: [W], dips: eps.map((e) => ({ t: tc(e), depth: K.depth, dur: K.dur })) });
+    writeFileSync(join(ws, 'residual_lc.csv'), toCsv(L));
+    const sig = { name: 'Known b', period: K.per, t0: 2459000 + K.t0, duration_hours: K.dur * 24 };
+    const r1 = await call('transit_residual_search', { file: 'residual_lc.csv', pmin: 1, pmax: 12, signals: [{ ...sig, times: eps.map((e) => 2459000 + tc(e)) }] }, { timeout: 600000 }), d1r = r1.data || {}, top = (d1r.peaks || [])[0] || {};
+    const full = d1r.files && existsSync(join(ws, d1r.files.result)) ? JSON.parse(readFileSync(join(ws, d1r.files.result), 'utf8')) : {}, spec = d1r.files && existsSync(join(ws, d1r.files.spectrum)) ? readFileSync(join(ws, d1r.files.spectrum), 'utf8').split('\n') : [];
+    const r0 = await call('transit_residual_search', { file: 'residual_lc.csv', pmin: 1, pmax: 12, signals: [sig] }, { timeout: 600000 }), d0 = r0.data || {};
+    check('transit_residual_search: the known planet out at its measured times, the weaker planet is the strongest peak left, above the threshold; the record and the spectrum are written',
+      !r1.isError && d1r.masked.length === 1 && d1r.masked[0].measured_times === 15 && d1r.masked[0].times_from === 'given' && Math.abs(top.period_days / W.per - 1) < 1e-3 && top.above_threshold && top.snr > 7.1 && !('per_transit' in top) && d1r.peaks.filter((q) => q.above_threshold && !q.same_dips_as).length === 1 && /reach(es)? the search's threshold/.test(d1r.reading) && d1r.limits_7_1_sigma.length > 3
+        && full.peaks && full.peaks[0].per_transit.length >= full.peaks[0].transits && full.peaks[0].per_transit[0].length === 3 && Math.abs(full.peaks[0].per - top.period_days) < 1e-5 && full.masked[0].points === d1r.masked[0].points && spec[0] === 'period_days,snr,sde' && spec.length > 500,
+      r1.isError ? r1.text : `${d1r.reading.slice(0, 200)} | ${d1r.masked[0].points} points out, largest departure ${d1r.masked[0].largest_departure_min} min`);
+    check('transit_residual_search without measured times says so: masked at the linear ephemeris (measured_times 0), and the known planet\'s leftovers lead the peaks',
+      !r0.isError && d0.masked[0].measured_times === 0 && d0.masked[0].times_from === null && /linear ephemeris/.test(d0.masked[0].note) && /Masked at the linear ephemeris[^.]*Known b/.test(d0.reading) && Math.abs(d0.peaks[0].period_days / W.per - 1) > 1e-3,
+      r0.isError ? r0.text : `top peak ${d0.peaks[0].period_days} d (SNR ${d0.peaks[0].snr}); ${d0.masked[0].note}`);
+    // the survey's product (ESL_TESS_PRODUCTS: a local folder) gives WASP-12 b's measured times; a planet without a product falls back
+    const rp = await call('transit_residual_search', { file: 'planet_lc.csv', name: 'WASP-12', pmin: 2, pmax: 10, peaks: 2 }, { timeout: 600000 }), dp = rp.data || {}, mb = (dp.masked || []).find((m) => m.name === 'WASP-12 b') || {};
+    const rn = await call('transit_residual_search', { file: 'planet_lc.csv', name: 'HAT-P-7', pmin: 2, pmax: 10, peaks: 2 }, { timeout: 600000 }), dn2 = rn.data || {}, mn = (dn2.masked || [])[0] || {};
+    const quiet = await call('transit_residual_search', { file: 'planet_lc.csv', pmin: 2, pmax: 10, peaks: 3, signals: [{ name: 'X b', period: P.per, t0: 2459000 + P.t0, times: Array.from({ length: 13 }, (_, e) => 2459000 + P.t0 + e * P.per) }] }, { timeout: 600000 }), dq = quiet.data || {};
+    check('transit_residual_search takes a catalogue planet\'s measured times from the ESL TESS product (WASP-12 b: 3), and falls back to the linear ephemeris, saying so, when the survey has none (HAT-P-7 b)',
+      !rp.isError && mb.measured_times === 3 && /ESL TESS survey/.test(mb.times_from) && !rn.isError && mn.measured_times === 0 && /no product of this planet: masked at the linear ephemeris/.test(mn.note || ''),
+      rp.isError ? rp.text : rn.isError ? rn.text : `${mb.name}: ${mb.measured_times} times from ${mb.times_from}; ${mn.name}: ${mn.note}`);
+    check('transit_residual_search with nothing left says so plainly: no peak reaches SNR 7.1 and SDE 7, and the peaks listed are not called candidates',
+      !quiet.isError && dq.peaks.length > 0 && dq.peaks.every((q) => !q.above_threshold) && /^Nothing left reaches the search's threshold \(SNR 7\.1 with SDE 7\)/.test(dq.reading) && /they are not candidates/.test(dq.reading) && !/detection/i.test(dq.reading),
+      quiet.isError ? quiet.text : dq.reading);
+  }
+  { // system_dynamics: WASP-148 (b transits, c does not; both with masses) from the catalogue and the site's published times
+    const sd = await call('system_dynamics', { name: 'WASP-148 b', candidates: [{ period: 9.1, depth_ppm: 500, snr: 5.6 }, { period: 2.8, depth_ppm: 300 }] }, { timeout: 600000 }), dd = sd.data || {}, tv = (dd.ttv || [])[0] || {}, cs = ((dd.stability || {}).candidates) || [];
+    check('system_dynamics: WASP-148\'s two planets give b timing variations of tens of minutes, as the published times show; a planet 3% outside b cannot stay, one at 2.8 d is not called unstable',
+      !sd.isError && dd.host === 'WASP-148' && dd.catalogue_planets.length === 2 && dd.star.mstar > 0.8 && tv.status === 'ok' && tv.simulated.half_amplitude_min > 10 && tv.simulated.half_amplitude_min < 60 && tv.measured.n >= 10 && tv.measured.half_amplitude_min > 5 && dd.timing[0].times >= 10 && /published times/.test(dd.timing[0].from)
+        && dd.stability.known.stable !== false && cs.length === 2 && cs[0].stable === false && cs[0].k_ms > 0 && cs[0].radius_earth > 1 && cs[1].stable !== false && cs[1].snr === null && /confirms no planet/.test(dd.reading) && /1 unstable \(9\.1 d\)/.test(dd.reading),
+      sd.isError ? sd.text : dd.reading);
+    const own = await call('system_dynamics', { mstar: 1, rstar: 1, planets: [{ name: 'S b', per: 10, tmid: 2459001, ecc: 0.02, mplanet: 0.1 }, { name: 'S c', per: 20.4, tmid: 2459004, ecc: 0.03, omega: 40, mplanet: 0.3, transiting: false }],
+      times: Array.from({ length: 12 }, (_, e) => ({ planet: 'S b', bjd_tdb: 2459001 + 10 * e + 0.05 * Math.sin(e / 3), err_days: 0.0005 })) }, { timeout: 600000 }), od = own.data || {};
+    const bad = [await call('system_dynamics', { name: 'Not A Planet 9' }), await call('system_dynamics', {}), await call('system_dynamics', { planets: [{ name: 'q b', per: 3, tmid: 1, mplanet: 1 }] })];
+    check('system_dynamics with its own planets and times; an unknown name, no system and no stellar mass are refused',
+      !own.isError && od.ttv.length === 1 && od.ttv[0].measured.n === 12 && od.ttv[0].measured.half_amplitude_min > 20 && od.ttv[0].measured.half_amplitude_min < 72 && od.ttv[0].simulated.half_amplitude_min > 1 && od.timing[0].from === 'given' && od.stability.candidates.length === 0 && bad.every((b) => b.isError) && /not a host or a planet/.test(bad[0].text) && /mstar/.test(bad[2].text),
+      own.isError ? own.text : `${od.reading.slice(0, 220)} | ${bad.map((b) => b.text.slice(10, 60)).join(' | ')}`);
+  }
   const c1 = await call('transit_characterize', { file: 'planet_lc.csv', period: P.per, t0: 2459000 + P.t0, signal: 'X b' }), cd = c1.data || {};
   const s2 = await call('transit_search', { file: 'eb_lc.csv', max_planets: 1, flat: true }, { timeout: 600000 }), f2 = ((s2.data || {}).found || [])[0] || {};
   const c2 = await call('transit_characterize', { file: 'eb_lc.csv', period: 2.8, t0: 2459001, flat: true }), cd2 = c2.data || {};
@@ -281,7 +321,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 11 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 13 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

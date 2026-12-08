@@ -28,3 +28,11 @@ Backup and monthly refresh: the raw copies live in the data repository with Git 
 monthly catalogue snapshots (`tools/build_esl_catalog.py`, raw CSVs kept as `data-src/catalogs/<YYYY-MM>/`) and rebuilds
 the per-planet archive tally (`tools/archive/build_tally.mjs` → `public/archive/tally.json`, inputs in `data-src/tally/`);
 `--skip catalogs,tally` leaves them out.
+
+## Tables of single papers (`papers`)
+
+`node tools/rv/build_papers.mjs [--offline]` writes `public/rv/papers/` from the VizieR tables listed in its
+`PAPERS` (one table of one catalogue for one star, with its columns, time frame and units written out from the
+catalogue's ReadMe); the answers are cached in `data-src/rv-papers/` (source `rv-papers` of the data repository).
+First entry: WASP-148, J/A+A/640/A32 table 2 (116 SOPHIE velocities, BJD_UTC − 2450000 and km/s in the table,
+BJD_TDB and m/s in the bundle). Checked by `test/rvbundle.test.mjs`.

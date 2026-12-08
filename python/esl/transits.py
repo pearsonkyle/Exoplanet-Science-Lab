@@ -10,6 +10,9 @@ MAST (one per sector: SPOC 2 min, else 20 s, else TESS-SPOC, else QLP), read by 
 >>> s.table()
 >>> v = esl.characterize_transit(lc, period=5.6605, t0=2458389.5, duration_hours=1.6)
 >>> v.verdict, v.odd_even, v.secondary
+>>> b = esl.tess_product("WASP-148 b")               # the survey's measured mid-transit times of the known planet
+>>> r = esl.residual_search(lc, [{"name": "WASP-148 b", "period": 8.8036803, "t0": 2459735.852814, "times": b}])
+>>> print(r.table())                                 # the strongest dips left; below SNR 7.1 and SDE 7 they are not candidates
 """
 from __future__ import annotations
 
@@ -375,3 +378,95 @@ def characterize_transit(lc: Any, flux: Any = None, *, period: Optional[float] =
     if not r["signal"]:
         raise ValueError("no transit of the signal falls in the light curve")
     return TransitVetting(**r["signal"], fold=r["fold"], name=name)
+
+
+# ---- what is left once the known planets are taken out -----------------------------------------------------------------
+
+class ResidualSearch(Model):
+    """What :func:`residual_search` returns (the core's ``residualSearch`` record). ``masked``: per known planet, how
+    many transits were masked at a measured time (``measured_times``; 0: the linear ephemeris), the largest departure
+    of the measured times from the ephemeris (minutes) and the points taken out. ``peaks``: the strongest dips left, by
+    SNR: ``per`` (days), ``t0``, ``dur`` (days), ``depth`` and ``err`` (fractions), ``snr``, ``snr_robust``, ``sde``,
+    ``transits``, ``odd_even_sigma``, ``secondary``, ``seasons`` (depth and error in each season), ``near_ratio``
+    (a simple ratio of a known planet's period), ``flags``, ``per_transit`` ([epoch, depth ppm, error ppm]).
+    ``limits``: the depth a transit would need to be found at 7.1σ (``depth_7_1``) at a few periods. ``threshold``:
+    the search's (SNR 7.1 with SDE 7); a peak below it is not a candidate."""
+
+    target: Optional[str] = None
+    rho: float
+    points: int
+    span: float = Field(description="days")
+    white: float = Field(description="white noise per point (fraction)")
+    masked: List[Dict[str, Any]] = Field(default_factory=list)
+    pmin: float
+    pmax: float
+    peaks: List[Dict[str, Any]] = Field(default_factory=list, repr=False)
+    limits: List[Dict[str, Any]] = Field(default_factory=list, repr=False)
+    spectrum: Dict[str, Any] = Field(default_factory=dict, repr=False)
+    mode: Optional[str] = None
+    trial_periods: Optional[int] = None
+    threshold: Dict[str, float] = Field(default_factory=lambda: {"snr": 7.1, "sde": 7})
+
+    def above_threshold(self) -> List[Dict[str, Any]]:
+        """The peaks that reach the search's threshold (SNR 7.1 with SDE 7): to be vetted, not yet candidates."""
+        return [p for p in self.peaks if p["snr"] >= self.threshold["snr"] and p["sde"] >= self.threshold["sde"]]
+
+    def table(self) -> str:
+        """What was masked, the peaks one line each (marked when below the threshold) and the limits."""
+        th = self.threshold
+        out = [f"{m['name']} (P {m['period']} d) taken out: {m['points']} points, {m['measured_times']} transits at their measured times"
+               + (f" (largest departure {m['largest_departure_min']} min)" if m["measured_times"] else " (linear ephemeris)") for m in self.masked]
+        n = len(self.above_threshold())
+        out.append(f"{n} peak{'' if n == 1 else 's'} at or above SNR {th['snr']} with SDE {th['sde']}" + ("" if n == len(self.peaks) else "; those below it are not candidates:"))
+        for p in self.peaks:
+            ok = p["snr"] >= th["snr"] and p["sde"] >= th["sde"]
+            out.append(f"  P {p['per']:.5f} d  depth {p['depth'] * 1e6:.0f} ± {p['err'] * 1e6:.0f} ppm  SNR {p['snr']:.1f}  SDE {p['sde']:.1f}  {p['transits']} transits"
+                       + (f"  [{p['near_ratio']}]" if p.get("near_ratio") else "") + ("" if ok else "  (below the threshold)"))
+        if self.limits:
+            out.append("a transit would be found (7.1σ) if deeper than: " + ", ".join(f"{l['depth_7_1'] * 1e6:.0f} ppm at {l['per']} d" for l in self.limits))
+        return "\n".join(out)
+
+
+def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] = None, *, pmin: float = 0.5, pmax: float = 30, peaks: int = 8,
+                    rho: Optional[float] = None, flat: bool = False, limit_periods: Optional[Sequence[float]] = None) -> ResidualSearch:
+    """What is left in a light curve once the star's known transiting planets are taken out, each transit masked at
+    the mid-time MEASURED for it rather than at a linear ephemeris (a planet with timing variations would leave its
+    ingress and egress behind): the box periodogram of the rest, its strongest dips refined and vetted (odd/even,
+    secondary eclipse, the depth season by season, a period ratio near a known planet's), and the depth a transit
+    would need to be found at 7.1σ at a few periods. The core's ``residualSearch`` (``src/core/searchapi.js``): the
+    survey's ``tools/survey/residual.mjs`` and the MCP tool ``transit_residual_search`` give the same numbers.
+
+    ``lc``: a :class:`TessLightCurves`, or ``(times, flux)`` (days; BJD_TDB when the measured times are). ``known``:
+    ``[{name, period, t0, duration_hours?, times?}]``; ``times`` are the measured mid-transit times (a list, or an
+    ``esl.tess_product`` result, whose times are used). A transit without a measured time is masked at the ephemeris,
+    widened by the largest departure of the measured ones; without ``times`` all are. None or True: the planets and
+    TOIs of a TessLightCurves, at their ephemerides. ``peaks``: how many of the spectrum's strongest to refine (and as
+    many inside the innermost known planet's orbit). ``rho`` (solar) defaults to the catalogue's, else 1. ``flat``:
+    the light curve is flattened already.
+
+    The search's threshold is SNR 7.1 with SDE 7; peaks below it are listed so they can be judged and are not
+    candidates (``above_threshold()``, ``table()``)."""
+    if isinstance(lc, (tuple, list)) and len(lc) in (2, 3) and not np.isscalar(lc[0]):
+        arg, tess = _lc_arg(lc[0], lc[1])
+    else:
+        arg, tess = _lc_arg(lc)
+    if known is None or known is True:
+        ks = [dict(k) for k in tess.known.known] if tess is not None and tess.known else []
+    elif known is False:
+        ks = []
+    else:
+        ks = [dict(k) for k in known]
+    for k in ks:
+        ts = k.get("times")
+        if ts is not None:
+            if hasattr(ts, "times") and not isinstance(ts, dict):      # an esl.tess_product result
+                ts = [x["bjd_tdb"] for x in ts.times]
+            k["times"] = [float(x) for x in np.asarray(ts, dtype=float).ravel() if np.isfinite(x)]
+        if not (k.get("period") and k.get("t0") is not None):
+            raise ValueError("each known planet needs period and t0")
+    if rho is None and tess is not None and tess.known and tess.known.rho:
+        rho = tess.known.rho
+    r = core.invoke("searchapi.residualSearch", arg, ks, {"pmin": pmin, "pmax": pmax, "rho": rho, "peaks": peaks, "flatten": False if flat else None,
+                                                         "limit_periods": None if limit_periods is None else [float(x) for x in limit_periods]})
+    r.pop("window_days", None)
+    return ResidualSearch(target=tess.target if tess else None, **r)

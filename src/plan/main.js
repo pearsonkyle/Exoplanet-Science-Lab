@@ -17,6 +17,7 @@ import { nightFrame, nightData, renderAltitude, renderSkyTrack, prepareCanvas, a
 import { createGlobe, GLOBE_COLOURS } from './globe.js';
 import * as DM from '../sky/discovery.js';
 import * as T from './targets.js';
+import { ephemerisLookup } from '../core/survey.js';
 import { horizonAt, ATTRIBUTION as TERRAIN_ATTRIBUTION } from '../core/horizon.js';
 import clock, { mountClockBadge } from '../site/clock.js';
 import { DISPLAY_SCALES, formatScale, isDisplayScale } from '../core/timeformat.js';
@@ -52,7 +53,8 @@ const P = (() => {
   } catch { return { ...DEFAULTS }; }
 })();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(P)); } catch { /* private mode */ } };
-const single = new URLSearchParams(location.search).get('planet');          // ?planet=<name>: one planet, a year ahead
+const single = new URLSearchParams(location.search).get('planet');
+{ const q = new URLSearchParams(location.search).get('eph'); if (['best', 'default', 'eu', 'survey'].includes(q)) P.eph = q; }   // ?eph=survey: the link from a survey page          // ?planet=<name>: one planet, a year ahead
 
 const KINDS = O.EVENT_KINDS;
 /** What each kind of event is called: badge, word in sentences, names of the contacts. */
@@ -116,12 +118,20 @@ function initNow() {
 
 const sig = (e) => (e ? (e[0] + e[1]) / 2 : 0);
 /** The ephemeris of a row with the choice of P.eph (src/plan/targets.js). */
-const ephemerisOf = (r) => T.ephemerisOf(r, P.eph);
+const ephemerisOf = (r) => T.ephemerisOf(r, P.eph, A.survey);
 function makeTargets() {
-  A.targets = T.makeTargets(A.rows, P.eph);
+  A.targets = T.makeTargets(A.rows, P.eph, {}, A.survey);
   A.discCounts = T.discoveryCounts(A.rows, A.targets);
 }
+/** The ESL survey's ephemerides (public/survey/ephemerides.json), fetched when that choice is first made. */
+async function ensureSurvey() {
+  if (P.eph !== 'survey' || A.survey) return false;
+  try { A.survey = ephemerisLookup(await fetchJson('survey/ephemerides.json')); } catch (err) { A.survey = () => null; status(`The ESL survey's ephemerides could not be loaded (${err.message || err}): the best-timed pairs are used.`); }
+  if (A.rows) makeTargets();
+  return true;
+}
 async function ensureSources() {
+  await ensureSurvey();
   const want = single ? ['nea', 'eu', 'toi'] : ['nea', ...(P.src.toi ? ['toi'] : []), ...(P.src.eu || P.eph === 'eu' ? ['eu'] : [])];   // exoplanet.eu's ephemerides need its snapshot even when its planets are not listed
   const need = want.filter((id) => !A.loaded[id] && !A.loading[id]);
   if (!need.length) return false;
@@ -370,13 +380,14 @@ function ephTable() {
   const R = ephemerisRows(), nBest = R.filter((r) => r.kind === 'best').length, nDef = R.filter((r) => r.kind === 'default').length, nComp = R.filter((r) => r.kind === 'composite').length, nCat = R.filter((r) => r.kind === 'catalogue').length;
   const big = R.filter((r) => r.dOther != null && r.sigmaMin != null && Math.abs(r.dOther) > 3 * Math.hypot(r.sigmaMin, r.otherSigma || 0) && Math.abs(r.dOther) > 2).length;
   const tsys = (s) => (!s ? '<span class="warn" title="The catalogue does not say; treated as BJD-TDB">not stated</span>' : /^BJD(-TDB)?$/.test(s) ? esc(s) + (s === 'BJD' ? '<span class="warn" title="BJD without a time scale: treated as BJD-TDB (UTC would be 69 s earlier)">*</span>' : '') : `<span class="warn" title="Not converted: treated as BJD-TDB">${esc(s)}</span>`);
-  const otherName = P.eph === 'best' ? 'archive default' : 'best-timed pair';
+  const otherName = P.eph === 'best' ? 'archive default' : 'best-timed pair', nSurvey = R.filter((r) => r.kind === 'survey').length;
   return '<div class="eph-intro"><p>The ephemerides behind the times on this page: <b>T(N) = T₀ + (N + φ)·P</b>, φ = 0 for a transit and the eclipse phase from e and ω for an eclipse, with <b>σ = √(σ<sub>T₀</sub>² + ((N + φ)·σ<sub>P</sub>)²)</b> (plus the e and ω terms for an eclipse; all taken as uncorrelated). ' +
-    (P.eph === 'best' ? `For NASA archive planets the period and epoch are the pair, from <b>one</b> reference, that gives the <b>smallest predicted uncertainty today</b> (${nBest} of the ${R.length} listed events)` : `For NASA archive planets the period and epoch are those of <b>the archive's default parameter set</b> (${nDef} of the ${R.length} listed events)`) +
+    (P.eph === 'survey' ? `The period and epoch are <b>the ESL survey's own</b> where it has them (${nSurvey} of the ${R.length} listed events): a constant period fitted to the transit times it measured in TESS light curves, with errors scaled by the scatter of those times; where a planet's transits scatter more than their errors (timing variations), that scatter is added to σ of every predicted time, and the periodic term is not extrapolated. The other events use the best-timed published pair` :
+    P.eph === 'best' ? `For NASA archive planets the period and epoch are the pair, from <b>one</b> reference, that gives the <b>smallest predicted uncertainty today</b> (${nBest} of the ${R.length} listed events)` : `For NASA archive planets the period and epoch are those of <b>the archive's default parameter set</b> (${nDef} of the ${R.length} listed events)`) +
     (nComp ? `; ${nComp} use the archive's composite values because no single reference qualifies` : '') + (nCat ? `; ${nCat} come from a catalogue with one ephemeris only` : '') +
     `. Choosing by quoted errors favours papers with optimistic errors, so the other choice is shown for comparison in the last columns${big ? `: <span class="warn">${big} listed event${big === 1 ? '' : 's'} differ${big === 1 ? 's' : ''} from the ${otherName} by more than 3σ and 2 minutes</span>` : ''}. ` +
-    'Time systems are shown as the catalogue labels them and are <b>not converted</b>: all are treated as BJD<sub>TDB</sub>. These are literature values, not yet validated by ESL\'s own fits.</p>' +
-    `<div class="eph-ctl"><label>Ephemeris used <select id="p-eph2"><option value="best"${P.eph === 'best' ? ' selected' : ''}>best-timed pair (smallest predicted σ today)</option><option value="default"${P.eph === 'default' ? ' selected' : ''}>the archive's default parameter set</option><option value="eu"${P.eph === 'eu' ? ' selected' : ''}>exoplanet.eu (best-timed where it has none)</option></select></label><button type="button" class="btn" id="p-csv">Download CSV</button></div></div>` +
+    'Time systems are shown as the catalogue labels them and are <b>not converted</b>: all are treated as BJD<sub>TDB</sub>. ' + (P.eph === 'survey' ? '' : 'These are literature values; the choice “ESL survey” uses our own fits of TESS transits instead.') + '</p>' +
+    `<div class="eph-ctl"><label>Ephemeris used <select id="p-eph2"><option value="best"${P.eph === 'best' ? ' selected' : ''}>best-timed pair (smallest predicted σ today)</option><option value="default"${P.eph === 'default' ? ' selected' : ''}>the archive's default parameter set</option><option value="eu"${P.eph === 'eu' ? ' selected' : ''}>exoplanet.eu (best-timed where it has none)</option><option value="survey"${P.eph === 'survey' ? ' selected' : ''}>ESL survey, from TESS (best-timed where it has none)</option></select></label><button type="button" class="btn" id="p-csv">Download CSV</button></div></div>` +
     '<div class="eph-scroll xscroll" tabindex="0" role="region" aria-label="Ephemerides in use (scrolls sideways)"><table class="eph"><thead><tr><th class="l">Planet</th><th class="l">Event</th><th title="Orbital phase of the centre of the event, after mid-transit">φ</th><th class="l">Reference</th><th>T₀</th><th>± d</th><th class="l">Time system</th><th>Period d</th><th>± d</th><th>N</th><th>Predicted mid BJD</th><th class="l">UTC</th><th>σ mid</th>' +
     `<th class="l sep">${otherName}: reference</th><th>Δ mid</th></tr></thead><tbody>` +
     R.map((r, i) => `<tr data-i="${i}" class="${r.ev === A.selected ? 'sel' : ''}"><td class="l nm">${esc(r.planet)} <span class="tag ${r.ev.target.cat}">${SOURCES.find((s) => s.id === r.ev.target.cat).short}</span></td><td class="l">${kindBadge(r.event)}</td><td${r.assumed ? ` class="warn" title="${esc(r.assumed)}"` : ''}>${r.phase.toFixed(4)}${r.assumed ? '*' : ''}</td><td class="l" title="${esc(r.how)}">${esc(r.reference || '—')}${r.kind === 'composite' ? ' <span class="warn" title="' + esc(r.how) + '">composite</span>' : ''}</td>` +
@@ -637,7 +648,7 @@ function changed(e) {
   else if (id === 'p-minalt') P.minAlt = Math.max(0, Math.min(89, numOr(e.target.value, 30)));
   else if (id === 'p-sun') P.sun = +e.target.value;
   else if (id === 'p-show') P.show = e.target.value;
-  else if (id === 'p-eph') { P.eph = e.target.value; makeTargets(); }
+  else if (id === 'p-eph') { P.eph = e.target.value; if (P.eph !== 'survey' || A.survey) makeTargets(); }
   else if (id === 'p-magmin') P.magMin = numOr(e.target.value, null);
   else if (id === 'p-magmax') P.magMax = numOr(e.target.value, null);
   else if (id === 'p-depth') P.depth = Math.max(0, numOr(e.target.value, 0));
@@ -694,7 +705,7 @@ $('p-list').addEventListener('click', (e) => {
   if (tog) { const el = tog.closest('.ev'), ev = A.shown[+el.dataset.i], k = rowKey(ev), open = !A.open.has(k); open ? A.open.add(k) : A.open.delete(k); const nu = document.createElement('div'); nu.innerHTML = row(ev, +el.dataset.i); el.replaceWith(nu.firstChild); return; }
   const b = pick(e); if (b) select(A.shown[+b.dataset.i], b);
 });
-$('p-list').addEventListener('change', (e) => { if (e.target.id === 'p-eph2') { P.eph = e.target.value; $('p-eph').value = P.eph; makeTargets(); recompute(); } });
+$('p-list').addEventListener('change', (e) => { if (e.target.id === 'p-eph2') { P.eph = e.target.value; $('p-eph').value = P.eph; if (P.eph !== 'survey' || A.survey) makeTargets(); recompute(); } });
 $('p-list').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-i][role=button]')) { e.preventDefault(); select(A.shown[+e.target.dataset.i], e.target); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && A.selected) select(null); });
 let rs = 0; window.addEventListener('resize', () => { cancelAnimationFrame(rs); rs = requestAnimationFrame(() => { paintCharts(); if (globe) globe.resize(); if (P.view === 'grid') { document.querySelectorAll('#p-list .tile').forEach((t) => delete t.dataset.done); watchTiles(); } }); });

@@ -185,4 +185,39 @@ export async function runSession(session, { onProgress = () => {}, shouldStop = 
 }
 
 /** Names of the limb darkening coefficients of a session's law. */
+/**
+ * Mid-transit times a fitted session predicts, with their spread over the posterior: for a planet whose transits do
+ * not keep a period (an N-body session), what a linear ephemeris cannot give. `session` needs result.samples (a run
+ * with keepSamples). opts: planet (letter; default the first planet with times), from, to (absolute times, as the
+ * session's), draws (200).
+ * Each draw's model is evaluated by the session's own likelihood (buildProblem) on a list of trial times one mean period
+ * apart, entered with errors of 1000 days so that they weigh nothing in the profiled line of nbody.linear.
+ * Returns { planet, per, t0 (the straight line through the predictions), times: [{ epoch (counted from t0), time (median),
+ * sigma (days: half the central 68% of the draws, the session's timing noise added in quadrature), oc_min (median minus
+ * the line, minutes) }] }.
+ */
+export function predictTransitTimes(session, { planet = null, from, to, draws = 200, seed = 5 } = {}) {
+  const S = session.result && session.result.samples; if (!S || !S.values || !S.values.length) throw new Error('the session has no posterior draws (run it with keepSamples)');
+  const tRef = session.time_reference || 0, spec = specFromSession({ ...session, result: null }), sfx = planetSuffixes(session);
+  const want = planet ? sfx[Math.max(0, session.planets.findIndex((p) => p.letter === planet))] : (spec.timing.find((g) => g.kind === 'transit') || {}).planet;
+  const g = spec.timing.find((x) => x.kind === 'transit' && x.planet === want); if (!g || g.t.length < 2) throw new Error('the planet has no mid-transit times in the session');
+  if (!(to > from)) throw new Error('give from and to (absolute times), to after from');
+  // the mean period of the measured times, to place the trial times
+  const n0 = g.t.length, sorted = Array.from(g.t).sort((a, b) => a - b), p0 = planetValuesOf(spec.values, want, session.kepler).per, E = sorted.map((t) => Math.round((t - sorted[0]) / p0));
+  let sE = 0, sT = 0, sEE = 0, sET = 0; E.forEach((e, i) => { sE += e; sT += sorted[i]; sEE += e * e; sET += e * sorted[i]; });
+  const per = (n0 * sET - sE * sT) / (n0 * sEE - sE * sE), t0 = (sT - per * sE) / n0, trial = [];
+  for (let k = Math.ceil((from - tRef - t0) / per); t0 + k * per <= to - tRef; k++) trial.push(t0 + k * per);
+  if (!trial.length) return { planet: session.planets[sfx.indexOf(want)].letter, per, t0: t0 + tRef, times: [] };
+  const timing = spec.timing.map((x) => (x === g ? { ...x, t: [...x.t, ...trial], e: [...x.e, ...trial.map(() => 1000)] } : x)), gi = spec.timing.indexOf(g);
+  const prob = buildProblem({ ...spec, timing }), rows = S.values, pick = resampleIndices(new Float64Array(rows.length).fill(1), Math.min(draws, rows.length), makeRng(seed)), cols = trial.map(() => []);
+  for (const i of pick) { const d = prob.detail(rows[i]); if (!d || !d.timing) continue; const m = d.timing[gi].model; for (let k = 0; k < trial.length; k++) if (Number.isFinite(m[n0 + k])) cols[k].push(m[n0 + k]); }
+  const noise = spec.timingNoise || 0, q = (a, f) => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))];
+  const med = cols.map((c) => { c.sort((a, b) => a - b); return c.length ? q(c, 0.5) : NaN; });
+  // the straight line through the predictions: what a planner's linear ephemeris of the same window would be
+  const ks = trial.map((_, k) => k), nk = ks.length; let a = 0, b = 0, c = 0, d = 0; ks.forEach((k) => { if (Number.isFinite(med[k])) { a += k; b += med[k]; c += k * k; d += k * med[k]; } });
+  const pl = nk > 1 ? (nk * d - a * b) / (nk * c - a * a) : per, tl = nk > 1 ? (b - pl * a) / nk : med[0];
+  return { planet: session.planets[sfx.indexOf(want)].letter, per: pl, t0: tl + tRef, draws: pick.length,
+    times: ks.map((k) => ({ epoch: k, time: med[k] + tRef, sigma: Math.hypot(0.5 * (q(cols[k], 0.8413) - q(cols[k], 0.1587)), noise), oc_min: (med[k] - (tl + k * pl)) * 1440 })).filter((r) => Number.isFinite(r.time)) };
+}
+
 export const ldNames = (s) => LD_LAWS[(s.limb_darkening && s.limb_darkening.law) || 'quadratic'].names;
