@@ -28,3 +28,12 @@
 .planetpage .note { font-size: 12px; }
 .planetpage table.hub { min-width: 640px; }
 .planetpage table.hub td:first-child, .planetpage table.hub td:nth-child(2) { white-space: nowrap; }
+.planetpage .letters { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
+.planetpage .letters a { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; border: 1px solid var(--line2); border-radius: 6px; text-decoration: none; }
+.planetpage h3 { font-size: 14px; margin: 18px 0 6px; scroll-margin-top: 70px; }
+.planetpage ul.hosts { list-style: none; margin: 0; padding: 0; columns: 18em; column-gap: 24px; font-size: 13px; }
+.planetpage ul.hosts li { break-inside: avoid; padding: 2px 0; }
+.planetpage ul.hosts li span { color: var(--dim); margin-right: 4px; }
+.planetpage ul.hosts a { display: inline-block; padding: 0 3px; }
+@media (pointer: coarse), (max-width: 760px) { .planetpage ul.hosts a { min-width: 32px; min-height: 32px; line-height: 32px; text-align: center; } }
+.planetpage .card a { overflow-wrap: anywhere; }

@@ -58,6 +58,7 @@ PAGES = [
     # the static planet pages (tools/seo/planets.mjs; the dev server renders them as the build writes them)
     ('planets', 'planet/', False, None, []),
     ('planet', 'planet/wasp-148-b/', False, None, []),
+    ('planet-catalogue', 'planet/51-peg-b/', False, None, []),
     ('analyze', 'analyze/?skipintro', False, None, []),
     ('analyze-start', 'analyze/', False, None, []),
     # the plot made taller and shorter by its grips (sizes remembered in localStorage), with the eclipse-map example's views

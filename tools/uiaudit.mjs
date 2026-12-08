@@ -61,6 +61,7 @@ export const PAGES = [
   ['survey-system', 'survey/?system=WASP-148', 'window.eslSurvey && window.eslSurvey.system', []],
   ['planets', 'planet/', null, []],
   ['planet', 'planet/wasp-148-b/', null, []],
+  ['planet-catalogue', 'planet/51-peg-b/', null, []],
   ['classifier-trained', 'analyze/classifier/', 'window.eslClassifier && window.eslClassifier.show', ["Object.assign(window.eslClassifier, { history: Array.from({ length: 40 }, (_, k) => ({ step: 25 * (k + 1), loss: 0.2 + 0.6 * Math.exp(-k / 6), accuracy: 0.9 })), result: { steps: 1000, examples: 64000, seconds: 80, loss: 0.21 }, recovery: { threshold: 0.84, false_alarms: 0.01, bins: [['2–4', 0.21, 163], ['4–6', 0.53, 297], ['6–8', 0.83, 203], ['8–12', 0.95, 264], ['12+', 0.99, 447]].map(([label, recall, n]) => ({ label, recall, n })) } }); window.eslClassifier.opts.steps = 1000; window.eslClassifier.show(); document.getElementById('stTrain').textContent = '64,000 examples in 80 s (800 a second); loss 0.210.'"]],
   ['analyze-start', 'analyze/', null, []],
   ['analyze', 'analyze/?skipintro', null, []],

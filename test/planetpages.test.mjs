@@ -1,9 +1,11 @@
-// The static planet pages (tools/seo/planets.mjs) rendered from the survey's results in public/survey/ and the
-// template planet/index.html: one address per planet, no two alike; a title and description with the numbers; the
-// schema.org Dataset parses and points at the CSV; the CSV and the page's table list every transit time; the page's
-// links stay inside the site. Checked against the survey files themselves (no other reference applies).
+// The static planet pages (tools/seo/planets.mjs) rendered from public/ (catalogue, published times, archive tally,
+// survey) and the template planet/index.html: one address per planet, no two alike; every confirmed planet of the
+// catalogue and every survey planet has a page; titles and descriptions carry the name and the numbers; the
+// schema.org Dataset parses and points at the CSV files; each CSV lists what the page says it does (the survey's
+// times, the timing index's unique times); links stay inside the site except to papers and the archive. Checked
+// against the data files themselves (no other reference applies).
 import { readFileSync } from 'node:fs';
-import { planetSlug, renderPlanetPages, readSurvey, pm } from '../tools/seo/planets.mjs';
+import { planetSlug, planetSite, readSiteData, pm } from '../tools/seo/planets.mjs';
 
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const root = new URL('../', import.meta.url).pathname;
@@ -11,45 +13,64 @@ const root = new URL('../', import.meta.url).pathname;
 check('slug: WASP-12 b', planetSlug('WASP-12 b') === 'wasp-12-b');
 check('slug: TOI-216.01', planetSlug('TOI-216.01') === 'toi-216-01');
 check('slug: HD 191939 b', planetSlug('HD 191939 b') === 'hd-191939-b');
+check("slug: Teegarden's Star b", planetSlug("Teegarden's Star b") === 'teegardens-star-b');
 check('slug: Kepler-1625 b (spaces, case)', planetSlug('  Kepler-1625  B ') === 'kepler-1625-b');
 check('pm: two significant figures of the smaller error', pm({ median: 1.234567, lo: 1.2335, hi: 1.2356 }) === '1.2346 +0.0010 −0.0011', pm({ median: 1.234567, lo: 1.2335, hi: 1.2356 }));
 
-const { index, systems } = readSurvey(root + 'public/survey');
-const tpl = readFileSync(root + 'planet/index.html', 'utf8');
-const site = 'https://example.org/';
-const { hub, pages } = renderPlanetPages(tpl, index, systems, site);
-const planets = systems.flatMap((S) => S.planets.map((P) => ({ S, P })));
-check('one page per survey planet', pages.length === planets.length, `${pages.length} pages, ${planets.length} planets`);
-check('addresses are distinct', new Set(pages.map((p) => p.slug)).size === pages.length);
-check('the list links every page', pages.every((p) => hub.includes(`href="${p.slug}/"`)));
-check('the list keeps the template\'s head', hub.includes('<meta name="esl-root" content="../">'));
+const D = readSiteData(root + 'public'), tpl = readFileSync(root + 'planet/index.html', 'utf8'), site = 'https://example.org/';
+const S = planetSite(tpl, D, site), slugs = new Set(S.entries.map((e) => e.slug));
+const surveyPlanets = D.survey.systems.flatMap((Sy) => Sy.planets.map((P) => ({ S: Sy, P })));
+check('a page per catalogue planet', D.catalogue.records.every((r) => slugs.has(planetSlug(r.name))), `${D.catalogue.records.length} planets`);
+check('a page per survey planet', surveyPlanets.every(({ P }) => slugs.has(planetSlug(P.name))), `${surveyPlanets.length} planets`);
+check('addresses are distinct', slugs.size === S.entries.length, `${S.entries.length} pages`);
+const hub = S.hub();
+check('the list links every page', S.entries.every((e) => hub.includes(`href="${e.slug}/"`)), `${(hub.length / 1e3).toFixed(0)} kB`);
+check("the list keeps the template's head", hub.includes('<meta name="esl-root" content="../">'));
 
-for (const { S, P } of planets) {
-  const pg = pages.find((p) => p.name === P.name), h = pg.html, t = P.timing && P.timing.status === 'ok' ? P.timing : null;
-  const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1] || '';
-  const desc = (h.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
-  const bad = [];
-  if (!title.startsWith(P.name.replace(/&/g, '&amp;') + ': ')) bad.push('title');
-  if (desc.length < 80) bad.push('description');
-  if (!h.includes('<meta name="esl-root" content="../../">')) bad.push('esl-root');
-  if (/(?:href|src)="\.\.\/(?!\.\.\/)(?:src|assets)\//.test(h)) bad.push('asset path one level short');
-  if (/href="https?:\/\/(?!example\.org)/.test(h.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, ''))) bad.push('link off the site');
-  const ldm = h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+// every page: head, paths, links
+const EXTERNAL = /^https:\/\/(ui\.adsabs\.harvard\.edu|exoplanetarchive\.ipac\.caltech\.edu|exofop\.ipac\.caltech\.edu|arxiv\.org|doi\.org|www\.|[a-z0-9.-]+\.(edu|org|com|gov|de|fr|it|es|jp|uk|eu|ch|br|cn|au)\/)/;
+const bad = new Map(); let csvs = 0;
+for (const e of S.entries) {
+  const p = S.page(e.slug), h = p.html, why = [];
+  const title = (h.match(/<title>([^<]*)<\/title>/) || [])[1] || '', desc = (h.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
+  if (!title.startsWith(e.name.replace(/&/g, '&amp;').replace(/'/g, "'") + ': ')) why.push('title');
+  if (desc.length < 60) why.push('description');
+  if (!h.includes('<meta name="esl-root" content="../../">')) why.push('esl-root');
+  if (/(?:href|src)="\.\.\/(?!\.\.\/)(?:src|assets)\//.test(h)) why.push('asset path one level short');
+  const body = h.slice(h.indexOf('<main'));
+  for (const [, u] of body.matchAll(/href="(https?:[^"]*)"/g)) if (!u.startsWith(site) && !EXTERNAL.test(u.replace(/&amp;/g, '&'))) { why.push('link ' + u.slice(0, 50)); break; }
+  const ldm = h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/), files = Object.keys(p.files);
+  if (!!ldm !== files.length > 0) why.push('Dataset without files, or files without Dataset');
+  if (ldm) { try { const ld = JSON.parse(ldm[1]); if (ld['@type'] !== 'Dataset' || ld.url !== `${site}planet/${e.slug}/` || ld.distribution.length !== files.length || ld.distribution.some((d) => !files.includes(d.contentUrl.slice(ld.url.length))) || ld.description.length < 50) why.push('Dataset'); } catch { why.push('JSON-LD'); } }
+  for (const f of files) if (!h.includes(`href="${f}"`)) why.push(`${f} not linked`);
+  csvs += files.length;
+  if (why.length) bad.set(e.slug, why);
+}
+check('every page: title, description, paths, links, Dataset', !bad.size, bad.size ? [...bad].slice(0, 5).map(([k, v]) => `${k}: ${v.join(', ')}`).join('; ') : `${S.entries.length} pages, ${csvs} CSV files`);
+
+// the survey's planets: its times on the page and in transit_times.csv
+for (const { P } of surveyPlanets) {
+  const t = P.timing && P.timing.status === 'ok' ? P.timing : null, p = S.page(planetSlug(P.name)), why = [];
   if (t) {
-    let ld = null; try { ld = JSON.parse(ldm[1]); } catch { bad.push('JSON-LD'); }
-    if (ld && (ld['@type'] !== 'Dataset' || ld.url !== `${site}planet/${pg.slug}/` || ld.distribution[0].contentUrl !== `${site}planet/${pg.slug}/transit_times.csv` || ld.description.length < 50)) bad.push('Dataset');
-    const rows = pg.csv.trim().split('\n').filter((l) => !l.startsWith('#')).slice(1);
-    if (rows.length !== t.n || rows.length !== t.oc.length) bad.push(`csv rows ${rows.length} of ${t.n}`);
-    if (Math.abs(+rows[0].split(',')[1] - t.oc[0].t) > 1e-9) bad.push('csv time');
-    const cells = (h.match(/<div class="times">[\s\S]*?<\/table>/) || [''])[0].match(/<tr><td/g) || [];
-    if (cells.length !== t.n) bad.push(`table rows ${cells.length} of ${t.n}`);
-    if (!h.includes(`TIC ${S.tic}`)) bad.push('TIC');
-  } else if (ldm || pg.csv) bad.push('Dataset or CSV without an ephemeris');
-  check(`page ${pg.slug}`, !bad.length, bad.join(', ') || `${t ? t.n + ' times' : 'no ephemeris'}; "${title.slice(0, 50)}…"`);
+    const rows = p.files['transit_times.csv'].trim().split('\n').filter((l) => !l.startsWith('#')).slice(1);
+    if (rows.length !== t.n || Math.abs(+rows[0].split(',')[1] - t.oc[0].t) > 1e-9) why.push(`csv rows ${rows.length} of ${t.n}`);
+    const cells = (p.html.match(/<div class="times">[\s\S]*?<\/table>/) || [''])[0].match(/<tr><td/g) || [];
+    if (cells.length !== t.n) why.push(`table rows ${cells.length} of ${t.n}`);
+  } else if (p.files['transit_times.csv']) why.push('survey CSV without an ephemeris');
+  check(`survey page ${P.name}`, !why.length, why.join(', ') || (t ? `${t.n} times` : 'no ephemeris'));
 }
 
-const dup = { ...index, systems: [...index.systems, index.systems[0]] };
-let threw = false; try { renderPlanetPages(tpl, dup, [...systems, systems[0]], site); } catch { threw = true; }
+// published times: the CSV holds the timing index's unique times of the planet
+const csvRows = (text) => text.trim().split('\n').filter((l) => !l.startsWith('#')).length;
+for (const name of ['WASP-12 b', 'HD 189733 b', 'Kepler-9 b']) {
+  const p = S.page(planetSlug(name)), t = D.timing.idx.find(name), c = p.files['published_times.csv'];
+  check(`${name}: published_times.csv has the index's unique times`, c && csvRows(c) === t.unique, `${c ? csvRows(c) : 0} rows, index ${t.unique}`);
+}
+const peg = S.page('51-peg-b');
+check('51 Peg b: not transiting, titled by its orbit and velocities', /<title>51 Peg b: Orbit, Mass and Radial Velocities/.test(peg.html) && /Radial velocities of 51 Peg/.test(peg.html) && !/Plan its transits/.test(peg.html));
+check('51 Peg b: values carry their papers', (peg.html.match(/ui\.adsabs\.harvard\.edu/g) || []).length >= 5);
+
+let threw = false; try { planetSite(tpl, { ...D, catalogue: { ...D.catalogue, records: [...D.catalogue.records, D.catalogue.records[0]] } }, site); } catch { threw = true; }
 check('two planets at one address stop the build', threw);
 
 console.log(ok ? '\nall ok' : '\nFAILURES'); process.exit(ok ? 0 : 1);

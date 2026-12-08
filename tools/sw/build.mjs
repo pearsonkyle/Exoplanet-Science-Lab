@@ -11,12 +11,13 @@ import { join, relative, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const SKIP = [/^sw\.js$/, /^\.nojekyll$/, /\.map$/, /(^|\/)\.DS_Store$/];
+const SKIP = [/^sw\.js$/, /^\.nojekyll$/, /\.map$/, /(^|\/)\.DS_Store$/,
+  /^planet\/[^/]+\//];   // a page per planet (tools/seo/planets.mjs): 13,000 files, for search engines and visitors online; not offline
 // Data and the docs: saved when a page first asks for a file (the worker's fetch handler), or all at once when the
 // visitor chooses "Save the whole site offline" (the 'warm' message). Everything else is the shell: the pages, their
 // scripts and styles and the few small files every page opens with, a few MB that every visitor downloads.
 // A new folder of data (survey results, a page per planet) belongs here, not in the shell.
-const DATA = [/^docs\//, /^ml\//, /^validation\//, /^sky\//, /^catalog\/shard-/, /^catalog-table\//, /^catalog-eu\//, /^esl-catalog\/catalog\.json$/, /^examples\//, /^photometry\//, /^opacity\//, /^chem\//, /^stellar\//, /^rv\//, /^timing\//, /^archive\//, /^survey\/(index\.json$|ephemerides\.json$|systems\/)/, /^survey\/[^/]+\/index\.html$/, /^planet\/[^/]+\//];   // survey/: the page is shell, its results are data; planet/<slug>/: static pages per planet (tools/seo/planets.mjs), the list planet/ is shell
+const DATA = [/^docs\//, /^ml\//, /^validation\//, /^sky\//, /^catalog\/shard-/, /^catalog-table\//, /^catalog-eu\//, /^esl-catalog\/catalog\.json$/, /^examples\//, /^photometry\//, /^opacity\//, /^chem\//, /^stellar\//, /^rv\//, /^timing\//, /^archive\//, /^survey\/(index\.json$|ephemerides\.json$|systems\/)/, /^survey\/[^/]+\/index\.html$/, /^planet\//];   // survey/: the page is shell, its results are data; planet/: the list of every planet page (350 kB)
 
 function walk(dir, root, out = []) {
   for (const name of readdirSync(dir)) {

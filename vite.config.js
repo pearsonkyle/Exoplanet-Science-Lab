@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { buildServiceWorker } from './tools/sw/build.mjs';
 import { readFileSync } from 'node:fs';
-import { buildPlanetPages, renderPlanetPages, readSurvey } from './tools/seo/planets.mjs';
+import { buildPlanetPages, planetSite, readSiteData } from './tools/seo/planets.mjs';
 
 // Relative base so the built site can be dropped into any sub-path.
 // Dev only: the docs are a separate VitePress site (built into dist/docs for Pages). The dev server sends /docs/... to
@@ -24,28 +24,30 @@ or read the <a style="color:#5fd4ff" href="https://exoplanet.science/docs/">publ
   },
 };
 
-// Dev only: the planet pages (planet/, planet/<slug>/) rendered on each request from the template and public/survey/,
-// as the build writes them, so the layout checks and the UI audit see them on the dev server.
+// Dev only: the planet pages (planet/, planet/<slug>/ and their CSV files) rendered on request from the template and
+// public/, as the build writes them, so the layout checks and the UI audit see them on the dev server. The data are
+// read once (restart the server after rebuilding them); the template on every request.
+let planetData = null;
 const planetPagesInDev = {
   name: 'esl-planet-pages-in-dev',
   configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
-      const m = /^\/planet\/(?:([a-z0-9+-]+)\/(index\.html|transit_times\.csv)?)?(?:index\.html)?(?:\?.*)?$/.exec(req.url);
+      const m = /^\/planet\/(?:([a-z0-9+-]+)\/([a-z_]+\.csv)?)?(?:index\.html)?(?:\?.*)?$/.exec(req.url);
       if (!m) return next();
       try {
-        const { index, systems } = readSurvey('public/survey');
-        const { hub, pages } = renderPlanetPages(readFileSync('planet/index.html', 'utf8'), index, systems);
-        const page = m[1] ? pages.find((p) => p.slug === m[1]) : null;
+        planetData = planetData || readSiteData('public');
+        const site = planetSite(readFileSync('planet/index.html', 'utf8'), planetData);
+        const page = m[1] ? site.page(m[1]) : null;
         if (m[1] && !page) return next();
-        if (m[2] === 'transit_times.csv') { if (!page.csv) return next(); res.setHeader('Content-Type', 'text/csv; charset=utf-8'); return res.end(page.csv); }
+        if (m[2]) { if (!page.files[m[2]]) return next(); res.setHeader('Content-Type', 'text/csv; charset=utf-8'); return res.end(page.files[m[2]]); }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
-        res.end(await server.transformIndexHtml(req.url, page ? page.html : hub));
+        res.end(await server.transformIndexHtml(req.url, page ? page.html : site.hub()));
       } catch (err) { next(err); }
     });
   },
 };
 
-// Build only: the static page of each survey planet (planet/<slug>/, tools/seo/planets.mjs, from the built template
+// Build only: the static page of each planet (planet/<slug>/, tools/seo/planets.mjs, from the built template
 // planet/index.html), then dist/sw.js, the offline copy of the site (tools/sw/). Written after the bundle;
 // tools/docs/assemble.mjs writes sw.js again once the docs are in dist/docs, so the manifest always lists exactly what was built.
 let outDir = 'dist';
