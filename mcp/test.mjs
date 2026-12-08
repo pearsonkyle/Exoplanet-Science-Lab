@@ -221,6 +221,11 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('set_limb_darkening: follow_star with a band takes the coefficients from the bundled table at the star\'s values; a call without "law" keeps the law',
     !ld.isError && /follow the star/.test(ld.data.mode) && ld.data.band === 'TESS (approx.)' && c.length === 2 && c[0] > 0.2 && c[0] < 0.6 && /PHOENIX table/.test(ld.data.note) && !co.isError && co.data.law === 'quadratic', ld.isError ? ld.text : `${JSON.stringify(ld.data.coefficients)}; ${ld.data.note.slice(0, 80)}`);
 }
+{ // issue #46: trimming, clipping and binning work on the server
+  await call('load_example', { id: 'single', fresh: true });
+  const ed = await call('edit_data', { clip_sigma: 6, bin_min: 10 }), steps = ((ed.data || {}).done || []).join(' | ');
+  check('edit_data: clip_sigma and bin_min are applied to the session\'s light curve (clip first, then bin), no longer refused as page-only', !ed.isError && /clipped at 6σ/.test(steps) && /binned to 10 min .*: \d+ points became \d+/.test(steps) && steps.indexOf('clipped') < steps.indexOf('binned'), ed.isError ? ed.text : steps.slice(0, 200));
+}
 { // published mid-transit times: WASP-12 b's decay from the site's copy
   await call('lookup_planet', { name: 'WASP-12 b' });
   const tt = await call('find_transit_times', { load: true }), d = tt.data || {}, csv = d.file && existsSync(join(ws, d.file)) ? readFileSync(join(ws, d.file), 'utf8') : '';

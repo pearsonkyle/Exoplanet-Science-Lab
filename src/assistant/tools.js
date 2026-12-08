@@ -453,8 +453,7 @@ export function createTools(ctx) {
       for (const k of ['exposure_min', 'remove_velocities', 'clear_timings']) if (args[k] !== undefined) rest[k] = args[k];
       if (Object.keys(lc).length) {
         if (has('editData')) { const o = api.editData(lc); done.push(...(o.steps || [`light curve edited: ${o.points} points left, ${o.removed} removed`])); }
-        else if (lc.trim || lc.clip_sigma || lc.bin_min) throw new Error('trimming, clipping and binning are only available in the web app');
-        else rest.remove_epoch = lc.remove_epoch;
+        else Object.assign(rest, lc);   // no page: the same edits on the session document (ops.editData)
       }
       if (Object.keys(rest).length) done.push(...roundTrip((d) => ops.editData(d, rest)).done);
       if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities or clear_timings');

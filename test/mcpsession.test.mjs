@@ -8,6 +8,9 @@ import { createDocApi, blankSession } from '../src/assistant/docApi.js';
 import { makeRV, massFromK } from '../src/core/rv.js';
 import { LD_TABLE } from '../src/data/ld_table.js';
 import { TOOL_SPECS, lintSpecs } from '../src/assistant/toolspec.js';
+import { editData } from '../src/assistant/ops.js';
+import { specFromSession } from '../src/core/session.js';
+import { buildProblem } from '../src/core/model.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -155,6 +158,66 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
   const both = await S.call('set_limb_darkening', { follow_star: true, band: 'TESS', coefficients: [0.3, 0.2] }), off = await S.call('set_limb_darkening', { follow_star: false });
   check('#47 a missing, unknown or ambiguous band is answered with the list of bands; "V" means Johnson V; coefficients together with follow_star are refused; follow_star=false makes them parameters',
     !noBand.ok && /give "band"/.test(noBand.text) && /TESS, Kepler/.test(noBand.text) && !badBand.ok && /Johnson V/.test(badBand.text) && !amb.ok && /several match/.test(amb.text) && short.ok && short.data.band === 'Johnson V' && !both.ok && /not both/.test(both.text) && off.ok && S.api.exportSession(false).limb_darkening.mode === 'coeffs', badBand.text.slice(0, 90));
+}
+
+// ---- #46: edit_data trims, clips and bins without the page -------------------------------------------------------------
+{
+  // twelve points 10 min apart; errors 0.001, 0.002, 0.001, ...; flux 1.000, 1.002, 1.004, ... (numbers chosen for sums by hand)
+  const T0 = 2460000.5, N = 12, tt = Array.from({ length: N }, (_, i) => T0 + i * 10 / 1440), ff = tt.map((_, i) => 1 + 0.002 * i), ee = tt.map((_, i) => (i % 2 ? 0.002 : 0.001));
+  const csv = 'BJD_TDB,flux,flux_err\n' + tt.map((t, i) => `${t.toFixed(8)},${ff[i].toFixed(6)},${ee[i].toFixed(6)}`).join('\n') + '\n';
+  const load = async () => { const S = fresh(); S.files.add('lc.csv', csv); const r = await S.call('load_light_curve', { file: 'lc.csv' }); return { S, r }; };
+  const lc = (S) => S.api.exportSession(false).data.light_curve, close = (a, b, tol) => Math.abs(a - b) <= tol;
+  const spec = TOOL_SPECS.find((t) => t.name === 'edit_data');
+  {
+    const { S, r } = await load(), L0 = lc(S);
+    const asRead = r.ok && L0.time.length === N && L0.flux.every((x, i) => close(x, ff[i], 1e-12)) && L0.flux_err.every((x, i) => close(x, ee[i], 1e-12));
+    // bins 24 min wide from the first point hold the points (0,1,2) (3,4) (5,6,7) (8,9) (10,11): 0, 10, 20 | 30, 40 | 50, 60, 70 | 80, 90 | 100, 110 min
+    const groups = [[0, 1, 2], [3, 4], [5, 6, 7], [8, 9], [10, 11]];
+    const want = groups.map((g) => { let w = 0, f = 0, t = 0; for (const i of g) { const wi = 1 / ee[i] ** 2; w += wi; f += wi * ff[i]; t += wi * tt[i]; } return { t: t / w, f: f / w, e: 1 / Math.sqrt(w) }; });
+    const b = await S.call('edit_data', { bin_min: 24 }), L = lc(S);
+    // by hand, first bin: weights 1e6, 2.5e5, 1e6: flux (1.000 + 0.25 x 1.002 + 1.004) / 2.25 = 1.002, time 10 min after the first point, error 1 / sqrt(2.25e6) = 1/1500
+    check('#46 the description no longer sends the model to the web app; bin_min=24 on twelve 10-min points gives the five error-weighted means computed by hand (first bin: 1.002 ± 1/1500 at +10 min), the error of each mean, and the exposure time of the bins',
+      !/web app/.test(spec.description) && lintSpecs().length === 0 && asRead && b.ok && L.time.length === 5 && L.time.every((t, k) => close(t, want[k].t, 1e-7) && close(L.flux[k], want[k].f, 1e-12) && close(L.flux_err[k], want[k].e, 1e-12))
+      && close(L.flux[0], 1.002, 1e-12) && close(L.flux_err[0], 1 / 1500, 1e-12) && close(L.time[0], T0 + 10 / 1440, 1e-7) && close(L.flux[1], (0.25 * 1.006 + 1.008) / 1.25, 1e-12) && close(L.flux_err[1], 1 / Math.sqrt(1.25e6), 1e-12)
+      && L.exposure_min === 24 && /12 points became 5/.test(b.data.done.join(' ')) && /no longer comparable/.test(b.data.note),
+      b.ok ? `flux ${L.flux.map((x) => x.toFixed(6)).join(', ')}; errors ${L.flux_err.map((x) => (x * 1e6).toFixed(1)).join(', ')} ppm; ${b.data.done[0]}` : b.text);
+    // the old block is not edited in place, and undo brings it back
+    const un = await S.call('undo', {}), L1 = lc(S);
+    check('#46 the light curve is replaced, not changed in place: the block read before the edit still holds its twelve points, and undo brings them back', L0.time.length === N && L0.flux[1] === ff[1] && un.ok && L1.time.length === N && L1.flux.every((x, i) => x === L0.flux[i]), un.text.slice(0, 80));
+  }
+  {
+    // trim: points 3..8 lie between +25 and +85 min (30, 40, ..., 80 min); as BJD and as days from the time reference
+    const { S } = await load(), tRef = S.api.exportSession(false).time_reference, a = T0 + 25 / 1440, b = T0 + 85 / 1440;
+    const tr = await S.call('edit_data', { trim: [a, b] }), L = lc(S);
+    const { S: S2 } = await load(), tr2 = await S2.call('edit_data', { trim: [a - tRef, b - tRef] }), L2 = lc(S2);
+    check('#46 trim to [+25 min, +85 min] keeps exactly the six points at 30 to 80 min, with their flux and errors, given as BJD or as days from the time reference',
+      tr.ok && L.time.length === 6 && L.time.every((t, k) => close(t, tt[k + 3], 1e-7) && L.flux[k] === ff[k + 3] && L.flux_err[k] === ee[k + 3]) && /6 points removed, 6 left/.test(tr.data.done.join(' ')) && tr2.ok && Math.abs(tRef) > 1e5 && L2.time.length === 6 && L2.flux.join() === L.flux.join(), tr.ok ? tr.data.done[0] : tr.text);
+    const none = await S.call('edit_data', { trim: [T0 + 1, T0 + 2] }), rev = await S.call('edit_data', { trim: [b, a] }), few = await S.call('edit_data', { trim: [T0 + 25 / 1440, T0 + 55 / 1440] }), zero = await S.call('edit_data', { bin_min: 0 });
+    check('#46 a window with no point in it is refused with the span of the data; so are reversed times, an edit that would leave fewer than five points and a bin width of zero; the light curve is unchanged by a refused edit',
+      !none.ok && /the light curve runs from 2460000\.5/.test(none.text) && !rev.ok && /t0 earlier than t1/.test(rev.text) && !few.ok && /would leave 3 points/.test(few.text) && !zero.ok && /positive number of minutes/.test(zero.text) && lc(S).time.length === 6, none.text.slice(0, 150));
+    // several edits in one call, in the stated order: trim to 30..110 min (nine points), then 24-min bins from the first point left: (3,4,5) (6,7) (8,9,10) (11)
+    const { S: S3 } = await load(), both = await S3.call('edit_data', { trim: [T0 + 25 / 1440, T0 + 115 / 1440], bin_min: 24 }), L3 = lc(S3);
+    check('#46 trim and bin in one call are applied in that order: nine points left, then four bins counted from the first point left', !both.ok && /would leave 4 points/.test(both.text) && L3.time.length === N, both.text.slice(0, 100));
+  }
+  {
+    // clipping against the model: the example's light curve rebuilt as its own model plus residuals of +-100 ppm in turn, so the
+    // median residual is 0 and the robust scatter 1.4826 x 100 = 148.26 ppm; two planted points at +1000 ppm (6.7 sigma) and +400 ppm (2.7 sigma)
+    const S = fresh(); await S.call('load_example', { id: 'single', fresh: true });
+    const doc = S.api.exportSession(false), L = doc.data.light_curve, n = L.time.length - (L.time.length % 2), cut = (a) => (a ? a.slice(0, n) : a);
+    doc.data.light_curve = { ...L, time: cut(L.time), flux: cut(L.flux), flux_err: cut(L.flux_err), airmass: cut(L.airmass) };
+    const sp = specFromSession(doc), det = buildProblem({ ...sp, free: [] }).detail([]), model = (i) => (det.base && det.transit ? det.base[i] * det.transit[i] : det.model[i]), base = (i) => (det.base ? det.base[i] : 1);
+    const big = 40, small = 100, res = Array.from({ length: n }, (_, i) => (i === big ? 1000e-6 : i === small ? 400e-6 : i % 2 ? -100e-6 : 100e-6));
+    doc.data.light_curve.flux = Array.from({ length: n }, (_, i) => model(i) + res[i] * base(i));
+    const kept = doc.data.light_curve.flux.slice(), c5 = editData(doc, { clip_sigma: 5 }), t5 = c5.doc.data.light_curve.time, c2 = editData(doc, { clip_sigma: 2.5 }), t2 = c2.doc.data.light_curve.time;
+    check('#46 clip_sigma=5 against the current model removes the planted +1000 ppm point (6.7σ of the 148 ppm robust scatter) and no other; 2.5 also removes the +400 ppm one (2.7σ); the session given is not changed',
+      n > 150 && t5.length === n - 1 && !t5.includes(L.time[big]) && t5.includes(L.time[small]) && /robust scatter 148 ppm\): 1 point removed/.test(c5.done.join(' ')) && t2.length === n - 2 && !t2.includes(L.time[big]) && !t2.includes(L.time[small])
+      && doc.data.light_curve.flux.length === n && doc.data.light_curve.flux.every((x, i) => x === kept[i]), c5.done.join(' | '));
+    // the same through the tool, on the session of the server
+    S.api.importSession(doc); const before = lc(S).time.length, viaTool = await S.call('edit_data', { clip_sigma: 5 });
+    check('#46 the same clip through the tool edit_data', before === n ? viaTool.ok && lc(S).time.length === n - 1 && /1 point removed/.test(viaTool.data.done.join(' ')) : false, viaTool.ok ? viaTool.data.done.join(' | ') : `${before} points after importSession; ${viaTool.text}`);
+  }
+  const noLc = await fresh().call('edit_data', { bin_min: 10 });
+  check('#46 with no light curve loaded the error says what to load', !noLc.ok && /load_light_curve/.test(noLc.text), noLc.text.slice(0, 100));
 }
 
 process.exit(ok ? 0 : 1);

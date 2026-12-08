@@ -180,8 +180,8 @@ and its times. `ESL_TESS_PRODUCTS` (a folder or web address) reads them from els
   coefficients from the bundled PHOENIX table at the star's Teff, log g and [Fe/H] and sets them again when those
   values change. The page and Python can also sample Teff and [Fe/H] with the coefficients following them; this
   server does not (it refuses to free `teff` or `feh` in that mode): free the coefficients instead.
-- `edit_data` removes an epoch, a velocity set or the timing list and sets the exposure; trimming, clipping
-  and binning are in the page only. Figures are in the page only.
+- `edit_data` trims, clips and bins the light curve with the page's own functions (`src/ui/dataedit.js`); the
+  session's undo steps back over them. Figures are in the page only.
 - `set_nbody` writes the N-body block of the session; the fit then integrates the system as the page does.
 - Default priors for a newly freed parameter are simple rules around the current value. The page's use the
   transit duration and the epochs; set priors explicitly with `set_prior` when they matter.

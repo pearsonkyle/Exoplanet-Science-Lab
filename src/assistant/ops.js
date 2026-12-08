@@ -13,6 +13,7 @@ import { deriveSystem } from '../core/derive.js';
 import { dataSummary, formatValue, describeKey, pythonScriptFor, markdownReportFor, latexTablesFor } from '../core/exportScript.js';
 import { measureTimes } from '../core/tesstimes.js';
 import { durationT14 } from '../core/lcprep.js';
+import { keepPoints, clipData, binData } from '../ui/dataedit.js';   // pure functions on the core data object, no DOM: the page's own edits
 import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
@@ -458,7 +459,72 @@ export function lcBlock(o, extra = {}) {
   return { name: o.name, time: Array.from(o.t, (x) => x + (o.tRef || 0)), flux: Array.from(o.f), flux_err: Array.from(o.e), airmass: o.airmass ? Array.from(o.airmass) : null,
     epoch: o.epoch ? Array.from(o.epoch) : null, epochs: o.epoch ? o.segments.map((g) => ({ name: g.name, airmass: !!g.airmass })) : [], notes: o.notes || [], ...extra };
 }
-export function editData(doc, { exposure_min, remove_epoch, remove_velocities, clear_timings } = {}) {
+/**
+ * The light curve of a session as the object src/ui/dataedit.js edits: like lcObject, with the detector columns, and each
+ * epoch's own entry of the session kept on its segment so that nothing of it (a name, an exposure) is lost by an edit.
+ */
+function lcEditable(doc) {
+  const L = doc.data.light_curve, o = lcObject(doc);
+  if (o.segments) o.segments.forEach((sg, k) => { sg.entry = L.epochs[k]; });
+  if (L.columns) o.columns = Object.fromEntries(Object.entries(L.columns).map(([nm, a]) => [nm, Float64Array.from(a, (x) => (x === null || x === undefined ? NaN : x))]));
+  return o;
+}
+/** Write an edited light curve back: a new block, everything else of the old one (exposure, detrending choice, flags) kept. */
+function lcEdited(L, o, tRef) {
+  const out = { ...L, time: Array.from(o.t, (x) => x + tRef), flux: Array.from(o.f), flux_err: Array.from(o.e), airmass: o.airmass ? Array.from(o.airmass) : null,
+    epoch: o.epoch ? Array.from(o.epoch) : null, epochs: o.epoch ? o.segments.map((g) => ({ ...(g.entry || {}), name: g.name, airmass: !!g.airmass })) : [] };
+  if (L.columns) out.columns = Object.fromEntries(Object.entries(o.columns || {}).map(([nm, a]) => [nm, Array.from(a, (x) => (Number.isFinite(x) ? x : null))]));
+  return out;
+}
+/** Data minus the model at the session's present values, per point of the light curve, in units of the transit model (flux / baseline - transit). */
+function lcResiduals(doc) {
+  const spec = specFromSession(doc, { lc: true }), det = buildProblem({ ...spec, free: [] }).detail([]), L = spec.data;
+  if (!det || !L) throw new Error('clipping measures the residuals from the current model, which cannot be evaluated at these values (an impossible geometry or limb darkening): correct the parameters first, or trim instead');
+  return Float64Array.from(L.t, (_, i) => (det.base && det.transit ? L.f[i] / det.base[i] - det.transit[i] : L.f[i] - det.model[i]));
+}
+/**
+ * Trim, clip and bin the light curve, in that order (the page's order, after remove_epoch). The session gets a new
+ * light-curve block; the old arrays are not touched. Returns the lines that say what each step did.
+ *   trim       [t0, t1]: keep t0 <= t <= t1; a time above 1e5 is a BJD, a smaller one is days from the time reference
+ *   clip_sigma remove points further than this many robust sd (1.4826 x MAD, per epoch) from the current model
+ *   bin_min    error-weighted means in bins this many minutes wide, counted from each epoch's first point
+ */
+function editLightCurve(d, { trim, clip_sigma, bin_min, exposure_given }) {
+  const L0 = d.data.light_curve, tRef = d.time_reference || 0, steps = [], pts = (n) => `${n} point${n === 1 ? '' : 's'}`;
+  if (!L0 || !L0.time || !L0.time.length) throw new Error('there is no light curve to edit: load one first (load_light_curve, load_example)');
+  const ne0 = L0.epochs && L0.epochs.length > 1 ? L0.epochs.length : 1;
+  let o = lcEditable(d);
+  const put = () => { d.data.light_curve = lcEdited(d.data.light_curve, o, tRef); };
+  if (trim !== undefined) {
+    if (!Array.isArray(trim) || trim.length !== 2 || !trim.every(Number.isFinite)) throw new Error('trim is [t0, t1]: the two times to keep the data between');
+    const [a, b] = trim.map((t) => (t > 1e5 ? t - tRef : t)), lo = o.t.reduce((m, x) => Math.min(m, x), Infinity), hi = o.t.reduce((m, x) => Math.max(m, x), -Infinity);
+    if (!(b > a)) throw new Error('trim is [t0, t1] with t0 earlier than t1');
+    const src = o, before = o.t.length; let kept = 0; for (let i = 0; i < before; i++) if (src.t[i] >= a && src.t[i] <= b) kept++;
+    if (!kept) throw new Error(`no point lies between ${sig(a + tRef, 12)} and ${sig(b + tRef, 12)}: the light curve runs from ${sig(lo + tRef, 12)} to ${sig(hi + tRef, 12)} (days from the time reference ${tRef}: ${sig(lo, 6)} to ${sig(hi, 6)})`);
+    o = keepPoints(src, (i) => src.t[i] >= a && src.t[i] <= b); put();
+    steps.push(`trimmed to ${sig(a + tRef, 12)} … ${sig(b + tRef, 12)}: ${pts(before - o.t.length)} removed, ${o.t.length} left`);
+  }
+  if (clip_sigma !== undefined) {
+    if (!(clip_sigma > 0)) throw new Error('clip_sigma must be a positive number of standard deviations');
+    const c = clipData(o, lcResiduals(d), clip_sigma); o = c.data; put();
+    steps.push(`clipped at ${clip_sigma}σ from the current model (robust scatter ${c.scatter.map((x) => Math.round(x * 1e6)).join(', ')} ppm): ${pts(c.removed)} removed, ${o.t.length} left`);
+  }
+  if (bin_min !== undefined) {
+    if (!(bin_min > 0)) throw new Error('bin_min must be a positive number of minutes');
+    const before = o.t.length; o = binData(o, bin_min / 1440); put();
+    // a binned point is an average over the bin: the model is averaged over at least that long
+    if (!exposure_given) d.data.light_curve.exposure_min = Math.max(d.data.light_curve.exposure_min || 0, bin_min);
+    steps.push(`binned to ${bin_min} min (error-weighted means; the error of a bin is that of its mean): ${before} points became ${o.t.length}; exposure time ${sig(d.data.light_curve.exposure_min, 4)} min`);
+  }
+  if (o.t.length < 5) throw new Error(`these edits would leave ${pts(o.t.length)}: too few to fit`);
+  d.data.light_curve.notes = [...(L0.notes || []), ...steps];
+  // epochs that lost every point are gone and the rest renumbered: per-epoch free parameters no longer mean the same epochs
+  const ne = o.epoch ? o.segments.length : 1;
+  if (ne !== ne0) { d.fit.free = d.fit.free.filter((f) => !/@\d+$/.test(f.key) && f.key.split('@')[0] !== 'a2'); steps.push(`${ne0 - ne} epoch${ne0 - ne === 1 ? '' : 's'} lost every point: ${ne} left, renumbered; parameters of single epochs are no longer free`); }
+  else if (!o.airmass) d.fit.free = d.fit.free.filter((f) => f.key.split('@')[0] !== 'a2');
+  return steps;
+}
+export function editData(doc, { exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities, clear_timings } = {}) {
   const d = bare(doc), done = [];
   if (exposure_min !== undefined) { if (!d.data.light_curve) throw new Error('there is no light curve'); if (!(exposure_min >= 0)) throw new Error('exposure_min must be zero or more'); d.data.light_curve.exposure_min = exposure_min; done.push(`exposure set to ${exposure_min} min`); }
   if (remove_epoch !== undefined) {
@@ -467,13 +533,14 @@ export function editData(doc, { exposure_min, remove_epoch, remove_velocities, c
     const o = removeEpoch(lcObject(d), remove_epoch - 1); d.data.light_curve = lcBlock({ ...o, tRef: d.time_reference || 0 }, { exposure_min: L.exposure_min, synthetic: L.synthetic });
     d.fit.free = d.fit.free.filter((f) => f.key.split('@')[0] !== 'a2'); done.push(`epoch ${remove_epoch} removed (${o.segments ? o.segments.length : 1} left)`);
   }
+  if (trim !== undefined || clip_sigma !== undefined || bin_min !== undefined) done.push(...editLightCurve(d, { trim, clip_sigma, bin_min, exposure_given: exposure_min !== undefined }));
   if (remove_velocities !== undefined) {
     const sets = d.data.radial_velocity || [], i = sets.findIndex((r) => r.name === remove_velocities);
     if (i < 0) throw new Error(`no velocity set "${remove_velocities}": the sets are ${sets.map((r) => r.name).join(', ') || 'none'}`);
     sets.splice(i, 1); d.fit.free = d.fit.free.filter((f) => !f.key.startsWith('jit@')); if (!sets.length) d.fit.use = { ...d.fit.use, rv: false }; done.push(`velocities "${remove_velocities}" removed`);
   }
   if (clear_timings) { d.data.timing = []; d.fit.use = { ...d.fit.use, timing: false }; done.push('timing list cleared'); }
-  if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, remove_velocities or clear_timings');
+  if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities or clear_timings');
   return { doc: d, done };
 }
 
