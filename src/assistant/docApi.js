@@ -155,12 +155,14 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     d.star = { teff: Math.round(val(sv, 'teff', 5700)), teffErr: Math.round(err(sv, 'teff')) || 100, logg: Number(val(sv, 'logg', 4.4).toFixed(3)), loggErr: err(sv, 'logg') || 0.1, feh: Number(val(sv, 'feh', 0).toFixed(3)), fehErr: err(sv, 'feh') || 0.1,
       rstar: Number(val(sv, 'rstar', 1).toFixed(4)), rstarErr: Number((err(sv, 'rstar') || 0.05 * val(sv, 'rstar', 1)).toFixed(4)), mstar: Number(val(sv, 'mstar', 1).toFixed(4)), mstarErr: Number((err(sv, 'mstar') || 0.05 * val(sv, 'mstar', 1)).toFixed(4)) };
     const letters = sys.planets.map((p, i) => (p.planet.match(/\s([a-z])$/) || [])[1] || 'bcdefghij'[i]);
-    d.planets = sys.planets.map((p, i) => { const v = p.values; return { letter: letters[i], parameters: { rprs: val(v, 'rprs', 0.1), ars: val(v, 'ars', 10), inc: val(v, 'inc', 89), per: val(v, 'per', 3), tmid: val(v, 'tmid', 0), ecc: val(v, 'ecc', 0), omega: val(v, 'omega', 0), ...(Number.isFinite(val(v, 'mplanet', NaN)) ? { mplanet: val(v, 'mplanet') } : wantRV ? { mplanet: 0.1 } : {}) } }; });
+    d.planets = sys.planets.map((p, i) => { const v = p.values; return { letter: letters[i], parameters: { rprs: val(v, 'rprs', 0.1), ars: val(v, 'ars', 10), inc: val(v, 'inc', 89), per: val(v, 'per', 3), tmid: val(v, 'tmid', 0), ecc: val(v, 'ecc', 0), omega: val(v, 'omega', 0), ...(Number.isFinite(val(v, 'mplanet', NaN)) ? { mplanet: val(v, 'mplanet') } : wantRV ? { mplanet: 0.1 } : {}) },
+      // a planet the catalogue does not list as transiting (issue #45): its Rp/R*, inclination and mid-transit time are stand-ins
+      ...(p.reference && p.reference.transit === false ? { transiting: false } : {}) }; });
     d.kepler = wantRV; d.time_reference = Math.floor(d.planets[0].parameters.tmid) || 0;
     sys.planets.forEach((p, i) => {
       const key = (f) => (i ? `${f}@${letters[i]}` : f);
       for (const [f, pr] of Object.entries(p.priors || {})) if (['rprs', 'ars', 'inc', 'per', 'tmid', 'ecc', 'omega', 'mplanet'].includes(f) && Number.isFinite(pr.a) && Number.isFinite(pr.b)) d.fit.priors[key(f)] = { type: pr.type, a: pr.a, b: pr.b };
-      if (wantLC) for (const f of ['rprs', 'inc', 'tmid']) d.fit.free.push({ key: key(f), prior: d.fit.priors[key(f)] });
+      if (wantLC && d.planets[i].transiting !== false) for (const f of ['rprs', 'inc', 'tmid']) d.fit.free.push({ key: key(f), prior: d.fit.priors[key(f)] });
     });
     d.notes = `Parameters for ${sys.host} from the NASA Exoplanet Archive snapshot of ${snapshot}. No observations are loaded.`;
     d.sources = { host: sys.host, snapshot, planets: sys.planets.map((p, i) => ({ letter: letters[i], planet: p.planet, reference: p.reference })) };
@@ -176,10 +178,13 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     doc.fit.free = doc.fit.free.map((f) => (f.prior && !validatePrior(f.prior) ? f : { ...f, prior: (doc.fit.priors[f.key] = defaultPrior(f.key)) }));
   }
 
+  /** Rp/R* given or freed by the user: the planet is treated as transiting from here on. */
+  const transits = (key) => { const sfx = key.split('@')[1] || '', p = doc.planets.find((x, i) => sfxOf(i) === sfx); if (p && p.transiting === false) delete p.transiting; };
+
   const api = {
     state() {
       const v = values(), L = lc(), act = actParams(), P = priors();
-      return { name: doc.name, planets: doc.planets.map((p) => p.letter), showing: doc.planets[shown()].letter, kepler: !!doc.kepler,
+      return { name: doc.name, planets: doc.planets.map((p) => p.letter), showing: doc.planets[shown()].letter, kepler: !!doc.kepler, nonTransiting: doc.planets.filter((p) => p.transiting === false).map((p) => p.letter),
         lightCurve: { name: L ? L.name : '', points: L ? L.time.length : 0, epochs: nEpochs(), airmass: !!(L && L.airmass), inFit: !!(doc.fit.use || {}).lc && !!L, timeReference: tRef() },
         radialVelocity: (doc.data.radial_velocity || []).map((r) => ({ name: r.name, points: r.time.length })), rvInFit: rvOn(), timing: { points: (doc.data.timing || []).length, inFit: !!(doc.fit.use || {}).timing },
         parameters: act.map((p) => { const f = freeEntry(p.key); return { key: p.key, label: p.label, unit: p.unit || '', value: v[p.key], free: !!f, prior: rel(p.key, (f && f.prior) || P[p.key] || null), group: p.group }; }),
@@ -250,10 +255,10 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     async companionSearch(o = {}) { if (running) throw new Error('a fit is running'); return companionSearchOf(doc, o); },
     /** Add the companion a search found as a planet with the N-body model on (ops.addCompanionInto). Returns its letter. */
     addCompanion(cell) { const o = addCompanionInto(doc, cell); push(); doc = o.doc; return o.letter; },
-    setValue(key, v) { if (!STAR_KEYS.includes(key)) known(key); push(); setValue(key, v); doc.result = null; },
+    setValue(key, v) { if (!STAR_KEYS.includes(key)) known(key); push(); setValue(key, v); doc.result = null; if (base(key) === 'rprs') transits(key); },
     setFree(key, on) {
       if (base(key) === 'ars') throw new Error('a/R★ cannot be fitted: use Kepler\'s law and fit M★');
-      known(key); push(); doc.result = null;
+      known(key); push(); doc.result = null; if (on && base(key) === 'rprs') transits(key);
       const f = freeEntry(key);
       if (on && !f) { const p = known(key) || {}, pr = priors()[key] || (priors()[key] = defaultPrior(key)); doc.fit.free.push({ key, label: p.label || key, unit: p.unit || '', prior: { ...pr } }); }
       if (!on && f) { priors()[key] = f.prior; doc.fit.free = doc.fit.free.filter((x) => x !== f); }

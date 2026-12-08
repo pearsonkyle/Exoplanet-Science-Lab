@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createTools, memoryFiles } from '../src/assistant/tools.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
+import { makeRV, massFromK } from '../src/core/rv.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -85,6 +86,44 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson }), files 
   const M = fresh(); M.files.add('t.csv', t); await M.call('lookup_planet', { name: 'TRAPPIST-1 b' }); await M.call('set_timings', { file: 't.csv' });
   const sib = await M.call('lookup_planet', { name: 'TRAPPIST-1 c' });
   check('#53 another planet of the same star keeps the data', sib.ok && /mid-transit times/.test((sib.data.kept_data || []).join()) && sib.data.cleared_data === undefined);
+}
+
+// ---- #45: planets that do not transit ---------------------------------------------------------------------------------
+{
+  const S = fresh(), lk = await S.call('lookup_planet', { name: '47 UMa c' }), der = await S.call('get_derived', {}), c = ((der.data || {}).planets || {}).c || {}, st = await S.call('get_state');
+  // K by hand: 28.4329 m/s (Mp sin i / M Jup) (M* / M Sun)^(-2/3) (P / yr)^(-1/3) / sqrt(1 - e^2), the planet's mass neglected beside the star's
+  const v = S.api.exportSession(false).planets[0].parameters, Khand = 28.4329 * v.mplanet * Math.pow(st.data.star.mstar, -2 / 3) * Math.pow(v.per / 365.25, -1 / 3) / Math.sqrt(1 - v.ecc ** 2);
+  check('#45 47 UMa c (velocities only in the catalogue) loads as not transiting: rprs, inc and tmid are not free, the result does not quote Rp/R*, and get_derived gives K and the orbit but no depth, impact parameter, duration or radius',
+    lk.ok && /not known to transit/.test(lk.data.not_transiting) && lk.data.rprs === undefined && lk.data.free.length === 0 && /radial velocities/.test(lk.data.next) && der.ok && c.transits === false && c.depth_ppm === undefined && c.impact_parameter === undefined && c.t14_hours === undefined && c.rp_jup === undefined
+    && Math.abs(c.K_ms / Khand - 1) < 0.005 && !/depth_ppm|impact_parameter|t14_hours|rp_jup/.test(der.text), der.ok ? `K = ${c.K_ms} m/s (by hand ${Khand.toFixed(3)}); ${lk.data.not_transiting.slice(0, 60)}…` : der.text);
+  // velocities of that orbit with K = 10 m/s and 1 m/s noise: the fit gives the mass of K = 10, and no transit quantity
+  let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+  const rv = makeRV({ per: v.per, tmid: v.tmid, ecc: v.ecc, omega: v.omega, K: 10 }), rows = Array.from({ length: 60 }, (_, i) => { const t = 2455000 + i * 97.3; return `${t.toFixed(4)}, ${(rv(t) + gauss()).toFixed(3)}, 1.0`; });
+  S.files.add('rv.csv', '# bjd, rv_ms, err_ms\n' + rows.join('\n') + '\n');
+  await S.call('load_radial_velocities', { file: 'rv.csv' }); await S.call('set_free', { free: ['mplanet'], fixed: ['per', 'ecc', 'omega', 'tmid', 'jit@rv1'] }); await S.call('set_sampler', { nlive: 80, seed: 3 });
+  const fit = await S.call('run_fit', {}), d2 = await S.call('get_derived', {}), g = await S.call('get_results', { derived: true }), ex = await S.call('explain_results', {});
+  const dk = Object.keys((d2.data || {}).derived || {}).map((k) => k.split(' ')[0]), K = parseFloat(((d2.data || {}).derived || {})[Object.keys((d2.data || {}).derived || {}).find((k) => /^K /.test(k))]);
+  const m = fit.ok ? fit.data.parameters[Object.keys(fit.data.parameters)[0]] : '', mFit = parseFloat(m), mTrue = massFromK(10, v.per, v.ecc, 90, st.data.star.mstar);
+  check('#45 after a fit of velocities the derived quantities of a non-transiting planet hold K and the mass (as injected), not b, t14, depth, radius or density; the result says the planet is not known to transit',
+    fit.ok && fit.data.converged && Math.abs(mFit / mTrue - 1) < 0.1 && Math.abs(K - 10) < 1 && d2.ok && dk.includes('K') && !dk.some((k) => /^(b|t14|t23|depth|rpJup|rpEarth|rhoPlanet|inc|rprs)$/.test(k)) && /not known to transit/.test(d2.data.not_transiting) && /not known to transit/.test(fit.data.not_transiting)
+    && g.ok && !Object.keys(g.data.derived).some((k) => /^(b|t14|depth|rpJup) /.test(k)) && ex.ok && /not known to transit/.test(ex.data.sentences.join(' ')) && !/Impact parameter|Transit duration|Planet radius/.test(ex.data.sentences.join(' ')),
+    fit.ok ? `mplanet ${m} M Jup (injected ${mTrue.toFixed(4)}), K ${K} m/s (10); derived: ${dk.join(', ')}` : fit.text);
+  // saying the planet has a radius ratio makes it a transiting planet again
+  const fr = await S.call('set_parameters', { values: { rprs: 0.05 } }), d3 = await S.call('compute_model', {});
+  check('#45 giving such a planet a radius ratio (the user says it transits) brings the transit quantities back', fr.ok && d3.ok && d3.data.planets.c.depth_ppm === 2500 && S.api.state().nonTransiting.length === 0);
+  // a system with both kinds: 55 Cnc e transits, b, c, d and f do not
+  const M = fresh(), cnc = await M.call('lookup_planet', { name: '55 Cnc' }), cd = await M.call('get_derived', {}), pl = (cd.data || {}).planets || {};
+  check('#45 55 Cnc: e (transiting) is set up as before, rprs, inc and tmid free and depth and duration derived; b, c, d and f are marked and none of their transit parameters is free',
+    cnc.ok && cnc.data.planets[0] === 'e' && cnc.data.free.join() === 'rprs,inc,tmid' && cnc.data.rprs > 0 && /Planets b, c, f, d are not known|Planets b, c, d, f are not known/.test(cnc.data.not_transiting) && pl.e.depth_ppm > 100 && pl.e.t14_hours > 1 && ['b', 'c', 'd', 'f'].every((k) => pl[k].transits === false && pl[k].depth_ppm === undefined),
+    cnc.ok ? `free ${cnc.data.free.join(', ')}; e: depth ${pl.e && pl.e.depth_ppm} ppm, T14 ${pl.e && pl.e.t14_hours} h; ${String(cnc.data.not_transiting).slice(0, 40)}…` : cnc.text);
+  // against the catalogue's own flag (the index is written by the build, independently of the choice of a solution): one host in ten
+  const idx = JSON.parse(pub('catalog/index.json')), flag = new Map(idx.planets.map((x) => [x[0], !!(x[2] & 1)])), wrong = []; let nNT = 0, nT = 0;
+  for (const h of idx.hosts.filter((_, i) => i % 10 === 0)) {
+    const r = await M.call('lookup_planet', { name: h[0] }); if (!r.ok) { wrong.push(`${h[0]}: ${r.text.slice(0, 60)}`); continue; }
+    const nt = M.api.state().nonTransiting, free = r.data.free;
+    for (const L of r.data.planets) { const tr = flag.get(`${h[0]} ${L}`); if (tr === undefined) continue; tr ? nT++ : nNT++; if (tr === nt.includes(L)) wrong.push(`${h[0]} ${L}: catalogue transit flag ${tr}, marked not transiting ${nt.includes(L)}`); const key = L === r.data.planets[0] ? 'rprs' : `rprs@${L}`; if (tr !== free.includes(key)) wrong.push(`${h[0]} ${L}: transit flag ${tr} but ${key} free: ${free.includes(key)}`); }
+  }
+  check('#45 on one catalogue host in ten, exactly the planets without the catalogue\'s transit flag are marked, and rprs is free by default exactly for the others', wrong.length === 0 && nNT > 50 && nT > 200, `${nT} transiting, ${nNT} not${wrong.length ? '; ' + wrong.slice(0, 3).join(' | ') : ''}`);
 }
 
 process.exit(ok ? 0 : 1);

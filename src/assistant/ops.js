@@ -71,15 +71,24 @@ const MEANING = { rprs: 'Rp/R*, planet-to-star radius ratio', ars: 'a/R*, orbit 
   rhoStar: 'mean stellar density', rhoPlanet: 'planet density', teq: 'equilibrium temperature', emid: 'mid-eclipse time', insol: 'insolation' };
 const named = (key, ldNames) => { const [b, sfx] = key.split('@'), ld = /^ld([0-3])$/.exec(b); const m = ld ? `limb-darkening coefficient ${(ldNames && ldNames[ld[1]]) || Number(ld[1]) + 1}` : MEANING[b]; return m ? `${key} (${m}${sfx && !/^rv\d|^\d/.test(sfx) ? ', planet ' + sfx : ''})` : key; };
 const HEADLINE_DERIVED = ['b', 't14', 'rpJup', 'depth', 'K', 'mplanet', 'ars', 'teq', 'rhoStar'];
+// ---- planets that are not known to transit (issue #45) -------------------------------------------------------------
+// A session marks them `transiting: false` (docApi's catalogue look-up). Their Rp/R*, inclination and mid-transit time
+// are stand-ins, so what follows from those is not reported: depth, durations, impact parameter, radius, densities.
+const TRANSIT_ONLY = /^(rprs|depth|rpJup|rpEarth|t14|t23|e14|emid|b|bOcc|inc|rhoPlanet|gp|loggp|gpRV|hillRp|rocheAU|rocheRatio|esm|tsm|lttEclipse)$/;
+/** Key suffixes ('' for the first planet) of the planets a session marks as not transiting. */
+export const nonTransitingOf = (doc) => planetSuffixes(doc).filter((_, i) => doc.planets[i].transiting === false);
+export const NOT_TRANSITING = (letters) => `Planet${letters.length > 1 ? 's' : ''} ${letters.join(', ')} ${letters.length > 1 ? 'are' : 'is'} not known to transit: no depth, duration, impact parameter or radius ${letters.length > 1 ? 'are' : 'is'} given, and a mass is M sin i (the inclination is not known).`;
 /**
  * A fit result (the "result" block of a session) as a model should read it. opts.derived: every derived quantity
- * instead of the headline ones; opts.keys: only those parameter / derived keys.
+ * instead of the headline ones; opts.keys: only those parameter / derived keys; opts.nonTransiting: key suffixes of planets
+ * not known to transit, whose transit quantities are left out.
  */
 export function summarizeResult(result, opts = {}) {
   if (!result) return { has_result: false, message: 'There is no fit result. Free at least one parameter (set_free) and call run_fit.' };
   const want = opts.keys && opts.keys.length ? new Set(opts.keys) : null, pick = (k) => !want || want.has(k) || want.has(k.split('@')[0]);
   const parameters = {}; for (const p of result.parameters || []) if (pick(p.key)) parameters[named(p.key, opts.ldNames)] = pmText(p) + (p.unit ? ' ' + p.unit : '') + (opts.best ? ` (best fit ${sig(p.best, 10)})` : '');
-  const derived = {}; for (const [k, q] of Object.entries(result.derived || {})) { if (!q || !Number.isFinite(q.median)) continue; if (want ? !pick(k) : !(opts.derived || HEADLINE_DERIVED.includes(k.split('@')[0]))) continue; derived[named(k)] = pmText(q) + (DERIVED_UNIT[k.split('@')[0]] ? ' ' + DERIVED_UNIT[k.split('@')[0]] : ''); }
+  const nt = new Set(opts.nonTransiting || []), free = new Set((result.parameters || []).map((p) => p.key));
+  const derived = {}; for (const [k, q] of Object.entries(result.derived || {})) { if (!q || !Number.isFinite(q.median)) continue; if (nt.has(k.split('@')[1] || '') && TRANSIT_ONLY.test(k.split('@')[0]) && !free.has(k)) continue; if (want ? !pick(k) : !(opts.derived || HEADLINE_DERIVED.includes(k.split('@')[0]))) continue; derived[named(k)] = pmText(q) + (DERIVED_UNIT[k.split('@')[0]] ? ' ' + DERIVED_UNIT[k.split('@')[0]] : ''); }
   const red = result.chi2 / Math.max(1, result.n_data);
   return {
     has_result: true, converged: !!result.converged, stop_reason: result.stop_reason,
@@ -98,11 +107,13 @@ export function summarizeResult(result, opts = {}) {
 export function explainResult(doc) {
   const R = doc.result; if (!R) return { has_result: false, message: 'There is no fit result to explain. Free at least one parameter (set_free) and call run_fit.' };
   const out = [], P = Object.fromEntries((R.parameters || []).map((p) => [p.key, p])), D = R.derived || {}, tRef = doc.time_reference || 0, many = doc.planets.length > 1;
-  const q = (k) => (P[k] ? { ...P[k], fitted: true } : D[k] && Number.isFinite(D[k].median) ? D[k] : null), t = (x) => (x ? pmText(x) : null);
+  const q0 = (k) => (P[k] ? { ...P[k], fitted: true } : D[k] && Number.isFinite(D[k].median) ? D[k] : null), t = (x) => (x ? pmText(x) : null);
   const scaled = (x, f, n = 3) => (x ? `${sig(x.median * f, n)}${x.plus > 0 ? ` (+${sig(x.plus * f, 2)} -${sig(x.minus * f, 2)})` : ''}` : null);
   out.push(`This is a fit of ${doc.name} to ${describeData(doc).filter((d) => d.handle === 'light_curve' ? (doc.fit.use || {}).lc !== false : d.handle.startsWith('velocities') ? (doc.fit.use || {}).rv : (doc.fit.use || {}).timing).map(dataLine).join(' and ') || 'the loaded data'}, with ${(R.parameters || []).length} free parameter(s): ${(R.parameters || []).map((p) => p.key).join(', ')}. Each value is the median of the posterior with its 68% interval (+ and -).`);
   doc.planets.forEach((pl, i) => {
     const k = (f) => (i ? `${f}@${pl.letter}` : f), who = many ? `Planet ${pl.letter}: ` : '';
+    if (pl.transiting === false) out.push(NOT_TRANSITING([pl.letter]));
+    const q = (key) => (pl.transiting === false && TRANSIT_ONLY.test(key.split('@')[0]) && !P[key] ? null : q0(key));
     const rprs = q(k('rprs')), depth = q(k('depth')), rj = q(k('rpJup')), re = q(k('rpEarth')), inc = q(k('inc')), b = q(k('b')), t14 = q(k('t14')), tm = q(k('tmid')), e = q(k('ecc')), w = q(k('omega')), K = q(k('K')), m = q(k('mplanet')), per = q(k('per')), teq = q(k('teq')), ars = q(k('ars'));
     if (rprs) out.push(`${who}Rp/R* = ${t(rprs)}${rprs.fitted ? '' : ' (not fitted here)'}: the planet's radius as a fraction of the star's.` + (depth ? ` The transit therefore dims the star by about ${scaled(depth, 100)} percent.` : ''));
     if (rj) out.push(`${who}Planet radius = ${t(rj)} Jupiter radii${re ? `, which is ${t(re)} Earth radii` : ''}. It scales with the stellar radius used (${sig((doc.star || {}).rstar, 4)} solar radii), whose own uncertainty is ${P.rstar ? 'included because R* was fitted' : 'not included'}.`);
@@ -357,6 +368,7 @@ export function modelOf(doc, { wantCurve = false } = {}) {
   planetSuffixes(doc).forEach((sx, i) => {
     const q = planetValuesOf(values, sx, doc.kepler); let d = null;
     try { d = deriveSystem(q, { ...(doc.star || {}), mplanet: q.mplanet > 0 ? q.mplanet : null }); } catch { /* impossible geometry */ }
+    if (doc.planets[i].transiting === false) { out.planets[doc.planets[i].letter] = { transits: false, period_d: sig(q.per, 9), a_over_rstar: sig(q.ars ?? (d && d.ars), 5), K_ms: d ? sig(d.K, 4) : null, eccentricity: sig(q.ecc || 0, 4), time_of_conjunction: sig(q.tmid + tRef, 12), note: NOT_TRANSITING([doc.planets[i].letter]) }; return; }
     out.planets[doc.planets[i].letter] = d ? { depth_ppm: Math.round((d.depth ?? q.rprs ** 2) * 1e6), t14_hours: sig(d.t14 * 24, 4), impact_parameter: sig(d.b, 4), a_over_rstar: sig(q.ars ?? d.ars, 5), rp_jup: sig(d.rpJup, 4), K_ms: sig(d.K, 4), mid_transit: sig(q.tmid + tRef, 12) } : { error: 'these values do not describe a transiting orbit' };
   });
   if (!det) { out.error = 'The model cannot be evaluated at these values (an impossible geometry or limb darkening).'; return out; }

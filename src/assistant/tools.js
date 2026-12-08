@@ -74,6 +74,10 @@ export function createTools(ctx) {
     throw new Error(`give "file" (the name of an attached file) or "text". ${have.length ? 'Files available: ' + have.join(', ') + '.' : 'No file is attached: ask the user to attach one (the paperclip, or drop it on the panel).'}`);
   }
   const dataLines = (d = doc(false)) => ops.describeData(d).map(ops.dataLine);
+  /** Planets the session marks as not transiting (issue #45): their letters, and the key suffixes summarizeResult takes. */
+  const ntLetters = () => { try { return api.state().nonTransiting || []; } catch { return []; } };
+  const ntOpts = () => { const s = api.state(), L = s.nonTransiting || []; return L.length ? { nonTransiting: L.map((x) => (x === s.planets[0] ? '' : x)) } : {}; };
+  const ntNote = () => { const L = ntLetters(); return L.length ? { not_transiting: ops.NOT_TRANSITING(L) } : {}; };
   // ---- whose observations these are (issue #53) -------------------------------------------------------------------
   // A look-up of another star must not leave the previous star's observations in the fit. Data that came with a system
   // (an example, a session file, a saved analysis) or were loaded after this conversation chose the system belong to
@@ -271,13 +275,14 @@ export function createTools(ctx) {
         rvSetup = want;
       }
       const s = api.state(), val = (k) => sig((s.parameters.find((p) => p.key === k) || {}).value, 10), tp = (s.parameters.find((p) => p.key === 'tmid') || {}).prior;
-      return { loaded: s.name, planets: s.planets, period_d: val('per'), rprs: val('rprs'), mid_transit: sig(val('tmid') + s.lightCurve.timeReference, 12), star: { teff: s.star.teff, rstar: s.star.rstar, mstar: s.star.mstar }, kepler_mode: s.kepler,
+      const nt = s.nonTransiting || [], nt0 = nt.includes(s.planets[0]);
+      return { loaded: s.name, planets: s.planets, period_d: val('per'), ...(nt0 ? {} : { rprs: val('rprs'), mid_transit: sig(val('tmid') + s.lightCurve.timeReference, 12) }), ...(nt.length ? { not_transiting: ops.NOT_TRANSITING(nt) + ` Rp/R*, inclination and T mid of ${nt.length > 1 ? 'these planets' : 'this planet'} are stand-ins and are not free; a fit needs radial velocities.` } : {}), star: { teff: s.star.teff, rstar: s.star.rstar, mstar: s.star.mstar }, kepler_mode: s.kepler,
         kept_data: kept.length ? kept : undefined, data: kept.length ? undefined : dataLines(),
         ...(cleared.length ? { cleared_data: cleared, cleared_note: `These were observations of ${before.name}, another star, so they were taken out: a fit of ${s.name} to them would mean nothing. If they are in fact of ${s.name}, load them again now; undo brings the analysis of ${before.name} back.` } : {}),
         tmid_note: moved ? `T mid was moved ${moved.orbits} orbits from the catalogue epoch onto the data; its prior is ${priorText(tp)} days from the time reference. A catalogue ephemeris drifts over many orbits: if the fitted tmid sits at an edge of that prior, widen it with set_prior.` : undefined,
         free: s.parameters.filter((p) => p.free).map((p) => p.key), note: (((doc(false).sources || {}).catalogue === 'exoplanet.eu') ? doc(false).notes.replace(/ No observations are loaded\.$/, '') + ' Wide priors.' : 'Values are from the NASA Exoplanet Archive snapshot with wide priors.') + (kept.length ? ' The observations that were loaded are kept.' : ' No observations were fetched: any light curve shown is a simulated stand-in.'),
         ...(rvSetup ? { set_up: `Only velocities are loaded, so the orbit was set up for them: free ${rvSetup.join(', ')} (rprs and inc cannot be measured without a light curve).` } : {}),
-        next: rvSetup ? 'The set-up is ready for the velocities: check the priors with get_state if needed, then run_fit.' : kept.length ? 'Choose free parameters with set_free (usually rprs, inc, tmid), then run_fit.' : 'Load the user\'s data (load_light_curve with an attached file) or simulate_light_curve, then run_fit.' };
+        next: rvSetup ? 'The set-up is ready for the velocities: check the priors with get_state if needed, then run_fit.' : nt.length === s.planets.length && !keepLC ? 'No planet of this system is known to transit: load radial velocities (load_radial_velocities with a file, or find_radial_velocities with load=true), then run_fit. get_derived gives K and the orbit.' : kept.length ? 'Choose free parameters with set_free (usually rprs, inc, tmid), then run_fit.' : 'Load the user\'s data (load_light_curve with an attached file) or simulate_light_curve, then run_fit.' };
     },
     new_session({ name }) {
       if (!ctx.blankSession) throw new Error('new_session is not available here');
@@ -515,17 +520,17 @@ export function createTools(ctx) {
       if (s.running) throw new Error('a fit is already running: wait for it or stop_fit');
       const { result, rec } = await fit(label, onProgress, signal);
       const flat = /flat/i.test(result.stop_reason || ''), twin = rec && runs.find((x) => x.id !== rec.id && x.model === rec.model && x.dataKey === rec.dataKey);
-      if (twin && !flat) return { run: '#' + rec.id + (label ? ' ' + label : ''), same_model_as: `#${twin.id}${twin.label ? ' ' + twin.label : ''}`, ...ops.summarizeResult(result),
+      if (twin && !flat) return { run: '#' + rec.id + (label ? ' ' + label : ''), same_model_as: `#${twin.id}${twin.label ? ' ' + twin.label : ''}`, ...ops.summarizeResult(result, ntOpts()), ...ntNote(),
         next: `Nothing was changed since run #${twin.id}: this is the same model (same free parameters, priors and fixed values), so the two runs differ only by sampling noise and comparing them means nothing. To fit a different model, change what is free or fixed first (set_free, set_parameters). To compare a circular with an eccentric orbit, or other standard pairs, call run_experiment: it sets up each model for you.` };
       const dl = dataLines().filter((l, i) => { const st = api.state(); return l.startsWith('light curve') ? st.lightCurve.inFit : l.startsWith('velocities') ? st.rvInFit : st.timing.inFit; });
-      return { run: rec ? '#' + rec.id + (label ? ' ' + label : '') : undefined, fitted: `the system ${s.name} against ${dl.join(' + ') || 'the data in the fit'}`, ...ops.summarizeResult(result),
+      return { run: rec ? '#' + rec.id + (label ? ' ' + label : '') : undefined, fitted: `the system ${s.name} against ${dl.join(' + ') || 'the data in the fit'}`, ...ops.summarizeResult(result, ntOpts()), ...ntNote(),
         next: flat ? `This is not a measurement: the model did not change anywhere inside the priors, so the numbers above are just the priors. The usual causes: the loaded system (${s.name}) is not the planet in the data (call lookup_planet with the right name), or the tmid prior does not contain the transit (widen it with set_prior). Fix that and run again; do not report these values as results.` : 'Report these numbers as they are. compare_runs reads the evidence against other runs on the same data; export_file writes a report.' };
     },
     fit_progress() { return slim(api.progress(), 1200); },
     stop_fit() { const was = api.state().running; api.stop(); return { stopped: was, note: was ? 'The fit was told to stop; the partial posterior is not converged.' : 'No fit was running.' }; },
 
     // ---- results --------------------------------------------------------------------------------------------
-    get_results({ derived, keys }) { return ops.summarizeResult(api.results(), { derived, keys }); },
+    get_results({ derived, keys }) { return { ...ops.summarizeResult(api.results(), { derived, keys, ...ntOpts() }), ...(api.results() ? ntNote() : {}) }; },
     explain_results() { return ops.explainResult(doc(true)); },
     residual_periodogram(args) { return ops.residualPeriodogramOf(doc(false), args || {}); },
     ...knowledgeHandlers(readSource),
@@ -537,7 +542,7 @@ export function createTools(ctx) {
         if (rows.length) return { source: 'the analyzer\'s system table' + (rows.some((x) => x.plus !== null && x.plus !== undefined) ? ' (median and 68% interval)' : ' at the current values (no fit yet, so no intervals)'), rows: rows.slice(0, 70).map((x) => ({ section: x.section || '', quantity: x.label, value: ops.pmText({ median: x.value, plus: x.plus ?? 0, minus: x.minus ?? 0 }) + (x.unit ? ' ' + x.unit : ''), kind: x.kind })) };
       }
       const r = api.results();
-      if (r) { const all = ops.summarizeResult(r, { derived: true }).derived; return { source: 'the current fit (median and 68% interval)', derived: Object.fromEntries(Object.entries(all).filter(([k]) => mine(k.split(' ')[0]))) }; }
+      if (r) { const all = ops.summarizeResult(r, { derived: true, ...ntOpts() }).derived; return { source: 'the current fit (median and 68% interval)', derived: Object.fromEntries(Object.entries(all).filter(([k]) => mine(k.split(' ')[0]))), ...ntNote() }; }
       const m = ops.modelOf(doc(false)); return { source: 'the model at the current parameter values (no fit yet, so no intervals)', planets: want ? { [want.letter]: m.planets[want.letter] } : m.planets };
     },
     list_runs() {
@@ -586,7 +591,7 @@ export function createTools(ctx) {
           for (const k of v.free || []) api.setFree(k, true);
           if (!api.state().parameters.some((p) => p.free)) throw new Error('nothing is free in this variant');
           const { result, rec } = await fit(v.name, onProgress ? (p) => onProgress({ ...p, variant: v.name }) : undefined, signal);
-          const sum = ops.summarizeResult(result);
+          const sum = ops.summarizeResult(result, ntOpts());
           entry.run = rec ? rec.id : null; entry.lnZ = sum.evidence; entry.converged = sum.converged;
           entry.lines.push(`free: ${api.state().parameters.filter((p) => p.free).map((p) => p.key).join(', ')}`, ...Object.entries(v.fixed || {}).map(([k, x]) => `${k} fixed at ${sig(x, 8)}`), ...Object.entries(sum.parameters).map(([k, q]) => `${k} = ${q}`), ...Object.entries(sum.derived).map(([k, t]) => `${k} = ${t} (derived)`), `chi2 = ${sum.chi2} for ${sum.n_data} points`, ...sum.warnings.map((w) => `warning: ${w}`));
         } catch (err) { entry.error = err.message; }
@@ -706,6 +711,7 @@ export function createTools(ctx) {
     const L = [], d = (() => { try { return ops.describeData(doc(false)); } catch { return []; } })();
     L.push(`System loaded in the app (not necessarily the one the user is asking about): ${s.name} · planet${s.planets.length > 1 ? 's' : ''} ${s.planets.join(', ')}${s.planets.length > 1 ? ` (showing ${s.showing})` : ''} · Kepler mode ${s.kepler ? 'ON (a/R* derived)' : 'off (a/R* = ars, fixed)'} · limb darkening ${s.limbDarkening.law}`);
     L.push(`Star: Teff ${s.star.teff} K, R* ${s.star.rstar ?? '?'} Rsun, M* ${s.star.mstar ?? '?'} Msun`);
+    if ((s.nonTransiting || []).length) L.push(`Not known to transit: planet${s.nonTransiting.length > 1 ? 's' : ''} ${s.nonTransiting.join(', ')} (rprs, inc and tmid are stand-ins; fit velocities)`);
     L.push('Data loaded (in the page; refer to it, do not ask for it):');
     const inFit = (h) => (h === 'light_curve' ? s.lightCurve.inFit : h.startsWith('velocities') ? s.rvInFit : s.timing.inFit);
     if (d.length) for (const x of d) L.push(`  - ${ops.dataLine(x)} [${inFit(x.handle) ? 'in the fit' : 'NOT in the fit'}]`); else L.push('  - none');

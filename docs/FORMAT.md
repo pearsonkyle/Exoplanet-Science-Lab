@@ -27,6 +27,9 @@ the specification `buildProblem` takes (`specFromSession`), runs it (`runSession
     { "letter": "b", "parameters": { "rprs": 0.1, "ars": 94.45, "inc": 89.269, "per": 111.4367,
                                      "tmid": 2458888.0757, "ecc": 0.93132, "omega": -58.699, "mplanet": 4.2 } }
   ],                                         // tmid absolute; inc, omega in degrees; mplanet in M_Jup; K (m/s) may replace mplanet
+                                             // optional, beside "letter": "transiting": false for a planet the catalogue does not
+                                             // list as transiting (its rprs, inc and tmid are stand-ins; derived transit quantities
+                                             // are then not reported). Absent means the planet is treated as transiting.
   "kepler": true,                            // a/R* follows from Kepler's law (M*, R*, P, Mp) instead of "ars"
 
   "time_reference": 2458887,                 // times are measured from here inside a fit; all times in this file are absolute
