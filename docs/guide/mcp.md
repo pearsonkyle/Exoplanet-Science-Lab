@@ -94,6 +94,22 @@ Eight tools are the server's own, apart from the session (they read the tables a
   and the survey's shape and times come back with it, with why each bad time is bad (a transit detected under 3σ is
   bad) and the odd/even test of the windows. `find_transit_times` returns that test too (`odd_even_tess`) when the
   survey has measured the planet. Try: *"Load our TESS windows of HAT-P-7 b and fit the transit shape."*
+- `measure_transit_times`: the mid-transit time of every transit in the loaded light curve, each with its
+  uncertainty (the survey's method, `src/core/tesstimes.js`: the shape fitted to all windows jointly, then each
+  window's own posterior of its mid-time; bad times marked with the reason). `load: true` makes the good ones the
+  timing list, so `fit_ephemeris` and `timing_periodogram` follow. It works on `tess_windows` with `load: true`, on a
+  light curve of several nights, and on `simulate_light_curve` with `n_epochs`. Try: *"Load our TESS windows of
+  WASP-12 b, measure the transit times yourself, fit the ephemeris and search the O − C for a period."*
+- `companion_search` and `add_companion`: the page's search for an unseen companion in a planet's mid-transit times
+  (N-body simulations on a grid of mass and period, the best cells polished; on one thread here, about a minute with
+  the default grid), and the companion added as a planet with the N-body model on. `set_nbody` refuses a system whose
+  planets or star lack a mass, as the page does, and takes the integrator settings (`integrator`, `steps_per_orbit`,
+  `exact_sync`, `step_days`); `stability_report` gives the Hill, AMD and resonance criteria of the system as set and
+  a direct integration with MEGNO. Try: *"Open the nbody example, remove planet c, search b's times for a companion,
+  add it, check the system is stable and fit its mass."*
+- `set_free`, `set_parameters` and `set_prior` take the optional keys of the model and turn their term on: `vsini`
+  and `lambda` (Rossiter–McLaughlin; needs velocities), `secosw` and `sesinw` (in place of `ecc` and `omega`), `jitlc`
+  (light-curve jitter, one per epoch) and `dil` (dilution). Try: *"Open hd80606-rm and fit the spin–orbit angle."*
 - `transit_search`: searches a star's TESS light curves for transiting planets (`tic` or `name`, from MAST, one light
   curve per sector; or a light curve `file` in the workspace, or the session's): each sector flattened, a periodogram
   with the correlated noise in its signal-to-noise, each signal measured again with its transits masked from the

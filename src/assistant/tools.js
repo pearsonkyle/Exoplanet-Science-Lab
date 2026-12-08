@@ -61,6 +61,8 @@ export function createTools(ctx) {
     const have = paramList().map((p) => p.key), bad = keys.filter((k) => !have.includes(k) && !(star && STAR.includes(k)));
     if (bad.length) throw new Error(`not parameters of the current set-up: ${bad.join(', ')}. The parameters are: ${have.join(', ')}${star ? ', and the star\'s teff, feh, logg, mstar, rstar' : ''}.` + (bad.some((k) => /^(mplanet|K)/.test(k)) ? ' The planet mass appears once Kepler mode is on or velocities are loaded.' : '') + (bad.some((k) => k.split('@')[0] === 'a2') ? ' a2 exists only when the light curve has an airmass column.' : ''));
   }
+  /** Optional terms (Rossiter–McLaughlin, light-curve jitter, dilution, √e cos ω / √e sin ω) are turned on by naming a key of theirs, where the api can (the MCP session). */
+  const enable = (keys) => (has('enableKeys') ? api.enableKeys(keys) : []);
   /** Change the session document and load it back (for what the api has no call for). */
   function roundTrip(fn) { const out = fn(doc(false)); api.importSession(out.doc); return out; }
   /** The planets' letters and key suffixes as the api reports them. */
@@ -253,11 +255,12 @@ export function createTools(ctx) {
     },
     set_parameters({ values }) {
       const keys = Object.keys(values || {}); if (!keys.length) throw new Error('values is empty: give a map such as {"rprs": 0.12}');
+      const turned = enable(keys);
       needKeys(keys, { star: true });
       if (keys.some((k) => k.split('@')[0] === 'ars') && api.state().kepler) throw new Error('Kepler mode is on, so a/R* follows from the stellar mass and radius, the period and the planet mass. Change those, or turn Kepler mode off (set_kepler).');
       const set = {}; for (const k of keys) { api.setValue(k, relTime(k, values[k])); set[k] = sig(relTime(k, values[k]), 10); }
       const s = api.state();
-      return { set, chi2_at_current_values: sig(s.chi2, 6), note: s.hasResult ? undefined : 'Any earlier fit result was cleared: the values changed.' };
+      return { set, ...(turned.length ? { turned_on: turned } : {}), chi2_at_current_values: sig(s.chi2, 6), note: s.hasResult ? undefined : 'Any earlier fit result was cleared: the values changed.' };
     },
     add_planet(args) {
       if (has('addPlanet')) { const letter = api.addPlanet({ ...(args.letter ? { letter: String(args.letter).trim().slice(-1) } : {}), ...(args.parameters ? { values: args.parameters } : {}) }), s = api.state(); return { added: letter, planets: s.planets, its_keys: s.parameters.filter((p) => p.key.endsWith('@' + letter)).map((p) => `${p.key} = ${sig(p.value, 7)}`), next: 'Set its values with set_parameters (keys carry the letter) and free what the data can measure.' }; }
@@ -296,16 +299,51 @@ export function createTools(ctx) {
       return { planet: letter, moon: on, keys: keys.map((p) => `${p.key} = ${sig(p.value, 6)}`), next: on ? 'Free the moon parameters the data can measure (set_free), then run_fit; compare with a run without the moon (run_experiment) before claiming one.' : undefined };
     },
     async set_nbody(args) {
-      if (has('setNbody')) api.setNbody(args.on ? { ...(args.epoch !== undefined ? { epoch: args.epoch } : {}), ...(args.linear !== undefined ? { linear: args.linear } : {}) } : null);
-      else roundTrip((d) => ops.setNbody(d, args));
-      return { nbody: !!args.on, note: args.on ? 'Mid-transit times and velocities now come from an N-body integration; the light curve and mid-eclipse times stay Keplerian. An evidence from this model is not comparable with a Keplerian fit.' : 'Back to Keplerian orbits.' };
+      const NB = { epoch: 'epoch', linear: 'linear', integrator: 'integrator', steps_per_orbit: 'stepsPerOrbit', exact_sync: 'exactSync', step_days: 'dt' };
+      let nb = null;
+      if (has('setNbody')) {
+        const o = {}; for (const [k, to] of Object.entries(NB)) if (args[k] !== undefined) o[to] = args[k];
+        nb = api.setNbody(args.on ? o : null);
+      } else nb = roundTrip((d) => ops.setNbody(d, args)).nbody || null;
+      const tr = tRef(), ep = nb && Number.isFinite(nb.epoch) ? (has('setNbody') ? nb.epoch + tr : nb.epoch) : null;
+      return { nbody: !!args.on, ...(args.on && nb ? { reference_epoch: sig(ep, 12), integrator: nb.integrator || 'wh', steps_per_orbit: nb.stepsPerOrbit || 30, ...(nb.dt ? { step_days: nb.dt } : {}), exact_sync: nb.exactSync !== false, linear: !!nb.linear } : {}),
+        note: args.on ? 'Mid-transit times and velocities now come from an N-body integration; each planet\'s period, mid-transit time, e, omega and inclination are its orbit at the reference epoch. An evidence from this model is not comparable with a Keplerian fit.' : 'Back to Keplerian orbits.',
+        ...(args.on ? { next: 'stability_report checks that the system as set holds together; free the masses (set_free mplanet, mplanet@c) and run_fit with the timing list in the fit (choose_data).' } : {}) };
+    },
+    async stability_report({ orbits, megno } = {}) {
+      return ops.stabilityOf(doc(false), { orbits: orbits ?? 1000, megno: megno !== false });
+    },
+    async measure_transit_times({ planet, load, file } = {}) {
+      const d = doc(false), m = ops.measureTimesOf(d, { planet }), bad = m.rows.filter((r) => r.bad.length);
+      const row = (r) => ({ epoch: r.epoch, time: r.time, err_days: r.err, err_min: sig(r.err * 1440, 3), ...(r.oc !== null ? { o_minus_c_min: sig(r.oc * 1440, 3) } : {}), ...(r.flags.length ? { flags: r.flags } : {}), ...(r.bad.length ? { bad: r.bad } : {}) });
+      const good = m.rows.filter((r) => !r.bad.length), med = (a) => { const x = a.slice().sort((p, q) => p - q); return x.length ? x[x.length >> 1] : null; };
+      const out = { planet: m.planet, transits_measured: m.rows.length, good: good.length, bad: bad.length, ...(m.skipped_windows ? { transits_without_enough_points: m.skipped_windows } : {}),
+        median_error_min: good.length ? sig(med(good.map((r) => r.err)) * 1440, 3) : null, first: good.length ? good[0].time : null, last: good.length ? good[good.length - 1].time : null,
+        times: m.rows.length <= 40 ? m.rows.map(row) : [...m.rows.slice(0, 20).map(row), `… ${m.rows.length - 40} more in the file …`, ...m.rows.slice(-20).map(row)],
+        transit_shape_used: m.shape, cadence_min: m.cadence_min, exposure_min: m.exposure_min,
+        method: 'The transit shape (Rp/R*, a/R*, i, limb darkening) is fitted to every transit window jointly; each mid-time is then the posterior of that window alone with the shape fixed, its error scaled to a reduced chi-squared of one and widened for red noise. Bad: low signal, posterior at the edge of its range, or more than 5σ from an ephemeris through the others.' };
+      if (files && typeof files.write === 'function') {
+        const name = file || `timing/${String(d.name || 'planet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'planet'}-${m.planet}-measured.csv`;
+        const text = `# mid-transit times of planet ${m.planet} measured from the loaded light curve (${d.data.light_curve.name || 'light curve'}) by measure_transit_times\n# epoch, time, err_days, bad\n` + m.rows.map((r) => `${r.epoch}, ${r.time}, ${r.err}${r.bad.length ? ', ' + r.bad.join('; ') : ''}`).join('\n') + '\n';
+        try { out.file = (await files.write(name, text, 'text/csv')).name; } catch { /* a store that cannot write: the times are in the result */ }
+      }
+      if (load) {
+        if (good.length < 2) throw new Error(`only ${good.length} transit${good.length === 1 ? '' : 's'} gave a usable time (${m.rows.length} measured): a timing list needs at least 2. ${bad.length ? 'Bad: ' + bad.slice(0, 4).map((r) => `epoch ${r.epoch} (${r.bad.join(', ')})`).join('; ') + '.' : ''}`);
+        if (api.state().showing !== m.planet) api.showPlanet(m.planet);
+        api.setTimings(m.text);
+        out.loaded = `${good.length} good times are now the timing list of planet ${m.planet}${bad.length ? ` (${bad.length} bad left out)` : ''}`;
+        out.next = 'fit_ephemeris gives T0, the period and the O − C scatter; timing_periodogram searches the O − C for a periodic variation; with eight times or more and the planet\'s mass, companion_search tests an unseen companion.';
+      } else out.next = 'Call again with load=true to make the good times the timing list, then fit_ephemeris and timing_periodogram.';
+      return out;
     },
     async companion_search({ options }) {
       const r = await api.companionSearch(options || {});
       lastSearch = r; return { best_companion: slim(r, 2200), next: r && r.significant === false ? 'The search does not find a significant companion: say so; do not add one.' : 'add_companion adds it as a planet with N-body dynamics on; then run_fit, and run_experiment kind "companion" compares the fit with and without it.' };
     },
     async add_companion({ candidate }) {
-      const cell = candidate && typeof candidate === 'object' ? candidate : lastSearch;
+      const given = candidate && typeof candidate === 'object' && Object.keys(candidate).length ? candidate : null;
+      // a candidate that leaves out what the search returned with it (the host's refitted ephemeris, the epoch) is completed from the last search
+      const cell = given && lastSearch && !(given.host && Number.isFinite(Number(given.epoch)) && Number.isFinite(Number(given.tmid))) ? { ...lastSearch, ...given } : given || lastSearch;
       if (!cell) throw new Error('run companion_search first: add_companion takes what it found');
       const letter = await api.addCompanion(cell), s = api.state();
       return { added: letter, planets: s.planets, free: s.parameters.filter((p) => p.free).map((p) => p.key), next: 'run_fit fits the times with the companion; run_experiment kind "companion" compares the fit with and without it.' };
@@ -398,6 +436,9 @@ export function createTools(ctx) {
       const ars = free.filter((k) => k.split('@')[0] === 'ars');
       if (ars.length) throw new Error('a/R* (ars) is never fitted. Turn Kepler mode on (set_kepler) and free mstar or rstar instead; or leave ars fixed.');
       fixed = fixed.filter((k) => k.split('@')[0] !== 'ars' && !free.includes(k));   // a/R* is always fixed; a key in both lists is taken as free
+      const turned = enable(free);
+      // √e cos ω and √e sin ω come as a pair, and replace ecc and omega
+      for (const k of [...free]) { const [b, sx] = k.split('@'), other = b === 'secosw' ? 'sesinw' : b === 'sesinw' ? 'secosw' : null; if (other) { const o = sx ? `${other}@${sx}` : other; if (!free.includes(o)) free.push(o); } }
       needKeys([...free, ...fixed], { star: false });
       // with only velocities in the fit, transit-shape parameters cannot be measured: leave them fixed and say so
       const st0 = api.state(), lcOff = !st0.lightCurve.inFit && !st0.timing.inFit;
@@ -406,12 +447,12 @@ export function createTools(ctx) {
       for (const k of free) api.setFree(k, true);
       for (const k of fixed) api.setFree(k, false);
       const s = api.state();
-      return { free: s.parameters.filter((p) => p.free).map((p) => `${p.key} ~ ${priorText(p.prior)}`), fixed_now: fixed.map((k) => `${k} = ${sig((s.parameters.find((p) => p.key === k) || {}).value, 8)}`),
+      return { free: s.parameters.filter((p) => p.free).map((p) => `${p.key} ~ ${priorText(p.prior)}`), ...(turned.length ? { turned_on: turned } : {}), fixed_now: fixed.map((k) => `${k} = ${sig((s.parameters.find((p) => p.key === k) || {}).value, 8)}`),
         ...(blind.length ? { left_fixed: `${blind.join(', ')}: no light curve is in the fit, so the velocities cannot measure ${blind.length > 1 ? 'them' : 'it'}; kept fixed.` } : {}),
         next: 'run_fit when the set-up is right. Priors can be changed with set_prior.' };
     },
     set_prior({ key, type, a, b }) {
-      needKeys([key], { star: true });
+      enable([key]); needKeys([key], { star: true });
       if (type === 'uniform' && !(b > a)) throw new Error(`a uniform prior needs maximum (b = ${b}) above minimum (a = ${a})`);
       if (type === 'normal' && !(b > 0)) throw new Error('a normal prior needs a positive standard deviation (b)');
       api.setPrior(key, { type, a: relTime(key, a), b: type === 'uniform' ? relTime(key, b) : b });
@@ -714,7 +755,7 @@ export function slim(v, budget = 2000, depth = 0) {
 
 // The api methods the declared tools already wrap: a description of one of these adds no tool.
 const WRAPPED = ['state', 'examples', 'loadExample', 'lookup', 'setValue', 'setFree', 'setPrior', 'setUse', 'setKepler', 'setSampler', 'loadLightCurve', 'addLightCurveEpoch', 'addRadialVelocities', 'setTimings', 'showPlanet', 'setView', 'showTab', 'run', 'stop', 'results', 'exportSession', 'importSession', 'save', 'listSaved', 'openSaved', 'deleteSaved', 'undo', 'redo',
-  'addPlanet', 'removePlanet', 'setLimbDarkening', 'simulate', 'editData', 'progress', 'runs', 'compare', 'restoreRun', 'figure', 'setPhase', 'setMoon', 'setNbody', 'companionSearch', 'addCompanion', 'derived', 'describe'];
+  'addPlanet', 'removePlanet', 'setLimbDarkening', 'simulate', 'editData', 'progress', 'runs', 'compare', 'restoreRun', 'figure', 'setPhase', 'setMoon', 'setNbody', 'companionSearch', 'addCompanion', 'derived', 'describe', 'enableKeys'];
 /**
  * Tools made from the analyzer's own description of its scripting surface (api.describe()), for the methods no
  * declared tool wraps. Accepts a list or a map of { name | method, description | summary, parameters | params | args }

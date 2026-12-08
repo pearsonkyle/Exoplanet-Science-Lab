@@ -8,7 +8,7 @@
 // not available (the document says mode "star"; the coefficients are used as given), and a catalogue
 // look-up does not invent a stand-in light curve.
 
-import { activeParams, PLANET_FIELDS, planetKey } from '../core/model.js';
+import { activeParams, PLANET_FIELDS, planetKey, ECC_PARAMS, lcJitterKey } from '../core/model.js';
 import { LD_LAWS } from '../core/limbdark.js';
 import { validatePrior } from '../core/priors.js';
 import { parseLightCurve, parseRV, combineEpochs, nearestEpoch } from '../core/data.js';
@@ -19,7 +19,7 @@ import { FORMAT, FORMAT_VERSION, validateSession, valuesFromSession, planetValue
 import { buildProblem } from '../core/model.js';
 import { loadIndex, lookupHost, systemFromRows, encyclopaediaRows } from '../core/catalog.js';
 import EU_SOURCE from '../core/sources/eu.js';
-import { lcBlock, isPlanetExtra } from './ops.js';
+import { lcBlock, isPlanetExtra, companionSearchOf, addCompanionInto } from './ops.js';
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const base = (k) => String(k).split('@')[0];
@@ -72,10 +72,23 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
   const lc = () => (doc.data || {}).light_curve;
   const nEpochs = () => { const L = lc(); return L ? (L.epochs && L.epochs.length > 1 ? L.epochs.length : 1) : 0; };
   const rvOn = () => !!(doc.fit.use || {}).rv && (doc.data.radial_velocity || []).length > 0;
+  // optional terms of the model are on when a key of theirs has a value (as on the page): light-curve jitter "jitlc",
+  // dilution "dil", Rossiter–McLaughlin "vsini" (with velocities), and √e cos ω, √e sin ω in place of e and ω
+  const fixedHas = (b) => Object.entries(doc.fit.fixed || {}).some(([k, x]) => base(k) === b && Number.isFinite(x));
+  const sqrtE = (sfx) => Number.isFinite((doc.fit.fixed || {})[planetKey('secosw', sfx)]) && Number.isFinite((doc.fit.fixed || {})[planetKey('sesinw', sfx)]);
   const actParams = () => {
-    const L = lc(), air = !L || !L.airmass ? false : nEpochs() > 1 ? L.epochs.map((e) => !!e.airmass) : true;
-    return activeParams((doc.limb_darkening || {}).law || 'quadratic', air, { planets: doc.planets.map((p, i) => ({ sfx: sfxOf(i), letter: p.letter })), kepler: !!doc.kepler, mass: !!doc.kepler || (doc.data.radial_velocity || []).length > 0, rv: (doc.data.radial_velocity || []).map((r) => r.name),
-      moons: doc.planets.map((p, i) => (p.parameters.rmoon !== undefined ? sfxOf(i) : null)).filter((x) => x !== null), phase: Object.fromEntries(doc.planets.map((p, i) => (p.parameters.fpfs !== undefined ? [sfxOf(i), doc.phase || { mode: 'harmonic' }] : null)).filter(Boolean)) });
+    const L = lc(), air = !L || !L.airmass ? false : nEpochs() > 1 ? L.epochs.map((e) => !!e.airmass) : true, nRV = (doc.data.radial_velocity || []).length, many = doc.planets.length > 1;
+    // light-curve jitter is per epoch: the epochs are listed even without airmass columns
+    const airJ = L && fixedHas('jitlc') && nEpochs() > 1 ? (Array.isArray(air) ? air : L.epochs.map(() => false)) : air;
+    const out = activeParams((doc.limb_darkening || {}).law || 'quadratic', airJ, { planets: doc.planets.map((p, i) => ({ sfx: sfxOf(i), letter: p.letter })), kepler: !!doc.kepler, mass: !!doc.kepler || nRV > 0 || !!doc.nbody || many || !!(doc.ui || {}).mass, rv: (doc.data.radial_velocity || []).map((r) => r.name),
+      moons: doc.planets.map((p, i) => (p.parameters.rmoon !== undefined ? sfxOf(i) : null)).filter((x) => x !== null), phase: Object.fromEntries(doc.planets.map((p, i) => (p.parameters.fpfs !== undefined ? [sfxOf(i), doc.phase || { mode: 'harmonic' }] : null)).filter(Boolean)),
+      lcJitter: !!L && fixedHas('jitlc'), dilution: !!L && fixedHas('dil'), rm: nRV > 0 && fixedHas('vsini') });
+    // a planet whose eccentricity is sampled as √e cos ω, √e sin ω lists those two in place of ecc and omega
+    return out.flatMap((p) => {
+      if (p.group !== 'planet' || !sqrtE(p.planet || '') || (p.base !== 'ecc' && p.base !== 'omega')) return [p];
+      const e = ECC_PARAMS[p.base === 'ecc' ? 0 : 1], L2 = doc.planets.find((x, i) => sfxOf(i) === (p.planet || ''));
+      return [{ ...e, key: planetKey(e.key, p.planet || ''), base: e.key, planet: p.planet || '', label: many ? `${e.label} · ${L2.letter}` : e.label, group: 'planet' }];
+    });
   };
   const values = () => { const v = valuesFromSession(doc); for (const k of STAR_KEYS) if (Number.isFinite((doc.star || {})[k])) v[k] = doc.star[k]; return v; };
   const priors = () => (doc.fit.priors = doc.fit.priors || {});
@@ -102,6 +115,11 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
       case 'rvlin': return U(-0.1, 0.1);
       case 'rvquad': return U(-1e-3, 1e-3);
       case 'jit': return U(0, 30);
+      case 'vsini': return U(0, Math.max(20, 3 * v));
+      case 'lambda': return U(-180, 180);
+      case 'secosw': case 'sesinw': return U(Math.max(-1, v - 0.3), Math.min(1, v + 0.3));
+      case 'dil': return U(0, Math.max(1, 3 * v));
+      case 'jitlc': { const L = lc(), e = L ? [...L.flux_err].filter((x) => x > 0).sort((a, c) => a - c) : []; return U(0, Math.max(5 * v, e.length ? r6(5e6 * e[e.length >> 1]) : 1000)); }
       case 'rmoon': case 'fpfs': return U(0, Math.max(5 * v, 0.01));
       case 'permoon': return U(Math.max(1e-3, v * 0.3), v * 3);
       case 'phmoon': return U(0, 1);
@@ -185,6 +203,44 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
       const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
       push(); doc = fromCatalogSystem(systemFromRows(rows, { use: kinds.length === 1 ? kinds[0] : 'all' }), kinds, L.snapshot || catalog.date); return true;
     },
+    /**
+     * Turn on the optional terms the given keys belong to, where the model supports them, each at a neutral starting value:
+     * vsini / lambda (Rossiter–McLaughlin: needs velocities), jitlc and dil (need a light curve), secosw / sesinw (a
+     * planet's e and ω, re-expressed). Keys that are already parameters, or are not optional ones, are left alone.
+     * Returns the sentences saying what was turned on.
+     */
+    enableKeys(keys = []) {
+      const have = new Set(actParams().map((p) => p.key)), notes = [], fx = () => (doc.fit.fixed = { ...(doc.fit.fixed || {}) });
+      let pushed = false; const once = () => { if (!pushed) { push(); pushed = true; doc.result = null; } };
+      for (const key of keys) {
+        if (have.has(key)) continue;
+        const b = base(key), sfx = key.split('@')[1] || '';
+        // the planet mass is listed with velocities, Kepler mode, N-body or several planets; naming it lists it (a companion search needs it)
+        if (b === 'mplanet' && !sfx) { once(); doc.ui = { ...(doc.ui || {}), mass: true }; if (!Number.isFinite(doc.planets[0].parameters.mplanet)) doc.planets[0].parameters.mplanet = 0; continue; }
+        if (b === 'vsini' || b === 'lambda') {
+          if (!(doc.data.radial_velocity || []).length) throw new Error(`"${key}" belongs to the Rossiter–McLaughlin effect, which needs radial velocities taken through a transit: load them first (load_radial_velocities, find_radial_velocities with load=true)`);
+          if (b === 'lambda' && sfx && !doc.planets.some((p, i) => i > 0 && p.letter === sfx)) throw new Error(`no planet ${sfx}`);
+          once(); const f = fx(); if (!Number.isFinite(f.vsini)) { f.vsini = 2; notes.push('Rossiter–McLaughlin effect turned on: vsini starts at 2 km/s (set the star\'s measured v sin i with set_parameters, or free it) and lambda at 0°. The anomaly is only in velocities taken during a transit.'); }
+          doc.planets.forEach((p, i) => { const k = planetKey('lambda', sfxOf(i)); if (!Number.isFinite(f[k])) f[k] = 0; });
+        } else if (b === 'jitlc' || b === 'dil') {
+          if (!lc()) throw new Error(`"${key}" is a term of the light curve: load one first`);
+          once(); const f = fx();
+          if (b === 'dil') { if (key !== 'dil') throw new Error('the dilution key is "dil"'); f.dil = 0; notes.push('Dilution turned on at 0 (flux of other stars in the aperture over the target\'s): give it its value with set_parameters, or free it with an informative prior; depth and dilution are degenerate.'); }
+          else { const n = nEpochs(), want = Array.from({ length: n }, (_, k) => lcJitterKey(k, n)); if (!want.includes(key)) throw new Error(`the light-curve jitter ${n > 1 ? 'keys are ' + want.join(', ') + ' (one per epoch)' : 'key is "jitlc"'}`); for (const k of want) if (!Number.isFinite(f[k])) f[k] = 0; notes.push(`Light-curve jitter turned on (${want.join(', ')}, in ppm): extra white noise added in quadrature to the error bars.`); }
+        } else if (b === 'secosw' || b === 'sesinw') {
+          const i = sfx ? doc.planets.findIndex((p, k) => k > 0 && p.letter === sfx) : 0; if (i < 0) throw new Error(`no planet ${sfx}`);
+          once(); const f = fx(), q = doc.planets[i].parameters, e = Math.max(0, q.ecc || 0), w = ((q.omega || 0) * Math.PI) / 180, kc = planetKey('secosw', sfx), ks = planetKey('sesinw', sfx);
+          f[kc] = r6(Math.sqrt(e) * Math.cos(w)); f[ks] = r6(Math.sqrt(e) * Math.sin(w));
+          doc.fit.free = doc.fit.free.filter((x) => x.key !== planetKey('ecc', sfx) && x.key !== planetKey('omega', sfx));
+          notes.push(`The eccentricity of planet ${doc.planets[i].letter} is now given by ${kc} and ${ks} (√e cos ω, √e sin ω) in place of ecc and omega: free both together; uniform priors on them are uniform in e and ω.`);
+        }
+      }
+      return notes;
+    },
+    /** Search the shown planet's mid-transit times for an unseen companion (ops.companionSearchOf). */
+    async companionSearch(o = {}) { if (running) throw new Error('a fit is running'); return companionSearchOf(doc, o); },
+    /** Add the companion a search found as a planet with the N-body model on (ops.addCompanionInto). Returns its letter. */
+    addCompanion(cell) { const o = addCompanionInto(doc, cell); push(); doc = o.doc; return o.letter; },
     setValue(key, v) { if (!STAR_KEYS.includes(key)) known(key); push(); setValue(key, v); doc.result = null; },
     setFree(key, on) {
       if (base(key) === 'ars') throw new Error('a/R★ cannot be fitted: use Kepler\'s law and fit M★');

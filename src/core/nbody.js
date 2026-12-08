@@ -1752,3 +1752,35 @@ export function ttvGridAssemble(prep, base, mass, period, chi2, amp, phase, stab
   }
   return { mass, period, nm, np, chi2, dchi2, amp, phase, stable, hill, mask, best, chi2Linear: prep.chi2Linear, ndata: prep.obs.n, region };
 }
+
+/** Weighted straight line t = a + b E (the linear ephemeris of a set of times). */
+function lineFitW(E, t, e) {
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i]); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
+  const det = sw * sxx - sx * sx; if (!(det > 0)) return { a: t[0], b: 0 };
+  return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
+}
+
+/**
+ * Starting parameters for a dynamical fit from a polished grid solution. The grid uses the planet's mean period as its
+ * osculating one and absorbs the mismatch in a straight line; a likelihood without that line needs the elements
+ * themselves. Rescaling time (both periods by one factor, about the epoch) and shifting it leaves the shape of the O - C
+ * as it is, so a few rounds of "match the mean period, then the mean residual" give them.
+ * obs: { t, e }, base: as for ttvGrid, rf: ttvGridRefine result (or { mass, period, phase } of a grid cell). Returns { host: { per, tmid }, comp: { per, tmid, mplanet }, epoch, chi2 }.
+ */
+export function companionStart(obs, base, rf) {
+  const prep = ttvGridPrepare(obs, base, {});
+  let epoch = prep.epoch, hp = base.planet.per, ht = prep.tmid0, cp = rf.period, ct = prep.epoch + rf.phase * rf.period, chi2 = Infinity;
+  const run = () => dynamicalModel({ mstar: base.mstar, rstar: base.rstar, epoch, planets: [{ ...base.planet, per: hp, tmid: ht }, { ecc: 0, omega: 0, inc: base.planet.inc, ...(base.perturber || {}), per: cp, tmid: ct, mplanet: rf.mass }] }, { timing: [{ planet: 0, t: obs.t }], event: 'conjunction' });
+  for (let it = 0; it < 6; it++) {
+    const d = run(); if (!d.ok) break;
+    const E = Array.from(d.timing[0].epoch), m = Array.from(d.timing[0].model), lo = lineFitW(E, obs.t, obs.e), lm = lineFitW(E, m, obs.e);
+    // time dilation about the epoch so that the simulated mean period becomes the observed one
+    const k = lo.b / lm.b; hp *= k; cp *= k; ht = epoch + (ht - epoch) * k; ct = epoch + (ct - epoch) * k;
+    const d2 = run(); if (!d2.ok) break;
+    let sw = 0, swr = 0; obs.t.forEach((t, i) => { const w = 1 / (obs.e[i] * obs.e[i]); sw += w; swr += w * (t - d2.timing[0].model[i]); });
+    const dt = swr / sw; epoch += dt; ht += dt; ct += dt;                // a shift of everything in time is exact
+    chi2 = 0; obs.t.forEach((t, i) => { chi2 += ((t - d2.timing[0].model[i] - dt) / obs.e[i]) ** 2; });
+  }
+  return { host: { per: hp, tmid: ht }, comp: { per: cp, tmid: ct, mplanet: rf.mass }, epoch, chi2 };
+}

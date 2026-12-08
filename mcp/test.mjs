@@ -58,8 +58,8 @@ const client = new Client({ name: 'esl-mcp-test', version: '0' });
 await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(HERE, 'server.mjs'), '--workspace', ws], stderr: 'ignore', env: { ...process.env, ESL_TESS_PRODUCTS: join(tessDir, 'products') } }));
 const call = async (name, args = {}, opts) => { const r = await client.callTool({ name, arguments: args }, undefined, opts); const text = r.content[0].text; let data = null; try { data = JSON.parse(text); } catch { /* an error sentence */ } return { text, data, isError: !!r.isError, table: r.content[1] ? r.content[1].text : '' }; };
 
-// tools that need a call only the web page has (figures of the page, the companion search) are not offered here
-const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs).map((t) => t.name);
+// tools that need a call only the web page has (figures of the page) are not offered here; the companion search is (the session api has it)
+const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs || ['companionSearch', 'addCompanion'].includes(t.needs)).map((t) => t.name);
 check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 10 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
@@ -101,7 +101,7 @@ const eph = await call('fit_ephemeris'), pg = await call('timing_periodogram');
 check('ephemeris and periodogram work on a timing file from the workspace', !eph.isError && eph.data.times > 400 && /-\d/.test(eph.data.quadratic.dPdt_ms_per_year) && /strongly preferred/.test(eph.data.reading) && !pg.isError && typeof pg.data.verdict === 'string', eph.isError ? eph.text : `dP/dt = ${eph.data.quadratic.dPdt_ms_per_year} ms/yr; ${eph.data.reading}`);
 
 // the capabilities shared with the site's assistant: a queue of variants, optional models, derived values, the run history
-check('the newer tools of the shared table are offered, those that need the web page are not', ['set_phase_curve', 'set_moon', 'set_nbody', 'get_derived', 'list_runs', 'run_experiment'].every((n) => listed.some((t) => t.name === n)) && !['companion_search', 'add_companion', 'restore_run', 'fit_progress', 'get_figure', 'set_view'].some((n) => listed.some((t) => t.name === n)));
+check('the newer tools of the shared table are offered, those that need the web page are not', ['set_phase_curve', 'set_moon', 'set_nbody', 'get_derived', 'list_runs', 'run_experiment', 'companion_search', 'add_companion', 'stability_report', 'measure_transit_times'].every((n) => listed.some((t) => t.name === n)) && !['restore_run', 'fit_progress', 'get_figure', 'set_view'].some((n) => listed.some((t) => t.name === n)));
 await call('load_example', { id: 'single', fresh: true }); await call('set_sampler', { nlive: 60 });
 const queue = await call('run_experiment', { kind: 'custom', report: 'ld_queue.md', variants: [{ name: 'linear law', setup: [{ tool: 'set_limb_darkening', args: { law: 'linear' } }] }, { name: 'quadratic law' }] }, { timeout: 600000 });
 check('run_experiment runs a queue of variants with set-up steps and returns the comparison as data and as a table', !queue.isError && queue.data.variants.length === 2 && queue.data.variants.every((v) => v.run) && queue.data.comparison.runs.every((r) => /±/.test(r.lnZ)) && /\| Run \| Free parameters \| ln Z \|/.test(queue.table) && queue.table.includes(queue.data.comparison.verdict) && existsSync(join(ws, 'ld_queue.md')), queue.isError ? queue.text : queue.data.comparison.verdict);
@@ -111,7 +111,7 @@ check('"with and without the companion": both fits run, and the system ends with
 const hist = await call('list_runs'), der = await call('get_derived', { planet: 'b' });
 check('the run history and the derived quantities come back as the software computed them', !hist.isError && hist.data.runs.length === 5 && hist.data.runs.filter((r) => r.on_current_data).length === 4 && hist.data.runs.every((r) => /±|not converged/.test(r.lnZ)) && !der.isError && Object.keys(der.data.derived || der.data.planets).length > 0, `${hist.data.runs.length} runs`);
 const moon = await call('set_moon', { parameters: { rmoon: 0.02, permoon: 0.4 } }), st2 = await call('get_state'), moonOff = await call('set_moon', { on: false }), ph = await call('set_phase_curve', { mode: 'harmonic', parameters: { fpfs: 0.001 } }), st3 = await call('get_state'), nb = await call('set_nbody', { on: true });
-check('a moon and the planet\'s own light are switched on the session document; N-body dynamics ask for Kepler mode first', !moon.isError && st2.data.parameters.some((p) => p.key === 'rmoon' && p.value === 0.02) && !moonOff.isError && !ph.isError && st3.data.parameters.some((p) => p.key === 'fpfs') && !st3.data.parameters.some((p) => p.key === 'rmoon') && nb.isError && /Kepler mode/.test(nb.text), nb.text.slice(0, 90));
+check('a moon and the planet\'s own light are switched on the session document; N-body dynamics ask for the masses first, as the page does', !moon.isError && st2.data.parameters.some((p) => p.key === 'rmoon' && p.value === 0.02) && !moonOff.isError && !ph.isError && st3.data.parameters.some((p) => p.key === 'fpfs') && !st3.data.parameters.some((p) => p.key === 'rmoon') && nb.isError && /need a mass before the system can be integrated/.test(nb.text), nb.text.slice(0, 90));
 
 // nothing outside the workspace
 const esc = [await call('read_file', { name: '../esl-mcp-outside.txt' }), await call('read_file', { name: '/etc/hosts' }), await call('import_session', { file: '../../etc/passwd' }), await call('write_file', { name: '../evil.txt', content: 'x' }), await call('export_file', { kinds: ['session'], name: '../../evil.json' })];
@@ -159,6 +159,56 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   const bad = [await call('archive_holdings', { names: ['Not A Planet 9'] }), await call('archive_holdings', { min_rv: -1 })];
   check('archive_holdings: GJ 436 b by any spelling, with its velocities per archive and its spectra; filters and limit; bad input refused', !one.isError && r.planet === 'GJ 436 b' && r.rv_distinct >= 600 && r.rv_listed > r.rv_distinct && r.spectra >= 5 && Object.keys(r.rv).length >= 5 && !rich.isError && rd.shown === 5 && rd.planets_matching >= 5 && rd.rows.every((x) => x.rv_distinct >= 100 && x.spectra >= 10) && bad.every((b) => b.isError) && /not in the catalogue|none of/.test(bad[0].text) && /whole number/.test(bad[1].text),
     one.isError ? one.text : `GJ 436 b: ${r.rv_distinct} distinct of ${r.rv_listed} listed in ${r.rv_archives} archives, ${r.spectra} spectra; ${rd.planets_matching} planets with >= 100 velocities and >= 10 spectra`);
+}
+{ // mid-transit times from the light curve itself, then the ephemeris (issue #48): a simulated set with a known ephemeris
+  const lk = await call('lookup_planet', { name: 'HAT-P-7 b' }), P0 = lk.data.period_d, T0 = lk.data.mid_transit;
+  await call('simulate_light_curve', { n_epochs: 6, epoch_step: 3, noise_ppm: 400, exposure_min: 2, seed: 3 });
+  const dry = await call('measure_transit_times', {}), st0 = await call('get_state');
+  const mt = await call('measure_transit_times', { load: true }), d = mt.data || {}, rows = (d.times || []).filter((r) => r && typeof r === 'object');
+  const pull = rows.map((r) => (r.time - (T0 + r.epoch * P0)) / r.err_days), eph = await call('fit_ephemeris', {}), lin = (eph.data || {}).linear || {};
+  const [pFit, pErr] = String(lin.period_d || '').split('±').map(Number), csv = d.file && existsSync(join(ws, d.file)) ? readFileSync(join(ws, d.file), 'utf8') : '';
+  const pgm = await call('timing_periodogram', {});
+  await call('new_session', { name: 'Empty' }); const none = await call('measure_transit_times', {});
+  check('measure_transit_times: six simulated transits of HAT-P-7 b give six times within their errors of the injected ephemeris; load=true feeds fit_ephemeris and timing_periodogram',
+    !dry.isError && !dry.data.loaded && st0.data.data.every((x) => x.kind !== 'mid-transit times') && !mt.isError && d.transits_measured === 6 && d.good === 6 && rows.length === 6 && rows.map((r) => r.epoch).join() === '0,3,6,9,12,15' && pull.every((z) => Math.abs(z) < 4) && Math.sqrt(pull.reduce((a, z) => a + z * z, 0) / 6) < 2
+    && /6 good times/.test(d.loaded) && /^# epoch, time, err_days/m.test(csv) && !eph.isError && eph.data.times === 6 && Math.abs(pFit - P0) < 4 * pErr && pErr < 1e-4 && !pgm.isError && pgm.data.significant === false && none.isError && /no light curve/.test(none.text),
+    mt.isError ? mt.text : `pulls ${pull.map((z) => z.toFixed(2)).join(' ')}; P = ${lin.period_d} (injected ${P0}); ${none.text.slice(0, 50)}`);
+}
+{ // the dynamics tools on the session (issues #49, #50): the page's companion search, the masses N-body needs, stability
+  await call('new_session', { name: 'Pair' }); await call('add_planet', { letter: 'c' });
+  const noMass = await call('set_nbody', { on: true }), noMass2 = await call('stability_report', {});
+  await call('set_parameters', { values: { mplanet: 1, 'mplanet@c': 0.3, mstar: 1 } });
+  const on = await call('set_nbody', { on: true, integrator: 'ias15', steps_per_orbit: 40, exact_sync: false }), badInt = await call('set_nbody', { on: true, integrator: 'rk4' });
+  const short = await call('companion_search', {});   // no times in this session
+  const stab = await call('stability_report', { orbits: 200 }), sp = ((stab.data || {}).pairs || [])[0] || {};
+  // the same pair moved to crossing orbits is not stable
+  await call('set_parameters', { values: { 'per@c': 3.3, 'ecc@c': 0.4 } }); const cross = await call('stability_report', { orbits: 0 });
+  // mutual Hill radii of b (1 M Jup, 3 d) and c (0.3 M Jup, 6 d) around 1 M Sun, by hand (Gladman 1993): a ∝ P^(2/3)
+  const a1 = 1, a2 = 2 ** (2 / 3), mu = (1.3 * 9.5458e-4) / 1.0, hill = (a2 - a1) / (Math.cbrt(mu / 3) * (a1 + a2) / 2);
+  check('set_nbody refuses planets without a mass and takes the integrator settings; stability_report gives the Hill separation and MEGNO, and calls crossing orbits unstable',
+    noMass.isError && /planets b, c need a mass/.test(noMass.text) && noMass2.isError && !on.isError && on.data.integrator === 'ias15' && on.data.steps_per_orbit === 40 && on.data.exact_sync === false && badInt.isError
+    && !stab.isError && stab.data.stable === true && Math.abs(sp.separation_mutual_hill_radii / hill - 1) < 0.01 && sp.nearest_resonance === '2:1' && Math.abs(stab.data.integration.megno - 2) < 0.2 && !cross.isError && cross.data.stable === false && cross.data.pairs[0].orbits_cross === true,
+    stab.isError ? stab.text : `Δ = ${sp.separation_mutual_hill_radii} mutual Hill radii (by hand ${hill.toFixed(3)}), MEGNO ${stab.data.integration.megno}; crossing: stable ${cross.data && cross.data.stable}`);
+  // the nbody example without its companion: a coarse grid around the 2:1 resonance finds the injected planet (0.10 M Jup at 5.34 d)
+  await call('load_example', { id: 'nbody', fresh: true }); await call('remove_planet', { letter: 'c' });
+  const few = await call('companion_search', { options: { masses: [0.05, 0.1, 0.2], ratios: [1.87, 1.89, 1.91, 1.93, 1.95] } }, { timeout: 300000 }), bc = (few.data || {}).best_companion || {};
+  const add = await call('add_companion', {}), st = await call('get_state'), free = ((st.data || {}).parameters || []).filter((p) => p.free).map((p) => p.key);
+  check('companion_search finds the injected companion of the nbody example in the times of planet b; add_companion adds it with N-body on and its mass, period and phase free',
+    !few.isError && bc.significant === true && bc.delta_chi2 > 200 && Math.abs(bc.mass - 0.1036) < 0.02 && Math.abs(bc.period - 5.3436) < 0.01 && !add.isError && add.data.added === 'c' && free.join() === 'per@c,tmid@c,mplanet@c' && st.data.in_fit.timing === true && st.data.in_fit.light_curve === false && short.isError && /at least eight mid-transit times/.test(short.text),
+    few.isError ? few.text : `${bc.mass} M Jup at ${bc.period} d, Δχ² ${bc.delta_chi2}, ${bc.simulations} simulations in ${bc.seconds} s; ${short.text.slice(0, 60)}`);
+}
+{ // optional keys through set_free (issue #51): Rossiter–McLaughlin, √e cos ω / √e sin ω, light-curve jitter, dilution
+  await call('load_example', { id: 'hd80606-rm', fresh: true });
+  const rm = await call('set_free', { free: ['lambda', 'vsini'] }), rmFree = ((rm.data || {}).free || []).join(' ');
+  await call('load_example', { id: 'hd80606-rv', fresh: true });
+  const on = await call('set_free', { free: ['lambda'] }), v = await call('set_parameters', { values: { vsini: 1.7 } }), se = await call('set_free', { free: ['secosw'] }), st = await call('get_state');
+  const keys = ((st.data || {}).parameters || []).map((p) => p.key), val = (k) => (((st.data || {}).parameters || []).find((p) => p.key === k) || {}).value;
+  await call('load_example', { id: 'single', fresh: true });
+  const lcx = await call('set_free', { free: ['jitlc', 'dil'] }), noRV = await call('set_free', { free: ['lambda'] }), bad = await call('set_free', { free: ['lambada'] });
+  check('set_free takes lambda and vsini (with velocities), secosw and sesinw as a pair in place of ecc and omega, jitlc and dil (with a light curve); refused where the model has no such term',
+    !rm.isError && /lambda ~ uniform\(-180 \.\. 180\)/.test(rmFree) && /vsini ~/.test(rmFree) && !on.isError && /Rossiter/.test((on.data.turned_on || []).join()) && !v.isError && val('vsini') === 1.7 && !se.isError && keys.includes('secosw') && keys.includes('sesinw') && !keys.includes('ecc') && !keys.includes('omega')
+    && Math.abs(val('secosw') ** 2 + val('sesinw') ** 2 - 0.93) < 0.01 && !lcx.isError && /jitlc ~/.test(lcx.data.free.join(' ')) && /dil ~/.test(lcx.data.free.join(' ')) && noRV.isError && /needs radial velocities/.test(noRV.text) && bad.isError && /not parameters/.test(bad.text),
+    rm.isError ? rm.text : `${(on.data.turned_on || []).join(' ').slice(0, 60)}…; secosw ${val('secosw')}, sesinw ${val('sesinw')}; ${noRV.text.slice(0, 60)}`);
 }
 { // published mid-transit times: WASP-12 b's decay from the site's copy
   await call('lookup_planet', { name: 'WASP-12 b' });
