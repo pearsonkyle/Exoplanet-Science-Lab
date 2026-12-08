@@ -260,11 +260,32 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now(), perio
   return out;
 }
 /** The periodogram of the timing residuals and the model comparison, with the page's own verdict and notes. */
-export function periodogramOf(doc, { planet, bootstrap = 0, period } = {}) {
-  const T = timingOf(doc, planet, period);
-  const pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap, seed: 1 });
+/**
+ * What one bootstrap resampling of the timing periodogram costs: both periodograms are computed again, which is
+ * 50 ns per (time x trial frequency) (measured: 46 to 54 ns for 20 to 457 times on an Apple M-series core with the
+ * machine busy; node, December 2026). 457 times on 25 195 frequencies: 0.53 s per resampling, so 200 take 106 s on that
+ * machine and took 46 s on an idle one (issue #54).
+ */
+export const BOOTSTRAP_NS = 50, BOOTSTRAP_BUDGET_S = 20;
+/** The largest number of resamplings that fits the time budget, from the cost model (the same on every machine, so a call repeats). */
+export const bootstrapCap = (nTimes, nFreq, budgetS = BOOTSTRAP_BUDGET_S) => Math.max(10, Math.floor(budgetS / (BOOTSTRAP_NS * 1e-9 * nTimes * nFreq)));
+/**
+ * Periodogram of the timing residuals. bootstrap = 0 (the default) gives the analytic (Baluev) false-alarm probabilities
+ * only, in about a second. A bootstrap is cut to bootstrapCap resamplings (about budget_s seconds); the result's
+ * "bootstrap" block says how many were asked for and run, and what the smallest probability they can show is.
+ */
+export function periodogramOf(doc, { planet, bootstrap = 0, period, budget_s = BOOTSTRAP_BUDGET_S } = {}) {
+  const T = timingOf(doc, planet, period), asked = Math.max(0, Math.round(bootstrap || 0)), t0 = performance.now();
+  let pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap: 0, seed: 1 }), boot = null;
+  if (asked > 0 && pg.periodograms && pg.periodograms[0]) {
+    const nf = pg.periodograms[0].freq.length, cap = bootstrapCap(T.t.length, nf, budget_s), used = Math.min(asked, cap), est = BOOTSTRAP_NS * 1e-9 * T.t.length * nf;
+    pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap: used, seed: 1 });
+    boot = { asked, used, capped: used < asked, frequencies: nf, seconds: sig((performance.now() - t0) / 1e3, 2),
+      note: `${used < asked ? `The bootstrap was cut from ${asked} to ${used} resamplings: with ${T.t.length} times and ${nf} trial frequencies one resampling costs about ${sig(est, 2)} s, and the tool keeps to about ${budget_s} s. ` : ''}`
+        + `${used} resamplings cannot show a false-alarm probability below ${sig(1 / used, 2)}: a peak none of them reached is reported as 0, meaning under ${sig(1 / used, 2)}. The analytic value (false_alarm_probability) has no such floor${used < 100 ? `. The verdict tests the 1% level, which fewer than 100 resamplings cannot confirm: a single one that reaches the peak puts the bootstrap value at ${sig(1 / used, 2)} and the verdict then follows it` : ''}.` };
+  }
   const p1 = pg.periodograms ? pg.periodograms[0] : null;
-  return { planet: T.letter, times: T.t.length,
+  return { planet: T.letter, times: T.t.length, ...(boot ? { bootstrap: boot } : {}),
     peaks: p1 ? p1.peaks.slice(0, 3).map((p) => ({ period_epochs: sig(p.period, 5), period_days: sig(p.periodDays, 6), power: sig(p.power, 4), false_alarm_probability: sig(p.fap, 3), ...(p.fapBootstrap !== undefined ? { false_alarm_bootstrap: sig(p.fapBootstrap, 3) } : {}) })) : [],
     models: (pg.models || []).filter(Boolean).map((m) => ({ model: m.name, k: m.k, chi2: sig(m.chi2, 5), bic: sig(m.bic, 6), ...(m.terms && m.terms.length ? { period_days: sig(m.terms[0].periodDays, 6), amplitude_min: sig(m.terms[0].amp * 1440, 3), amplitude_err_min: sig(m.terms[0].ampErr * 1440, 2) } : {}) })),
     significant: !!pg.significant, recommended: pg.models && pg.models[pg.recommended] ? pg.models[pg.recommended].name : 'linear', verdict: pg.verdict, notes: pg.notes || [] };

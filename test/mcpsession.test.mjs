@@ -8,7 +8,7 @@ import { createDocApi, blankSession } from '../src/assistant/docApi.js';
 import { makeRV, massFromK } from '../src/core/rv.js';
 import { LD_TABLE } from '../src/data/ld_table.js';
 import { TOOL_SPECS, lintSpecs } from '../src/assistant/toolspec.js';
-import { editData } from '../src/assistant/ops.js';
+import { editData, bootstrapCap } from '../src/assistant/ops.js';
 import { specFromSession } from '../src/core/session.js';
 import { buildProblem } from '../src/core/model.js';
 
@@ -218,6 +218,30 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
   }
   const noLc = await fresh().call('edit_data', { bin_min: 10 });
   check('#46 with no light curve loaded the error says what to load', !noLc.ok && /load_light_curve/.test(noLc.text), noLc.text.slice(0, 100));
+}
+
+// ---- #54: timing_periodogram: cheap by default, a bootstrap that ends ---------------------------------------------------
+{
+  const spec = TOOL_SPECS.find((t) => t.name === 'timing_periodogram'), S = fresh();
+  await S.call('lookup_planet', { name: 'WASP-12 b' }); S.files.add('times.csv', pub('examples/ephemeris/wasp12_decay_times.csv')); await S.call('set_timings', { file: 'times.csv' });
+  let t0 = performance.now(); const plain = await S.call('timing_periodogram', {}), tPlain = (performance.now() - t0) / 1e3;
+  check('#54 the description says what the call costs with and without a bootstrap; without one the 457 times of WASP-12 b are answered from the analytic false-alarm probability, with no bootstrap block',
+    /about a second/.test(spec.description) && /0\.5 s per resampling/.test(spec.description) && /about 20 s/.test(spec.description) && spec.parameters.properties.bootstrap.default === undefined && lintSpecs().length === 0
+    && plain.ok && plain.data.times === 457 && plain.data.bootstrap === undefined && plain.data.peaks[0].false_alarm_bootstrap === undefined && plain.data.peaks[0].false_alarm_probability >= 0 && tPlain < 10, `${tPlain.toFixed(1)} s`);
+  // the issue's call: 200 resamplings of 457 times took 46 s. The cap is 20 s / (50 ns x times x frequencies), worked out here
+  // from the numbers in the result: 20 / (50e-9 x 457 x 25195) = 34.7, so 34 resamplings.
+  t0 = performance.now(); const boot = await S.call('timing_periodogram', { bootstrap: 200 }), tBoot = (performance.now() - t0) / 1e3, b = boot.ok ? boot.data.bootstrap : {};
+  check('#54 bootstrap=200 on 457 times is cut to the 34 resamplings that fit about 20 s and the result says so, with the floor of the probability; the peaks, their analytic probabilities and the model adopted are those of the plain call',
+    boot.ok && b.asked === 200 && b.capped === true && b.frequencies === 25195 && b.used === Math.floor(20 / (50e-9 * 457 * b.frequencies)) && b.used === 34 && b.used === bootstrapCap(457, b.frequencies) && /cut from 200 to 34 resamplings/.test(b.note) && /below 0\.029/.test(b.note)
+    && boot.data.peaks[0].false_alarm_bootstrap >= 0 && boot.data.peaks[0].false_alarm_bootstrap <= 1 && boot.data.peaks[0].period_days === plain.data.peaks[0].period_days && boot.data.peaks[0].false_alarm_probability === plain.data.peaks[0].false_alarm_probability && boot.data.significant === plain.data.significant && boot.data.recommended === plain.data.recommended && /bootstrap: below 2\.9%/.test(boot.data.verdict) && /cannot confirm/.test(b.note) && tBoot < 45,
+    boot.ok ? `${tBoot.toFixed(1)} s for ${b.used} resamplings (${b.frequencies} frequencies); ${b.note.slice(0, 110)}` : boot.text);
+  // a short list: 20 of the times. 50 resamplings fit (the cap is 20 / (50e-9 x 20 x frequencies), several hundred) and all are run
+  const rows = pub('examples/ephemeris/wasp12_decay_times.csv').split('\n').filter((l) => /^\s*\d/.test(l)), few = rows.filter((_, i) => i % 23 === 0).slice(0, 20);
+  const S2 = fresh(); await S2.call('lookup_planet', { name: 'WASP-12 b' }); S2.files.add('few.csv', few.join('\n') + '\n'); const set = await S2.call('set_timings', { file: 'few.csv' });
+  t0 = performance.now(); const small = await S2.call('timing_periodogram', { bootstrap: 50 }), tSmall = (performance.now() - t0) / 1e3, sb = small.ok ? small.data.bootstrap : {};
+  check('#54 a bootstrap that fits is run whole: 50 resamplings of 20 times, not cut, with the bootstrap false-alarm probability beside the analytic one',
+    set.ok && small.ok && small.data.times === 20 && sb.asked === 50 && sb.used === 50 && sb.capped === false && bootstrapCap(20, sb.frequencies) > 50 && !/cut from/.test(sb.note) && /below 0\.02/.test(sb.note) && small.data.peaks.every((p) => p.false_alarm_bootstrap >= 0 && p.false_alarm_bootstrap <= 1 && Math.round(p.false_alarm_bootstrap * 50) === Number((p.false_alarm_bootstrap * 50).toFixed(6))) && tSmall < 20,
+    small.ok ? `${tSmall.toFixed(1)} s; cap ${bootstrapCap(20, sb.frequencies)}; peak FAP analytic ${small.data.peaks[0].false_alarm_probability}, bootstrap ${small.data.peaks[0].false_alarm_bootstrap}` : small.text);
 }
 
 process.exit(ok ? 0 : 1);

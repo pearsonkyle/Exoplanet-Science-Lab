@@ -608,6 +608,7 @@ export function createTools(ctx) {
 
     // ---- timing ---------------------------------------------------------------------------------------------
     fit_ephemeris({ planet, upcoming, period }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3, period }); },
+    // no bootstrap unless asked for: the analytic false-alarm probability answers in about a second (issue #54)
     timing_periodogram({ planet, bootstrap }) { return ops.periodogramOf(doc(false), { planet, bootstrap: bootstrap || 0 }); },
     async compute_model({ file }) {
       const m = ops.modelOf(doc(false), { wantCurve: !!file }), text = m.csv; delete m.csv;
