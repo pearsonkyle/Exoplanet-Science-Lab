@@ -4,7 +4,8 @@
 //   node tools/survey/fit.mjs --only "WASP-12 b,TOI-270 c" | --all [--planets-only] [--min-times 3] [--shard k/n] [--limit N] [--threads 8] [--redo]
 //
 // The star: its radius from the survey's SED fit (data-src/survey/stars/<tic>.json, when its magnitudes were the
-// star's and the fit is clean; a floor of 3% on the error) else the catalogue's; its mass from the catalogue (the TOI
+// star's, no neighbour or poor astrometry suggests a blend and the scatter about the model is under 0.05 mag; a floor
+// of 3% on the error) else the catalogue's; its mass from the catalogue (the TOI
 // table has none: from log g and the radius, 15%). The ephemeris prior: the timing stage's (data-src/survey/timing/).
 // A planet the timing stage flagged has its measured O-C taken out of the windows first (`shifted`), so the shape is
 // not smeared. Writes data-src/survey/fit/<planet>.json and data-src/survey/fit.csv. Resumable; one planet per thread.
@@ -41,7 +42,8 @@ if (!isMainThread) {
     for (const r of t.rows) { const tic = String(cell(g(r, 'tid'))); if (cat.has(tic) && cat.get(tic).M) continue; const R = pos(cell(g(r, 'st_rad'))), lg = pos(cell(g(r, 'st_logg'))), M = R && lg ? 10 ** (lg - 4.438) * R * R : null; if (R && M) cat.set(tic, { M, sM: 0.15 * M, R, sR: err(g(r, 'st_rad')) || 0.05 * R, how: 'TOI table (mass from log g and R)' }); } }
   const starOf = (tic) => {
     const c = cat.get(String(tic)); if (!c || !c.M) return null; let R = c.R, sR = c.sR, how = c.how;
-    try { const s = JSON.parse(readFileSync(join(out, 'stars', `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.1) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`; } } catch { /* no SED fit */ }
+    // the SED radius only when the star is not a blend (a neighbour in the 2MASS and WISE beams, a poor astrometric fit), not saturated, and the models fit
+    try { const s = JSON.parse(readFileSync(join(out, 'stars', `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.05 && !(s.notes || []).some((n) => /within 6"|RUWE|saturation/.test(n))) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`; } } catch { /* no SED fit */ }
     return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how } : null;
   };
   const only = arg('--only') ? new Set(arg('--only').split(',').map((s) => s.trim().replace(/[^A-Za-z0-9+-]+/g, '_') + '.json')) : null, minTimes = +arg('--min-times', 3);
