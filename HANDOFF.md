@@ -128,6 +128,13 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   through the star stage, the survey's results in the data repository (the page reads `survey/` of the site), the
   survey as a catalogue on the Search page. The one unmatched signal of the pilot (TOI-1408, 2.381 d) is unvetted.
   docs/guide/validation.md, "The survey".
+- Survey follow-up and planning (2026-12-08; `tools/survey/residual.mjs`, `dynamics.mjs`, `src/core/followup.js`,
+  `residualSearch`, `planningEntry`): run on WASP-148 only. Never run: the MAST download inside the MCP tool
+  `transit_residual_search` and a product fetched from the published data repository (the tests use a local
+  folder), `system_dynamics` with `grid` through MCP or Python, the planner's survey ephemerides against a transit
+  observed after the survey's last one (the allowance is calibrated on an N-body simulation only), `papers` with a
+  second table. `residualSearch` prepares the light curve as the survey does (`prepareParts`), not as
+  `searchLightCurve` does: the two work on slightly different light curves.
 - ESL TESS timing survey (`tools/tess/`, `src/core/tesstimes.js`, 2026-12-06): run on four planets only (WASP-12 b,
   HAT-P-7 b, TrES-2 b, TOI-519 b; docs/guide/validation.md "Our own TESS times"). Never run: the full batch (`--all`,
   about 5 hours; plan and sizes in docs/ARCHIVE.md), a QLP light curve, a host whose planets' windows overlap, 20-s

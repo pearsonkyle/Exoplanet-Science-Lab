@@ -130,6 +130,15 @@ Eight tools are the server's own, apart from the session (they read the tables a
 - `transit_characterize`: one ephemeris vetted (a TOI, a candidate, a signal of the search: `period` and `t0`, or
   `name` of a catalogue planet or TOI), the star's other planets masked: the same tests, each transit's depth, a
   verdict and the fold. Try: *"Is TOI-2302.01 an eclipsing binary?"*
+- `transit_residual_search`: what is left in a light curve once the known planets are out. Each is cut out at its
+  measured transit times (the ESL TESS product's, or `signals[].times`; at the linear ephemeris when there are
+  none, which the answer says), the rest is searched, and the strongest dips come back with their SNR, their
+  depth per season and the depth a planet would have needed at several periods. Dips under SNR 7.1 or SDE 7 are
+  listed to be judged, not as candidates. Try: *"Is there another transiting planet in WASP-148's TESS data?"*
+- `system_dynamics`: do the catalogue's planets explain a planet's measured transit timing (an N-body
+  integration against the published times), and could a planet at each of `candidates` stay (stability over
+  2,000 orbits with a mass from its depth)? It confirms no planet. Try: *"Do WASP-148 b and c explain b's timing
+  variations?"*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):
