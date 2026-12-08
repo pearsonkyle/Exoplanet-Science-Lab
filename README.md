@@ -2,7 +2,7 @@
 
 Plan, observe, reduce and fit exoplanet observations: in the browser, from Python, or through an AI agent over MCP. One science core, tested against independent references.
 
-**[Open the app](https://pearsonkyle.github.io/Exoplanet-Science-Lab/)** · **[Documentation](https://pearsonkyle.github.io/Exoplanet-Science-Lab/docs/)** · [Methods](docs/METHODS.md)
+**[Open the app](https://exoplanet.science/)** · **[Documentation](https://exoplanet.science/docs/)** · [Methods](docs/METHODS.md)
 
 - **Plan** the transits, eclipses and phase-curve windows you can observe from your site.
 - **Observe** your sky at any time, with every planet host marked (and a VR mode).
@@ -10,7 +10,7 @@ Plan, observe, reduce and fit exoplanet observations: in the browser, from Pytho
 - **Fit** transits, radial velocities, timing, phase curves, eclipse maps, moons, Rossiter–McLaughlin and N-body TTVs with nested sampling, and get a methods paragraph with BibTeX.
 - **Python** package and **MCP** server on the same core; an **assistant** that drives the site with your own LLM.
 
-Files you open never leave your browser: every science routine (transit and RV models, nested sampling, photometry, plate solving) runs in the page as plain JavaScript, written with Claude Fable 5.2 and checked against the reference codes it reimplements ([Validation](https://pearsonkyle.github.io/Exoplanet-Science-Lab/methods/#validation)).
+Files you open never leave your browser: every science routine (transit and RV models, nested sampling, photometry, plate solving) runs in the page as plain JavaScript, written with Claude Fable 5.2 and checked against the reference codes it reimplements ([Validation](https://exoplanet.science/methods/#validation)).
 
 ## A tour
 
@@ -127,7 +127,7 @@ cd mcp && npm install
 claude mcp add exoplanet-science-lab -- node "$PWD/server.mjs" --workspace ~/esl-work
 ```
 
-Other clients, HTTP, remote machines and setting up your own LLM for the in-page assistant: see the [docs](https://pearsonkyle.github.io/Exoplanet-Science-Lab/docs/guide/mcp.html).
+Other clients, HTTP, remote machines and setting up your own LLM for the in-page assistant: see the [docs](https://exoplanet.science/docs/guide/mcp.html).
 
 ## Tests
 

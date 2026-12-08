@@ -59,25 +59,36 @@ def known_transits(name: Optional[str] = None, *, tic: Optional[Union[int, str]]
 
 def _read(req: urllib.request.Request, timeout: float, tries: int = 3) -> bytes:
     """The bytes of a request to MAST; a stalled connection is tried again (each try gets a third of `timeout`)."""
+    import time
     last: Optional[Exception] = None
-    for _ in range(tries):
+    for k in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=max(20.0, timeout / tries)) as r:  # noqa: S310 - MAST only
                 return r.read()
         except (TimeoutError, urllib.error.URLError, ConnectionError) as err:
-            if isinstance(err, urllib.error.HTTPError):
+            # MAST's passing failures (a busy server, and now and then a 404 for a file that is there) are tried again
+            if isinstance(err, urllib.error.HTTPError) and err.code not in (404, 408, 429) and err.code < 500:
                 raise
             last = err
+            if k < tries - 1:
+                time.sleep(2.0 * (k + 1))
+    if isinstance(last, urllib.error.HTTPError):
+        raise last
     raise TimeoutError(f"MAST did not answer in {tries} tries ({last})")
 
 
 def _mast(request: Dict[str, Any], timeout: float) -> List[Dict[str, Any]]:
     body = urllib.parse.urlencode({"request": json.dumps(request)}).encode()
     req = urllib.request.Request(MAST_INVOKE, data=body, headers={**_UA, "Content-Type": "application/x-www-form-urlencoded"})
-    j = json.loads(_read(req, timeout).decode("utf-8"))
-    if j.get("status") != "COMPLETE":
-        raise RuntimeError(f"MAST: {j.get('status')} {j.get('msg', '')}")
-    return j.get("data") or []
+    import time
+    j: Dict[str, Any] = {}
+    for k in range(3):  # "EXECUTING" (not ready yet) and "ERROR Request failed" both pass when asked again
+        j = json.loads(_read(req, timeout / 3).decode("utf-8"))  # the three askings share `timeout`
+        if j.get("status") == "COMPLETE":
+            return j.get("data") or []
+        if k < 2:
+            time.sleep(3.0 * (k + 1))
+    raise RuntimeError(f"MAST: {j.get('status')} {j.get('msg', '')}")
 
 
 class TessLightCurves(Model):

@@ -13,7 +13,7 @@ import esl
 import esl.plot
 
 # the example data are published with the website; ESL_DATA can point at a local copy
-DATA = os.environ.get("ESL_DATA", "https://pearsonkyle.github.io/Exoplanet-Science-Lab/examples/")
+DATA = os.environ.get("ESL_DATA", "https://exoplanet.science/examples/")
 fetch = lambda path: urllib.request.urlopen(DATA + path).read().decode()
 
 # %% [markdown]

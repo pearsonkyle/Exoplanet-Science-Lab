@@ -16,7 +16,7 @@ const docsInDev = {
       res.statusCode = 404; res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.end(`<!doctype html><meta charset="utf-8"><title>Docs</title><body style="font:15px system-ui;background:#0b0f18;color:#dfe6f3;padding:40px;max-width:640px">
 <h2>The docs are not served by this dev server</h2><p>Start them in another terminal with <code>npm run docs:dev</code> (port 5174) and reload,
-or read the <a style="color:#5fd4ff" href="https://pearsonkyle.github.io/Exoplanet-Science-Lab/docs/">published docs</a>.</p>
+or read the <a style="color:#5fd4ff" href="https://exoplanet.science/docs/">published docs</a>.</p>
 <p><a style="color:#5fd4ff" href="/">Back to the app</a></p>`);
     });
   },

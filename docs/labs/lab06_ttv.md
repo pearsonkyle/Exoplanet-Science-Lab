@@ -18,7 +18,7 @@ import numpy as np
 import esl
 import esl.plot
 
-DATA = os.environ.get("ESL_DATA", "https://pearsonkyle.github.io/Exoplanet-Science-Lab/examples/")
+DATA = os.environ.get("ESL_DATA", "https://exoplanet.science/examples/")
 fetch = lambda path: urllib.request.urlopen(DATA + path).read().decode()
 
 d = np.genfromtxt(io.StringIO(fetch("kepler88/transit_times.csv")), delimiter=",", names=True, dtype=None, encoding="utf-8")

@@ -44,6 +44,16 @@ The domain stays registered at Namecheap; only its DNS records point at GitHub.
 
 Check from a terminal: `dig exoplanet.science +short` should list the four `185.199.x.153` addresses.
 
+## The two addresses (checked 2026-12-08)
+
+With the custom domain set, GitHub answers every `https://pearsonkyle.github.io/Exoplanet-Science-Lab/...` address with a redirect (301) to the same path on `https://exoplanet.science/`, so old links, the Python package's fallback address and the labs' data files keep working. `http://` and `www.` redirect to `https://exoplanet.science/` too.
+
+- **Assistant with a local model.** From an https page Chrome asks once whether the site may reach this computer ("Local network access"); the set-up card says so when the answer was no. Allowed, LM Studio on `localhost:1234` connects as it does from a local copy (`test/assistant_connect.py`).
+- **MCP server over HTTP.** Pages of the site may call it only when it was started with `--allow-origin https://exoplanet.science`.
+- **Python.** The package reads the site's files from `https://exoplanet.science/` first, then the GitHub Pages address (`DEFAULT_SITES`).
+- **Data repository.** The pages read `raw.githubusercontent.com` directly (CORS open); release assets download without a login.
+- **Do not run the browser checks against the live site.** A new browser profile installs the offline worker, which saves the whole site (about 1,100 files, 156 MB with the docs); a hundred fresh profiles in a row made GitHub Pages answer 429 to the machine that ran them for some minutes. Use a built copy: `DOCS_BASE=/docs/ npm run pages:build`, `node tools/docs/serve.mjs dist 8942`, `ESL_BASE=http://localhost:8942`.
+
 ## Any other static host
 
 `npm run pages:build` writes the app and the docs to `dist/` (set `DOCS_BASE=/docs/` for a domain root). Upload `dist/` to Netlify, Cloudflare Pages, S3 or your own server; no server code or rewrite rules are needed.

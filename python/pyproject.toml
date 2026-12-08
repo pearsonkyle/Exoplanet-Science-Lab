@@ -32,7 +32,7 @@ test = ["pytest>=7", "matplotlib>=3.5", "alpyca>=3"]
 
 [project.urls]
 Homepage = "https://exoplanet.science"
-Documentation = "https://pearsonkyle.github.io/Exoplanet-Science-Lab/docs/reference/python.html"
+Documentation = "https://exoplanet.science/docs/reference/python.html"
 Source = "https://github.com/pearsonkyle/Exoplanet-Science-Lab"
 
 [project.scripts]

@@ -13,7 +13,7 @@ From **Plan**, choose an event and press **Observe this event**. Run opens with 
 
 ## Time
 
-A frame's time is only as good as the clock that stamped it. Every page that uses "now" (Plan, Observe, Run) corrects the computer's clock and shows how well it did: the clock badge reads, for example, `±12 ms · pearsonkyle.github.io Date header`.
+A frame's time is only as good as the clock that stamped it. Every page that uses "now" (Plan, Observe, Run) corrects the computer's clock and shows how well it did: the clock badge reads, for example, `±12 ms · exoplanet.science Date header`.
 
 | Source | Where it works | Typical bound | How |
 |---|---|---|---|

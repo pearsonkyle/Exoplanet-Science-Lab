@@ -9,7 +9,7 @@
 
 const BUDGET = 7000;
 // the published Methods page, so the model links to the real address instead of inventing one (update with the domain)
-export const METHODS_URL = 'https://pearsonkyle.github.io/Exoplanet-Science-Lab/methods/';            // characters of one answer: enough for a section, small enough for a small model
+export const METHODS_URL = 'https://exoplanet.science/methods/';            // characters of one answer: enough for a section, small enough for a small model
 export const SOURCE_FILE = /^(src|mcp|tools|python\/esl)\/(?!.*\.\.)[A-Za-z0-9_/.-]+\.(js|mjs|py)$/;   // no '..': the site's own code only
 
 const words = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter((w) => w.length > 1);

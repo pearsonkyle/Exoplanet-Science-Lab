@@ -2,7 +2,7 @@
 
 ## Use it online
 
-Open **[the app](https://pearsonkyle.github.io/Exoplanet-Science-Lab/)** (soon at exoplanet.science). Everything runs in your browser: files you open are never uploaded.
+Open **[the app](https://exoplanet.science/)**. Everything runs in your browser: files you open are never uploaded.
 
 - **Analyze → Processed Data**: press **Start** for a worked example, or drop a light curve (CSV, AAVSO, EXOTIC, or a TESS/Kepler FITS table) on the Data tab.
 - **Analyze → Photometry**: open a folder or a zip of FITS frames, or fetch TESS, Kepler and K2 pixels.
