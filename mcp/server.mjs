@@ -12,6 +12,7 @@
 // find_radial_velocities (VizieR, ESO's TAP), star_fit with gaia_dr3_id (the Gaia archive, VizieR), tess_windows (the data
 // repository) and transit_search / transit_characterize with tic or name (MAST's TESS light curves). All logging goes to stderr (stdout is the protocol).
 
+import { fetchRetry } from '../src/core/retry.js';
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, realpathSync, mkdirSync, unlinkSync } from 'node:fs';
 import { resolve, sep, relative, dirname, join, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -304,7 +305,7 @@ const TESS_TOOL = {
 };
 async function tessProductGet(url, as) {
   if (!/^https?:/.test(url)) { const b = readFileSync(url); return as === 'json' ? JSON.parse(b.toString('utf8')) : new Uint8Array(b); }
-  const r = await fetch(url, { headers: { 'User-Agent': 'esl-mcp' }, signal: AbortSignal.timeout(60000) });
+  const r = await fetchRetry(url, { headers: { 'User-Agent': 'esl-mcp' } }, { timeout: 60000 });
   if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
   return as === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer());
 }
@@ -415,7 +416,7 @@ const RV_TOOL = {
 };
 const slugOf = (s) => String(s || 'star').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'star';
 async function webText(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'exoplanet-science-lab-mcp' } });
+  const r = await fetchRetry(url, { headers: { 'user-agent': 'exoplanet-science-lab-mcp' } }, { timeout: 30000, tries: 2 });   // the archive search tries its mirrors itself
   if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
   return r.text();
 }

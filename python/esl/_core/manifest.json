@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "837e611b7073cb61",
+ "sourceHash": "b5f534e90cf20f2f",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1851008,
-   "sha256": "7235d6acd5d8a6fc75a747bf4d952e1d9cb4a5fcf17275dcbf6eaecec740630e"
+   "bytes": 1853023,
+   "sha256": "741008658e8444d1fa933b5f598c6042ee8f87fdf64a1b932d96625bacfe017a"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -89,6 +89,7 @@
   "src/core/relations.js",
   "src/core/report.js",
   "src/core/retrieval.js",
+  "src/core/retry.js",
   "src/core/rm.js",
   "src/core/rtmodel.js",
   "src/core/rv.js",
@@ -1121,6 +1122,12 @@
    "posteriorBand",
    "runRetrieval",
    "simulateSpectrum"
+  ],
+  "retry": [
+   "RETRY_MAX",
+   "RETRY_STATUS",
+   "askAgain",
+   "fetchRetry"
   ],
   "rm": [
    "ccfFit",

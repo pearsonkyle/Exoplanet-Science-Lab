@@ -3,6 +3,7 @@
 // workspace (JSON, CSV of the spectrum and the folds, the prepared light curve) and summarised in the reply.
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { fetchRetry, askAgain } from '../src/core/retry.js';
 import { searchLightCurveAsync, characterizeSignal, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
 import { parseLightCurve } from '../src/core/data.js';
 
@@ -40,9 +41,16 @@ const csv = (head, cols) => head + '\n' + cols[0].map((_, i) => cols.map((c) => 
 let tables = null;
 const catalogue = (pub) => (tables ??= { nea: JSON.parse(readFileSync(resolve(pub, 'catalog-table/nea.json'), 'utf8')), toi: JSON.parse(readFileSync(resolve(pub, 'catalog-table/toi.json'), 'utf8')) });
 
+// MAST's query service now and then answers "ERROR Request failed" or "EXECUTING" in a 200, drops the connection,
+// or gives a 404 for a file that is there: each request is asked again up to three times (src/core/retry.js).
+const MAST_TRIES = { tries: 3, also: [404], what: 'MAST' };
 async function mast(req) {
-  const r = await fetch(MAST_INVOKE, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'esl-mcp' }, body: 'request=' + encodeURIComponent(JSON.stringify(req)), signal: AbortSignal.timeout(120e3) });
-  const j = await r.json(); if (!r.ok || j.status !== 'COMPLETE') throw new Error(`MAST: ${r.status} ${j.status || ''} ${j.msg || ''}`);
+  const j = await askAgain(async () => {
+    const r = await fetchRetry(MAST_INVOKE, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'esl-mcp' }, body: 'request=' + encodeURIComponent(JSON.stringify(req)) }, { ...MAST_TRIES, timeout: 60e3 });
+    if (!r.ok) throw new Error(`MAST: HTTP ${r.status}`);
+    return r.json();
+  }, { tries: 3, done: (v) => v && v.status === 'COMPLETE' });
+  if (!j || j.status !== 'COMPLETE') throw new Error(`MAST: ${(j && j.status) || 'no answer'} ${(j && j.msg) || ''}`.trim());
   return j.data || [];
 }
 /** A star's TESS light curves from MAST as parts. */
@@ -54,7 +62,7 @@ export async function tessParts(tic, sectors, log = () => {}) {
   const parts = [];
   for (const p of picks) {
     log(`sector ${p.sector} (${p.author})`);
-    const r = await fetch(p.url, { headers: { 'User-Agent': 'esl-mcp' }, signal: AbortSignal.timeout(300e3) });
+    const r = await fetchRetry(p.url, { headers: { 'User-Agent': 'esl-mcp' } }, { ...MAST_TRIES, timeout: 120e3 });
     if (!r.ok) throw new Error(`MAST download of ${p.name}: HTTP ${r.status}`);
     try { parts.push(await tessPartFromFits(new Uint8Array(await r.arrayBuffer()), p.name)); } catch (e) { log(`sector ${p.sector} left out: ${e.message}`); }
   }

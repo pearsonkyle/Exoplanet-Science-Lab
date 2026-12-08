@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence, Union
 import numpy as np
 from pydantic import Field
 
-from .functions import _site_bytes, _site_json, core, site_location
+from .functions import _http, _site_bytes, _site_json, core, site_location
 from .models import Model
 
 MAST_INVOKE = "https://mast.stsci.edu/api/v0/invoke"
@@ -58,23 +58,9 @@ def known_transits(name: Optional[str] = None, *, tic: Optional[Union[int, str]]
 # ---- TESS light curves from MAST -------------------------------------------------------------------------------------
 
 def _read(req: urllib.request.Request, timeout: float, tries: int = 3) -> bytes:
-    """The bytes of a request to MAST; a stalled connection is tried again (each try gets a third of `timeout`)."""
-    import time
-    last: Optional[Exception] = None
-    for k in range(tries):
-        try:
-            with urllib.request.urlopen(req, timeout=max(20.0, timeout / tries)) as r:  # noqa: S310 - MAST only
-                return r.read()
-        except (TimeoutError, urllib.error.URLError, ConnectionError) as err:
-            # MAST's passing failures (a busy server, and now and then a 404 for a file that is there) are tried again
-            if isinstance(err, urllib.error.HTTPError) and err.code not in (404, 408, 429) and err.code < 500:
-                raise
-            last = err
-            if k < tries - 1:
-                time.sleep(2.0 * (k + 1))
-    if isinstance(last, urllib.error.HTTPError):
-        raise last
-    raise TimeoutError(f"MAST did not answer in {tries} tries ({last})")
+    """The bytes of a request to MAST. Its passing failures (a stalled connection, a busy server, and now and then a
+    404 for a file that is there) are asked again, at most `tries` times, which share `timeout`."""
+    return _http(req, max(20.0, timeout / tries), tries=tries, also=(404,), what="MAST")
 
 
 def _mast(request: Dict[str, Any], timeout: float) -> List[Dict[str, Any]]:

@@ -5,6 +5,7 @@ Each function hands its arguments to the JavaScript core and returns numpy array
 from __future__ import annotations
 
 import os
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -267,6 +268,41 @@ def read_rv(source: Union[str, Path], name: str = "RV") -> List[RadialVelocity]:
     return [RadialVelocity(name=s["name"], time=s["t"], velocity=s["v"], velocity_err=s["e"]) for s in d["sets"]]
 
 
+# ---- requests to services outside this machine: asked again a limited number of times ---------------------------
+
+RETRY_STATUS = (408, 425, 429, 500, 502, 503, 504)
+RETRY_MAX = 5
+
+
+def _http(req: Union[str, urllib.request.Request], timeout: float = 30, *, tries: int = 3, also: Sequence[int] = (), wait: float = 2.0, what: Optional[str] = None) -> bytes:
+    """The bytes a web address answers with. A failure that passes (a dropped connection, a timeout, a busy server:
+    408, 429, 5xx, and the statuses in ``also``) is asked again, at most ``tries`` times (never more than
+    ``RETRY_MAX``) with a growing pause; any other status is raised at once. Each try has ``timeout`` seconds."""
+    import time
+    if isinstance(req, str):
+        req = urllib.request.Request(req, headers={"User-Agent": "esl-python"})
+    n = max(1, min(RETRY_MAX, int(tries)))
+    again = set(RETRY_STATUS) | set(also)
+    last: Optional[BaseException] = None
+    for k in range(n):
+        if k:
+            time.sleep(wait * k)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - callers build the address
+                return r.read()
+        except urllib.error.HTTPError as err:
+            if err.code not in again:
+                raise
+            last = err
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as err:
+            last = err
+    if isinstance(last, urllib.error.HTTPError):
+        raise last
+    host = what or urllib.parse.urlparse(req.full_url).netloc
+    raise TimeoutError(f"{host} did not answer in {n} {'try' if n == 1 else 'tries'} ({last})")
+
+
+
 # ---- the catalogue ----------------------------------------------------------------------------------------------
 
 # the site: its own domain once that is live, until then (and as a fallback) GitHub Pages
@@ -314,8 +350,7 @@ def _fetcher(where: str):
 
         def get(name: str) -> str:
             # urljoin resolves "../catalog-eu/planets.json" (the Encyclopaedia's snapshot beside the catalogue)
-            with urllib.request.urlopen(urllib.parse.urljoin(base, name), timeout=30) as r:     # noqa: S310 - the user's catalogue URL
-                return r.read().decode("utf-8")
+            return _http(urllib.parse.urljoin(base, name), 30).decode("utf-8")
         return get
     root = Path(where)
     return lambda name: (root / name).read_text(encoding="utf-8")
@@ -434,11 +469,9 @@ def find_radial_velocities(name: Optional[str] = None, *, ra: Optional[float] = 
             if local:
                 text = (Path(root) / path).read_text(encoding="utf-8")
             else:
-                with urllib.request.urlopen(urllib.request.Request(base + path, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
-                    text = r.read().decode("utf-8")
+                text = _http(base + path, timeout).decode("utf-8")
         else:
-            with urllib.request.urlopen(urllib.request.Request(req, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - archive URLs built by the core
-                text = r.read().decode("utf-8", errors="replace")
+            text = _http(req, timeout, tries=2).decode("utf-8", errors="replace")  # the core tries the archive's mirrors itself
         import json as _json
         return _json.dumps(text)
 
@@ -484,8 +517,7 @@ def _site_json(root: str, path: str, timeout: float = 30) -> Any:
     if key not in _tally_cache:
         if root.startswith(("http://", "https://")):
             url = (root if root.endswith("/") else root + "/") + path
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
-                _tally_cache[key] = _json.loads(r.read().decode("utf-8"))
+            _tally_cache[key] = _json.loads(_http(url, timeout).decode("utf-8"))
         else:
             _tally_cache[key] = _json.loads((Path(root) / path).read_text(encoding="utf-8"))
     return _tally_cache[key]
@@ -497,8 +529,7 @@ def _site_bytes(root: str, path: str, timeout: float = 60) -> bytes:
     if key not in _tally_cache:
         if root.startswith(("http://", "https://")):
             url = (root if root.endswith("/") else root + "/") + path
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the site
-                _tally_cache[key] = r.read()
+            _tally_cache[key] = _http(url, timeout)
         else:
             _tally_cache[key] = (Path(root) / path).read_bytes()
     return _tally_cache[key]
@@ -666,8 +697,7 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
             def get(url: str) -> bytes:
                 if not url.startswith(("http://", "https://")):
                     return Path(url).read_bytes()
-                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout) as r:  # noqa: S310 - the data repository
-                    return r.read()
+                return _http(url, timeout)
             index = _json.loads(get(base + "index.json").decode("utf-8"))
             if index.get("format") != "esl-tess-products":
                 raise ValueError("not an index of ESL TESS products")
@@ -823,7 +853,7 @@ def gaia_xp(source_id: Union[str, int], *, archive: bool = True, timeout: float 
     import csv
     import io
     sid = "".join(c for c in str(source_id) if c.isdigit())
-    get = lambda url: urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "esl-python"}), timeout=timeout).read().decode()  # noqa: S310 - fixed archive URLs
+    get = lambda url: _http(url, timeout, tries=2).decode()
     errors = []
     if archive:
         try:

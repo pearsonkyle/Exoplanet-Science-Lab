@@ -19,6 +19,7 @@
 // Which points: 360-1000 nm by default (below 360 nm the CALSPEC residuals are 4 % on average; Gaia DR3 XP papers:
 // De Angeli et al. 2023, Montegriffo et al. 2023); for G < 8 the RP side above 850 nm is left out, and G < 5 is refused
 // (saturated, Gaia DR4 documentation).
+import { fetchRetry } from './retry.js';
 import { symEig } from './detrend.js';
 import { cholesky } from './gp.js';
 
@@ -181,7 +182,7 @@ export function parseCsvRows(text) {
  */
 export async function fetchXp({ source_id, ra = null, dec = null }, { fetch, sampling = null, archive = true, timeout = 60e3 } = {}) {
   const Q = xpQueries(source_id, { ra, dec }), id = String(source_id).replace(/\D/g, ''), errors = [];
-  const get = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(timeout) }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const t = await r.text(); if (/<html|<!DOCTYPE/i.test(t.slice(0, 500))) throw new Error('an HTML page instead of data'); return t; };
+  const get = async (url) => { const r = await fetchRetry(url, {}, { fetch, timeout, tries: 2 }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const t = await r.text(); if (/<html|<!DOCTYPE/i.test(t.slice(0, 500))) throw new Error('an HTML page instead of data'); return t; };
   if (archive && sampling) {
     try {
       const rows = parseCsvRows(await get(Q.continuous)), row = rows.find((r) => String(r.source_id).trim() === id);
