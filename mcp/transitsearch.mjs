@@ -20,6 +20,8 @@ export const SEARCH_TOOL = {
   parameters: { type: 'object', properties: { ...SRC,
     pmin: { type: 'number', description: 'Shortest period searched (days; default 0.5).' }, pmax: { type: 'number', description: 'Longest period (days; default half the span, at most 100).' },
     max_planets: { type: 'integer', description: 'Stop after this many signals (default 5).' }, snr_min: { type: 'number', description: 'Detection threshold on the signal-to-noise (default 7.1, as SPOC\'s).' },
+    sde_min: { type: 'number', description: 'Detection threshold on the signal detection efficiency of the periodogram peak (default 7).' }, min_transits: { type: 'integer', description: 'Fewest transits a signal needs to be reported as more than a single event (default 2; 3 is stricter against chance alignments).', minimum: 1 },
+    oversample: { type: 'number', description: 'Density of the period grid (default 1; 2 or 3 searches a finer grid, slower, for short or shallow transits in long light curves).', minimum: 0.5, maximum: 5 },
     signals: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, period: { type: 'number' }, t0: { type: 'number' }, duration_hours: { type: 'number' } }, required: ['period', 't0'] }, description: 'Other ephemerides to refit and vet as the known ones are (t0 in the light curve\'s times: BJD_TDB for TESS).' },
     load: { type: 'boolean', description: 'Also load the prepared light curve into the session. Default false.' } } },
 };
@@ -83,7 +85,7 @@ async function source(args, { files, api, pub, log }) {
 export async function transitSearchTool(args, { files, api, tools, pub, log = () => {} }) {
   const S = await source(args, { files, api, pub, log });
   const rho = args.rho > 0 ? args.rho : S.cat.rho || 1, known = [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))];
-  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, max_planets: args.max_planets, snr_min: args.snr_min, known, flatten: args.flat ? false : undefined });
+  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, max_planets: args.max_planets, snr_min: args.snr_min, sde_min: args.sde_min, min_transits: args.min_transits, oversample: args.oversample, known, flatten: args.flat ? false : undefined });
   const dir = `search/${slug(S.target)}`;
   await files.write(`${dir}/result.json`, JSON.stringify({ target: S.target, from: S.from, catalogue: S.cat, ...res }));
   if (res.spectrum) await files.write(`${dir}/spectrum.csv`, csv('period_days,snr,sde', [res.spectrum.periods, res.spectrum.snr, res.spectrum.sde]));
