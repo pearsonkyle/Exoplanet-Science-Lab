@@ -86,7 +86,7 @@ await client.callTool({ name: 'export_file', arguments: { kind: 'report' } });
 | System | `get_state`, `list_examples`, `load_example`, `search_catalog`, `lookup_planet`, `new_session`, `set_parameters`, `add_planet`, `remove_planet`, `set_kepler`, `set_limb_darkening`, `set_phase_curve`, `set_moon`, `set_nbody` |
 | Data | `describe_data`, `load_light_curve`, `load_radial_velocities`, `set_timings`, `simulate_light_curve`, `edit_data` |
 | Fit | `choose_data`, `set_free`, `set_prior`, `set_sampler`, `run_fit`, `stop_fit` |
-| Results | `get_results`, `explain_results`, `get_derived`, `list_runs`, `compare_runs`, `run_experiment` |
+| Results | `get_results`, `explain_results`, `get_derived`, `noise_report`, `list_runs`, `compare_runs`, `run_experiment` |
 | Timing and model | `fit_ephemeris`, `timing_periodogram`, `compute_model` |
 | Files | `list_files`, `read_file`, `write_file`, `export_file`, `import_session` |
 | Saved analyses | `save_analysis`, `list_saved`, `open_saved`, `delete_saved`, `undo` |
@@ -176,13 +176,20 @@ and its times. `ESL_TESS_PRODUCTS` (a folder or web address) reads them from els
 
 ## What differs from the web app
 
-- Limb darkening that follows the star (mode "star") is not available: the coefficients are used as given.
-- `edit_data` removes an epoch, a velocity set or the timing list and sets the exposure; trimming, clipping
-  and binning are in the page only. Figures are in the page only.
+- Limb darkening that follows the star (`set_limb_darkening` with `follow_star: true` and a `band`) takes the
+  coefficients from the bundled PHOENIX table at the star's Teff, log g and [Fe/H] and sets them again when those
+  values change. The page and Python can also sample Teff and [Fe/H] with the coefficients following them; this
+  server does not (it refuses to free `teff` or `feh` in that mode): free the coefficients instead.
+- `edit_data` trims, clips and bins the light curve with the page's own functions (`src/ui/dataedit.js`); the
+  session's undo steps back over them. Figures are in the page only.
 - `set_nbody` writes the N-body block of the session; the fit then integrates the system as the page does.
 - Default priors for a newly freed parameter are simple rules around the current value. The page's use the
   transit duration and the epochs; set priors explicitly with `set_prior` when they matter.
 - `lookup_planet` loads catalogue values and priors but no stand-in light curve; use `simulate_light_curve`.
+  Observations of the same star stay through a look-up (another planet of it, the same planet again); those of
+  another star (an example's, an earlier target's) are taken out and listed under `cleared_data`. A file loaded
+  into a new session belongs to the first planet looked up after it; `load_light_curve` with `planet` says whose a
+  file is in one call. `undo` brings the previous analysis back.
 - Examples open from their stored sessions (`public/examples/results/`).
 - Saved analyses are session files in `<workspace>/saved/`.
 

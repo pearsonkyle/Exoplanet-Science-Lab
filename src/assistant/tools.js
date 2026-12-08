@@ -15,7 +15,7 @@
 
 import { TOOL_SPECS, toolsFor, checkArgs } from './toolspec.js';
 import * as ops from './ops.js';
-import { loadIndex, searchNames } from '../core/catalog.js';
+import { loadIndex, searchNames, resolveName, normalizeName } from '../core/catalog.js';
 import { LD_LAWS } from '../core/limbdark.js';
 import { projectReport } from '../core/report.js';
 import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
@@ -74,6 +74,23 @@ export function createTools(ctx) {
     throw new Error(`give "file" (the name of an attached file) or "text". ${have.length ? 'Files available: ' + have.join(', ') + '.' : 'No file is attached: ask the user to attach one (the paperclip, or drop it on the panel).'}`);
   }
   const dataLines = (d = doc(false)) => ops.describeData(d).map(ops.dataLine);
+  /** Planets the session marks as not transiting (issue #45): their letters, and the key suffixes summarizeResult takes. */
+  const ntLetters = () => { try { return api.state().nonTransiting || []; } catch { return []; } };
+  const ntOpts = () => { const s = api.state(), L = s.nonTransiting || []; return L.length ? { nonTransiting: L.map((x) => (x === s.planets[0] ? '' : x)) } : {}; };
+  const ntNote = () => { const L = ntLetters(); return L.length ? { not_transiting: ops.NOT_TRANSITING(L) } : {}; };
+  // ---- whose observations these are (issue #53) -------------------------------------------------------------------
+  // A look-up of another star must not leave the previous star's observations in the fit. Data that came with a system
+  // (an example, a session file, a saved analysis) or were loaded after this conversation chose the system belong to
+  // that star (owner[kind] is its name) and go when the star changes. A file loaded before any system was chosen is the
+  // user's (null): the next look-up names its star. Data loaded in the page by hand are not known here and stay null.
+  const owner = { lc: null, rv: null, timing: null }; let chosen = false;
+  const hostKey = (name) => { const s = String(name || '').replace(/\([^)]*\)/g, ' ').trim(); let hit = null; if (catalog) { try { hit = resolveName(catalog, s); } catch { hit = null; } } return normalizeName(hit ? hit.host : s.replace(/\s+[b-z]$|\.\d\d$/, '')); };
+  const hasKind = (d, k) => (k === 'lc' ? !!(d.data.light_curve && d.data.light_curve.time.length && !d.data.light_curve.synthetic) : k === 'rv' ? (d.data.radial_velocity || []).length > 0 : (d.data.timing || []).length > 0);
+  /** The data now loaded came with the system now loaded (an example, a session file). */
+  function ownAll() { try { const d = doc(false), none = ops.isPlaceholderSystem(d); for (const k of ['lc', 'rv', 'timing']) owner[k] = !none && hasKind(d, k) ? d.name : null; chosen = !none; } catch { /* no document yet */ } }
+  /** The owner of data loaded just now: the system this conversation chose, or nobody yet. */
+  const ownerNow = () => { try { const d = doc(false); return chosen && !ops.isPlaceholderSystem(d) ? d.name : null; } catch { return null; } };
+  if (where === 'mcp') ownAll();   // a session given at start-up
   /** Would replacing what is loaded lose something of the user's? (a simulated stand-in without a fit is nothing to lose) */
   function somethingToLose() {
     try { const s = api.state(); if (s.hasResult || s.radialVelocity.length || s.timing.points) return true; const L = doc(false).data.light_curve; return !!(L && L.time.length && !L.synthetic); } catch { return true; }
@@ -199,7 +216,7 @@ export function createTools(ctx) {
         const best = ex.map((e) => ({ e, s: sc(e) })).sort((a, b) => b.s - a.s)[0];
         if (best && best.e !== hit && best.s >= sc(hit) + 3) { switched = `the request describes "${best.e.title}", not "${hit.title}": that example was opened`; hit = best.e; }
       }
-      await api.loadExample(hit.id, { fresh: !!fresh });
+      await api.loadExample(hit.id, { fresh: !!fresh }); ownAll();
       const s = api.state(); if (s.hasResult) recordRun('stored example result');
       return { ...(switched ? { note: switched } : {}), opened: hit.title, system: s.name, data: dataLines(), free: s.parameters.filter((p) => p.free).map((p) => p.key), has_result: s.hasResult, next: (hit.kinds || []).length === 1 && hit.kinds[0] === 'ephemeris' ? 'This example is a list of mid-transit times: fit_ephemeris fits a linear and a quadratic ephemeris (period, T0, dP/dt, BIC of each); timing_periodogram searches the O − C residuals for a periodic signal. run_fit is not needed for those.' : s.hasResult ? 'It opened with a stored result (get_results). run_fit samples it again.' : 'Choose free parameters (set_free) and call run_fit.' };
     },
@@ -209,12 +226,29 @@ export function createTools(ctx) {
       const hits = searchNames(catalog, query, limit);
       return { snapshot: catalog.date, matches: hits.map((h) => ({ name: h.label, type: h.type, host: h.host, has_transit: h.transit, has_rv: h.rv })), note: hits.length ? undefined : `nothing matches "${query}" among ${catalog.nplanets} planets` };
     },
-    async lookup_planet({ name, kinds = ['transit'] }) {
-      // observations the user loaded outlive a change of system: only a simulated stand-in is replaced
-      const before = doc(false), L0 = before.data.light_curve, keepLC = !!(L0 && L0.time.length && !L0.synthetic), rv0 = before.data.radial_velocity || [], tim0 = before.data.timing || [];
+    async lookup_planet({ name, kinds = ['transit'], keep }) {
+      // observations of this star outlive the look-up; a simulated stand-in is replaced, and so are another star's (issue #53).
+      // keep (not an argument of the tool: load_light_curve passes it): kinds of data the caller knows are this planet's
+      const before = doc(false), L0 = before.data.light_curve, hadLC = !!(L0 && L0.time.length && !L0.synthetic), rvAll = before.data.radial_velocity || [], timAll = before.data.timing || [];
+      if (fetchJson && !catalog) { try { catalog = await loadIndex(fetchJson); } catch { /* names are then compared as written */ } }
       try { await api.lookup(name, kinds); }
       catch (err) { let held = ''; try { held = api.state().name; } catch { /* no state */ } throw new Error(`${String(err.message || err).replace(/\.$/, '')}. Nothing was loaded: the analyzer still holds ${held || 'what it held before'}, which is not "${name}". Do not fit it or report results as ${name}: tell the user, or choose another planet.`); }
+      const nowName = api.state().name, nowKey = hostKey(nowName), none = ops.isPlaceholderSystem(before);
+      const mine = (k) => none || (keep || []).includes(k) || owner[k] === null || hostKey(owner[k]) === nowKey;
+      const keepLC = hadLC && mine('lc'), rv0 = mine('rv') ? rvAll : [], tim0 = mine('timing') ? timAll : [], cleared = [];
+      if (hadLC && !keepLC) cleared.push(ops.dataLine(ops.describeData(before).find((x) => x.handle === 'light_curve')));
+      if (rvAll.length && !rv0.length) cleared.push(`${rvAll.length} velocity set(s)`);
+      if (timAll.length && !tim0.length) cleared.push(`${timAll.length} mid-transit times`);
       const kept = []; let moved = null;
+      if (cleared.length) {
+        // an api that carries data over a look-up itself (the page): what is another star's goes here
+        const d = doc(false); let changed = false;
+        if (rvAll.length && !rv0.length && (d.data.radial_velocity || []).length) { d.data.radial_velocity = []; d.fit.use = { ...d.fit.use, rv: false }; d.fit.free = d.fit.free.filter((f) => !/^(jit|rvlin|rvquad)(@|$)/.test(f.key)); changed = true; }
+        if (timAll.length && !tim0.length && (d.data.timing || []).length) { d.data.timing = []; d.fit.use = { ...d.fit.use, timing: false }; changed = true; }
+        if (changed) api.importSession(d);
+      }
+      for (const k of ['lc', 'rv', 'timing']) if (k === 'lc' ? keepLC : k === 'rv' ? rv0.length : tim0.length) owner[k] = nowName; else if (!cleared.length || mine(k)) owner[k] = null;
+      chosen = true;
       if (keepLC || rv0.length || tim0.length) {
         const d = doc(false);
         if (keepLC) {
@@ -241,16 +275,18 @@ export function createTools(ctx) {
         rvSetup = want;
       }
       const s = api.state(), val = (k) => sig((s.parameters.find((p) => p.key === k) || {}).value, 10), tp = (s.parameters.find((p) => p.key === 'tmid') || {}).prior;
-      return { loaded: s.name, planets: s.planets, period_d: val('per'), rprs: val('rprs'), mid_transit: sig(val('tmid') + s.lightCurve.timeReference, 12), star: { teff: s.star.teff, rstar: s.star.rstar, mstar: s.star.mstar }, kepler_mode: s.kepler,
+      const nt = s.nonTransiting || [], nt0 = nt.includes(s.planets[0]);
+      return { loaded: s.name, planets: s.planets, period_d: val('per'), ...(nt0 ? {} : { rprs: val('rprs'), mid_transit: sig(val('tmid') + s.lightCurve.timeReference, 12) }), ...(nt.length ? { not_transiting: ops.NOT_TRANSITING(nt) + ` Rp/R*, inclination and T mid of ${nt.length > 1 ? 'these planets' : 'this planet'} are stand-ins and are not free; a fit needs radial velocities.` } : {}), star: { teff: s.star.teff, rstar: s.star.rstar, mstar: s.star.mstar }, kepler_mode: s.kepler,
         kept_data: kept.length ? kept : undefined, data: kept.length ? undefined : dataLines(),
+        ...(cleared.length ? { cleared_data: cleared, cleared_note: `These were observations of ${before.name}, another star, so they were taken out: a fit of ${s.name} to them would mean nothing. If they are in fact of ${s.name}, load them again now; undo brings the analysis of ${before.name} back.` } : {}),
         tmid_note: moved ? `T mid was moved ${moved.orbits} orbits from the catalogue epoch onto the data; its prior is ${priorText(tp)} days from the time reference. A catalogue ephemeris drifts over many orbits: if the fitted tmid sits at an edge of that prior, widen it with set_prior.` : undefined,
         free: s.parameters.filter((p) => p.free).map((p) => p.key), note: (((doc(false).sources || {}).catalogue === 'exoplanet.eu') ? doc(false).notes.replace(/ No observations are loaded\.$/, '') + ' Wide priors.' : 'Values are from the NASA Exoplanet Archive snapshot with wide priors.') + (kept.length ? ' The observations that were loaded are kept.' : ' No observations were fetched: any light curve shown is a simulated stand-in.'),
         ...(rvSetup ? { set_up: `Only velocities are loaded, so the orbit was set up for them: free ${rvSetup.join(', ')} (rprs and inc cannot be measured without a light curve).` } : {}),
-        next: rvSetup ? 'The set-up is ready for the velocities: check the priors with get_state if needed, then run_fit.' : kept.length ? 'Choose free parameters with set_free (usually rprs, inc, tmid), then run_fit.' : 'Load the user\'s data (load_light_curve with an attached file) or simulate_light_curve, then run_fit.' };
+        next: rvSetup ? 'The set-up is ready for the velocities: check the priors with get_state if needed, then run_fit.' : nt.length === s.planets.length && !keepLC ? 'No planet of this system is known to transit: load radial velocities (load_radial_velocities with a file, or find_radial_velocities with load=true), then run_fit. get_derived gives K and the orbit.' : kept.length ? 'Choose free parameters with set_free (usually rprs, inc, tmid), then run_fit.' : 'Load the user\'s data (load_light_curve with an attached file) or simulate_light_curve, then run_fit.' };
     },
     new_session({ name }) {
       if (!ctx.blankSession) throw new Error('new_session is not available here');
-      api.importSession(ctx.blankSession(name)); const s = api.state();
+      api.importSession(ctx.blankSession(name)); ownAll(); const s = api.state();
       return { started: s.name, planets: s.planets, parameters: Object.fromEntries(s.parameters.map((p) => [p.key, sig(p.value, 8)])), note: 'These are placeholders, not a real system.', next: 'set_parameters with the real values (and the star with teff, rstar, mstar), then load data.' };
     },
     set_parameters({ values }) {
@@ -274,7 +310,7 @@ export function createTools(ctx) {
     set_limb_darkening(args) {
       if (has('setLimbDarkening')) {
         const o = api.setLimbDarkening({ ...(args.law ? { law: args.law } : {}), ...(args.coefficients ? { coeffs: args.coefficients } : args.follow_star ? { coeffs: 'star' } : {}), ...(args.follow_star !== undefined ? { mode: args.follow_star ? 'star' : 'coeffs' } : {}), ...(args.band !== undefined ? { band: args.band } : {}) }), names = LD_LAWS[o.law].names;
-        return { law: o.law, mode: o.mode === 'star' ? 'the coefficients follow the star (Teff, [Fe/H]) in the band' : 'the coefficients are parameters', band: o.band || undefined, coefficients: Object.fromEntries(names.map((n, i) => [`ld${i} (${n})`, sig((o.coeffs || [])[i], 6)])) };
+        return { law: o.law, mode: o.mode === 'star' ? 'the coefficients follow the star (Teff, [Fe/H]) in the band' : 'the coefficients are parameters', band: o.band || undefined, coefficients: Object.fromEntries(names.map((n, i) => [`ld${i} (${n})`, sig((o.coeffs || [])[i], 6)])), ...(o.note ? { note: o.note } : {}) };
       }
       if (!args.law) throw new Error('give "law"'); if (args.follow_star || args.band !== undefined) throw new Error('limb darkening that follows the star is only available in the web app: give the coefficients');
       const o = roundTrip((d) => ops.setLimbDarkening(d, args));
@@ -330,7 +366,7 @@ export function createTools(ctx) {
       if (load) {
         if (good.length < 2) throw new Error(`only ${good.length} transit${good.length === 1 ? '' : 's'} gave a usable time (${m.rows.length} measured): a timing list needs at least 2. ${bad.length ? 'Bad: ' + bad.slice(0, 4).map((r) => `epoch ${r.epoch} (${r.bad.join(', ')})`).join('; ') + '.' : ''}`);
         if (api.state().showing !== m.planet) api.showPlanet(m.planet);
-        api.setTimings(m.text);
+        api.setTimings(m.text); owner.timing = owner.lc;
         out.loaded = `${good.length} good times are now the timing list of planet ${m.planet}${bad.length ? ` (${bad.length} bad left out)` : ''}`;
         out.next = 'fit_ephemeris gives T0, the period and the O − C scatter; timing_periodogram searches the O − C for a periodic variation; with eight times or more and the planet\'s mass, companion_search tests an unseen companion.';
       } else out.next = 'Call again with load=true to make the good times the timing list, then fit_ephemeris and timing_periodogram.';
@@ -356,14 +392,14 @@ export function createTools(ctx) {
       if (pv.points < 5) throw new Error(`only ${pv.points} usable rows were found in ${name}`);
       const before = api.state(), tm0 = (before.parameters.find((p) => p.key === 'tmid') || {}).value + before.lightCurve.timeReference;
       let epochs = 1;
-      if (args.add_epoch) epochs = api.addLightCurveEpoch(text, name).epochs; else api.loadLightCurve(text, name);
+      if (args.add_epoch) epochs = api.addLightCurveEpoch(text, name).epochs; else { api.loadLightCurve(text, name); const nm = api.state().name; owner.lc = nm !== before.name ? nm : ownerNow(); }   // a file that names its planet renames the system
       if (args.exposure_min !== undefined) roundTrip((d) => ops.editData(d, { exposure_min: args.exposure_min }));
       const s = api.state(), d = ops.describeData(doc(false)).find((x) => x.handle === 'light_curve');
       if (!d || (!args.add_epoch && d.points !== pv.points)) throw new Error(`the analyzer did not take the file (it still holds ${d ? d.points : 0} points)`);
       const tm1 = (s.parameters.find((p) => p.key === 'tmid') || {}).value + s.lightCurve.timeReference;
       if (args.planet) {
         // the user said which planet this is: take its parameters from the catalogue (the file stays loaded)
-        let look; try { look = await H.lookup_planet({ name: args.planet }); } catch (err) { look = null; var lookErr = err.message; }
+        let look; try { look = await H.lookup_planet({ name: args.planet, keep: ['lc'] }); } catch (err) { look = null; var lookErr = err.message; }
         const s2 = api.state();
         return { loaded: ops.dataLine(d), time_system: pv.time_system, flux_units: pv.flux_units, time_reference: s2.lightCurve.timeReference, reader_notes: pv.notes,
           system: look ? { name: look.loaded, period_d: look.period_d, rprs: look.rprs, mid_transit: look.mid_transit, from: 'the catalogue snapshot' } : undefined, tmid_note: look ? look.tmid_note : undefined,
@@ -373,11 +409,12 @@ export function createTools(ctx) {
       return { loaded: ops.dataLine(d), time_system: pv.time_system, flux_units: pv.flux_units, time_reference: s.lightCurve.timeReference, epochs: args.add_epoch ? epochs : undefined, reader_notes: pv.notes,
         mid_transit: Math.abs(tm1 - tm0) > 1e-6 ? `T mid moved by whole periods onto the data: now ${sig(tm1, 12)}` : undefined, free: s.parameters.filter((p) => p.free).map((p) => p.key),
         system_now: `${s.name} (P = ${sig((s.parameters.find((p) => p.key === 'per') || {}).value, 6)} d). The fit will use THIS system's parameters and priors.`,
-        next: `If the file is of a planet other than ${s.name}, call lookup_planet with its name now (the file stays loaded), or load it again with the "planet" argument. Then set_free (typically rprs, inc, tmid, and a2 when there is an airmass column) and run_fit.` };
+        next: `If the file is of a planet other than ${s.name}, load it again with the "planet" argument${owner.lc === null ? ', or call lookup_planet with its name now (the file stays loaded)' : ''}. Then set_free (typically rprs, inc, tmid, and a2 when there is an airmass column) and run_fit.` };
     },
     async load_radial_velocities(args) {
       const { text, name } = await sourceText(args, 'RV'), pv = ops.previewRV(text, name);
-      const sets = api.addRadialVelocities(text, name); let s = api.state(), standIn = false;
+      const hadRV = api.state().radialVelocity.length > 0, sets = api.addRadialVelocities(text, name); let s = api.state(), standIn = false;
+      if (!hadRV) owner.rv = ownerNow();
       // a simulated stand-in light curve (lookup_planet shows one) must not join a fit of real velocities
       if (s.lightCurve.synthetic && s.lightCurve.inFit && has('setUse')) { api.setUse({ lc: false }); s = api.state(); standIn = true; }
       // a transit set-up left free by lookup_planet (rprs, inc) cannot be measured by velocities alone: fix it now
@@ -399,8 +436,11 @@ export function createTools(ctx) {
     },
     async set_timings(args) {
       const { text } = await sourceText(args, 'timings'), pv = ops.previewTimings(text);
-      api.setTimings(pv.text);
-      return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing, next: 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
+      api.setTimings(pv.text); owner.timing = ownerNow();
+      const none = ops.isPlaceholderSystem(doc(false));
+      return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing,
+        ...(none ? { no_planet_loaded: 'The times are stored, but no planet is loaded: the system is a placeholder with P = 3 d, which is not this planet\'s period.' } : {}),
+        next: none ? 'Call lookup_planet with the planet\'s name now (the times are kept), then fit_ephemeris. For a planet not in the catalogue, give fit_ephemeris its approximate "period" in days.' : 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
     },
     simulate_light_curve(args) {
       const night = args.mid_transit !== undefined ? nightOf(args.mid_transit) : null, at = () => { const t = tmidNow(); return night ? { mid_transit: sig(t.abs, 12), time_reference: t.tr || undefined, tmid_note: night.note } : {}; };
@@ -413,8 +453,7 @@ export function createTools(ctx) {
       for (const k of ['exposure_min', 'remove_velocities', 'clear_timings']) if (args[k] !== undefined) rest[k] = args[k];
       if (Object.keys(lc).length) {
         if (has('editData')) { const o = api.editData(lc); done.push(...(o.steps || [`light curve edited: ${o.points} points left, ${o.removed} removed`])); }
-        else if (lc.trim || lc.clip_sigma || lc.bin_min) throw new Error('trimming, clipping and binning are only available in the web app');
-        else rest.remove_epoch = lc.remove_epoch;
+        else Object.assign(rest, lc);   // no page: the same edits on the session document (ops.editData)
       }
       if (Object.keys(rest).length) done.push(...roundTrip((d) => ops.editData(d, rest)).done);
       if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities or clear_timings');
@@ -480,19 +519,20 @@ export function createTools(ctx) {
       if (s.running) throw new Error('a fit is already running: wait for it or stop_fit');
       const { result, rec } = await fit(label, onProgress, signal);
       const flat = /flat/i.test(result.stop_reason || ''), twin = rec && runs.find((x) => x.id !== rec.id && x.model === rec.model && x.dataKey === rec.dataKey);
-      if (twin && !flat) return { run: '#' + rec.id + (label ? ' ' + label : ''), same_model_as: `#${twin.id}${twin.label ? ' ' + twin.label : ''}`, ...ops.summarizeResult(result),
+      if (twin && !flat) return { run: '#' + rec.id + (label ? ' ' + label : ''), same_model_as: `#${twin.id}${twin.label ? ' ' + twin.label : ''}`, ...ops.summarizeResult(result, ntOpts()), ...ntNote(),
         next: `Nothing was changed since run #${twin.id}: this is the same model (same free parameters, priors and fixed values), so the two runs differ only by sampling noise and comparing them means nothing. To fit a different model, change what is free or fixed first (set_free, set_parameters). To compare a circular with an eccentric orbit, or other standard pairs, call run_experiment: it sets up each model for you.` };
       const dl = dataLines().filter((l, i) => { const st = api.state(); return l.startsWith('light curve') ? st.lightCurve.inFit : l.startsWith('velocities') ? st.rvInFit : st.timing.inFit; });
-      return { run: rec ? '#' + rec.id + (label ? ' ' + label : '') : undefined, fitted: `the system ${s.name} against ${dl.join(' + ') || 'the data in the fit'}`, ...ops.summarizeResult(result),
+      return { run: rec ? '#' + rec.id + (label ? ' ' + label : '') : undefined, fitted: `the system ${s.name} against ${dl.join(' + ') || 'the data in the fit'}`, ...ops.summarizeResult(result, ntOpts()), ...ntNote(),
         next: flat ? `This is not a measurement: the model did not change anywhere inside the priors, so the numbers above are just the priors. The usual causes: the loaded system (${s.name}) is not the planet in the data (call lookup_planet with the right name), or the tmid prior does not contain the transit (widen it with set_prior). Fix that and run again; do not report these values as results.` : 'Report these numbers as they are. compare_runs reads the evidence against other runs on the same data; export_file writes a report.' };
     },
     fit_progress() { return slim(api.progress(), 1200); },
     stop_fit() { const was = api.state().running; api.stop(); return { stopped: was, note: was ? 'The fit was told to stop; the partial posterior is not converged.' : 'No fit was running.' }; },
 
     // ---- results --------------------------------------------------------------------------------------------
-    get_results({ derived, keys }) { return ops.summarizeResult(api.results(), { derived, keys }); },
+    get_results({ derived, keys }) { return { ...ops.summarizeResult(api.results(), { derived, keys, ...ntOpts() }), ...(api.results() ? ntNote() : {}) }; },
     explain_results() { return ops.explainResult(doc(true)); },
     residual_periodogram(args) { return ops.residualPeriodogramOf(doc(false), args || {}); },
+    noise_report() { return ops.noiseReport(doc(false)); },
     ...knowledgeHandlers(readSource),
     get_derived({ planet }) {
       const want = planet ? sfxOf(planet) : null, mine = (k) => !want || (k.split('@')[1] || '') === want.sfx;
@@ -502,7 +542,7 @@ export function createTools(ctx) {
         if (rows.length) return { source: 'the analyzer\'s system table' + (rows.some((x) => x.plus !== null && x.plus !== undefined) ? ' (median and 68% interval)' : ' at the current values (no fit yet, so no intervals)'), rows: rows.slice(0, 70).map((x) => ({ section: x.section || '', quantity: x.label, value: ops.pmText({ median: x.value, plus: x.plus ?? 0, minus: x.minus ?? 0 }) + (x.unit ? ' ' + x.unit : ''), kind: x.kind })) };
       }
       const r = api.results();
-      if (r) { const all = ops.summarizeResult(r, { derived: true }).derived; return { source: 'the current fit (median and 68% interval)', derived: Object.fromEntries(Object.entries(all).filter(([k]) => mine(k.split(' ')[0]))) }; }
+      if (r) { const all = ops.summarizeResult(r, { derived: true, ...ntOpts() }).derived; return { source: 'the current fit (median and 68% interval)', derived: Object.fromEntries(Object.entries(all).filter(([k]) => mine(k.split(' ')[0]))), ...ntNote() }; }
       const m = ops.modelOf(doc(false)); return { source: 'the model at the current parameter values (no fit yet, so no intervals)', planets: want ? { [want.letter]: m.planets[want.letter] } : m.planets };
     },
     list_runs() {
@@ -513,7 +553,7 @@ export function createTools(ctx) {
     },
     async restore_run({ run }) {
       const id = Number(String(run).replace(/^#/, '').split(' ')[0]);
-      await api.restoreRun(id); const s = api.state();
+      await api.restoreRun(id); ownAll(); const s = api.state();
       return { restored: '#' + id, system: s.name, free: s.parameters.filter((p) => p.free).map((p) => p.key), has_result: s.hasResult, ...(s.hasResult ? { result: ops.resultLine(api.results()) } : {}) };
     },
     compare_runs() { return comparison(); },
@@ -551,7 +591,7 @@ export function createTools(ctx) {
           for (const k of v.free || []) api.setFree(k, true);
           if (!api.state().parameters.some((p) => p.free)) throw new Error('nothing is free in this variant');
           const { result, rec } = await fit(v.name, onProgress ? (p) => onProgress({ ...p, variant: v.name }) : undefined, signal);
-          const sum = ops.summarizeResult(result);
+          const sum = ops.summarizeResult(result, ntOpts());
           entry.run = rec ? rec.id : null; entry.lnZ = sum.evidence; entry.converged = sum.converged;
           entry.lines.push(`free: ${api.state().parameters.filter((p) => p.free).map((p) => p.key).join(', ')}`, ...Object.entries(v.fixed || {}).map(([k, x]) => `${k} fixed at ${sig(x, 8)}`), ...Object.entries(sum.parameters).map(([k, q]) => `${k} = ${q}`), ...Object.entries(sum.derived).map(([k, t]) => `${k} = ${t} (derived)`), `chi2 = ${sum.chi2} for ${sum.n_data} points`, ...sum.warnings.map((w) => `warning: ${w}`));
         } catch (err) { entry.error = err.message; }
@@ -568,7 +608,8 @@ export function createTools(ctx) {
     },
 
     // ---- timing ---------------------------------------------------------------------------------------------
-    fit_ephemeris({ planet, upcoming }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3 }); },
+    fit_ephemeris({ planet, upcoming, period }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3, period }); },
+    // no bootstrap unless asked for: the analytic false-alarm probability answers in about a second (issue #54)
     timing_periodogram({ planet, bootstrap }) { return ops.periodogramOf(doc(false), { planet, bootstrap: bootstrap || 0 }); },
     async compute_model({ file }) {
       const m = ops.modelOf(doc(false), { wantCurve: !!file }), text = m.csv; delete m.csv;
@@ -617,14 +658,14 @@ export function createTools(ctx) {
     async import_session({ file }) {
       const text = await files.readText(file); let d;
       try { d = JSON.parse(text); } catch { throw new Error(`${file} is not JSON, so it is not a session file. For a data file use load_light_curve, load_radial_velocities or set_timings.`); }
-      api.importSession(d); const s = api.state(); if (s.hasResult) recordRun('from ' + file);
+      api.importSession(d); ownAll(); const s = api.state(); if (s.hasResult) recordRun('from ' + file);
       return { opened: d.title || d.name, system: s.name, planets: s.planets, data: dataLines(), free: s.parameters.filter((p) => p.free).map((p) => p.key), has_result: s.hasResult };
     },
 
     // ---- local saves ----------------------------------------------------------------------------------------
     async save_analysis({ name }) { const m = await api.save(name); return { saved: m.name || name, id: m.id, summary: m.summary }; },
     async list_saved() { const all = await api.listSaved(); return { saved: all.slice(0, 40).map((m) => ({ id: m.id, name: m.name, system: m.system, updated: m.updated, summary: m.summary })), count: all.length }; },
-    async open_saved({ id }) { const all = await api.listSaved(), hit = all.find((m) => String(m.id) === String(id)) || all.find((m) => m.name === id); if (!hit) throw new Error(`no saved analysis "${id}". Saved: ${all.map((m) => `${m.id} (${m.name})`).join('; ') || 'none'}.`); await api.openSaved(hit.id); const s = api.state(); return { opened: hit.name, system: s.name, data: dataLines(), has_result: s.hasResult }; },
+    async open_saved({ id }) { const all = await api.listSaved(), hit = all.find((m) => String(m.id) === String(id)) || all.find((m) => m.name === id); if (!hit) throw new Error(`no saved analysis "${id}". Saved: ${all.map((m) => `${m.id} (${m.name})`).join('; ') || 'none'}.`); await api.openSaved(hit.id); ownAll(); const s = api.state(); return { opened: hit.name, system: s.name, data: dataLines(), has_result: s.hasResult }; },
     async delete_saved({ id }) { const all = await api.listSaved(), hit = all.find((m) => String(m.id) === String(id)) || all.find((m) => m.name === id); if (!hit) throw new Error(`no saved analysis "${id}"`); await api.deleteSaved(hit.id); return { deleted: hit.name, id: hit.id }; },
     undo({ redo }) { const r = redo ? api.redo() : api.undo(); const s = api.state(); return { done: r === false ? false : true, note: r === false ? `nothing to ${redo ? 'redo' : 'undo'}` : undefined, system: s.name, has_result: s.hasResult }; },
 
@@ -671,6 +712,7 @@ export function createTools(ctx) {
     const L = [], d = (() => { try { return ops.describeData(doc(false)); } catch { return []; } })();
     L.push(`System loaded in the app (not necessarily the one the user is asking about): ${s.name} · planet${s.planets.length > 1 ? 's' : ''} ${s.planets.join(', ')}${s.planets.length > 1 ? ` (showing ${s.showing})` : ''} · Kepler mode ${s.kepler ? 'ON (a/R* derived)' : 'off (a/R* = ars, fixed)'} · limb darkening ${s.limbDarkening.law}`);
     L.push(`Star: Teff ${s.star.teff} K, R* ${s.star.rstar ?? '?'} Rsun, M* ${s.star.mstar ?? '?'} Msun`);
+    if ((s.nonTransiting || []).length) L.push(`Not known to transit: planet${s.nonTransiting.length > 1 ? 's' : ''} ${s.nonTransiting.join(', ')} (rprs, inc and tmid are stand-ins; fit velocities)`);
     L.push('Data loaded (in the page; refer to it, do not ask for it):');
     const inFit = (h) => (h === 'light_curve' ? s.lightCurve.inFit : h.startsWith('velocities') ? s.rvInFit : s.timing.inFit);
     if (d.length) for (const x of d) L.push(`  - ${ops.dataLine(x)} [${inFit(x.handle) ? 'in the fit' : 'NOT in the fit'}]`); else L.push('  - none');

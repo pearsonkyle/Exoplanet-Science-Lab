@@ -94,6 +94,11 @@ check('the model curve is computed and written', !model.isError && model.data.pl
 // a new session, the catalogue, timing
 const fresh = await call('new_session', { name: 'My target' });
 check('a blank session can be started', !fresh.isError && fresh.data.started === 'My target');
+{ // issue #40: times set with no planet loaded are not fitted against the placeholder's 3-day period
+  const st0 = await call('set_timings', { file: 'times.csv' }), e0 = await call('fit_ephemeris', { upcoming: 5 }), e1 = await call('fit_ephemeris', { period: 1.0914 });
+  check('set_timings with no planet loaded says so; fit_ephemeris refuses and names lookup_planet and "period"; with a period it fits',
+    !st0.isError && /no planet is loaded/.test(st0.data.no_planet_loaded) && e0.isError && /lookup_planet/.test(e0.text) && /"period"/.test(e0.text) && !e1.isError && /^1\.09141/.test(e1.data.linear.period_d), e0.text.slice(0, 110));
+}
 const look = await call('lookup_planet', { name: 'WASP-12 b' });
 check('a planet is found in the catalogue snapshot', !look.isError && look.data.loaded === 'WASP-12' && Math.abs(look.data.period_d - 1.0914) < 1e-3, look.text.slice(0, 120));
 await call('set_timings', { file: 'times.csv' });
@@ -209,6 +214,17 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
     !rm.isError && /lambda ~ uniform\(-180 \.\. 180\)/.test(rmFree) && /vsini ~/.test(rmFree) && !on.isError && /Rossiter/.test((on.data.turned_on || []).join()) && !v.isError && val('vsini') === 1.7 && !se.isError && keys.includes('secosw') && keys.includes('sesinw') && !keys.includes('ecc') && !keys.includes('omega')
     && Math.abs(val('secosw') ** 2 + val('sesinw') ** 2 - 0.93) < 0.01 && !lcx.isError && /jitlc ~/.test(lcx.data.free.join(' ')) && /dil ~/.test(lcx.data.free.join(' ')) && noRV.isError && /needs radial velocities/.test(noRV.text) && bad.isError && /not parameters/.test(bad.text),
     rm.isError ? rm.text : `${(on.data.turned_on || []).join(' ').slice(0, 60)}…; secosw ${val('secosw')}, sesinw ${val('sesinw')}; ${noRV.text.slice(0, 60)}`);
+}
+{ // issue #47: limb darkening from the star (the bundled table), and a call without "law"
+  await call('lookup_planet', { name: 'HD 80606 b' });
+  const ld = await call('set_limb_darkening', { follow_star: true, band: 'TESS' }), c = Object.values((ld.data || {}).coefficients || {}), co = await call('set_limb_darkening', { coefficients: [0.4, 0.2] });
+  check('set_limb_darkening: follow_star with a band takes the coefficients from the bundled table at the star\'s values; a call without "law" keeps the law',
+    !ld.isError && /follow the star/.test(ld.data.mode) && ld.data.band === 'TESS (approx.)' && c.length === 2 && c[0] > 0.2 && c[0] < 0.6 && /PHOENIX table/.test(ld.data.note) && !co.isError && co.data.law === 'quadratic', ld.isError ? ld.text : `${JSON.stringify(ld.data.coefficients)}; ${ld.data.note.slice(0, 80)}`);
+}
+{ // issue #46: trimming, clipping and binning work on the server
+  await call('load_example', { id: 'single', fresh: true });
+  const ed = await call('edit_data', { clip_sigma: 6, bin_min: 10 }), steps = ((ed.data || {}).done || []).join(' | ');
+  check('edit_data: clip_sigma and bin_min are applied to the session\'s light curve (clip first, then bin), no longer refused as page-only', !ed.isError && /clipped at 6σ/.test(steps) && /binned to 10 min .*: \d+ points became \d+/.test(steps) && steps.indexOf('clipped') < steps.indexOf('binned'), ed.isError ? ed.text : steps.slice(0, 200));
 }
 { // published mid-transit times: WASP-12 b's decay from the site's copy
   await call('lookup_planet', { name: 'WASP-12 b' });

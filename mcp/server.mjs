@@ -23,6 +23,7 @@ import { ListToolsRequestSchema, CallToolRequestSchema } from '@modelcontextprot
 import { createTools } from '../src/assistant/tools.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
 import { describeText } from '../src/assistant/ops.js';
+import { LD_TABLE } from '../src/data/ld_table.js';
 import { runAtmosphere, tablesNeeded, tablesFrom, worlds, retrieveAtmosphere, retrievalNeeds } from '../src/core/atmoapi.js';
 import { loadMixKernel } from '../src/core/opacity.js';
 import { parseStellar } from '../src/core/stellarspec.js';
@@ -505,7 +506,7 @@ export function createEslServer({ workspace, session } = {}) {
   const files = workspaceFiles(workspace);
   const fetchText = async (p) => { const f = resolve(PUBLIC, p); if (!f.startsWith(PUBLIC + sep)) throw new Error('bad path'); return readFileSync(f, 'utf8'); };
   const fetchJson = async (name) => JSON.parse(await fetchText('catalog/' + name));
-  const api = createDocApi({ fetchText, fetchJson, store: workspaceStore(files), session });
+  const api = createDocApi({ fetchText, fetchJson, store: workspaceStore(files), session, ldTable: LD_TABLE });
   // read_source: the files of this checkout (the browser reads the published copy on GitHub)
   const readSource = async (f) => { const p = resolve(REPO, f); if (!p.startsWith(REPO + sep)) throw new Error('bad path'); return readFileSync(p, 'utf8'); };
   const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });

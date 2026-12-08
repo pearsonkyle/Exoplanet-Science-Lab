@@ -13,6 +13,9 @@ import { deriveSystem } from '../core/derive.js';
 import { dataSummary, formatValue, describeKey, pythonScriptFor, markdownReportFor, latexTablesFor } from '../core/exportScript.js';
 import { measureTimes } from '../core/tesstimes.js';
 import { durationT14 } from '../core/lcprep.js';
+import { rmsVsBin } from '../core/psd.js';
+import { noiseModel } from '../core/transitsearch.js';
+import { keepPoints, clipData, binData } from '../ui/dataedit.js';   // pure functions on the core data object, no DOM: the page's own edits
 import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
@@ -71,15 +74,24 @@ const MEANING = { rprs: 'Rp/R*, planet-to-star radius ratio', ars: 'a/R*, orbit 
   rhoStar: 'mean stellar density', rhoPlanet: 'planet density', teq: 'equilibrium temperature', emid: 'mid-eclipse time', insol: 'insolation' };
 const named = (key, ldNames) => { const [b, sfx] = key.split('@'), ld = /^ld([0-3])$/.exec(b); const m = ld ? `limb-darkening coefficient ${(ldNames && ldNames[ld[1]]) || Number(ld[1]) + 1}` : MEANING[b]; return m ? `${key} (${m}${sfx && !/^rv\d|^\d/.test(sfx) ? ', planet ' + sfx : ''})` : key; };
 const HEADLINE_DERIVED = ['b', 't14', 'rpJup', 'depth', 'K', 'mplanet', 'ars', 'teq', 'rhoStar'];
+// ---- planets that are not known to transit (issue #45) -------------------------------------------------------------
+// A session marks them `transiting: false` (docApi's catalogue look-up). Their Rp/R*, inclination and mid-transit time
+// are stand-ins, so what follows from those is not reported: depth, durations, impact parameter, radius, densities.
+const TRANSIT_ONLY = /^(rprs|depth|rpJup|rpEarth|t14|t23|e14|emid|b|bOcc|inc|rhoPlanet|gp|loggp|gpRV|hillRp|rocheAU|rocheRatio|esm|tsm|lttEclipse)$/;
+/** Key suffixes ('' for the first planet) of the planets a session marks as not transiting. */
+export const nonTransitingOf = (doc) => planetSuffixes(doc).filter((_, i) => doc.planets[i].transiting === false);
+export const NOT_TRANSITING = (letters) => `Planet${letters.length > 1 ? 's' : ''} ${letters.join(', ')} ${letters.length > 1 ? 'are' : 'is'} not known to transit: no depth, duration, impact parameter or radius ${letters.length > 1 ? 'are' : 'is'} given, and a mass is M sin i (the inclination is not known).`;
 /**
  * A fit result (the "result" block of a session) as a model should read it. opts.derived: every derived quantity
- * instead of the headline ones; opts.keys: only those parameter / derived keys.
+ * instead of the headline ones; opts.keys: only those parameter / derived keys; opts.nonTransiting: key suffixes of planets
+ * not known to transit, whose transit quantities are left out.
  */
 export function summarizeResult(result, opts = {}) {
   if (!result) return { has_result: false, message: 'There is no fit result. Free at least one parameter (set_free) and call run_fit.' };
   const want = opts.keys && opts.keys.length ? new Set(opts.keys) : null, pick = (k) => !want || want.has(k) || want.has(k.split('@')[0]);
   const parameters = {}; for (const p of result.parameters || []) if (pick(p.key)) parameters[named(p.key, opts.ldNames)] = pmText(p) + (p.unit ? ' ' + p.unit : '') + (opts.best ? ` (best fit ${sig(p.best, 10)})` : '');
-  const derived = {}; for (const [k, q] of Object.entries(result.derived || {})) { if (!q || !Number.isFinite(q.median)) continue; if (want ? !pick(k) : !(opts.derived || HEADLINE_DERIVED.includes(k.split('@')[0]))) continue; derived[named(k)] = pmText(q) + (DERIVED_UNIT[k.split('@')[0]] ? ' ' + DERIVED_UNIT[k.split('@')[0]] : ''); }
+  const nt = new Set(opts.nonTransiting || []), free = new Set((result.parameters || []).map((p) => p.key));
+  const derived = {}; for (const [k, q] of Object.entries(result.derived || {})) { if (!q || !Number.isFinite(q.median)) continue; if (nt.has(k.split('@')[1] || '') && TRANSIT_ONLY.test(k.split('@')[0]) && !free.has(k)) continue; if (want ? !pick(k) : !(opts.derived || HEADLINE_DERIVED.includes(k.split('@')[0]))) continue; derived[named(k)] = pmText(q) + (DERIVED_UNIT[k.split('@')[0]] ? ' ' + DERIVED_UNIT[k.split('@')[0]] : ''); }
   const red = result.chi2 / Math.max(1, result.n_data);
   return {
     has_result: true, converged: !!result.converged, stop_reason: result.stop_reason,
@@ -98,11 +110,13 @@ export function summarizeResult(result, opts = {}) {
 export function explainResult(doc) {
   const R = doc.result; if (!R) return { has_result: false, message: 'There is no fit result to explain. Free at least one parameter (set_free) and call run_fit.' };
   const out = [], P = Object.fromEntries((R.parameters || []).map((p) => [p.key, p])), D = R.derived || {}, tRef = doc.time_reference || 0, many = doc.planets.length > 1;
-  const q = (k) => (P[k] ? { ...P[k], fitted: true } : D[k] && Number.isFinite(D[k].median) ? D[k] : null), t = (x) => (x ? pmText(x) : null);
+  const q0 = (k) => (P[k] ? { ...P[k], fitted: true } : D[k] && Number.isFinite(D[k].median) ? D[k] : null), t = (x) => (x ? pmText(x) : null);
   const scaled = (x, f, n = 3) => (x ? `${sig(x.median * f, n)}${x.plus > 0 ? ` (+${sig(x.plus * f, 2)} -${sig(x.minus * f, 2)})` : ''}` : null);
   out.push(`This is a fit of ${doc.name} to ${describeData(doc).filter((d) => d.handle === 'light_curve' ? (doc.fit.use || {}).lc !== false : d.handle.startsWith('velocities') ? (doc.fit.use || {}).rv : (doc.fit.use || {}).timing).map(dataLine).join(' and ') || 'the loaded data'}, with ${(R.parameters || []).length} free parameter(s): ${(R.parameters || []).map((p) => p.key).join(', ')}. Each value is the median of the posterior with its 68% interval (+ and -).`);
   doc.planets.forEach((pl, i) => {
     const k = (f) => (i ? `${f}@${pl.letter}` : f), who = many ? `Planet ${pl.letter}: ` : '';
+    if (pl.transiting === false) out.push(NOT_TRANSITING([pl.letter]));
+    const q = (key) => (pl.transiting === false && TRANSIT_ONLY.test(key.split('@')[0]) && !P[key] ? null : q0(key));
     const rprs = q(k('rprs')), depth = q(k('depth')), rj = q(k('rpJup')), re = q(k('rpEarth')), inc = q(k('inc')), b = q(k('b')), t14 = q(k('t14')), tm = q(k('tmid')), e = q(k('ecc')), w = q(k('omega')), K = q(k('K')), m = q(k('mplanet')), per = q(k('per')), teq = q(k('teq')), ars = q(k('ars'));
     if (rprs) out.push(`${who}Rp/R* = ${t(rprs)}${rprs.fitted ? '' : ' (not fitted here)'}: the planet's radius as a fraction of the star's.` + (depth ? ` The transit therefore dims the star by about ${scaled(depth, 100)} percent.` : ''));
     if (rj) out.push(`${who}Planet radius = ${t(rj)} Jupiter radii${re ? `, which is ${t(re)} Earth radii` : ''}. It scales with the stellar radius used (${sig((doc.star || {}).rstar, 4)} solar radii), whose own uncertainty is ${P.rstar ? 'included because R* was fitted' : 'not included'}.`);
@@ -200,24 +214,36 @@ export function compareRuns(runs, key) {
 }
 
 // ---- timing ----------------------------------------------------------------------------------------------------
-function timingOf(doc, letter) {
+/**
+ * True while the session still holds the placeholder system of a new session (docApi.blankSession: P = 3 d, Rp/R* = 0.1,
+ * a/R* = 8.8, i = 88°, T mid = 0, nothing from a catalogue): no planet has been loaded or described yet.
+ */
+export function isPlaceholderSystem(doc) {
+  const p = ((doc.planets || [])[0] || {}).parameters || {};
+  return !doc.sources && (doc.planets || []).length === 1 && p.per === 3 && p.rprs === 0.1 && p.ars === 8.8 && p.inc === 88 && !p.tmid;
+}
+export const NO_PLANET = 'no planet is loaded: the system is the placeholder of a new session (P = 3 d), so orbits between the times cannot be counted';
+function timingOf(doc, letter, period) {
   const i = letterIndex(doc, letter), pl = doc.planets[i], first = doc.planets[0].letter;
+  if (period !== undefined && !(period > 0)) throw new Error('period must be a number of days greater than zero');
+  // epochs counted with the placeholder's 3 days would give a complete-looking, wrong ephemeris (issue #40)
+  if (!(period > 0) && isPlaceholderSystem(doc)) throw new Error(`${NO_PLANET}. Call lookup_planet with the planet's name first (the timing list is kept), or pass the approximate period in days ("period"; set_parameters {"values": {"per": <days>}} also works).`);
   const rows = ((doc.data || {}).timing || []).filter((r) => (r.kind || 'transit') === 'transit' && (r.planet || first) === pl.letter).sort((a, b) => a.time - b.time);
-  const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = pl.parameters.per;
+  const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = period > 0 ? period : pl.parameters.per;
   if (t.length < 2) throw new Error(`planet ${pl.letter} has ${t.length} mid-transit time(s): at least 2 are needed. Load them with set_timings.`);
   const { epochs, maxFrac } = assignEpochs(t, per, t[0]);
-  return { letter: pl.letter, t, e, per, epochs, maxFrac };
+  return { letter: pl.letter, t, e, per, epochs, maxFrac, given: period > 0 };
 }
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
 const pm2 = (v, e) => { const d = dgFor(e); return `${v.toFixed(d)} ± ${e.toFixed(d)}`; };
 const jdToUTC = (jd) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 /** Linear and quadratic ephemeris of a planet's mid-transit times, as the Timing tab reports them. */
-export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}) {
-  const T = timingOf(doc, planet), lin = fitEphemeris(T.epochs, T.t, T.e, 1);
+export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now(), period } = {}) {
+  const T = timingOf(doc, planet, period), lin = fitEphemeris(T.epochs, T.t, T.e, 1);
   let quad = null; if (T.t.length >= 4) { try { quad = fitEphemeris(T.epochs, T.t, T.e, 2); } catch { /* not enough distinct epochs */ } }
   const row = (m) => ({ t0: pm2(m.t0, m.err.t0), period_d: pm2(m.per, m.err.per), chi2: sig(m.chi2, 4), dof: m.dof, bic: sig(m.bic, 5) });
   const out = { planet: T.letter, times: T.t.length, span_days: sig(T.t[T.t.length - 1] - T.t[0], 6), epochs_spanned: T.epochs[T.epochs.length - 1] - T.epochs[0],
-    epoch_note: `Epochs are counted from the first time using the system period, P = ${T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong: improve the period or give the epochs explicitly.` : ''),
+    epoch_note: `Epochs are counted from the first time using ${T.given ? 'the period given' : 'the system period'}, P = ${T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong and the fit below with it: load the planet (lookup_planet) or pass a better "period", then fit again.` : ''),
     linear: row(lin), residual_rms_min: sig(Math.sqrt(T.t.reduce((s, _, i) => s + lin.residual(i) ** 2, 0) / T.t.length) * 1440, 3) };
   if (lin.chi2 / Math.max(1, lin.dof) > 2) out.caution = `chi2/dof = ${(lin.chi2 / Math.max(1, lin.dof)).toFixed(1)} for the linear ephemeris: the timing errors are too small or the times vary; the quoted uncertainties are then too small.`;
   if (quad) {
@@ -227,7 +253,8 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}
       period_change: quad.dPdt < 0 ? 'negative: the period is getting SHORTER (the orbit shrinks, as in tidal decay)' : 'positive: the period is getting LONGER' };
     out.reading = `ΔBIC (linear − quadratic) = ${d.toFixed(1)}: ${d > 10 ? 'the changing period is strongly preferred' : d > 2 ? 'some preference for a changing period' : d > -2 ? 'the two models are not distinguished' : 'the constant period is preferred'}. The period change is ${z.toFixed(1)}σ from zero.`;
   } else out.reading = 'A quadratic ephemeris needs at least 4 times at distinct epochs; only the linear one was fitted.';
-  if (upcoming > 0 && T.t[0] > 2e6) {
+  if (upcoming > 0 && T.t[0] > 2e6 && T.maxFrac > 0.2) out.next_note = 'No transits are predicted: the orbit count is not reliable (see epoch_note).';
+  else if (upcoming > 0 && T.t[0] > 2e6) {
     const jdNow = now / 86400000 + 2440587.5, E0 = Math.max(T.epochs[T.epochs.length - 1] + 1, Math.ceil((jdNow - lin.t0) / lin.per));
     out.next_transits = Array.from({ length: upcoming }, (_, i) => { const p = lin.predict(E0 + i); return { epoch: E0 + i, time: Number(p.t.toFixed(dgFor(p.sigma))), sigma_min: sig(p.sigma * 1440, 3), utc: jdToUTC(p.t) }; });
     out.next_note = 'Predicted with the linear ephemeris; UTC is the calendar reading of the listed date and is not corrected between time systems (BJD_TDB is about a minute from UTC).';
@@ -235,11 +262,32 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now() } = {}
   return out;
 }
 /** The periodogram of the timing residuals and the model comparison, with the page's own verdict and notes. */
-export function periodogramOf(doc, { planet, bootstrap = 0 } = {}) {
-  const T = timingOf(doc, planet);
-  const pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap, seed: 1 });
+/**
+ * What one bootstrap resampling of the timing periodogram costs: both periodograms are computed again, which is
+ * 50 ns per (time x trial frequency) (measured: 46 to 54 ns for 20 to 457 times on an Apple M-series core with the
+ * machine busy; node, December 2026). 457 times on 25 195 frequencies: 0.53 s per resampling, so 200 take 106 s on that
+ * machine and took 46 s on an idle one (issue #54).
+ */
+export const BOOTSTRAP_NS = 50, BOOTSTRAP_BUDGET_S = 20;
+/** The largest number of resamplings that fits the time budget, from the cost model (the same on every machine, so a call repeats). */
+export const bootstrapCap = (nTimes, nFreq, budgetS = BOOTSTRAP_BUDGET_S) => Math.max(10, Math.floor(budgetS / (BOOTSTRAP_NS * 1e-9 * nTimes * nFreq)));
+/**
+ * Periodogram of the timing residuals. bootstrap = 0 (the default) gives the analytic (Baluev) false-alarm probabilities
+ * only, in about a second. A bootstrap is cut to bootstrapCap resamplings (about budget_s seconds); the result's
+ * "bootstrap" block says how many were asked for and run, and what the smallest probability they can show is.
+ */
+export function periodogramOf(doc, { planet, bootstrap = 0, period, budget_s = BOOTSTRAP_BUDGET_S } = {}) {
+  const T = timingOf(doc, planet, period), asked = Math.max(0, Math.round(bootstrap || 0)), t0 = performance.now();
+  let pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap: 0, seed: 1 }), boot = null;
+  if (asked > 0 && pg.periodograms && pg.periodograms[0]) {
+    const nf = pg.periodograms[0].freq.length, cap = bootstrapCap(T.t.length, nf, budget_s), used = Math.min(asked, cap), est = BOOTSTRAP_NS * 1e-9 * T.t.length * nf;
+    pg = timingPeriodogram(T.epochs, T.t, T.e, { order: 1, bootstrap: used, seed: 1 });
+    boot = { asked, used, capped: used < asked, frequencies: nf, seconds: sig((performance.now() - t0) / 1e3, 2),
+      note: `${used < asked ? `The bootstrap was cut from ${asked} to ${used} resamplings: with ${T.t.length} times and ${nf} trial frequencies one resampling costs about ${sig(est, 2)} s, and the tool keeps to about ${budget_s} s. ` : ''}`
+        + `${used} resamplings cannot show a false-alarm probability below ${sig(1 / used, 2)}: a peak none of them reached is reported as 0, meaning under ${sig(1 / used, 2)}. The analytic value (false_alarm_probability) has no such floor${used < 100 ? `. The verdict tests the 1% level, which fewer than 100 resamplings cannot confirm: a single one that reaches the peak puts the bootstrap value at ${sig(1 / used, 2)} and the verdict then follows it` : ''}.` };
+  }
   const p1 = pg.periodograms ? pg.periodograms[0] : null;
-  return { planet: T.letter, times: T.t.length,
+  return { planet: T.letter, times: T.t.length, ...(boot ? { bootstrap: boot } : {}),
     peaks: p1 ? p1.peaks.slice(0, 3).map((p) => ({ period_epochs: sig(p.period, 5), period_days: sig(p.periodDays, 6), power: sig(p.power, 4), false_alarm_probability: sig(p.fap, 3), ...(p.fapBootstrap !== undefined ? { false_alarm_bootstrap: sig(p.fapBootstrap, 3) } : {}) })) : [],
     models: (pg.models || []).filter(Boolean).map((m) => ({ model: m.name, k: m.k, chi2: sig(m.chi2, 5), bic: sig(m.bic, 6), ...(m.terms && m.terms.length ? { period_days: sig(m.terms[0].periodDays, 6), amplitude_min: sig(m.terms[0].amp * 1440, 3), amplitude_err_min: sig(m.terms[0].ampErr * 1440, 2) } : {}) })),
     significant: !!pg.significant, recommended: pg.models && pg.models[pg.recommended] ? pg.models[pg.recommended].name : 'linear', verdict: pg.verdict, notes: pg.notes || [] };
@@ -344,6 +392,7 @@ export function modelOf(doc, { wantCurve = false } = {}) {
   planetSuffixes(doc).forEach((sx, i) => {
     const q = planetValuesOf(values, sx, doc.kepler); let d = null;
     try { d = deriveSystem(q, { ...(doc.star || {}), mplanet: q.mplanet > 0 ? q.mplanet : null }); } catch { /* impossible geometry */ }
+    if (doc.planets[i].transiting === false) { out.planets[doc.planets[i].letter] = { transits: false, period_d: sig(q.per, 9), a_over_rstar: sig(q.ars ?? (d && d.ars), 5), K_ms: d ? sig(d.K, 4) : null, eccentricity: sig(q.ecc || 0, 4), time_of_conjunction: sig(q.tmid + tRef, 12), note: NOT_TRANSITING([doc.planets[i].letter]) }; return; }
     out.planets[doc.planets[i].letter] = d ? { depth_ppm: Math.round((d.depth ?? q.rprs ** 2) * 1e6), t14_hours: sig(d.t14 * 24, 4), impact_parameter: sig(d.b, 4), a_over_rstar: sig(q.ars ?? d.ars, 5), rp_jup: sig(d.rpJup, 4), K_ms: sig(d.K, 4), mid_transit: sig(q.tmid + tRef, 12) } : { error: 'these values do not describe a transiting orbit' };
   });
   if (!det) { out.error = 'The model cannot be evaluated at these values (an impossible geometry or limb darkening).'; return out; }
@@ -433,7 +482,120 @@ export function lcBlock(o, extra = {}) {
   return { name: o.name, time: Array.from(o.t, (x) => x + (o.tRef || 0)), flux: Array.from(o.f), flux_err: Array.from(o.e), airmass: o.airmass ? Array.from(o.airmass) : null,
     epoch: o.epoch ? Array.from(o.epoch) : null, epochs: o.epoch ? o.segments.map((g) => ({ name: g.name, airmass: !!g.airmass })) : [], notes: o.notes || [], ...extra };
 }
-export function editData(doc, { exposure_min, remove_epoch, remove_velocities, clear_timings } = {}) {
+/**
+ * The light curve of a session as the object src/ui/dataedit.js edits: like lcObject, with the detector columns, and each
+ * epoch's own entry of the session kept on its segment so that nothing of it (a name, an exposure) is lost by an edit.
+ */
+function lcEditable(doc) {
+  const L = doc.data.light_curve, o = lcObject(doc);
+  if (o.segments) o.segments.forEach((sg, k) => { sg.entry = L.epochs[k]; });
+  if (L.columns) o.columns = Object.fromEntries(Object.entries(L.columns).map(([nm, a]) => [nm, Float64Array.from(a, (x) => (x === null || x === undefined ? NaN : x))]));
+  return o;
+}
+/** Write an edited light curve back: a new block, everything else of the old one (exposure, detrending choice, flags) kept. */
+function lcEdited(L, o, tRef) {
+  const out = { ...L, time: Array.from(o.t, (x) => x + tRef), flux: Array.from(o.f), flux_err: Array.from(o.e), airmass: o.airmass ? Array.from(o.airmass) : null,
+    epoch: o.epoch ? Array.from(o.epoch) : null, epochs: o.epoch ? o.segments.map((g) => ({ ...(g.entry || {}), name: g.name, airmass: !!g.airmass })) : [] };
+  if (L.columns) out.columns = Object.fromEntries(Object.entries(o.columns || {}).map(([nm, a]) => [nm, Array.from(a, (x) => (Number.isFinite(x) ? x : null))]));
+  return out;
+}
+/** Data minus the model at the session's present values, per point of the light curve, in units of the transit model (flux / baseline - transit). */
+function lcResiduals(doc) {
+  const spec = specFromSession(doc, { lc: true }), det = buildProblem({ ...spec, free: [] }).detail([]), L = spec.data;
+  if (!det || !L) throw new Error('clipping measures the residuals from the current model, which cannot be evaluated at these values (an impossible geometry or limb darkening): correct the parameters first, or trim instead');
+  return Float64Array.from(L.t, (_, i) => (det.base && det.transit ? L.f[i] / det.base[i] - det.transit[i] : L.f[i] - det.model[i]));
+}
+/**
+ * Trim, clip and bin the light curve, in that order (the page's order, after remove_epoch). The session gets a new
+ * light-curve block; the old arrays are not touched. Returns the lines that say what each step did.
+ *   trim       [t0, t1]: keep t0 <= t <= t1; a time above 1e5 is a BJD, a smaller one is days from the time reference
+ *   clip_sigma remove points further than this many robust sd (1.4826 x MAD, per epoch) from the current model
+ *   bin_min    error-weighted means in bins this many minutes wide, counted from each epoch's first point
+ */
+function editLightCurve(d, { trim, clip_sigma, bin_min, exposure_given }) {
+  const L0 = d.data.light_curve, tRef = d.time_reference || 0, steps = [], pts = (n) => `${n} point${n === 1 ? '' : 's'}`;
+  if (!L0 || !L0.time || !L0.time.length) throw new Error('there is no light curve to edit: load one first (load_light_curve, load_example)');
+  const ne0 = L0.epochs && L0.epochs.length > 1 ? L0.epochs.length : 1;
+  let o = lcEditable(d);
+  const put = () => { d.data.light_curve = lcEdited(d.data.light_curve, o, tRef); };
+  if (trim !== undefined) {
+    if (!Array.isArray(trim) || trim.length !== 2 || !trim.every(Number.isFinite)) throw new Error('trim is [t0, t1]: the two times to keep the data between');
+    const [a, b] = trim.map((t) => (t > 1e5 ? t - tRef : t)), lo = o.t.reduce((m, x) => Math.min(m, x), Infinity), hi = o.t.reduce((m, x) => Math.max(m, x), -Infinity);
+    if (!(b > a)) throw new Error('trim is [t0, t1] with t0 earlier than t1');
+    const src = o, before = o.t.length; let kept = 0; for (let i = 0; i < before; i++) if (src.t[i] >= a && src.t[i] <= b) kept++;
+    if (!kept) throw new Error(`no point lies between ${sig(a + tRef, 12)} and ${sig(b + tRef, 12)}: the light curve runs from ${sig(lo + tRef, 12)} to ${sig(hi + tRef, 12)} (days from the time reference ${tRef}: ${sig(lo, 6)} to ${sig(hi, 6)})`);
+    o = keepPoints(src, (i) => src.t[i] >= a && src.t[i] <= b); put();
+    steps.push(`trimmed to ${sig(a + tRef, 12)} … ${sig(b + tRef, 12)}: ${pts(before - o.t.length)} removed, ${o.t.length} left`);
+  }
+  if (clip_sigma !== undefined) {
+    if (!(clip_sigma > 0)) throw new Error('clip_sigma must be a positive number of standard deviations');
+    const c = clipData(o, lcResiduals(d), clip_sigma); o = c.data; put();
+    steps.push(`clipped at ${clip_sigma}σ from the current model (robust scatter ${c.scatter.map((x) => Math.round(x * 1e6)).join(', ')} ppm): ${pts(c.removed)} removed, ${o.t.length} left`);
+  }
+  if (bin_min !== undefined) {
+    if (!(bin_min > 0)) throw new Error('bin_min must be a positive number of minutes');
+    const before = o.t.length; o = binData(o, bin_min / 1440); put();
+    // a binned point is an average over the bin: the model is averaged over at least that long
+    if (!exposure_given) d.data.light_curve.exposure_min = Math.max(d.data.light_curve.exposure_min || 0, bin_min);
+    steps.push(`binned to ${bin_min} min (error-weighted means; the error of a bin is that of its mean): ${before} points became ${o.t.length}; exposure time ${sig(d.data.light_curve.exposure_min, 4)} min`);
+  }
+  if (o.t.length < 5) throw new Error(`these edits would leave ${pts(o.t.length)}: too few to fit`);
+  d.data.light_curve.notes = [...(L0.notes || []), ...steps];
+  // epochs that lost every point are gone and the rest renumbered: per-epoch free parameters no longer mean the same epochs
+  const ne = o.epoch ? o.segments.length : 1;
+  if (ne !== ne0) { d.fit.free = d.fit.free.filter((f) => !/@\d+$/.test(f.key) && f.key.split('@')[0] !== 'a2'); steps.push(`${ne0 - ne} epoch${ne0 - ne === 1 ? '' : 's'} lost every point: ${ne} left, renumbered; parameters of single epochs are no longer free`); }
+  else if (!o.airmass) d.fit.free = d.fit.free.filter((f) => f.key.split('@')[0] !== 'a2');
+  return steps;
+}
+/**
+ * The noise of the loaded light curve, measured on the residuals of the model at the session's present values
+ * (flux / baseline - transit, the mean of each epoch taken out), epoch by epoch:
+ *   rms_ppm           standard deviation of the residuals
+ *   white_ppm         point-to-point scatter, 1.4826 MAD of the first differences / sqrt 2 (noiseModel of core/transitsearch.js,
+ *                     what the transit search weights with): what the scatter would be with no correlated noise
+ *   median_error_ppm  the error bars as given, and error_ratio = rms / median error
+ *   beta              the time-averaging test (rmsVsBin of core/psd.js, checked against MC3 in test/psd.test.mjs): scatter of
+ *                     the means of bins of a duration over what white noise of the same rms gives, sigma1 sqrt(M / (N (M - 1)))
+ *                     (Pont et al. 2006; Winn et al. 2008). Bins are laid on the clock inside gap-free stretches; a bin
+ *                     duration is reported when it gives at least ten bins. beta_err = beta / sqrt(2 M).
+ * Nothing is changed. Epochs with fewer than 20 points are left out.
+ */
+export function noiseReport(doc, { bins_min = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240], max_epochs = 12 } = {}) {
+  const L0 = (doc.data || {}).light_curve;
+  if (!L0 || !L0.time || !L0.time.length) throw new Error('there is no light curve to measure the noise of: load one first (load_light_curve, load_example)');
+  const spec = specFromSession(doc, { lc: true }), L = spec.data, res = lcResiduals(doc), ne = L.epoch ? L.segments.length : 1, rows = [], skipped = [];
+  const med = (a) => { const s = Float64Array.from(a).sort(); return s.length ? (s.length % 2 ? s[s.length >> 1] : 0.5 * (s[(s.length >> 1) - 1] + s[s.length >> 1])) : NaN; }, ppm = (x) => sig(x * 1e6, 4);
+  for (let k = 0; k < ne; k++) {
+    const idx = []; for (let i = 0; i < L.t.length; i++) if (!L.epoch || L.epoch[i] === k) idx.push(i);
+    idx.sort((a, b) => L.t[a] - L.t[b]);
+    const name = L.epoch ? L.segments[k].name : L.name, n = idx.length;
+    if (n < 20) { skipped.push(`${name}: ${n} points`); continue; }
+    const t = Float64Array.from(idx, (i) => L.t[i]), r = Float64Array.from(idx, (i) => res[i]), mean = r.reduce((s, x) => s + x, 0) / n;
+    for (let i = 0; i < n; i++) r[i] -= mean;
+    const steps = []; for (let i = 1; i < n; i++) if (t[i] > t[i - 1]) steps.push(t[i] - t[i - 1]);
+    const cad = med(steps) * 1440, rms = Math.sqrt(r.reduce((s, x) => s + x * x, 0) / n), err = med(idx.map((i) => L.e[i])), white = noiseModel(t, r).white;
+    const sizes = [...new Set(bins_min.map((m) => Math.round(m / cad)).filter((N) => N >= 2 && N <= n / 2))];
+    const tb = sizes.length ? rmsVsBin(r, { t, byTime: true, binSizes: sizes }) : null, beta = [];
+    if (tb) for (let j = 0; j < sizes.length; j++) if (tb.M[j] >= 10 && Number.isFinite(tb.betaCurve[j])) beta.push({ bin_min: sig(sizes[j] * cad, 3), bins: tb.M[j], beta: sig(tb.betaCurve[j], 3), beta_err: sig(tb.betaCurve[j] / Math.sqrt(2 * tb.M[j]), 2) });
+    const top = beta.reduce((b, x) => (!b || x.beta > b.beta ? x : b), null);
+    rows.push({ epoch: name, points: n, cadence_min: sig(cad, 3), rms_ppm: ppm(rms), white_ppm: ppm(white), median_error_ppm: ppm(err), error_ratio: sig(rms / err, 3), beta, beta_max: top ? { beta: top.beta, beta_err: top.beta_err, bin_min: top.bin_min } : null });
+  }
+  if (!rows.length) throw new Error(`the noise needs at least 20 points in an epoch (${skipped.join('; ')})`);
+  const m = (f) => sig(med(rows.map(f).filter(Number.isFinite)), 3), withBeta = rows.filter((x) => x.beta_max);
+  const overall = { rms_ppm: m((x) => x.rms_ppm), white_ppm: m((x) => x.white_ppm), median_error_ppm: m((x) => x.median_error_ppm), error_ratio: m((x) => x.error_ratio), beta_max: withBeta.length ? m((x) => x.beta_max.beta) : null };
+  // red noise is called when the largest beta stands two of its errors above 1.2, in half of the epochs that could be tested or more
+  const red = withBeta.filter((x) => x.beta_max.beta - 2 * x.beta_max.beta_err > 1.2), isRed = withBeta.length > 0 && red.length * 2 >= withBeta.length, verdict = [];
+  if (!withBeta.length) verdict.push('The light curve is too short to test for correlated noise: no bin duration gives ten bins.');
+  else if (isRed) verdict.push(`Correlated (red) noise: binned residuals scatter ${overall.beta_max} times more than white noise would (beta, ${red.length} of ${withBeta.length} epoch${withBeta.length === 1 ? '' : 's'}). Uncertainties from a fit that assumes white noise are too small by about that factor (Winn et al. 2008); a transit the model does not match, or a trend left in, also raises beta.`);
+  else verdict.push(`No correlated noise is detected on the time scales tested: beta is ${overall.beta_max} at most (1 is white noise).`);
+  if (overall.error_ratio > 1.2) verdict.push(`The residuals scatter ${overall.error_ratio} times more than the error bars say: free the jitter of the light curve (set_free) so the fit accounts for it.`);
+  else if (overall.error_ratio < 0.8) verdict.push(`The error bars are larger than the scatter of the residuals (ratio ${overall.error_ratio}): the uncertainties of a fit will be on the cautious side.`);
+  else verdict.push(`The error bars agree with the scatter of the residuals (ratio ${overall.error_ratio}).`);
+  return { residuals_of: doc.result ? 'the model at the current parameter values (a fit exists; the values are the session\'s)' : 'the model at the current parameter values (no fit yet: a transit the values do not match stays in the residuals)',
+    points: L.t.length, epochs: rows.slice(0, max_epochs), ...(rows.length > max_epochs ? { epochs_not_listed: rows.length - max_epochs } : {}), ...(skipped.length ? { skipped } : {}), overall, red_noise: isRed, verdict: verdict.join(' '),
+    units: 'ppm of the normalised flux; beta = scatter of bin means / white-noise expectation, with its error beta / sqrt(2 x bins)' };
+}
+export function editData(doc, { exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities, clear_timings } = {}) {
   const d = bare(doc), done = [];
   if (exposure_min !== undefined) { if (!d.data.light_curve) throw new Error('there is no light curve'); if (!(exposure_min >= 0)) throw new Error('exposure_min must be zero or more'); d.data.light_curve.exposure_min = exposure_min; done.push(`exposure set to ${exposure_min} min`); }
   if (remove_epoch !== undefined) {
@@ -442,13 +604,14 @@ export function editData(doc, { exposure_min, remove_epoch, remove_velocities, c
     const o = removeEpoch(lcObject(d), remove_epoch - 1); d.data.light_curve = lcBlock({ ...o, tRef: d.time_reference || 0 }, { exposure_min: L.exposure_min, synthetic: L.synthetic });
     d.fit.free = d.fit.free.filter((f) => f.key.split('@')[0] !== 'a2'); done.push(`epoch ${remove_epoch} removed (${o.segments ? o.segments.length : 1} left)`);
   }
+  if (trim !== undefined || clip_sigma !== undefined || bin_min !== undefined) done.push(...editLightCurve(d, { trim, clip_sigma, bin_min, exposure_given: exposure_min !== undefined }));
   if (remove_velocities !== undefined) {
     const sets = d.data.radial_velocity || [], i = sets.findIndex((r) => r.name === remove_velocities);
     if (i < 0) throw new Error(`no velocity set "${remove_velocities}": the sets are ${sets.map((r) => r.name).join(', ') || 'none'}`);
     sets.splice(i, 1); d.fit.free = d.fit.free.filter((f) => !f.key.startsWith('jit@')); if (!sets.length) d.fit.use = { ...d.fit.use, rv: false }; done.push(`velocities "${remove_velocities}" removed`);
   }
   if (clear_timings) { d.data.timing = []; d.fit.use = { ...d.fit.use, timing: false }; done.push('timing list cleared'); }
-  if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, remove_velocities or clear_timings');
+  if (!done.length) throw new Error('nothing to do: give exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities or clear_timings');
   return { doc: d, done };
 }
 
