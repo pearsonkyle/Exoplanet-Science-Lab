@@ -4,7 +4,7 @@
 // survey keeps.
 //
 //   node tools/survey/search.mjs --tics 259377017,86396382      # these stars
-//   node tools/survey/search.mjs --all [--shard 0/4] [--limit 50] [--threads 4] [--redo]
+//   node tools/survey/search.mjs --all [--planets-only] [--shard 0/4] [--limit 50] [--threads 4] [--redo]
 //
 // --all: every star with a product in data-src/tess/out (8,331). Resumable: a star with a file in
 // <out>/search/ is skipped unless --redo. About a minute a star with seven sectors on 8 threads (22 s of it the
@@ -29,6 +29,8 @@ if (!tics && has('--all')) {
   const set = new Set(), dirP = join(REPO, 'data-src/tess/out');
   for (const f of readdirSync(dirP)) { const m = readFileSync(join(dirP, f), 'utf8').slice(0, 600).match(/"tic":(\d+)/); if (m) set.add(m[1]); }
   tics = [...set].sort((a, b) => a - b);
+  // --planets-only: the stars with a known planet (not only TESS candidates), as the timing stage lists them
+  if (has('--planets-only')) { const keep = new Set(); for (const l of readFileSync(join(dirOut, 'timing.csv'), 'utf8').split('\n').slice(1)) { const m = l.match(/^"[^"]*","[^"]*",(\d+),(\d)/); if (m && m[2] === '0') keep.add(m[1]); } tics = tics.filter((t) => keep.has(t)); }
 }
 if (!tics && !has('--rematch')) { console.error('give --tics a,b or --all'); process.exit(2); }
 if (!tics) tics = [];
