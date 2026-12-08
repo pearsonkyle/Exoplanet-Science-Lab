@@ -86,7 +86,7 @@ await client.callTool({ name: 'export_file', arguments: { kind: 'report' } });
 | System | `get_state`, `list_examples`, `load_example`, `search_catalog`, `lookup_planet`, `new_session`, `set_parameters`, `add_planet`, `remove_planet`, `set_kepler`, `set_limb_darkening`, `set_phase_curve`, `set_moon`, `set_nbody` |
 | Data | `describe_data`, `load_light_curve`, `load_radial_velocities`, `set_timings`, `simulate_light_curve`, `edit_data` |
 | Fit | `choose_data`, `set_free`, `set_prior`, `set_sampler`, `run_fit`, `stop_fit` |
-| Results | `get_results`, `explain_results`, `get_derived`, `list_runs`, `compare_runs`, `run_experiment` |
+| Results | `get_results`, `explain_results`, `get_derived`, `noise_report`, `list_runs`, `compare_runs`, `run_experiment` |
 | Timing and model | `fit_ephemeris`, `timing_periodogram`, `compute_model` |
 | Files | `list_files`, `read_file`, `write_file`, `export_file`, `import_session` |
 | Saved analyses | `save_analysis`, `list_saved`, `open_saved`, `delete_saved`, `undo` |

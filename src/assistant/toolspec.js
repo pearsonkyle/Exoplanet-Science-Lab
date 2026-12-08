@@ -156,6 +156,9 @@ export const TOOL_SPECS = [
   { name: 'timing_periodogram', group: 'timing', readOnly: true,
     description: 'Search the timing residuals (O - C) for a periodic variation: highest periodogram peaks with false-alarm probabilities, the comparison of linear and sinusoidal models, and a verdict in words with its caveats. Needs at least 6 times. Takes about a second with the analytic false-alarm probabilities (the default). "bootstrap" adds resampled ones and is slow: about 0.5 s per resampling at 450 times, 0.03 s at 20; it is cut to what runs in about 20 s, and the result then says so. Report the verdict as returned.',
     parameters: obj({ planet: str('Planet letter (default: the first).'), bootstrap: int('Bootstrap resamplings for the false-alarm probability (default 0: analytic only, fast). Leave it out unless the user asks for a bootstrap.', { minimum: 0, maximum: 2000 }) }) },
+  { name: 'noise_report', group: 'results', readOnly: true,
+    description: 'Measure the noise of the loaded light curve on the residuals of the current model, per epoch: scatter (rms), point-to-point white noise, the error bars as given and their ratio to the scatter, and the red-noise factor beta from the time-averaging test (scatter of binned residuals over the white-noise expectation, at bin durations from 5 min to 4 h), with a verdict. Call it when the user asks about noise, red or correlated noise, or whether the error bars are right. Changes nothing.',
+    parameters: obj({}) },
   { name: 'residual_periodogram', group: 'timing', readOnly: true,
     description: 'Search the residuals of the current model for another periodic signal (a further planet, stellar rotation, a systematic): a Lomb-Scargle periodogram of the radial-velocity residuals (each instrument about its own zero point, jitter included) or of the light-curve residuals, the strongest peaks with false-alarm probabilities, which peaks are a known planet, a harmonic or a 1-day alias, and a verdict. Run it after a fit. A candidate period is tested by add_planet with that period, a new fit and compare_runs.',
     parameters: obj({ data: str('"rv", "lc" or "auto" (default: velocities when loaded, else the light curve).', { enum: ['auto', 'rv', 'lc'] }), min_period: num('Shortest period searched, days.'), max_period: num('Longest period searched, days.') }) },
@@ -199,7 +202,7 @@ export const TOOL_SPECS = [
 
   // ---- files --------------------------------------------------------------------------------------------------
   { name: 'list_files', group: 'files', readOnly: true,
-    description: 'List the files available to this conversation: those the user attached and those you wrote (name, size, a one-line guess of what each holds).',
+    description: 'List the conversation files: those the user attached and those you wrote (name, size, a one-line guess of what each holds).',
     parameters: obj({}) },
   { name: 'explain_method', group: 'knowledge', readOnly: true,
     description: 'How this site computes something, from its Methods document: the equations as implemented (LaTeX), the assumptions and limits, the checks against other codes, and which source file does it. Use it for any question "what is X / how is X calculated / what does the model assume / how accurate is it" about a method, a model or a term of this site (limb darkening, nested sampling, the evidence, equilibrium temperature), before answering: a definition recalled from memory may not be what this site implements. Without arguments: the list of sections.',
@@ -209,7 +212,7 @@ export const TOOL_SPECS = [
     parameters: obj({ file: str('Path in the repository, e.g. "src/core/rv.js".'), symbol: str('Function or constant name, e.g. "semiAmplitude".') }, ['file']) },
   { name: 'read_file', group: 'files', readOnly: true,
     description: 'Look inside a file as text. Small files come back whole; large ones as a summary (lines, columns, numeric range of each column) plus the first lines. To use a data file, do not copy its rows: pass its name to load_light_curve, load_radial_velocities or set_timings.',
-    parameters: obj({ name: str('File name from list_files.'), max_chars: int('Most characters of content to return (default 2000).', { minimum: 200, maximum: 20000 }), offset: int('Start at this character (to read on).', { minimum: 0 }) }, ['name']) },
+    parameters: obj({ name: str('File name from list_files.'), max_chars: int('Most characters to return (default 2000).', { minimum: 200, maximum: 20000 }), offset: int('Start at this character (to read on).', { minimum: 0 }) }, ['name']) },
   { name: 'write_file', group: 'files',
     description: 'Write a text file (CSV, JSON, Markdown, a Python script) and give it to the user as a download. For standard outputs prefer export_file, which writes them from the analysis itself.',
     parameters: obj({ name: str('File name with extension, e.g. "notes.md".'), content: str('The whole text of the file.') }, ['name', 'content']) },

@@ -532,6 +532,7 @@ export function createTools(ctx) {
     get_results({ derived, keys }) { return { ...ops.summarizeResult(api.results(), { derived, keys, ...ntOpts() }), ...(api.results() ? ntNote() : {}) }; },
     explain_results() { return ops.explainResult(doc(true)); },
     residual_periodogram(args) { return ops.residualPeriodogramOf(doc(false), args || {}); },
+    noise_report() { return ops.noiseReport(doc(false)); },
     ...knowledgeHandlers(readSource),
     get_derived({ planet }) {
       const want = planet ? sfxOf(planet) : null, mine = (k) => !want || (k.split('@')[1] || '') === want.sfx;

@@ -244,4 +244,33 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
     small.ok ? `${tSmall.toFixed(1)} s; cap ${bootstrapCap(20, sb.frequencies)}; peak FAP analytic ${small.data.peaks[0].false_alarm_probability}, bootstrap ${small.data.peaks[0].false_alarm_bootstrap}` : small.text);
 }
 
+// ---- #52: noise_report on the loaded light curve -----------------------------------------------------------------------
+{
+  // 2000 points 1 min apart, a day after mid-transit of a 3-day orbit (so the model is flat), Gaussian noise of 1000 ppm from a
+  // seeded generator, error bars 1000 ppm; then the same with a sinusoid of 500 ppm and a 200-min period (ten whole periods) added
+  let seed = 12345; const uni = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; }, gauss = () => Math.sqrt(-2 * Math.log(uni())) * Math.cos(2 * Math.PI * uni());
+  const n = 2000, sg = 1000e-6, A = 500e-6, P = 200, tRef = 2460000, noise = Array.from({ length: n }, gauss);
+  const docOf = (amp) => { const d = blankSession('Noise'); d.time_reference = tRef; d.planets[0].parameters.per = 3; d.planets[0].parameters.tmid = tRef;
+    d.data.light_curve = { name: 'lc', time: Array.from({ length: n }, (_, i) => tRef + 1 + i / 1440), flux: Array.from({ length: n }, (_, i) => 1 + sg * noise[i] + amp * Math.sin(2 * Math.PI * i / P)), flux_err: new Array(n).fill(sg), airmass: null, epoch: null, epochs: [], exposure_min: 1, notes: [] };
+    d.fit.use = { ...(d.fit.use || {}), lc: true }; return d; };
+  const S = fresh(); S.api.importSession(docOf(0));
+  const w = await S.call('noise_report', {}), e = w.ok ? w.data.epochs[0] : {}, at = (r, m) => (r.beta || []).find((x) => x.bin_min === m) || {};
+  // white noise: rms and point-to-point scatter both 1000 ppm (sampling error 1/sqrt(2n) = 1.6 %; the MAD estimate about twice that),
+  // ratio to the error bars 1, beta = 1 within three of its errors at every bin duration
+  check('#52 noise_report on 2000 points of white noise of 1000 ppm: rms and point-to-point scatter 1000 ppm, error ratio 1, beta 1 at every bin duration within three of its errors, no red noise called',
+    w.ok && w.data.points === n && Math.abs(e.rms_ppm - 1000) < 50 && Math.abs(e.white_ppm - 1000) < 100 && e.median_error_ppm === 1000 && Math.abs(e.error_ratio - 1) < 0.05 && e.cadence_min === 1 && e.beta.length >= 5 && e.beta.every((x) => x.bins >= 10 && Math.abs(x.beta - 1) < 3 * x.beta_err)
+    && w.data.red_noise === false && /No correlated noise/.test(w.data.verdict) && /agree with the scatter/.test(w.data.verdict), w.ok ? `rms ${e.rms_ppm}, white ${e.white_ppm} ppm; beta ${e.beta.map((x) => `${x.beta}±${x.beta_err} (${x.bin_min} min)`).join(', ')}` : w.text);
+  S.api.importSession(docOf(A));
+  const r = await S.call('noise_report', {}), q = r.ok ? r.data.epochs[0] : {}, b20 = at(q, 20), b10 = at(q, 10);
+  // by hand: the mean of N points of a sinusoid of period P is the sinusoid times sinc(pi N / P), so the bin means have variance
+  // A^2/2 sinc^2 + sg^2/N; the white expectation is (sg^2 + A^2/2)/N x M/(M-1). N = 20, M = 100: rms 413 ppm over 238 ppm = 1.73;
+  // N = 10, M = 200: sqrt(0.125 x 0.9918 + 0.1) / sqrt(1.125/10 x 200/199) = 0.4733 / 0.3362 = 1.41
+  const want = (N) => { const x = Math.PI * N / P, M = n / N; return Math.sqrt(A * A / 2 * (Math.sin(x) / x) ** 2 + sg * sg / N) / Math.sqrt((sg * sg + A * A / 2) / N * M / (M - 1)); };
+  check('#52 with a 500 ppm sinusoid of 200 min added: beta at 20-min bins is the 1.73 worked out by hand (1.41 at 10 min) within two of its errors, the point-to-point scatter stays 1000 ppm while the rms rises to 1061 ppm, and red noise is called',
+    r.ok && Math.abs(want(20) - 1.73) < 0.01 && Math.abs(want(10) - 1.41) < 0.01 && b20.bins === 100 && Math.abs(b20.beta - want(20)) < 2 * b20.beta_err && b10.bins === 200 && Math.abs(b10.beta - want(10)) < 2 * b10.beta_err && Math.abs(q.white_ppm - 1000) < 100 && Math.abs(q.rms_ppm - 1061) < 50
+    && r.data.red_noise === true && /Correlated \(red\) noise/.test(r.data.verdict) && q.beta_max.beta >= b20.beta, r.ok ? `beta ${b20.beta}±${b20.beta_err} at 20 min (by hand ${want(20).toFixed(3)}), ${b10.beta}±${b10.beta_err} at 10 min (${want(10).toFixed(3)}); largest ${q.beta_max.beta} at ${q.beta_max.bin_min} min; rms ${q.rms_ppm}, white ${q.white_ppm} ppm` : r.text);
+  const spec = TOOL_SPECS.find((t) => t.name === 'noise_report'), none = await fresh().call('noise_report', {}), same = S.api.exportSession(false).data.light_curve;
+  check('#52 noise_report is listed as a read-only tool, changes nothing, and with no light curve says what to load', !!spec && spec.readOnly === true && lintSpecs().length === 0 && same.time.length === n && !none.ok && /load_light_curve/.test(none.text), none.text.slice(0, 90));
+}
+
 process.exit(ok ? 0 : 1);

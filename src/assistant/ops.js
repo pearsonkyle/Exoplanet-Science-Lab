@@ -13,6 +13,8 @@ import { deriveSystem } from '../core/derive.js';
 import { dataSummary, formatValue, describeKey, pythonScriptFor, markdownReportFor, latexTablesFor } from '../core/exportScript.js';
 import { measureTimes } from '../core/tesstimes.js';
 import { durationT14 } from '../core/lcprep.js';
+import { rmsVsBin } from '../core/psd.js';
+import { noiseModel } from '../core/transitsearch.js';
 import { keepPoints, clipData, binData } from '../ui/dataedit.js';   // pure functions on the core data object, no DOM: the page's own edits
 import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
 
@@ -544,6 +546,54 @@ function editLightCurve(d, { trim, clip_sigma, bin_min, exposure_given }) {
   if (ne !== ne0) { d.fit.free = d.fit.free.filter((f) => !/@\d+$/.test(f.key) && f.key.split('@')[0] !== 'a2'); steps.push(`${ne0 - ne} epoch${ne0 - ne === 1 ? '' : 's'} lost every point: ${ne} left, renumbered; parameters of single epochs are no longer free`); }
   else if (!o.airmass) d.fit.free = d.fit.free.filter((f) => f.key.split('@')[0] !== 'a2');
   return steps;
+}
+/**
+ * The noise of the loaded light curve, measured on the residuals of the model at the session's present values
+ * (flux / baseline - transit, the mean of each epoch taken out), epoch by epoch:
+ *   rms_ppm           standard deviation of the residuals
+ *   white_ppm         point-to-point scatter, 1.4826 MAD of the first differences / sqrt 2 (noiseModel of core/transitsearch.js,
+ *                     what the transit search weights with): what the scatter would be with no correlated noise
+ *   median_error_ppm  the error bars as given, and error_ratio = rms / median error
+ *   beta              the time-averaging test (rmsVsBin of core/psd.js, checked against MC3 in test/psd.test.mjs): scatter of
+ *                     the means of bins of a duration over what white noise of the same rms gives, sigma1 sqrt(M / (N (M - 1)))
+ *                     (Pont et al. 2006; Winn et al. 2008). Bins are laid on the clock inside gap-free stretches; a bin
+ *                     duration is reported when it gives at least ten bins. beta_err = beta / sqrt(2 M).
+ * Nothing is changed. Epochs with fewer than 20 points are left out.
+ */
+export function noiseReport(doc, { bins_min = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240], max_epochs = 12 } = {}) {
+  const L0 = (doc.data || {}).light_curve;
+  if (!L0 || !L0.time || !L0.time.length) throw new Error('there is no light curve to measure the noise of: load one first (load_light_curve, load_example)');
+  const spec = specFromSession(doc, { lc: true }), L = spec.data, res = lcResiduals(doc), ne = L.epoch ? L.segments.length : 1, rows = [], skipped = [];
+  const med = (a) => { const s = Float64Array.from(a).sort(); return s.length ? (s.length % 2 ? s[s.length >> 1] : 0.5 * (s[(s.length >> 1) - 1] + s[s.length >> 1])) : NaN; }, ppm = (x) => sig(x * 1e6, 4);
+  for (let k = 0; k < ne; k++) {
+    const idx = []; for (let i = 0; i < L.t.length; i++) if (!L.epoch || L.epoch[i] === k) idx.push(i);
+    idx.sort((a, b) => L.t[a] - L.t[b]);
+    const name = L.epoch ? L.segments[k].name : L.name, n = idx.length;
+    if (n < 20) { skipped.push(`${name}: ${n} points`); continue; }
+    const t = Float64Array.from(idx, (i) => L.t[i]), r = Float64Array.from(idx, (i) => res[i]), mean = r.reduce((s, x) => s + x, 0) / n;
+    for (let i = 0; i < n; i++) r[i] -= mean;
+    const steps = []; for (let i = 1; i < n; i++) if (t[i] > t[i - 1]) steps.push(t[i] - t[i - 1]);
+    const cad = med(steps) * 1440, rms = Math.sqrt(r.reduce((s, x) => s + x * x, 0) / n), err = med(idx.map((i) => L.e[i])), white = noiseModel(t, r).white;
+    const sizes = [...new Set(bins_min.map((m) => Math.round(m / cad)).filter((N) => N >= 2 && N <= n / 2))];
+    const tb = sizes.length ? rmsVsBin(r, { t, byTime: true, binSizes: sizes }) : null, beta = [];
+    if (tb) for (let j = 0; j < sizes.length; j++) if (tb.M[j] >= 10 && Number.isFinite(tb.betaCurve[j])) beta.push({ bin_min: sig(sizes[j] * cad, 3), bins: tb.M[j], beta: sig(tb.betaCurve[j], 3), beta_err: sig(tb.betaCurve[j] / Math.sqrt(2 * tb.M[j]), 2) });
+    const top = beta.reduce((b, x) => (!b || x.beta > b.beta ? x : b), null);
+    rows.push({ epoch: name, points: n, cadence_min: sig(cad, 3), rms_ppm: ppm(rms), white_ppm: ppm(white), median_error_ppm: ppm(err), error_ratio: sig(rms / err, 3), beta, beta_max: top ? { beta: top.beta, beta_err: top.beta_err, bin_min: top.bin_min } : null });
+  }
+  if (!rows.length) throw new Error(`the noise needs at least 20 points in an epoch (${skipped.join('; ')})`);
+  const m = (f) => sig(med(rows.map(f).filter(Number.isFinite)), 3), withBeta = rows.filter((x) => x.beta_max);
+  const overall = { rms_ppm: m((x) => x.rms_ppm), white_ppm: m((x) => x.white_ppm), median_error_ppm: m((x) => x.median_error_ppm), error_ratio: m((x) => x.error_ratio), beta_max: withBeta.length ? m((x) => x.beta_max.beta) : null };
+  // red noise is called when the largest beta stands two of its errors above 1.2, in half of the epochs that could be tested or more
+  const red = withBeta.filter((x) => x.beta_max.beta - 2 * x.beta_max.beta_err > 1.2), isRed = withBeta.length > 0 && red.length * 2 >= withBeta.length, verdict = [];
+  if (!withBeta.length) verdict.push('The light curve is too short to test for correlated noise: no bin duration gives ten bins.');
+  else if (isRed) verdict.push(`Correlated (red) noise: binned residuals scatter ${overall.beta_max} times more than white noise would (beta, ${red.length} of ${withBeta.length} epoch${withBeta.length === 1 ? '' : 's'}). Uncertainties from a fit that assumes white noise are too small by about that factor (Winn et al. 2008); a transit the model does not match, or a trend left in, also raises beta.`);
+  else verdict.push(`No correlated noise is detected on the time scales tested: beta is ${overall.beta_max} at most (1 is white noise).`);
+  if (overall.error_ratio > 1.2) verdict.push(`The residuals scatter ${overall.error_ratio} times more than the error bars say: free the jitter of the light curve (set_free) so the fit accounts for it.`);
+  else if (overall.error_ratio < 0.8) verdict.push(`The error bars are larger than the scatter of the residuals (ratio ${overall.error_ratio}): the uncertainties of a fit will be on the cautious side.`);
+  else verdict.push(`The error bars agree with the scatter of the residuals (ratio ${overall.error_ratio}).`);
+  return { residuals_of: doc.result ? 'the model at the current parameter values (a fit exists; the values are the session\'s)' : 'the model at the current parameter values (no fit yet: a transit the values do not match stays in the residuals)',
+    points: L.t.length, epochs: rows.slice(0, max_epochs), ...(rows.length > max_epochs ? { epochs_not_listed: rows.length - max_epochs } : {}), ...(skipped.length ? { skipped } : {}), overall, red_noise: isRed, verdict: verdict.join(' '),
+    units: 'ppm of the normalised flux; beta = scatter of bin means / white-noise expectation, with its error beta / sqrt(2 x bins)' };
 }
 export function editData(doc, { exposure_min, remove_epoch, trim, clip_sigma, bin_min, remove_velocities, clear_timings } = {}) {
   const d = bare(doc), done = [];
