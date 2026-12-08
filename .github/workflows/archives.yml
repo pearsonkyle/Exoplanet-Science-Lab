@@ -37,9 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check out the archive copies
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.DATA_REPO }}
           token: ${{ secrets.ARCHIVE_DATA_TOKEN }}
@@ -50,16 +50,16 @@ jobs:
       - name: List the LFS objects
         run: git -C data-src lfs ls-files --long | cut -d' ' -f1 | sort > .lfs-ids
       - name: Restore the LFS objects
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: data-src/.git/lfs
           key: lfs-${{ hashFiles('.lfs-ids') }}
           restore-keys: lfs-
       - name: Fetch the LFS objects not in the cache
         run: git -C data-src lfs pull
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
       - run: npm ci
       - run: python -m pip install requests pandas numpy
