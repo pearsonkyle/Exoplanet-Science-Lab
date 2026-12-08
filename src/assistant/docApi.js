@@ -167,6 +167,15 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
     return d;
   }
 
+  /**
+   * Every free parameter gets a prior. The catalogue gives none for a quantity it does not list (Rp/R* and T mid of a
+   * planet known from velocities or imaging), and a free parameter without one cannot be put into a model (issue #44).
+   */
+  function fillPriors() {
+    doc.fit.priors = doc.fit.priors || {};
+    doc.fit.free = doc.fit.free.map((f) => (f.prior && !validatePrior(f.prior) ? f : { ...f, prior: (doc.fit.priors[f.key] = defaultPrior(f.key)) }));
+  }
+
   const api = {
     state() {
       const v = values(), L = lc(), act = actParams(), P = priors();
@@ -196,12 +205,12 @@ export function createDocApi({ session, fetchText, fetchJson, store } = {}) {
         const sys = systemFromRows(E.planet ? E.rows.filter((r) => r.pl_name === E.planet) : E.rows, { use: kinds.length === 1 ? kinds[0] : 'all' });
         push(); doc = fromCatalogSystem(sys, kinds, euRecords.date);
         for (const [k, c] of [['ra', 'ra'], ['dec', 'dec']]) if (Number.isFinite(E.system[c])) doc.star[k] = E.system[c];
-        doc.sources.catalogue = 'exoplanet.eu';
+        doc.sources.catalogue = 'exoplanet.eu'; fillPriors();
         doc.notes = `Parameters for ${E.planet || sys.host} from the Exoplanet Encyclopaedia (exoplanet.eu) snapshot of ${euRecords.date}: the NASA Exoplanet Archive's snapshot does not list it. One value per quantity without its paper; Rp/R* and a/R* follow from its radii and semi-major axis.${sys.planets.some((p) => !(p.values.tmid && Number.isFinite(p.values.tmid.value))) ? ' No mid-transit time is given: find_transit_times sets the published ones.' : ''} No observations are loaded.`;
         return true;
       }
       const rows = L.planet ? L.rows.filter((r) => r.pl_name === L.planet) : L.rows;
-      push(); doc = fromCatalogSystem(systemFromRows(rows, { use: kinds.length === 1 ? kinds[0] : 'all' }), kinds, L.snapshot || catalog.date); return true;
+      push(); doc = fromCatalogSystem(systemFromRows(rows, { use: kinds.length === 1 ? kinds[0] : 'all' }), kinds, L.snapshot || catalog.date); fillPriors(); return true;
     },
     /**
      * Turn on the optional terms the given keys belong to, where the model supports them, each at a neutral starting value:

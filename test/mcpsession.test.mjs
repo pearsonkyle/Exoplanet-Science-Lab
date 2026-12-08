@@ -36,4 +36,26 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson }), files 
   check('#40 a new session whose period was set is not a placeholder: set_timings and fit_ephemeris work as before', set3.ok && set3.data.no_planet_loaded === undefined && eph3.ok && Math.abs(per(eph3) - 1.09142) < 2e-5);
 }
 
+// ---- #44: get_derived on catalogue systems ----------------------------------------------------------------------------
+{
+  // the crash: the catalogue gives no prior for a quantity it does not list, and a free parameter without a prior
+  // cannot be put into a model. Every look-up must leave a session the model tools can evaluate.
+  const S = fresh(), r0 = await S.call('lookup_planet', { name: '2MASS J0320-0446' }), d0 = await S.call('get_derived', {});
+  const free0 = S.api.exportSession(false).fit.free;
+  check('#44 get_derived answers after lookup_planet "2MASS J0320-0446" (Encyclopaedia only, no radius or mid-transit time): every free parameter has a prior',
+    r0.ok && d0.ok && free0.every((f) => f.prior && Number.isFinite(f.prior.a) && Number.isFinite(f.prior.b)), d0.text.slice(0, 120));
+  // one catalogue host in four, and the first 400 hosts with several planets (65 of which failed), in one session
+  const idx = JSON.parse(pub('catalog/index.json')), nPl = new Map(); for (const p of idx.planets) nPl.set(p[1], (nPl.get(p[1]) || 0) + 1);
+  const multi = idx.hosts.map((h, i) => [h[0], nPl.get(i) || 0]).filter((x) => x[1] > 1).slice(0, 400).map((x) => x[0]);
+  const names = [...new Set([...idx.hosts.filter((_, i) => i % 4 === 0).map((h) => h[0]), ...multi])], bad = [], t0 = Date.now();
+  const nonFinite = /\bNaN\b|\bInfinity\b|\bundefined\b/;
+  for (const n of names) {
+    const lk = await S.call('lookup_planet', { name: n }); if (!lk.ok) { bad.push(`${n}: lookup_planet ${lk.text.slice(0, 80)}`); continue; }
+    for (const [tool, args] of [['get_derived', {}], ['compute_model', {}], ['get_state', {}]]) { const r = await S.call(tool, args); if (!r.ok || nonFinite.test(r.text)) bad.push(`${n}: ${tool} ${r.text.slice(0, 80)}`); }
+    const f = S.api.exportSession(false).fit.free.find((x) => !x.prior || !Number.isFinite(x.prior.a) || !Number.isFinite(x.prior.b)); if (f) bad.push(`${n}: ${f.key} is free without a prior`);
+  }
+  check('#44 lookup_planet then get_derived, compute_model and get_state on one catalogue host in four and on the first 400 hosts with several planets: no error, no non-finite number', bad.length === 0,
+    `${names.length} systems (${multi.length} with several planets) in ${((Date.now() - t0) / 1000).toFixed(0)} s${bad.length ? `; ${bad.length} problems: ${bad.slice(0, 4).join(' | ')}` : ''}`);
+}
+
 process.exit(ok ? 0 : 1);
