@@ -14,7 +14,9 @@ import { fetchOr } from '../site/net.js';
 export { companionStart };
 
 // the look-up table of three-body integrations (public/nbody/ttv_table.eslt), fetched when first asked for
-let ttvTable = null;
+let ttvTable = null, ttvEcc = null;
+const siteFile = (f) => new URL(f, new URL((document.querySelector('meta[name=esl-root]') || {}).content || './', document.baseURI)).href;
+async function loadTtvEcc() { ttvEcc ??= readTtvTable(await fetchOr(siteFile('nbody/ttv_table_ecc.eslt'), { what: 'The table of timing variations (eccentric companions)', as: 'arrayBuffer' })); return ttvEcc; }
 async function loadTtvTable() {
   if (!ttvTable) { const root = new URL((document.querySelector('meta[name=esl-root]') || {}).content || './', document.baseURI); ttvTable = readTtvTable(await fetchOr(new URL('nbody/ttv_table.eslt', root).href, { what: 'The table of timing variations', as: 'arrayBuffer' })); }
   return ttvTable;
@@ -59,16 +61,17 @@ function searchContext(app) {
 }
 
 /** The companion a search result describes, in the form addCompanion takes: elements at the reference epoch, times relative to S.data.tRef. */
-function companionCell(c, rf) {
-  const cs = companionStart(c.obs, c.base(), rf);
-  return { mass: rf.mass, period: cs.comp.per, tmid: cs.comp.tmid, inc: c.me.inc, epoch: cs.epoch, host: cs.host, chi2: cs.chi2 };
+function companionCell(c, rf, pert = null) {
+  const b = c.base(); if (pert) b.perturber = { ...b.perturber, ...pert };
+  const cs = companionStart(c.obs, b, rf);
+  return { mass: rf.mass, period: cs.comp.per, tmid: cs.comp.tmid, inc: c.me.inc, epoch: cs.epoch, host: cs.host, chi2: cs.chi2, ...(pert ? pert : {}) };
 }
 
 /**
  * Search the mid-transit times of the planet on show for an unseen companion: simulate one of every mass and period
  * on a grid (at `phases` starting phases each), score each against the times, then polish the few best cells.
  * The result is kept for the Timing tab, which draws the map. Throws with the reason when the search cannot run.
- * opts: { phases = 8, masses: [M Jup], ratios: [companion period / planet period], refine = true, maxSim = 300, onProgress(fraction) }
+ * opts: { phases = 8, masses: [M Jup], ratios: [companion period / planet period], ecc = 0 and omega = 90 (the companion's, held fixed), refine = true, maxSim = 300, onProgress(fraction) }
  * Returns { grid, refined, cell, chi2Linear, ndata }: `cell` is the argument of addCompanion (null when no cell could be simulated).
  */
 export async function companionSearch(app, opts = {}) {
@@ -79,7 +82,8 @@ export async function companionSearch(app, opts = {}) {
   if (cache.busy) throw new Error('a companion search is already running');
   cache.busy = true; cache.msg = 'Simulating…';
   try {
-    const b = c.base(), P = b.planet.per, opt = { phases: opts.phases > 0 ? Math.round(opts.phases) : 8 };
+    const b = c.base(), P = b.planet.per, opt = { phases: opts.phases > 0 ? Math.round(opts.phases) : 8 }, pert = opts.ecc > 0 && opts.ecc < 1 ? { ecc: +opts.ecc, omega: Number.isFinite(+opts.omega) ? +opts.omega : 90 } : null;
+    if (pert) b.perturber = { ...b.perturber, ...pert };
     // outside companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; masses from 5 Earth masses to 3 Jupiters
     let ratio = opts.ratios;
     if (!Array.isArray(ratio) || !ratio.length) { ratio = []; for (let r = 0.34; r < 0.8; r += 0.02) ratio.push(r); for (let r = 1.25; r <= 3.3; r += 0.02) ratio.push(r); }
@@ -119,9 +123,9 @@ export async function companionSearch(app, opts = {}) {
       for (const q of order) { const im = (q / np) | 0, ip = q % np; if (starts.every((s) => Math.abs(s.ip - ip) > 2)) starts.push({ im, ip, mass: mass[im], period: period[ip], phase: phase[q] }); if (starts.length === 4) break; }
       for (const s of starts) { try { const rf = ttvGridRefine(obs, b, s, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }); if (!best || rf.chi2 < best.chi2) best = rf; } catch { /* a start that fails is skipped */ } }
     }
-    cache.key = c.key; cache.grid = g; cache.refined = best; cache.msg = '';
+    cache.key = c.key; cache.grid = g; cache.refined = best; cache.msg = ''; cache.pert = pert;
     let cell = null;
-    if (best || Number.isFinite(g.best.chi2)) { try { cell = companionCell(c, best || { mass: g.best.mass, period: g.best.period, phase: g.best.phase }); } catch { cell = null; } }
+    if (best || Number.isFinite(g.best.chi2)) { try { cell = companionCell(c, best || { mass: g.best.mass, period: g.best.period, phase: g.best.phase }, pert); } catch { cell = null; } }
     return { grid: g, refined: best, cell, chi2Linear: g.chi2Linear, ndata: g.ndata };
   } catch (err) { cache.msg = 'The search failed: ' + (err.message || err); throw err; } finally { cache.busy = false; }
 }
@@ -177,7 +181,7 @@ export function buildDynamics(el, app) {
 
   // ---- search for an unseen companion of the planet on show
   const { me, rows, key } = ctx;
-  if (cache.key !== key) { cache.key = key; cache.grid = null; cache.refined = null; cache.msg = ''; cache.est = null; cache.estMsg = ''; }
+  if (cache.key !== key) { cache.key = key; cache.grid = null; cache.refined = null; cache.msg = ''; cache.est = null; cache.estMsg = ''; cache.pert = null; }
   if (rows.length >= 8 && (pls.length === 1 || !S.nbody || cache.grid)) {
     const msg = h('span', { class: 'note', id: 'dynmsg' }, cache.msg);
     const run = h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0) || !(st.mstar > 0), title: 'Simulate a companion of every mass and period on a grid, at eight starting phases each, and score each simulation against the listed mid-transit times (after Pearson 2019, Nbody-AI)', onclick: () => search() }, cache.grid ? 'Search again' : 'Search for an unseen companion');
@@ -193,6 +197,16 @@ export function buildDynamics(el, app) {
         el.append(h('p', { class: 'note' }, `Outer companions on circular orbits that give this amplitude and period (${E.prior.cells} table cells in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}${E.prior.modes.length > 5 ? ', the five largest shown' : ''}). Where to search, not a measurement.`));
         el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses only', onclick: () => search(grid) }, `Search these ranges (${grid.ratios.length} × ${grid.masses.length})`)));
       } else el.append(h('p', { class: 'note' }, `No cell of the table gives this amplitude and period (it holds circular outer companions at period ratios ${E.grid.ratio[0]} to ${E.grid.ratio[1]}). The full search below also tries inner companions.`));
+      // the same look-up among eccentric companions: asked for, because that table is another download
+      if (E.terms.length && !E.prior_ecc) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy, title: 'Look the same amplitude and period up among companions on eccentric orbits (e = 0.1 to 0.4): an eccentric companion gives the same variations with less mass, and reaches the planet from further out', onclick: () => estimate(true) }, 'Allow an eccentric companion')));
+      else if (E.prior_ecc && E.prior_ecc.cells) {
+        const X = E.prior_ecc, ms = X.modes.filter((m) => m.ecc > 0), rowsE = ms.slice(0, 5).map((m) => `<tr><td>${m.ecc}</td><td>${rng(m.ratio.map((v) => +v.toFixed(3)))}</td><td>${rng(m.period_days)}</td><td>${rng(m.mass_mjup)}</td></tr>`), ge = ms.length ? ttvSearchGrid({ ...X, modes: ms }) : null;
+        if (ms.length) {
+          el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', id: 'eccTable', html: `<thead><tr><th>Eccentricity</th><th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th></tr></thead><tbody>${rowsE.join('')}</tbody>` })));
+          el.append(h('p', { class: 'note' }, `Eccentric outer companions that give it (${ms.length} group${ms.length > 1 ? 's' : ''}${ms.length > 5 ? ', the five largest shown' : ''}; one orientation of the orbit; a cell matches within a factor 3, which held for 9 orientations in 10 of those tried, fewer at e = 0.4). Where to search, not a measurement.`));
+          if (ge) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses with the companion at this eccentricity', onclick: () => search(ge) }, `Search at e = ${ge.ecc} (${ge.ratios.length} × ${ge.masses.length})`)));
+        } else el.append(h('p', { class: 'note' }, 'No eccentric companion of the table (e = 0.1 to 0.4) gives this amplitude and period either.'));
+      } else if (E.prior_ecc) el.append(h('p', { class: 'note' }, 'No eccentric companion of the table (e = 0.1 to 0.4) gives this amplitude and period either.'));
     }
     if (!(me.mplanet > 0)) el.append(h('p', { class: 'note' }, 'The search needs this planet’s mass (System tab, “Mp”): the size of the timing variation it suffers depends on the companion’s mass, the one it causes on its own.'));
     if (cache.grid) {
@@ -201,24 +215,24 @@ export function buildDynamics(el, app) {
       fitCanvas(cv, (c, W, H) => renderGridMap(c, W, H, { ...g, basePeriod: me.per, refined: rf ? { mass: rf.mass, period: rf.period } : null }, app.theme, { title: `${g.nSim} simulations · ${g.seconds.toFixed(1)} s` }));
       const better = g.chi2Linear - (rf ? rf.chi2 : g.best.chi2), nd = g.ndata;
       el.append(h('p', { class: 'note callout' + (better < 12 ? ' warn' : ''), html: rf
-        ? `Best companion after polishing: <b>${rf.mass.toFixed(3)} M Jup</b> with a mean period of <b>${rf.periodMean.toFixed(4)} d</b> (period ratio ${(rf.periodMean / me.per).toFixed(3)}), χ² ${rf.chi2.toFixed(1)} for ${nd} times against ${g.chi2Linear.toFixed(1)} with no companion.`
+        ? `Best companion after polishing: <b>${rf.mass.toFixed(3)} M Jup</b> with a mean period of <b>${rf.periodMean.toFixed(4)} d</b> (period ratio ${(rf.periodMean / me.per).toFixed(3)}${cache.pert ? `, eccentricity ${cache.pert.ecc} held` : ''}), χ² ${rf.chi2.toFixed(1)} for ${nd} times against ${g.chi2Linear.toFixed(1)} with no companion.`
           + (better < 12 ? ' That improvement is too small to claim a companion: three extra parameters are expected to gain about this much on noise alone.' : ' The chi-square surface has many narrow minima (aliases in period every few thousandths of a day, and a family on each side of every resonance): treat this as one solution that fits, and confirm it with a fit and with more data.')
         : `Best grid cell: ${g.best.mass.toFixed(3)} M Jup at ${g.best.period.toFixed(4)} d, χ² ${g.best.chi2.toFixed(1)} against ${g.chi2Linear.toFixed(1)} with no companion.` }));
       if (rf && better >= 12) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn', title: 'Add the companion as a planet, switch the N-body model on and free its mass, period and phase, ready for a fit of the times', onclick: () => {
-        app.addCompanion(companionCell(ctx, rf));
+        app.addCompanion(companionCell(ctx, rf, cache.pert));
       } }, 'Add it as a planet and fit')));
     }
   } else if (pls.length === 1) el.append(h('p', { class: 'note' }, 'A search for an unseen companion needs at least eight mid-transit times of this planet.'));
 
   // ---- the companion explorer: the search's map and/or the posterior of an N-body fit, with the orbits and the timing
   if (rows.length >= 4 && (cache.grid || (S.nbody && pls.length > 1 && S.fit))) {
-    try { buildCompanionExplorer(el, { app, ctx, grid: cache.grid, refined: cache.refined, onAdopt: (sel) => app.addCompanion(companionCell(ctx, { mass: sel.mass, period: sel.planet.per, phase: sel.phase })) }); }
+    try { buildCompanionExplorer(el, { app, ctx, grid: cache.grid, refined: cache.refined, onAdopt: (sel) => app.addCompanion(companionCell(ctx, { mass: sel.mass, period: sel.planet.per, phase: sel.phase }, cache.pert)) }); }
     catch (err) { el.append(h('p', { class: 'note callout warn' }, 'The companion explorer could not be drawn: ' + (err.message || err))); }
   }
 
-  async function estimate() {
+  async function estimate(ecc = false) {
     cache.estMsg = '';
-    try { const T = await loadTtvTable(), tRef = ctx.tRef; cache.est = ttvEstimate(T, { times: rows.map((r) => r.t - tRef), errs: rows.every((r) => r.e > 0) ? rows.map((r) => r.e) : null, per: me.per, tmid: me.tmid, mstar: st.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }); }
+    try { const T = await loadTtvTable(), TE = ecc ? await loadTtvEcc() : null, tRef = ctx.tRef; cache.est = ttvEstimate(T, { times: rows.map((r) => r.t - tRef), errs: rows.every((r) => r.e > 0) ? rows.map((r) => r.e) : null, per: me.per, tmid: me.tmid, mstar: st.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, TE ? { eccentric: TE } : {}); }
     catch (err) { cache.est = null; cache.estMsg = 'The estimate could not be made: ' + (err.message || err); }
     app.rebuild();
   }

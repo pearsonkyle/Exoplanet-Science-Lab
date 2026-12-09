@@ -80,7 +80,7 @@ export function ttvCell(qIn, qOut, ratio, opt = {}) {
   const orbits = opt.orbits ?? 400, P = 10, mstar = 1, t0 = 5, bad = (status, extra = {}) => ({ status, amp: NaN, rms: NaN, p1: NaN, a1: NaN, ph1: NaN, p2: NaN, a2: NaN, ph2: NaN, explained: NaN, ratioMean: NaN, minSepHill: NaN, transits: 0, ...extra });
   let sim;
   try {
-    sim = nbody({ mstar, rstar: 1, planets: [{ per: P, tmid: t0, ecc: 0, omega: 90, inc: 90, mplanet: qIn * MSUN_MJUP }, { per: P * ratio, tmid: t0 + (opt.phase ?? 0.25) * P * ratio, ecc: 0, omega: 90, inc: 90, mplanet: qOut * MSUN_MJUP }] },
+    sim = nbody({ mstar, rstar: 1, planets: [{ per: P, tmid: t0, ecc: opt.eIn ?? 0, omega: opt.omegaIn ?? 90, inc: 90, mplanet: qIn * MSUN_MJUP }, { per: P * ratio, tmid: t0 + (opt.phase ?? 0.25) * P * ratio, ecc: opt.eOut ?? 0, omega: opt.omegaOut ?? 90, inc: 90, mplanet: qOut * MSUN_MJUP }] },
       { tEnd: t0 + (orbits + 0.5) * P, transits: true, stepsPerOrbit: opt.stepsPerOrbit ?? 20, exactSync: false });
   } catch { return bad(2); }
   if (!sim.ok) return bad(sim.status === 'close encounter' || sim.status === 'unbound' ? 1 : 2, { minSepHill: sim.minSepHill });
@@ -115,7 +115,7 @@ export function ttvAxes(spec = {}) {
 export function buildTtvTable(spec = {}, opt = {}) {
   const ax = ttvAxes(spec), nR = ax.ratio.length, nQ = ax.qOut.length, nI = ax.qIn.length, N = nI * nR * nQ, from = opt.from ?? 0, to = opt.to ?? nR;
   const status = new Uint8Array(N).fill(255), data = Object.fromEntries(FIELDS.map((f) => [f, new Float32Array(N).fill(NaN)]));
-  const cellOpt = { orbits: spec.orbits ?? 400, phase: spec.phase ?? 0.25, stepsPerOrbit: spec.stepsPerOrbit ?? 20 };
+  const cellOpt = { orbits: spec.orbits ?? 400, phase: spec.phase ?? 0.25, stepsPerOrbit: spec.stepsPerOrbit ?? 20, eOut: spec.eOut ?? 0, omegaOut: spec.omegaOut ?? 90 };
   for (let i = 0; i < nI; i++) for (let r = from; r < to; r++) for (let q = 0; q < nQ; q++) {
     const c = ttvCell(ax.qIn[i], ax.qOut[q], ax.ratio[r], cellOpt), k = (i * nR + r) * nQ + q;
     status[k] = c.status; for (const f of FIELDS) data[f][k] = c[f];
@@ -127,7 +127,7 @@ export function buildTtvTable(spec = {}, opt = {}) {
 /** The table as JSON-ready (numbers to 4 significant figures, null where there is none) and back. */
 export function packTtvTable(T, meta = {}) {
   const q = (v) => (fin(v) ? +v.toPrecision(4) : null);
-  return { format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(5)), qIn: T.axes.qIn }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, fields: T.fields,
+  return { format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(5)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields,
     status: Array.from(T.status), data: Object.fromEntries(T.fields.map((f) => [f, Array.from(T.data[f], q)])) };
 }
 export function readTtvTable(J) {
@@ -143,7 +143,7 @@ export function readTtvTable(J) {
 // -32768 where there is no value), `explained` as round(10000 v).
 const ESLT = [0x45, 0x53, 0x4c, 0x54], LOGQ = 2000, LINQ = 10000, NONE = -32768;
 export function encodeTtvTable(T, meta = {}) {
-  const head = new TextEncoder().encode(JSON.stringify({ format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(6)), qIn: T.axes.qIn }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, fields: T.fields })), N = T.status.length;
+  const head = new TextEncoder().encode(JSON.stringify({ format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(6)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields })), N = T.status.length;
   const pad = (4 - ((8 + head.length + N) % 2)) % 2, out = new Uint8Array(8 + head.length + N + pad + 2 * N * T.fields.length), dv = new DataView(out.buffer);
   out.set(ESLT, 0); dv.setUint32(4, head.length, true); out.set(head, 8); out.set(T.status, 8 + head.length);
   let o = 8 + head.length + N + pad;
@@ -154,11 +154,38 @@ function decodeTtvTable(u) {
   if (u.length < 8 || ESLT.some((c, i) => u[i] !== c)) throw new Error('not a TTV table');
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(u.subarray(8, 8 + nh)));
   if (H.format !== TTV_TABLE_FORMAT) throw new Error('not a TTV table');
-  const N = H.axes.ratio.length * H.axes.qOut.length * H.axes.qIn.length, status = u.slice(8 + nh, 8 + nh + N); let o = 8 + nh + N + ((8 + nh + N) % 2);
+  const N = H.axes.ratio.length * H.axes.qOut.length * H.axes.qIn.length * (H.axes.eOut ? H.axes.eOut.length : 1), status = u.slice(8 + nh, 8 + nh + N); let o = 8 + nh + N + ((8 + nh + N) % 2);
   if (u.length < o + 2 * N * H.fields.length) throw new Error('the TTV table is cut short');
   const data = {};
   for (const f of H.fields) { const a = new Float32Array(N); for (let i = 0; i < N; i++, o += 2) { const q = dv.getInt16(o, true); a[i] = q === NONE ? NaN : f === 'explained' ? q / LINQ : 10 ** (q / LOGQ); } data[f] = a; }
   return { ...H, status, data };
+}
+
+/**
+ * Tables with an eccentric companion. Each is built like the circular one with the companion's eccentricity eOut (its
+ * periastron at omegaOut, 90°: toward the observer, as nbody() counts it) and they are stacked along a new axis:
+ * axes.eOut, the cells in the order [eOut][qIn][ratio][qOut]. ttvLayer gives one eccentricity back as a table of
+ * the circular kind (views, nothing copied); ttvSubTable keeps the given axis values of a table (the circular
+ * layer of the eccentric file is the circular table thinned to the eccentric grid).
+ */
+export function stackTtvTables(tables) {
+  const A = tables[0], same = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1e-6 * Math.abs(v));
+  for (const T of tables) if (!['ratio', 'qOut', 'qIn'].every((k) => same(A.axes[k], T.axes[k]))) throw new Error('stackTtvTables: the tables are on different grids');
+  const n = A.status.length, status = new Uint8Array(n * tables.length), data = Object.fromEntries(A.fields.map((f) => [f, new Float32Array(n * tables.length)]));
+  tables.forEach((T, k) => { status.set(T.status, k * n); for (const f of A.fields) data[f].set(T.data[f], k * n); });
+  return { ...A, version: TTV_TABLE_VERSION, axes: { ...A.axes, eOut: tables.map((T) => T.eOut ?? 0) }, eOut: null, status, data };
+}
+export function ttvLayer(T, k) {
+  if (!T.axes.eOut) return T;
+  const n = T.axes.ratio.length * T.axes.qOut.length * T.axes.qIn.length, { eOut, ...axes } = T.axes;
+  return { ...T, axes, eOut: eOut[k], status: T.status.subarray(k * n, (k + 1) * n), data: Object.fromEntries(T.fields.map((f) => [f, T.data[f].subarray(k * n, (k + 1) * n)])) };
+}
+export function ttvSubTable(T, keep) {
+  const pick = (ax, want) => (want ? want.map((v) => { const i = ax.findIndex((a) => Math.abs(a - v) <= 2e-5 * Math.abs(v)); if (i < 0) throw new Error(`ttvSubTable: ${v} is not on the table's axis`); return i; }) : ax.map((_, i) => i));
+  const iI = pick(T.axes.qIn, keep.qIn), iR = pick(T.axes.ratio, keep.ratio), iQ = pick(T.axes.qOut, keep.qOut), nR = T.axes.ratio.length, nQ = T.axes.qOut.length, N = iI.length * iR.length * iQ.length;
+  const status = new Uint8Array(N), data = Object.fromEntries(T.fields.map((f) => [f, new Float32Array(N)])); let k = 0;
+  for (const i of iI) for (const r of iR) for (const q of iQ) { const s = (i * nR + r) * nQ + q; status[k] = T.status[s]; for (const f of T.fields) data[f][k] = T.data[f][s]; k++; }
+  return { ...T, axes: { ratio: iR.map((i) => T.axes.ratio[i]), qOut: iQ.map((i) => T.axes.qOut[i]), qIn: iI.map((i) => T.axes.qIn[i]) }, status, data };
 }
 
 const bracket = (ax, v, log = false) => { const n = ax.length; if (!(v >= ax[0] && v <= ax[n - 1])) return null; let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (ax[m] <= v) a = m; else b = m; } const u = log ? Math.log(v / ax[a]) / Math.log(ax[b] / ax[a]) : (v - ax[a]) / (ax[b] - ax[a]); return { a, b, u }; };
@@ -173,6 +200,12 @@ const bracket = (ax, v, log = false) => { const n = ax.length; if (!(v >= ax[0] 
  *   iQ] } or { inside: false }.
  */
 export function ttvFromTable(T, p) {
+  if (T.axes.eOut) {   // an eccentric companion: the two nearest eccentricities, amplitudes interpolated in log
+    const E = bracket(T.axes.eOut, p.ecc ?? 0); if (!E) return { inside: false, ecc: p.ecc };
+    const A = ttvFromTable(ttvLayer(T, E.a), p), B = ttvFromTable(ttvLayer(T, E.b), p); if (!A.inside || !B.inside) return { inside: false, ecc: p.ecc };
+    const N = E.u < 0.5 ? A : B, mixE = (a, b) => (fin(a) && fin(b) && a > 0 && b > 0 ? Math.exp((1 - E.u) * Math.log(a) + E.u * Math.log(b)) : E.u < 0.5 ? a : b);
+    return { ...N, stable: A.stable && B.stable, amp: mixE(A.amp, B.amp), rms: mixE(A.rms, B.rms), ecc: p.ecc ?? 0, layers: [T.axes.eOut[E.a], T.axes.eOut[E.b]] };
+  }
   const ratio = p.ratio ?? p.perOut / p.per, qOut = p.mOut / (p.mstar * MSUN_MJUP), qInWant = Math.max(p.mIn || 0, 1e-9) / (p.mstar * MSUN_MJUP), ax = T.axes;
   const R = bracket(ax.ratio, ratio), Q = bracket(ax.qOut, qOut, true); if (!R || !Q) return { inside: false, ratio, qOut };
   let iIn = 0; for (let i = 1; i < ax.qIn.length; i++) if (Math.abs(Math.log(ax.qIn[i] / qInWant)) < Math.abs(Math.log(ax.qIn[iIn] / qInWant))) iIn = i;
@@ -195,9 +228,17 @@ export function ttvFromTable(T, p) {
  *   period_days: [lo, hi] over all matches (bounds for a prior), unstable (cells that matched nothing because the
  *   pair does not stay), map: Uint8Array [ratio][qOut] (1 where it matches) }.
  * With a grid on circular orbits this is where to start a fit, not a measurement: an eccentric companion gives the
- * same variations with less mass.
+ * same variations with less mass. A table with an eccentricity axis returns the groups of every eccentricity (modes
+ * tagged ecc, by_ecc); its eccentric layers hold one orientation of the companion's orbit and match within a factor 3
+ * (ampFactor), which covers 89% of the other orientations tried (test/ttvtable.test.mjs).
  */
 export function ttvPrior(T, obs, opt = {}) {
+  if (T.axes.eOut) {   // every eccentricity of the table: the groups of each, tagged with it
+    const per = T.axes.eOut.map((e, k) => ({ ecc: e, ...ttvPrior(ttvLayer(T, k), obs, { ...opt, ampFactor: opt.ampFactor ?? (e > 0 ? 3 : 2) }) })), modes = per.flatMap((p) => p.modes.map((m) => ({ ...m, ecc: p.ecc }))).sort((a, b) => b.cells - a.cells);
+    const all = (key) => (modes.length ? [Math.min(...modes.map((m) => m[key][0])), Math.max(...modes.map((m) => m[key][1]))] : null);
+    return { cells: per.reduce((s, p) => s + p.cells, 0), layer: per[0].layer, modes, mass_mjup: all('mass_mjup'), period_days: all('period_days'), unstable: per.reduce((s, p) => s + p.unstable, 0),
+      by_ecc: per.map((p) => ({ ecc: p.ecc, cells: p.cells, groups: p.modes.length, mass_mjup: p.mass_mjup, period_days: p.period_days })) };
+  }
   const ax = T.axes, nR = ax.ratio.length, nQ = ax.qOut.length, fa = opt.ampFactor ?? 2, fp = opt.periodFactor ?? 1.3, P = obs.per, M = obs.mstar * MSUN_MJUP;
   const pe = obs.period_epochs ?? obs.period_days / P, amp = obs.amp / P, f = opt.useRms ? 'rms' : 'amp';
   const qInWant = obs.mIn > 0 ? obs.mIn / M : ax.qIn[ax.qIn.length >> 1]; let iIn = 0; for (let i = 1; i < ax.qIn.length; i++) if (Math.abs(Math.log(ax.qIn[i] / qInWant)) < Math.abs(Math.log(ax.qIn[iIn] / qInWant))) iIn = i;
@@ -257,14 +298,18 @@ export function ttvEstimate(T, obs, opt = {}) {
   const mod = Es.map((e) => F.model(e)), half = F.terms.length ? 0.5 * (Math.max(...mod) - Math.min(...mod)) : 0;
   const chi = (r) => (es ? r.reduce((s, v, i) => s + (v / es[i]) ** 2, 0) : null), resid = Array.from(F.oc, (v, i) => Ts[i] - (F.t0 + F.per * Es[i]) - mod[i]);
   const cLine = chi(Array.from(F.oc)), cFit = chi(resid), M = obs.mstar * MSUN_MJUP, ax = T.axes;
-  let prior = null;
+  let prior = null, priorEcc = null;
   if (F.terms.length && half > 0) {
     const p = ttvPrior(T, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
     prior = { cells: p.cells, layer: p.layer, modes: p.modes, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, ...(opt.map ? { map: Array.from(p.map) } : {}) };
   }
+  if (F.terms.length && half > 0 && opt.eccentric) {   // the same look-up in the table of eccentric companions (ttv_table_ecc.eslt)
+    const TE = opt.eccentric.status instanceof Uint8Array ? opt.eccentric : readTtvTable(opt.eccentric), p = ttvPrior(TE, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
+    priorEcc = { cells: p.cells, layer: p.layer, modes: p.modes, by_ecc: p.by_ecc, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, omega_deg: TE.omegaOut ?? 90 };
+  }
   return { n, epochs: Es, ephemeris: { per: F.per, t0: F.t0 }, oc_min: Array.from(F.oc, (v) => v * DAY), rms_line_min: F.rms0 * DAY, rms_fit_min: F.rms * DAY, chi2_line: cLine, chi2_fit: cFit,
     beyond_errors: es ? cLine / (n - 2) > 2 : null, half_amplitude_min: half * DAY,
-    terms: F.terms.map((t) => ({ period_epochs: t.period, period_days: t.period * F.per, amp_min: t.amp * DAY, phase: t.phase })), explained: F.explained, prior,
+    terms: F.terms.map((t) => ({ period_epochs: t.period, period_days: t.period * F.per, amp_min: t.amp * DAY, phase: t.phase })), explained: F.explained, prior, ...(opt.eccentric ? { prior_ecc: priorEcc } : {}),
     grid: { ratio: [ax.ratio[0], ax.ratio[ax.ratio.length - 1]], mass_mjup: [ax.qOut[0] * M, ax.qOut[ax.qOut.length - 1] * M] } };
 }
 
@@ -273,12 +318,15 @@ export function ttvEstimate(T, obs, opt = {}) {
  * the `top` largest groups, each widened by `pad` (0.05: a real pair inside a resonance, or on eccentric orbits, sits
  * a few hundredths from where the circular table puts it; see docs/guide/ttv-table.md, TOI-2202 and TOI-216) in at
  * most `perGroup` steps, and `nMass` masses [M_Jup] across their bounds widened by 1.5.
- * Returns { ratios, masses } (companionSearch's options) or null when nothing matched.
+ * Returns { ratios, masses } (companionSearch's options; with ecc and omega for groups of the eccentric table) or null when nothing matched.
  */
 export function ttvSearchGrid(prior, opt = {}) {
   if (!prior || !prior.modes || !prior.modes.length) return null;
-  const top = prior.modes.slice(0, opt.top ?? 3), per = opt.perGroup ?? 24, nM = opt.nMass ?? 6, pad = opt.pad ?? 0.05, ratios = [], r5 = (v) => +v.toPrecision(5);
+  // groups of the eccentric table: the search runs at one eccentricity, that of the largest group (opt.ecc picks another)
+  const eccOf = prior.modes[0].ecc !== undefined ? (opt.ecc ?? prior.modes[0].ecc) : null, pool = eccOf === null ? prior.modes : prior.modes.filter((m) => m.ecc === eccOf);
+  if (!pool.length) return null;
+  const top = pool.slice(0, opt.top ?? 3), per = opt.perGroup ?? 24, nM = opt.nMass ?? 6, pad = opt.pad ?? 0.05, ratios = [], r5 = (v) => +v.toPrecision(5);
   for (const m of top) { const lo = Math.max(1.15, m.ratio[0] - pad), hi = m.ratio[1] + pad, n = Math.max(3, Math.min(per, Math.round((hi - lo) / 0.006) + 1)); for (let i = 0; i < n; i++) ratios.push(r5(lo + ((hi - lo) * i) / (n - 1))); }
   const lo = Math.min(...top.map((m) => m.mass_mjup[0])) / 1.5, hi = Math.max(...top.map((m) => m.mass_mjup[1])) * 1.5;
-  return { ratios: [...new Set(ratios)].sort((a, b) => a - b), masses: Array.from({ length: nM }, (_, k) => +(lo * (hi / lo) ** (k / (nM - 1))).toPrecision(3)) };
+  return { ratios: [...new Set(ratios)].sort((a, b) => a - b), masses: Array.from({ length: nM }, (_, k) => +(lo * (hi / lo) ** (k / (nM - 1))).toPrecision(3)), ...(eccOf > 0 ? { ecc: eccOf, omega: prior.omega_deg ?? 90 } : {}) };
 }

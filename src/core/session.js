@@ -155,6 +155,7 @@ export function summarizeFit(s, spec, res, { draws = 600, seed = 7 } = {}) {
   return {
     logZ: res.logZ, logZerr: res.logZerr, information: res.H, ess: res.ess, ncalls: res.ncalls, seconds: res.elapsed,
     converged: res.stopReason === 'converged', stop_reason: res.stopReason, warnings: res.warnings || [],
+    ...(res.importance ? { importance: { ...res.importance, history: undefined } } : {}),
     parameters, derived, best: bestOut,
     chi2: det ? det.chi2 : null, chi2_parts: det ? { light_curve: det.chi2lc, radial_velocity: det.chi2rv, timing: det.chi2tim } : null,
     n_data: prob.ntotal, bic: det ? infoCriteria(det.chi2ic ?? det.chi2, keys.length + prob.nlinear, prob.ntotal).bic : null,

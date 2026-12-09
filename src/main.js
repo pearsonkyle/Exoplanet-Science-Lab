@@ -833,7 +833,7 @@ function exportSession(withResult = true) {
       rv_zero_points: (F.rvFit || []).map((x) => ({ name: x.name, gamma: x.gamma, jitter: x.jitter })),
       // enough to redraw the posterior: equal-weight draws in the sampler's own coordinates (times relative to time_reference)
       samples: { keys: F.free.map((f) => f.key), values: Array.from(idx, (i) => Array.from({ length: r.ndim }, (_, k) => r.samples[i * r.ndim + k])), logl: Array.from(idx, (i) => r.logl[i]) },
-      sampler_state: { nlive: r.nlive, insertion_p: r.insertionP, max_point: Array.from(r.maxPoint), mode: r.mode || null },
+      sampler_state: { nlive: r.nlive, insertion_p: r.insertionP, max_point: Array.from(r.maxPoint), mode: r.mode || null, ...(r.importance ? { importance: { ...r.importance, history: undefined } } : {}) },
     };
   }
   return doc;
@@ -875,7 +875,7 @@ function importSession(doc, { title } = {}) {
     const st = R.sampler_state || {}, act = fitParams(), isT = (k) => baseKey(k) === 'tmid';
     const free = keys.map((k) => { const p = act.find((x) => x.key === k) || { key: k, label: k, unit: '' }; return { key: k, label: p.label, unit: p.unit, prior: { ...S.priors[k] } }; });
     const res = { ndim: nd, n, samples, weights: new Float64Array(n).fill(1 / n), logl: Float64Array.from(R.samples.logl || new Array(n).fill(0)), logZ: R.logZ, logZerr: R.logZerr, H: R.information, ess: R.ess, ncalls: R.ncalls, elapsed: R.seconds || 0,
-      stopReason: R.stop_reason || (R.converged ? 'converged' : 'stopped'), warnings: R.warnings || [], nlive: st.nlive || S.sampler.nlive, insertionP: st.insertion_p ?? 1, mode: st.mode, nplateau: 0,
+      stopReason: R.stop_reason || (R.converged ? 'converged' : 'stopped'), warnings: R.warnings || [], nlive: st.nlive || S.sampler.nlive, insertionP: st.insertion_p ?? 1, mode: st.mode, importance: st.importance || R.importance || null, nplateau: 0,
       maxPoint: st.max_point ? Float64Array.from(st.max_point) : Float64Array.from(keys.map((k) => { const p = R.parameters.find((x) => x.key === k); return p.best - (isT(k) ? tRef : 0); })), keys, restored: true };
     UNDO.pop();   // loading is one step for undo, not two
     finishFit(res, free, (v) => v, null);
@@ -2053,8 +2053,13 @@ function buildFitTab() {
   el.append(h('h3', {}, 'Sampler'));
   const fld = (label, key, attrs) => { const i = h('input', { type: 'number', value: S.sampler[key], ...attrs }); i.addEventListener('change', () => { pushUndo(); S.sampler[key] = Number(i.value); evNote(); }); return h('div', { class: 'field' }, h('span', {}, label), i); };
   el.append(fld('Live points', 'nlive', { min: 50, max: 4000, step: 50 }), fld('Stop at remainder', 'fracRemain', { min: 0.0001, max: 0.5, step: 0.005 }), fld('Seed', 'seed', { min: 1, step: 1 }), fld('Stop after (calls)', 'maxCalls', { min: 10000, step: 100000, title: 'Budget of likelihood evaluations. A run that reaches it stops and returns the posterior collected so far, marked as not converged.' }));
+  // the method: nested sampling searches the whole prior; importance sampling refines the peak at the current values in a few thousand calls
+  const meth = h('select', { id: 'samplerMethod', 'aria-label': 'Sampling method' }, h('option', { value: '' }, 'Nested sampling: searches the whole prior'), h('option', { value: 'importance' }, 'Importance sampling: refines the current values'));
+  meth.value = S.sampler.method === 'importance' ? 'importance' : ''; meth.addEventListener('change', () => { pushUndo(); if (meth.value) S.sampler.method = meth.value; else delete S.sampler.method; buildPanels(); });
+  el.append(h('div', { class: 'field' }, h('span', {}, 'Method'), meth));
+  if (S.sampler.method === 'importance') el.append(h('p', { class: 'note', id: 'isnote' }, 'A proposal is fitted to the posterior around the current values and then sampled: a few thousand likelihood calls, which suits a slow model with one solution (an N-body fit started on the companion a search found). It does not look for other solutions, and it says so when the posterior is not a single peak: then use nested sampling.'));
   el.append(h('p', { class: 'note', id: 'evnote' }));
-  el.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'runbtn', onclick: startFit }, 'Run nested sampling'), h('button', { class: 'btn danger', id: 'stopbtn', onclick: stopFit, disabled: true }, 'Stop'), h('span', { class: 'note', id: 'runmode' })));
+  el.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn primary', id: 'runbtn', onclick: startFit }, S.sampler.method === 'importance' ? 'Run importance sampling' : 'Run nested sampling'), h('button', { class: 'btn danger', id: 'stopbtn', onclick: stopFit, disabled: true }, 'Stop'), h('span', { class: 'note', id: 'runmode' })));
   el.append(h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Progress of the fit', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }, h('i', { id: 'pbar' })), h('p', { class: 'note mono', id: 'pstat' }, 'Idle.'));
   el.append(h('p', { class: 'note' }, 'MLFriends region sampling with bootstrapped radii, as in UltraNest. Sampling runs in a Web Worker on your machine; stopping early still returns a usable posterior, but not a converged evidence.'));
   countFree(); evNote();
@@ -2107,7 +2112,7 @@ function dynamicsApp() {
     } };
 }
 /** Put the companion found by the perturber search into the model as a planet, with the N-body model on and its mass, period and phase free. */
-function addCompanion({ mass, period, tmid, inc, epoch, host, chi2 }) {
+function addCompanion({ mass, period, tmid, inc, epoch, host, chi2, ecc = 0, omega = 0 }) {
   pushUndo();
   const used = new Set(S.planets.map((p) => p.letter)), letter = 'bcdefghijklmnop'.split('').find((c) => !used.has(c)); if (!letter) return;
   const me = planetValues(S.values), st = starNow(), r6 = (x) => Number(x.toPrecision(9)), hostSfx = S.pl;
@@ -2119,7 +2124,7 @@ function addCompanion({ mass, period, tmid, inc, epoch, host, chi2 }) {
   set(K('per'), r6(period), true, { type: 'uniform', a: r6(period * 0.999), b: r6(period * 1.001) });   // narrow: the neighbouring period aliases fit almost as well
   set(K('tmid'), r6(tmid), true, { type: 'uniform', a: r6(tmid - 0.04 * period), b: r6(tmid + 0.04 * period) });
   set(K('mplanet'), Number(mass.toPrecision(4)), true, { type: 'uniform', a: 0, b: Number((3 * mass).toPrecision(3)) });
-  set(K('inc'), inc, false); set(K('ecc'), 0, false); set(K('omega'), 0, false); set(K('rprs'), 0.03, false);
+  set(K('inc'), inc, false); set(K('ecc'), ecc > 0 ? ecc : 0, false); set(K('omega'), ecc > 0 ? omega : 0, false); set(K('rprs'), 0.03, false);
   S.values[K('ars')] = Number((me.ars * Math.pow(period / me.per, 2 / 3)).toPrecision(6));
   for (const p of S.planets) for (const f of ['rprs', 'inc', 'ecc', 'omega', 'mplanet']) if (S.free[planetKey(f, p.sfx)]) S.free[planetKey(f, p.sfx)] = false;
   S.planets = [...S.planets, { sfx: letter, letter }]; S.pl = hostSfx;
@@ -2460,11 +2465,11 @@ function fittedLatex() {
   const F = S.fit, r = F.res, tRef = S.data.tRef || 0;
   const texOf = (x) => { const [b, sc] = x.key.split('@'); if (b === 'a2' && sc) return `Airmass coefficient, $k_{${sc}}$`; if (b === 'jit') return `Jitter, ${(x.label.split(' · ')[1] || '').replace(/_/g, '\\_')}`; const t = TEX[b]; return t ? (sc ? `${t} (${sc})` : t) : x.label; };
   const rows = F.summary.map((s) => ({ tex: texOf(s), unit: baseKey(s.key) === 'tmid' && tRef ? 'BJD' : TEXUNIT[baseKey(s.key)] || '', s: { med: s.med + (baseKey(s.key) === 'tmid' ? tRef : 0), plus: s.plus, minus: s.minus }, dg: digitsFor(s) }));
-  return latexTable(rows, `Fitted parameters for ${S.name}.`, `Posterior medians with 68\\% credible intervals from nested sampling (${r.nlive} live points); $\\ln Z = ${r.logZ.toFixed(2)} \\pm ${r.logZerr.toFixed(2)}$.`);
+  return latexTable(rows, `Fitted parameters for ${S.name}.`, `Posterior medians with 68\\% credible intervals from ${r.mode === 'importance' ? `adaptive importance sampling (${r.n} draws)` : `nested sampling (${r.nlive} live points)`}; $\\ln Z = ${r.logZ.toFixed(2)} \\pm ${r.logZerr.toFixed(2)}$.`);
 }
 function systemLatex() {
   const F = S.fit, r = F.res, rows = systemRows().map((x) => (x.section ? { section: x.section.replace(/·/g, '--') } : { tex: x.tex, unit: x.texUnit || '', s: x.s, dg: x.dg }));
-  return latexTable(rows, `System parameters for ${S.name}.`, `Nested sampling with ${r.nlive} live points: $\\ln Z = ${r.logZ.toFixed(2)} \\pm ${r.logZerr.toFixed(2)}$, $\\chi^2 = ${F.chi2.toFixed(1)}$ for ${F.N} points. Values without uncertainties were held fixed.` + (F.starEstimated ? ' Stellar mass and radius estimated from $T_{\\rm eff}$, $\\log g$ and [Fe/H] (Torres et al. 2010).' : ''));
+  return latexTable(rows, `System parameters for ${S.name}.`, `${r.mode === 'importance' ? `Adaptive importance sampling (${r.n} draws)` : `Nested sampling with ${r.nlive} live points`}: $\\ln Z = ${r.logZ.toFixed(2)} \\pm ${r.logZerr.toFixed(2)}$, $\\chi^2 = ${F.chi2.toFixed(1)}$ for ${F.N} points. Values without uncertainties were held fixed.` + (F.starEstimated ? ' Stellar mass and radius estimated from $T_{\\rm eff}$, $\\log g$ and [Fe/H] (Torres et al. 2010).' : ''));
 }
 function allJSON() {
   const F = S.fit, r = F.res;
@@ -2530,12 +2535,12 @@ function buildResultsTab() {
   el.append(h('p', { class: 'note' }, 'Each point is a posterior draw coloured by its likelihood on the viridis scale: on screen the brightest points fit best; on the white figures you save the scale is reversed, darkest = best. The scale spans 6 in ln L. Contours mark the 1σ, 2σ and 3σ boundaries (39.3 / 86.5 / 98.9% of the probability in two dimensions), and the histogram shading the 68.3 / 95.4 / 99.7% intervals.'));
 
   el.append(h('h3', {}, 'Evidence & diagnostics'));
-  const insOk = r.insertionP > 0.01;
+  const isIS = r.mode === 'importance', insOk = isIS ? r.stopReason === 'converged' : r.insertionP > 0.01;
   el.append(h('div', { class: 'kv', html: [
     ['ln Z (marginal likelihood)', r.stopReason === 'converged' ? `${r.logZ.toFixed(2)} ± ${r.logZerr.toFixed(2)}` : `> ${r.logZ.toFixed(1)} <small>not converged</small>`], ['Information H', r.H.toFixed(1) + ' nats'],
     ['Effective samples', r.ess.toFixed(0)], ['Likelihood calls', `${r.ncalls} (${(100 * r.n / r.ncalls).toFixed(1)}% eff.)`],
     ['χ² / (N − k)', `${F.chi2.toFixed(1)} / ${F.N - (F.k ?? F.free.length)}`], ['BIC', F.ic.bic.toFixed(1)],
-    ['Run time', r.elapsed.toFixed(1) + ' s'], ['Insertion-order p', `<span style="color:${insOk ? 'var(--ok)' : 'var(--warn)'}">${r.insertionP.toFixed(3)}</span>`],
+    ['Run time', r.elapsed.toFixed(1) + ' s'], isIS ? ['Proposal coverage', `<span style="color:${insOk ? 'var(--ok)' : 'var(--warn)'}">${r.importance ? `${(100 * r.importance.ess_fraction).toFixed(0)}% effective${Number.isFinite(r.importance.pareto_k) ? `, k ${r.importance.pareto_k.toFixed(2)}` : ''}` : (insOk ? 'ok' : 'poor')}</span>`] : ['Insertion-order p', `<span style="color:${insOk ? 'var(--ok)' : 'var(--warn)'}">${r.insertionP.toFixed(3)}</span>`],
   ].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('') }));
   const notes = [];
   if (F.parts && (F.parts.nrv || F.parts.ntim)) notes.push('χ² by kind of data: ' + [F.parts.nlc ? `light curve ${F.parts.lc.toFixed(1)} / ${F.parts.nlc}` : null, F.parts.nrv ? `velocities ${F.parts.rv.toFixed(1)} / ${F.parts.nrv}` : null, F.parts.ntim ? `timing ${F.parts.timing.toFixed(1)} / ${F.parts.ntim}` : null].filter(Boolean).join(' · ') + '.' + (F.parts.nrv && F.parts.rv / F.parts.nrv > 2 && F.rvFit.every((x) => !(x.jitter > 0)) ? ' The velocities scatter more than their error bars: free the instrument jitters (Fit tab) for realistic uncertainties.' : ''));
@@ -2571,7 +2576,7 @@ function runAlarms(x, top) {
   const r = x.fit.res, out = [];
   if (!x.converged) out.push(`It stopped before converging (${r.stopReason}): its ln Z is a lower bound, not a measurement.`);
   if (r.ess < 200) out.push(`Only ${r.ess.toFixed(0)} effective samples: intervals and ln Z are noisy.`);
-  if (r.insertionP < 0.01) out.push(`The insertion-order test fails (p = ${r.insertionP.toFixed(3)}): the sampler may have missed part of the posterior.`);
+  if (r.mode !== 'importance' && r.insertionP < 0.01) out.push(`The insertion-order test fails (p = ${r.insertionP.toFixed(3)}): the sampler may have missed part of the posterior.`);
   const red = x.chi2 / Math.max(1, x.fit.N - (x.fit.k ?? x.k));
   if (red > 1.6) out.push(`χ²/(N − k) = ${red.toFixed(1)}: the error bars are too small or the model is incomplete, which exaggerates every Δ ln Z.`);
   if (red < 0.5) out.push(`χ²/(N − k) = ${red.toFixed(2)}: the error bars are too large, which flattens every Δ ln Z.`);

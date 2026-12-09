@@ -10,7 +10,7 @@ there to masses.
 | 1. Two-term fit | O−C reduced to a line plus two sinusoids | milliseconds | `twoTermFit` |
 | 2. Table look-up | the outer companions that give that amplitude and period | milliseconds | `ttvPrior`, `ttvEstimate` |
 | 3. N-body search | those companions simulated against the times themselves | seconds | `companion_search` |
-| 4. N-body fit | masses and orbits with uncertainties, by nested sampling | minutes to hours | the analyzer's N-body model |
+| 4. N-body fit | masses and orbits with uncertainties, by nested sampling, or by importance sampling around the search's solution | minutes to hours; seconds to minutes | the analyzer's N-body model |
 
 Steps 1 and 2 are `src/core/ttvtable.js`; steps 3 and 4 are `src/core/nbody.js` and `buildProblem`.
 
@@ -38,6 +38,42 @@ loses transits is marked as not staying and holds no numbers.
 
 The file stores each number as a 16-bit integer of 2000 log₁₀(value), a step of 0.12%: far finer than the
 interpolation between cells. Rebuild it with `node tools/nbody/build_ttv_table.mjs --threads 8` (75 min on 8 threads of a laptop that was also running survey batches).
+
+## Eccentric companions: the second table
+
+An eccentric companion gives the same variations with less mass, or from further out: WASP-148 c at a period ratio
+of 3.92 moves its neighbour by ±0.5 min on a circular orbit and by ±66 min at e = 0.36. `public/nbody/ttv_table_ecc.eslt`
+(3.2 MB, 209,820 cells) adds that axis on a coarser grid, as a separate file fetched only when asked for ("Allow an eccentric companion",
+`eccentric: true`).
+
+| Axis | Values |
+|---|---|
+| Companion's eccentricity | 0 (the circular table, thinned), 0.1, 0.2, 0.3, 0.4 |
+| Period ratio | 1.2 to 2.5 in steps of 0.004, then to 4.196 in steps of 0.008 (538 values) |
+| Companion mass / stellar mass | 5 × 10⁻⁷ to 7.2 × 10⁻³, 26 values (a factor 1.47 apart) |
+| Planet mass / stellar mass | 3 × 10⁻⁵, 3 × 10⁻⁴, 3 × 10⁻³ |
+
+The companion's periastron points at the observer (ω = 90°) in every cell; the transiting planet starts on a
+circular orbit. Fewer pairs stay as the eccentricity grows: of 41,964 cells per layer, 37,978 hold a result at
+e = 0, 36,011 at 0.1, 32,457 at 0.2, 26,157 at 0.3 and 18,432 at 0.4. `ttvPrior` on this table returns the matching groups of every eccentricity, each tagged with it;
+`ttvSearchGrid` gives the search its grid and the eccentricity to hold. Build: `node tools/nbody/build_ttv_table.mjs
+--ecc 0.1 ...` per layer, then `--stack` (the header of the script has the lines).
+
+### The orientation is not a shift
+
+The amplitude also depends on where the companion's periastron points, and the table holds one direction. We tested
+whether another direction could be had from the stored cell by shifting it along the epochs, or by refitting only
+the phases of its two terms. It cannot: the residual of the shifted curve is 20 to 130% of the signal, of the
+phase-refitted one 9 to 100%, and the strongest period itself changes in about a third of the cases. The cells are
+started from osculating elements with the transiting planet circular at the epoch, so two orientations are not
+the same system seen at different times.
+
+What the table does instead is match more loosely: an eccentric cell matches within a factor 3 in amplitude (2 for
+circular cells). Over 50 companions at seven other orientations each, the amplitude stayed within a factor 2 of
+the tabulated one in 78% of cases and within a factor 3 in 89% (95% at e = 0.1, 76% at e = 0.4); the rest are
+mostly cells beside a resonance, where the amplitude changed by up to a factor 50. The N-body search that follows
+holds the eccentricity of the group and frees the orientation only in the fit: a companion whose orientation puts
+it outside the factor 3 is missed by the table, and the search of the circular groups is still the fallback.
 
 ## Step 1: two terms
 
@@ -72,6 +108,36 @@ The search (`companion_search`, the Dynamics block's "Search these ranges") inte
 eight starting phases and scores it against the measured times; the best cells are polished. "Add it as a planet
 and fit" then frees the companion's mass, period and phase (and eccentricities, if asked) under the sampler.
 
+### Fewer likelihood calls: importance sampling from the search's solution
+
+Each likelihood call of an N-body fit is an integration, and nested sampling spends most of its calls shrinking
+from the prior to the peak. When the search has already found the peak, that part can be skipped. The Sampler
+block's method **Importance** (`set_sampler {"method": "importance"}`, `fit.sampler.method` in a session) starts a
+Student-t proposal at the current values and adapts it to the posterior over a few rounds (population Monte Carlo,
+Cappé et al. 2008), in the same unit cube and with the same priors and likelihood as the nested sampler
+(`src/core/adaptis.js`). The last batch is drawn from the fixed proposal, so its weights give the posterior and
+ln Z without bias.
+
+It reports whether to believe it: the effective sample must be at least a quarter of the draws, no draw may carry
+more than 5% of the weight, and the Pareto shape of the largest weights must be below 0.7 (Vehtari et al. 2024).
+A result that fails is marked "not converged: the proposal does not cover the posterior", and the nested sampler
+is the answer.
+
+| Fit | Nested sampling | Importance sampling | Agreement |
+|---|---|---|---|
+| Two planets near 2:1, simulated times, 4 free (example `ttvpair`) | 17,777 calls | 1,895 calls | medians within 0.09σ, widths within 4%, ln Z 551.98 ± 0.01 against 551.81 ± 0.19 |
+| TOI-2202 b, 18 TESS times, the companion from the search, 3 free (in the page) | 12,134 calls | 1,819 calls | mass 0.0732 ± 0.0054 against 0.0733 ± 0.0054 M_Jup, period equal to 0.06σ, ln Z 54.67 ± 0.01 against 54.53 ± 0.14 |
+| Kepler-88, 8 free, a curved posterior (example `kepler88`) | 943,766 calls | 4,649 calls, **refused** | reported not converged (effective sample 101 of 1,200, shape 0.71): medians within 0.4σ but widths 0.57 to 0.9 of the nested ones |
+
+Two limits. It describes the peak it starts on: another solution elsewhere in the prior (another resonance, an
+alias) is not in the result, where the nested sampler would weigh both. And a strongly curved or many-armed
+posterior defeats a proposal made of a few ellipsoids, as Kepler-88 shows; the coverage test is what catches it.
+
+Stochastic variational inference was considered for the same purpose and not built: its efficient forms need gradients of the
+N-body likelihood, which the integrator does not provide, and a variational family that is too narrow gives error
+bars that are too small with no evidence to check them by. Importance weights correct the proposal's shape and
+say when they cannot.
+
 ## Run it
 
 **On the site.** Analyze → Timing → load times (your own, "Published times", or the survey's) → Dynamics →
@@ -103,7 +169,7 @@ e.prior["mass_mjup"], e.prior["period_days"]     # bounds for a fit
 
 ## Checks
 
-`node test/ttvtable.test.mjs` (11 s); the numbers are in [Validation](validation#a-companion-from-timing-the-look-up-table).
+`node test/ttvtable.test.mjs` (about 80 s) and `node test/adaptis.test.mjs` (26 s); the numbers are in [Validation](validation#a-companion-from-timing-the-look-up-table).
 
 | Check | Result |
 |---|---|
@@ -122,14 +188,22 @@ On real systems, with the survey's TESS times:
 | TOI-216.02 | flagged | ratio 2.07 to 2.12, 0.19 to 0.86 M_Jup | TOI-216.01 at ratio 2.02, 0.56 M_Jup (Dawson et al. 2021) |
 | WASP-148 b | ±20 min | none that holds c | c at ratio 3.92 gives ±0.5 min on a circular orbit and ±30 min on the catalogue's eccentric ones: the table cannot find it, and the search then returns a 1.3 M⊕ companion at 3:2 that fits the times (χ² 66.5 against 1692) and is wrong |
 
-WASP-148 is the limit stated below, seen on data: where the perturber's eccentricity makes the signal, the table's
-groups mislead. The velocities (`system_dynamics`) are what settle it there.
+WASP-148 shows what the circular table cannot do: where the perturber's eccentricity makes the signal, its groups
+mislead. With the eccentric table:
+
+| Planet | Eccentric groups | Against what is known |
+|---|---|---|
+| WASP-148 b | e = 0.2: ratio 3.91 to 3.94, 0.16 to 1.55 M_Jup; e = 0.3: ratio 3.91 to 3.95, 0.05 to 0.49 M_Jup | both hold c (ratio 3.92, 0.39 M_Jup, e 0.36); no circular group does. Read at e = 0.36 the table gives ±64 min (±66 simulated directly) against ±20 measured: c's own orientation is another |
+| TOI-2202 b | largest: e = 0.1, ratio 2.12 to 2.20, 0.064 to 0.64 M_Jup | the search with e = 0.1 held: 24.61 d, 0.20 M_Jup, χ² 32.1 for 18 times (317 without). Published c: 24.67 d, 0.37 M_Jup. The circular search gave 25.57 d and 0.84 M_Jup |
+
+The TOI-2202 search was run by hand in the page, once. The velocities (`system_dynamics`) remain what settles
+such a case.
 
 ## Limits
 
-- One outer companion on a circular, coplanar orbit at one starting phase. An eccentric companion gives the same
-  variations with less mass (Lithwick, Xie & Wu 2012); inner companions, period ratios above 4.2 and systems with
-  two perturbers are not in the table.
+- One outer companion, coplanar, at one starting phase; circular in the main table, at one orientation and four
+  eccentricities in the second. An eccentric transiting planet, inner companions, period ratios above 4.2 and
+  systems with two perturbers are not in either table.
 - TESS seasons are years apart. With a few transits per season the periodogram can land on an alias, and the
   matching groups then point at the wrong resonance: look at the second term and at every group.
 - No matching cell does not rule a companion out, and matching cells do not show that one exists. A flagged O−C can

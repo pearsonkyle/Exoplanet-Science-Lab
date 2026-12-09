@@ -123,6 +123,7 @@ function companionBlock(P, k) {
       + (c.cells ? `In a table of 219,504 three-body simulations, these outer companions on circular orbits give that amplitude and period${c.groups > c.modes.length ? ` (the ${c.modes.length} largest of ${c.groups} groups)` : ''}:` : `No outer companion on a circular orbit at period ratios ${c.covers.ratio[0]} to ${c.covers.ratio[1]} gives that amplitude and period.`))];
   if (c.cells) out.push(h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `compTable${k}` }, h('thead', {}, h('tr', {}, ['Period ratio', 'Period (d)', 'Mass (M Jup)', 'Mass (M⊕)'].map((x) => h('th', {}, x)))),
     h('tbody', {}, c.modes.map((m) => h('tr', {}, [rng(m.ratio), rng(m.period_days), rng(m.mass_mjup), rng(m.mass_mearth)].map((x) => h('td', { style: 'white-space:nowrap' }, x)))))))),
+    c.ecc_modes && c.ecc_modes.length ? h('p', { class: 'hint', id: `compEcc${k}` }, 'On an eccentric orbit: ' + c.ecc_modes.map((m) => `e = ${m.ecc}, ${rng(m.period_days)} d, ${rng(m.mass_mjup)} M Jup${m.holds ? ` (holds ${m.holds})` : ''}`).join('; ') + ' (the largest groups and any that holds a known planet; one orientation of the orbit, matched within a factor 3).') : null,
     c.known && c.known.length ? h('p', { class: 'hint', id: `compKnown${k}` }, knownText(c)) : null,
     h('p', { class: 'hint' }, 'Where to start an N-body fit, not a measurement: with few transits the O−C period can be an alias, an eccentric companion needs less mass, and matching cells do not show that a companion exists.'));
   return out;
@@ -132,7 +133,8 @@ function companionBlock(P, k) {
 function knownText(c) {
   const f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
   return 'Known planets of this system: ' + c.known.map((o) => `${o.name} (${f3(o.period_days)} d, period ratio ${f3(o.ratio)})` + (o.inner ? ', an inner planet: not in the table'
-    : o.circular_amp_min !== undefined ? `, which on a circular orbit would give ±${f3(o.circular_amp_min)} min${c.half_amplitude_min ? (o.circular_amp_min > c.half_amplitude_min / 2 && o.circular_amp_min < c.half_amplitude_min * 2 ? ': about what is measured' : o.circular_amp_min < c.half_amplitude_min ? `: less than the ±${f3(c.half_amplitude_min)} min measured${o.ecc > 0.05 ? ` (its orbit is eccentric, e = ${o.ecc}, which the table does not hold)` : ''}` : ': more than is measured') : ''}`
+    : o.circular_amp_min !== undefined ? `, which on a circular orbit would give ±${f3(o.circular_amp_min)} min${c.half_amplitude_min ? (o.circular_amp_min > c.half_amplitude_min / 2 && o.circular_amp_min < c.half_amplitude_min * 2 ? ': about what is measured' : o.circular_amp_min < c.half_amplitude_min ? `: less than the ±${f3(c.half_amplitude_min)} min measured${o.eccentric_amp_min !== undefined ? '' : o.ecc > 0.05 ? ` (its orbit is eccentric, e = ${o.ecc}, beyond the table's 0.4)` : ''}` : ': more than is measured') : ''}`
+      + (o.eccentric_amp_min !== undefined ? `; with its eccentricity (e = ${o.ecc}) ±${f3(o.eccentric_amp_min)} min${c.half_amplitude_min && o.eccentric_amp_min > c.half_amplitude_min / 3 && o.eccentric_amp_min < c.half_amplitude_min * 3 ? ', which is of the size measured' : ''}` : '')
       : o.outside_table ? ', outside the table' : ', mass not known')).join('; ') + '. A known planet is the first explanation to test; the ranges above assume an unseen one.';
 }
 

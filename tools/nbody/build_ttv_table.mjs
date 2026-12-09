@@ -16,11 +16,21 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { buildTtvTable, ttvAxes, encodeTtvTable } from '../../src/core/ttvtable.js';
+import { buildTtvTable, ttvAxes, encodeTtvTable, readTtvTable, stackTtvTables, ttvSubTable } from '../../src/core/ttvtable.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const nums = (k, d) => (arg(k) ? arg(k).split(',').map(Number) : d), segs = (k) => (arg(k) ? arg(k).split('/').map((x) => x.split(',').map(Number)) : undefined);
-const spec = { ratio: segs('--ratio'), qOut: nums('--qout', undefined), qIn: nums('--qin', undefined), orbits: +arg('--orbits', 400) };
+const spec = { ratio: segs('--ratio'), qOut: nums('--qout', undefined), qIn: nums('--qin', undefined), orbits: +arg('--orbits', 400), eOut: +arg('--ecc', 0), omegaOut: +arg('--omega', 90) };
+
+// --stack a.eslt,b.eslt,... [--circular public/nbody/ttv_table.eslt]: tables of single eccentricities (--ecc) joined along an eccentricity axis, the circular
+// table thinned to their grid as the layer e = 0
+if (arg('--stack')) {
+  const rd = (f) => readTtvTable(new Uint8Array(readFileSync(resolve(REPO, f)))), parts = arg('--stack').split(',').map(rd).sort((a, b) => a.eOut - b.eOut), base = arg('--circular') ? { ...ttvSubTable(rd(arg('--circular')), parts[0].axes), eOut: 0, omegaOut: parts[0].omegaOut } : null;
+  const T = stackTtvTables(base ? [base, ...parts] : parts), out = resolve(REPO, arg('--out', 'public/nbody/ttv_table_ecc.eslt')), n = T.status.length / T.axes.eOut.length;
+  T.axes.eOut.forEach((e, k) => { const s = T.status.subarray(k * n, (k + 1) * n); console.log(`e = ${e}: ${n} cells, ${s.reduce((a, v) => a + (v === 0), 0)} with a result, ${s.reduce((a, v) => a + (v === 1), 0)} where the pair does not stay, ${s.reduce((a, v) => a + (v > 1), 0)} failed`); });
+  const bytes = encodeTtvTable(T, { built: new Date().toISOString().slice(0, 10), units: 'times in units of the inner planet\'s period, masses as fractions of the star\'s; periods of the terms in transits (epochs); eOut: the companion\'s eccentricity' });
+  writeFileSync(out, bytes); console.log(`wrote ${out} (${(bytes.length / 1e6).toFixed(2)} MB)`); process.exit(0);
+}
 
 // a worker: rows [from, to) of the ratio axis, written as JSON to the file --part (a pipe would be cut at 64 KB when the process exits)
 if (arg('--rows')) {

@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "ddb7477675db30f0",
+ "sourceHash": "a073d178e4a63a78",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1934378,
-   "sha256": "3f006b332e8f50ab008876e42d8ee5f78a7f263244595b92fa433ee7bd954f17"
+   "bytes": 1964521,
+   "sha256": "5607d71d42719c2f31afc4c6e8d2fbdaecc8ee8f65f6c4d7ec521e23349d454b"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -19,6 +19,7 @@
  },
  "inputs": [
   "src/core/aavso.js",
+  "src/core/adaptis.js",
   "src/core/aliases.js",
   "src/core/alpacabytes.js",
   "src/core/archivetally.js",
@@ -192,6 +193,11 @@
    "pyFloat",
    "pyRound",
    "roundTo2"
+  ],
+  "adaptis": [
+   "AdaptiveIS",
+   "adaptiveImportance",
+   "paretoK"
   ],
   "aliases": [
    "aliasPrior",
@@ -1553,12 +1559,15 @@
    "lithwickInner",
    "packTtvTable",
    "readTtvTable",
+   "stackTtvTables",
    "ttvAxes",
    "ttvCell",
    "ttvEstimate",
    "ttvFromTable",
+   "ttvLayer",
    "ttvPrior",
    "ttvSearchGrid",
+   "ttvSubTable",
    "twoTermFit"
   ],
   "vetnet": [

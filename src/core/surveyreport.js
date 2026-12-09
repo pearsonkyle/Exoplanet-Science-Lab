@@ -46,7 +46,7 @@ export function systemFacts(S) {
       L.push(c.cells ? `Outer companions on circular orbits that would give that amplitude and period (table of three-body simulations, ${c.cells} cells in ${c.groups} group${c.groups > 1 ? 's' : ''}; starting bounds, not a measurement): ${c.modes.map((m) => `period ${rng(m.period_days, 4)} d (ratio ${rng(m.ratio, 4)}), ${rng(m.mass_mjup)} M_Jup`).join('; ')}`
         : `No outer companion on a circular orbit at period ratios ${c.covers.ratio[0]} to ${c.covers.ratio[1]} gives that amplitude and period`);
     }
-    if (c && c.known && c.known.length) L.push(`Known planets of the system against that timing: ${c.known.map((o) => `${o.name} at ${sg(o.period_days, 4)} d (ratio ${sg(o.ratio, 3)})${o.inner ? ', inner' : o.circular_amp_min !== undefined ? `, ±${sg(o.circular_amp_min)} min if its orbit were circular${o.ecc > 0.05 ? ` (it is eccentric, e = ${o.ecc})` : ''}` : ''}`).join('; ')}`);
+    if (c && c.known && c.known.length) L.push(`Known planets of the system against that timing: ${c.known.map((o) => `${o.name} at ${sg(o.period_days, 4)} d (ratio ${sg(o.ratio, 3)})${o.inner ? ', inner' : o.circular_amp_min !== undefined ? `, ±${sg(o.circular_amp_min)} min if its orbit were circular${o.eccentric_amp_min !== undefined ? ` and ±${sg(o.eccentric_amp_min)} min with its eccentricity (e = ${o.ecc}; table of eccentric companions, one orientation)` : o.ecc > 0.05 ? ` (it is eccentric, e = ${o.ecc})` : ''}` : ''}`).join('; ')}`);
     planets.push({ name: P.name, lines: L });
   }
   const s = S.search;

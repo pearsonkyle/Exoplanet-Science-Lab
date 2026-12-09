@@ -12,6 +12,7 @@
 // maxCalls, callsFrac, maxSeconds, nclusters) plus elapsed [s] and keys.
 
 import { MiniNest } from './nested.js';
+import { AdaptiveIS } from './adaptis.js';
 import { buildProblem, paramFor } from './model.js';
 
 /** Display name of a free parameter for the warnings: registry label, with the planet or dataset it belongs to. */
@@ -25,7 +26,10 @@ function labelFor(key) {
 export async function runFit(spec, onProgress, shouldStop) {
   const prob = buildProblem(spec);
   const t0 = performance.now();
-  const ns = new MiniNest({
+  // sampler.method 'importance': adaptive importance sampling from the current values (adaptis.js): a few thousand
+  // likelihood calls for a single-peaked posterior, e.g. an N-body fit started on the companion a search found
+  const common = { ndim: prob.ndim, loglike: prob.loglike, transform: prob.transform, seed: spec.sampler?.seed ?? 42, maxCalls: spec.sampler?.maxCalls ?? 1e6, maxSeconds: spec.sampler?.maxSeconds, names: prob.keys, labels: prob.keys.map(labelFor) };
+  const ns = spec.sampler?.method === 'importance' ? new AdaptiveIS({ ...common, start: prob.keys.every((k) => Number.isFinite(spec.values[k])) ? prob.keys.map((k) => spec.values[k]) : null, starts: spec.sampler.starts, nper: spec.sampler.nper, nfinal: spec.sampler.nfinal, rounds: spec.sampler.rounds }) : new MiniNest({
     ndim: prob.ndim, loglike: prob.loglike, transform: prob.transform,
     nlive: spec.sampler?.nlive ?? 400, fracRemain: spec.sampler?.fracRemain ?? 0.01,
     seed: spec.sampler?.seed ?? 42, maxCalls: spec.sampler?.maxCalls ?? 1e6, maxSeconds: spec.sampler?.maxSeconds,

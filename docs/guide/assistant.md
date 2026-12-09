@@ -59,7 +59,8 @@ out under the answer.
 Ask: *"Load TOI-2202 b with its published transit times. Is there a periodic timing variation, and what companion
 could cause it?"* The assistant calls `lookup_planet`, `find_transit_times` (or `set_timings` with your file),
 `fit_ephemeris`, `timing_periodogram`, then `companion_estimate`: the O−C fitted with two sinusoids and looked up
-in a table of 219,504 three-body simulations ([how](./ttv-table)). It passes the estimate's `search_options` to
+in a table of 219,504 three-body simulations ([how](./ttv-table)); with `eccentric` also in the table of
+eccentric companions. It passes the estimate's `search_options` to
 `companion_search` (N-body simulations against the times), and on a significant result `add_companion` and
 `run_fit` give the masses with uncertainties. The ranges from the table are starting bounds; the assistant is told
 to report them as such.
