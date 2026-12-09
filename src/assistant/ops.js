@@ -796,14 +796,16 @@ const shownIndex = (doc) => Math.max(0, planetSuffixes(doc).indexOf((doc.ui || {
  * Which outer companion could cause the timing variations of a planet's mid-transit times? The look-up table of
  * three-body integrations (src/core/ttvtable.js), in milliseconds: where to point companionSearchOf.
  * table: the table (bytes of public/nbody/ttv_table.eslt, or as read). opts: { planet, amp_factor, period_factor,
- * eccentric: the table of eccentric companions (ttv_table_ecc.eslt), for the same look-up at e = 0.1 to 0.4 }.
+ * eccentric: the table of eccentric companions (ttv_table_ecc.eslt), for the same look-up at e = 0.1 to 0.4;
+ * inner: the table of inner companions (ttv_table_inner.eslt), for companions inside the planet's orbit }.
  * Returns the two-term fit, the matching groups of cells and `search_options` (masses, ratios) for companion_search.
  */
 export function companionEstimateOf(doc, table, opts = {}) {
   const T = timingOf(doc, opts.planet), sys = systemOf(doc), me = sys.planets[letterIndex(doc, opts.planet)];
   if (T.t.length < 8) throw new Error(`the estimate needs at least eight mid-transit times of planet ${T.letter}; ${T.t.length} ${T.t.length === 1 ? 'is' : 'are'} listed. Load them with set_timings, find_transit_times or measure_transit_times.`);
   if (!(sys.mstar > 0)) throw new Error('the estimate needs the stellar mass: set_parameters {"values": {"mstar": <solar masses>}}');
-  const E = ttvEstimate(table, { times: T.t, errs: T.e.every((e) => e > 0) ? T.e : null, epochs: T.epochs, per: T.per, mstar: sys.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ampFactor: opts.amp_factor, periodFactor: opts.period_factor, ...(opts.eccentric ? { eccentric: opts.eccentric } : {}) });
+  const E = ttvEstimate(table, { times: T.t, errs: T.e.every((e) => e > 0) ? T.e : null, epochs: T.epochs, per: T.per, mstar: sys.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ampFactor: opts.amp_factor, periodFactor: opts.period_factor, ...(opts.eccentric ? { eccentric: opts.eccentric } : {}), ...(opts.inner ? { inner: opts.inner } : {}) });
+  const innerModes = E.prior_inner ? E.prior_inner.modes : [], innerSearch = innerModes.length ? ttvSearchGrid(E.prior_inner) : null;
   const eccModes = E.prior_ecc ? E.prior_ecc.modes.filter((m) => m.ecc > 0) : [], eccSearch = eccModes.length ? ttvSearchGrid({ ...E.prior_ecc, modes: eccModes }) : null;
   const modes = E.prior ? E.prior.modes.slice(0, 6).map((m) => ({ period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), mass_mearth: m.mass_mearth.map((v) => sig(v, 3)), cells: m.cells })) : [];
   const search = ttvSearchGrid(E.prior);
@@ -814,6 +816,8 @@ export function companionEstimateOf(doc, table, opts = {}) {
     ...(search ? { search_options: search } : {}),
     ...(E.prior_ecc ? { eccentric_companions: eccModes.slice(0, 6).map((m) => ({ ecc: m.ecc, ...(m.omega !== undefined ? { omega_deg: m.omega } : {}), period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), cells: m.cells })), ...(eccSearch ? { search_options_eccentric: eccSearch } : {}),
       eccentric_note: eccModes.length ? (E.prior_ecc.omegas ? `Companions on eccentric orbits, at the orientations ω = ${E.prior_ecc.omegas.join(', ')}° of the table (omega_deg; 90: periastron toward the observer; matched within a factor 2),` : 'Companions on eccentric orbits (one orientation, matched within a factor 3: other orientations stay inside that in about 9 cases of 10)') + ' that give the same amplitude and period: less mass, or further out, than a circular one. companion_search with search_options_eccentric tests them at that eccentricity and orientation, both held; the fit can then free them.' : 'No eccentric companion of the table (e 0.1 to 0.4) matches either.' } : {}),
+    ...(E.prior_inner ? { inner_companions: innerModes.slice(0, 6).map((m) => ({ period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), mass_mearth: m.mass_mearth.map((v) => sig(v, 3)), cells: m.cells })), ...(innerSearch ? { search_options_inner: innerSearch } : {}),
+      inner_note: innerModes.length ? 'Companions inside the planet\'s orbit (period ratio below 1; circular, coplanar) that give the same amplitude and period. companion_search with search_options_inner tests them against the times. Starting bounds, not a measurement.' : `No circular inner companion of the table (period ratios ${E.grid_inner.ratio.join(' to ')}) gives this amplitude and period.` } : {}),
     table_covers: { period_ratio: E.grid.ratio, mass_mjup: E.grid.mass_mjup.map((v) => sig(v, 3)) },
     reading: `${E.n} times, rms ${sig(E.rms_line_min, 3)} min about a straight line${E.beyond_errors === false ? ' (within about the errors: the terms may be noise)' : ''}. ${t1 ? `Strongest term ±${sig(t1.amp_min, 3)} min every ${sig(t1.period_days, 4)} d. ` : 'No periodic term found. '}`
       + (modes.length ? `${E.prior.cells} cells of the table match in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}; the largest: a companion at ${modes[0].period_days.join(' to ')} d (period ratio ${modes[0].period_ratio.join(' to ')}) of ${modes[0].mass_mjup.join(' to ')} Jupiter masses.` : 'No cell of the table matches: a circular outer companion within its range does not give this amplitude and period.')

@@ -14,8 +14,10 @@ import { fetchOr } from '../site/net.js';
 export { companionStart };
 
 // the look-up table of three-body integrations (public/nbody/ttv_table.eslt), fetched when first asked for
-let ttvTable = null, ttvEcc = null;
+let ttvTable = null, ttvEcc = null, ttvInner = null;
 const siteFile = (f) => new URL(f, new URL((document.querySelector('meta[name=esl-root]') || {}).content || './', document.baseURI)).href;
+// companions inside the planet's orbit (period ratios 0.24 to 0.83): read with the quick estimate; without it the estimate is of outer companions only
+async function loadTtvInner() { try { ttvInner ??= readTtvTable(await fetchOr(siteFile('nbody/ttv_table_inner.eslt'), { what: 'The table of timing variations (inner companions)', as: 'arrayBuffer' })); } catch { /* the outer estimate stands */ } return ttvInner; }
 async function loadTtvEcc() { ttvEcc ??= readTtvTable(await fetchOr(siteFile('nbody/ttv_table_ecc.eslt'), { what: 'The table of timing variations (eccentric companions)', as: 'arrayBuffer' })); return ttvEcc; }
 async function loadTtvTable() {
   if (!ttvTable) { const root = new URL((document.querySelector('meta[name=esl-root]') || {}).content || './', document.baseURI); ttvTable = readTtvTable(await fetchOr(new URL('nbody/ttv_table.eslt', root).href, { what: 'The table of timing variations', as: 'arrayBuffer' })); }
@@ -196,7 +198,14 @@ export function buildDynamics(el, app) {
         el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', html: `<thead><tr><th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th><th>Mass (M⊕)</th></tr></thead><tbody>${rows.join('')}</tbody>` })));
         el.append(h('p', { class: 'note' }, `Outer companions on circular orbits that give this amplitude and period (${E.prior.cells} table cells in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}${E.prior.modes.length > 5 ? ', the five largest shown' : ''}). Where to search, not a measurement.`));
         el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses only', onclick: () => search(grid) }, `Search these ranges (${grid.ratios.length} × ${grid.masses.length})`)));
-      } else el.append(h('p', { class: 'note' }, `No cell of the table gives this amplitude and period (it holds circular outer companions at period ratios ${E.grid.ratio[0]} to ${E.grid.ratio[1]}). The full search below also tries inner companions.`));
+      } else el.append(h('p', { class: 'note' }, `No circular outer companion of the table gives this amplitude and period (period ratios ${E.grid.ratio[0]} to ${E.grid.ratio[1]}).`));
+      // a companion inside the planet's orbit (the inner-companion table)
+      if (E.prior_inner && E.prior_inner.cells) {
+        const X = E.prior_inner, gi = ttvSearchGrid(X), rowsI = X.modes.slice(0, 5).map((m) => `<tr><td>${rng(m.ratio.map((v) => +v.toFixed(3)))}</td><td>${rng(m.period_days)}</td><td>${rng(m.mass_mjup)}</td><td>${rng(m.mass_mearth)}</td></tr>`);
+        el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', id: 'innerTable', html: `<thead><tr><th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th><th>Mass (M⊕)</th></tr></thead><tbody>${rowsI.join('')}</tbody>` })));
+        el.append(h('p', { class: 'note' }, `Inner companions on circular orbits that give it (${X.cells} table cells in ${X.modes.length} group${X.modes.length > 1 ? 's' : ''}${X.modes.length > 5 ? ', the five largest shown' : ''}; period ratios below 1: the companion is inside this planet's orbit). Where to search, not a measurement.`));
+        if (gi) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', id: 'searchInner', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses only: companions inside this planet\'s orbit', onclick: () => search(gi) }, `Search inner ranges (${gi.ratios.length} × ${gi.masses.length})`)));
+      } else if (E.grid_inner) el.append(h('p', { class: 'note' }, `No circular inner companion of the table gives it either (period ratios ${E.grid_inner.ratio[0]} to ${E.grid_inner.ratio[1]}).`));
       // the same look-up among eccentric companions: asked for, because that table is another download
       if (E.terms.length && !E.prior_ecc) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy, title: 'Look the same amplitude and period up among companions on eccentric orbits (e = 0.1 to 0.4): an eccentric companion gives the same variations with less mass, and reaches the planet from further out', onclick: () => estimate(true) }, 'Allow an eccentric companion')));
       else if (E.prior_ecc && E.prior_ecc.cells) {
@@ -237,7 +246,7 @@ export function buildDynamics(el, app) {
 
   async function estimate(ecc = false) {
     cache.estMsg = '';
-    try { const T = await loadTtvTable(), TE = ecc ? await loadTtvEcc() : null, tRef = ctx.tRef; cache.est = ttvEstimate(T, { times: rows.map((r) => r.t - tRef), errs: rows.every((r) => r.e > 0) ? rows.map((r) => r.e) : null, per: me.per, tmid: me.tmid, mstar: st.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, TE ? { eccentric: TE } : {}); }
+    try { const T = await loadTtvTable(), TE = ecc ? await loadTtvEcc() : null, TI = await loadTtvInner(), tRef = ctx.tRef; cache.est = ttvEstimate(T, { times: rows.map((r) => r.t - tRef), errs: rows.every((r) => r.e > 0) ? rows.map((r) => r.e) : null, per: me.per, tmid: me.tmid, mstar: st.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ...(TE ? { eccentric: TE } : {}), ...(TI ? { inner: TI } : {}) }); }
     catch (err) { cache.est = null; cache.estMsg = 'The estimate could not be made: ' + (err.message || err); }
     app.rebuild();
   }

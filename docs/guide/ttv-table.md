@@ -132,6 +132,62 @@ So: the orientation is worth searching over (the Dynamics block's **Search at fo
 the four and lists them), and it is not worth reading off the table. A full orbital solution of the companion needs
 the N-body fit with the eccentricity and ω of both planets free, and radial velocities where there are any.
 
+## An inner companion: the third table
+
+The two tables above time the inner planet of a pair. When the planet whose transits are measured is the outer one
+and the perturber is inside it (a hot Jupiter with a small planet at half its period), the look-up is
+`public/nbody/ttv_table_inner.eslt` (2.6 MB, 174,828 integrations; its header says `companion: "inner"`).
+
+| Axis | Values |
+|---|---|
+| Period ratio (companion / transiting planet) | 0.238 to 0.44 in steps of 0.001, to 0.70 in steps of 0.0005, to 0.834 in steps of 0.001 (857 values) |
+| Companion mass / stellar mass (`qOut`) | 5 × 10⁻⁷ to 7.2 × 10⁻³, 51 values, as in the outer table |
+| Transiting planet's mass / stellar mass (`qIn`) | 3 × 10⁻⁶, 3 × 10⁻⁵, 3 × 10⁻⁴, 3 × 10⁻³ |
+
+The range is the outer table's 1.2 to 4.2 inverted. The step of 0.0005 at 1:2 is the outer table's 0.002 at 2:1, and
+it runs on through 3:5 and 2:3. The axes keep their names by role: `ratio` is always companion over transiting planet
+(below 1 here), `qOut` the companion, `qIn` the planet that is timed. Times are in units of the transiting planet's
+period and the terms' periods in its transits, so the table again serves every star. Each cell is 400 orbits of the
+transiting planet (401 transits), with a step of a 20th of the companion's period; orbits circular, coplanar,
+edge-on, the companion at its own conjunction a quarter of its orbit after the planet's first transit. 150,724 cells
+hold a result; in 24,104 the pair does not stay (12,715 of them in the layer of the heaviest transiting planet).
+Build: `node tools/nbody/build_ttv_table.mjs --inner --threads 8` (19 min on 8 threads; 40 to 60 ms a cell).
+
+Every reader takes either table and tags what comes from this one with `inner: true`: `ttvPrior` and `ttvEstimate`
+(groups with ratios below 1 and periods shorter than the planet's; `ttvEstimate(outerTable, obs, { inner: innerTable })`
+returns both look-ups, the inner one as `prior_inner`), `ttvFromTable` (`mOut` and `perOut`, or `mCompanion` and
+`perCompanion`, are the companion's), `ttvModeCurve` and `ttvSearchGrid` (ratios below 1).
+
+What was checked (`node test/ttvtable.test.mjs`):
+
+| Check | Result |
+|---|---|
+| Cells 2 to 6% from 1:2 and 2:3 against the outer planet's amplitude of Lithwick, Xie & Wu 2012 (`lithwickOuter`) | −0.7 to +11% at 1:2 (ratios 0.48 to 0.53), −12% and −2% inside 2:3 (0.647, 0.655); the super-period equal to 3 figures |
+| The same beyond 2:3, toward 3:4 | the simulation is 8, 12 and 18% above the formula at 0.672, 0.68 and 0.687, the same at a tenth of the mass: the outer planet's chopping at twice the synodic frequency falls on the super-period when sampled at its transits, and the formula holds the resonant term only. Not asserted |
+| Twice the companion mass, away from resonance | 2.001 times the amplitude |
+| A 0.47 M☉ star and a 7.3 d planet with a companion at ratio 0.58, in days and Jupiter masses | 2.160 min against the cell's 2.160 min |
+| The shipped table read between its cells against `nbody()`, five systems | within 1% for four, 11% at ratio 0.571 (beside 4:7) |
+| Simulated times of the outer planet, another starting phase, a third of the transits missing | the true companion (ratio 0.521, 12 M⊕) is inside a matching group (0.516 to 0.527, 4.7 to 26 M⊕); 905 of 43,707 cells match, in 8 ms |
+| A group's curve over 18 noisy transits in three seasons | scatter 0.65 min about the curve against 2.14 min about a line |
+
+**TOI-1408.** The hot Jupiter b (4.4247 d, 1.87 M_Jup, a 1.31 M☉ star) shows ±7 min every 138.6 d; the known inner
+planet c is at 2.17 to 2.22 d (ratio 0.49 to 0.50) with 7.6 M⊕ and e ≈ 0.135. Looked up in the inner table (the layer
+of 3 × 10⁻³; b is 1.36 × 10⁻³), 866 cells match in 20 groups. The second largest is at 1:2: period ratio 0.498 to
+0.5085 (2.204 to 2.250 d), 3.9 to 26 M⊕, 162 cells, which holds c's mass and the upper end of its period. The largest
+is another place to start: ratio 0.6145 to 0.653 (between 3:5 and 2:3), 8 to 83 M⊕. The other way round the circular
+table is weaker: for c as catalogued it gives ±2.0, ±3.2 and ±4.8 min at 2.17, 2.195 and 2.22 d, where `nbody()` with
+b's own mass gives ±2.3, ±5.4 and ±10.9 min on circular orbits and anything from ±3 to ±34 min at e = 0.135,
+depending on where c's periastron points. Beside 1:2 the amplitude changes by a factor 2 over 0.005 in period ratio
+and with the transiting planet's mass between the layers; the eccentricity changes it as much again. The group is
+where to start the N-body fit of c, not its mass.
+
+Limits of this table: one inner companion, circular and coplanar, one starting phase; the transiting planet circular;
+no eccentric layers. The period ratio on the axis is that of the starting orbits: beside 1:2 with a heavy transiting
+planet the mean ratio measured from transits is up to 0.009 lower. `ttvFromTable` takes the nearest of the four
+layers in the transiting planet's mass, which near a resonance costs up to a factor 2 (above). In 2.6% of the cells
+the fit's first term has a period beyond twice the integration: it is the curvature of something slower, and
+`ttvFromTable` leaves such a term out for this table (the cell's amplitude still holds it).
+
 ## Step 1: two terms
 
 Near a resonance the O−C of the inner planet is close to a sinusoid at the super-period (Lithwick, Xie & Wu 2012);
@@ -270,9 +326,10 @@ such a case.
 
 ## Limits
 
-- One outer companion, coplanar, at one starting phase; circular in the main table, at four orientations and four
-  eccentricities in the second. An eccentric transiting planet, inner companions, period ratios above 4.2 and
-  systems with two perturbers are not in either table.
+- One companion, coplanar, at one starting phase: outside the transiting planet, circular in the main table and at
+  four orientations and four eccentricities in the second; inside it, circular only, in the third. An eccentric
+  transiting planet, an eccentric inner companion, period ratios above 4.2 or below 0.238 and systems with two
+  perturbers are not in any table.
 - TESS seasons are years apart. With a few transits per season the periodogram can land on an alias, and the
   matching groups then point at the wrong resonance: look at the second term and at every group.
 - No matching cell does not rule a companion out, and matching cells do not show that one exists. A flagged O−C can

@@ -12,7 +12,9 @@ import { siteJson, fetchOr } from '../site/net.js';
 import { fetchTessProduct, TESS_DATA_REPO } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { ttvCurveAt } from '../core/ttvtable.js';
-import { surveyEphemeris, planningEntry, surveyHeading, isProminent, prominentDips, listedDips, aboveNull, ISOLATED_EXCESS, NULL_EXCESS } from '../core/survey.js';
+import { deriveSystem } from '../core/derive.js';
+import { niceTicks } from '../ui/lightcurve.js';
+import { surveyEphemeris, planningEntry, surveyHeading, prominentDips, aboveNull, localPeaks } from '../core/survey.js';
 import { mountOrbitView } from '../viz/orbitcard.js';
 import { planetSlug } from '../site/slugs.js';
 import { toTransitParams } from '../core/model.js';
@@ -76,19 +78,8 @@ function foldPanel(ctx, W, H, th, p, title) {
     marks: [{ x: 0, color: th.ok }], xLabel: axisLabel('Time from mid-transit (h)'), yLabel: 'Relative flux', title: title || (nar ? `P = ${p.per.toFixed(3)} d` : `Folded on P = ${p.per.toFixed(4)} d`) }, th);
 }
 const SECTOR_COLOURS = ['star', 'post', 'model', 'bad', 'warn', 'ok'];
-/** Which sectors a folded dip's points come from, in words (for a figure with more sectors than its legend names). */
-const sectorNote = (p) => { const s = (p.fold && p.fold.sectors) || []; return s.length ? `${s.reduce((a, q) => a + q.transits, 0)} transits in ${s.length} sector${s.length > 1 ? 's' : ''}: ${s.map((q) => `S${q.sector}${q.transits > 1 ? ` ×${q.transits}` : ''}`).join(', ')}` : ''; };
-/** What a periodogram shows beyond the grid of a search over seasons years apart (spectrum.trains_above; longTrains), or ''. */
-const trainsNote = (sp) => (sp.trains_above ? ` Beyond ${sp.trains_above.toFixed(0)} d, half the longest unbroken stretch of data, each point is the best row of boxes through a pair of single dips: at least two transits, at most a few.` : '');
 /** The ranges of period a residual search leaves out (spectrum.excluded of residualClean) as shaded bands with legend names. */
 const zoneBands = (sp, th, nar) => (sp.excluded || []).map((z) => (z.kind === 'untested' ? { x0: z.lo, x1: z.hi, color: th.bad, label: nar ? 'under two transits' : 'not tested: under two transits' } : { x0: z.lo, x1: z.hi, color: th.text, label: nar ? 'not Hill-stable' : 'not Hill-stable beside a known planet (estimate)' }));
-/** The same in words, for the hint under the heading. */
-function zoneNote(sp) {
-  const ex = sp.excluded || [], st = ex.filter((z) => z.kind !== 'untested'), un = ex.filter((z) => z.kind === 'untested'), rng = (z) => `${z.lo.toFixed(2)} to ${z.hi.toFixed(2)} d`;
-  return (st.length ? ` Shaded grey, not searched: ${st.map((z) => `${rng(z)} beside ${z.name || 'a known planet'}${z.hill ? ` (its Hill sphere ${z.hill[0].toFixed(2)} to ${z.hill[1].toFixed(2)} d)` : ''}`).join('; ')}, where an orbit is closer than Hill stability allows (2√3 Hill radii, Gladman 1993; the planet's mass from the catalogue, else from its transit depth) and what is left is the residue of the subtraction.` : '')
-    + (un.length ? ` Shaded red, not tested: ${un.length > 3 ? `${un.length} ranges between ${un[un.length - 1].lo.toFixed(1)} and ${un[0].hi.toFixed(1)} d` : un.map(rng).join('; ')}, where the data would show two transits for fewer than half of the possible mid-transit times.` : '')
-    + (sp.coverage ? ` The search ends at ${sp.periods[0].toFixed(0)} d, the longest period the data would show twice.` : '');
-}
 const hasFold = (p) => !!(p.fold && p.fold.transit && p.fold.transit.hours && p.fold.transit.hours.length);
 
 // ---- the star ---------------------------------------------------------------------------------------------------------
@@ -99,10 +90,10 @@ function starCard(S) {
   const points = s.obs.filter((o) => PASSBANDS[o.band]).map((o) => { const err = Math.max(o.err || 0, 0.01), f = magnitudeToFlux(o.band, o.mag), lf = f.pivot * f.flam, b = fitted[o.band]; return { band: o.band, survey: PASSBANDS[o.band].survey, wl: f.pivot, obs: lf, lo: lf * 10 ** (-0.4 * err), hi: lf * 10 ** (0.4 * err), model: b ? lf * 10 ** (0.4 * (o.mag - b.model)) : NaN, residual: b ? b.residual : 0, err, used: !!b }; });
   const sed = (ctx, W, H, print, title) => renderSed(ctx, W, H, { wl: s.spectrum ? s.spectrum.wl : null, flux: s.spectrum ? s.spectrum.flux : null, points, xp: null, modelMarks: false, title: title || '' }, print ? PRINT_THEME : PHOT_THEME);
   const csv = () => 'band,pivot_micron,magnitude,error,model_magnitude,residual_mag,fitted,why_not\n' + s.obs.map((o) => { const b = fitted[o.band]; return [o.band, b ? b.pivot.toFixed(4) : '', o.mag, o.err, b ? b.model : '', b ? b.residual : '', b ? 1 : 0, `"${o.why || ''}"`].join(','); }).join('\n') + '\n';
-  const chk = s.check && s.check.checks.length ? `${s.check.ok ? 'They are the star\'s' : 'They differ from the catalogue\'s'}: ${s.check.checks.map((x) => `${x.band} ${x.diff >= 0 ? '+' : '−'}${Math.abs(x.diff).toFixed(3)}`).join(', ')} mag against the NASA archive's.` : 'The catalogue has no magnitudes to compare them with.';
-  const notes = [...(s.notes || []), ...(s.warnings || []).filter((x) => !/edge of its prior|not constrained by the data/.test(x))];
-  return h('div', { class: 'card', id: 'starCard', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, `Star: ${S.host}`),
-    h('p', { class: 'hint' }, `${s.bands.length} magnitudes (Gaia DR3, 2MASS, AllWISE, Tycho-2), matched by ${s.matched_by}. ${chk} Fitted with PHOENIX model atmospheres (the line in the figure: the model spectrum at the grid's resolution, reddened) and Gaia's parallax; log g and [Fe/H] are priors, not measurements.`),
+  // (the magnitudes against the catalogue's are said only when they differ: the figure shows the rest)
+  const differ = s.check && s.check.checks.length && !s.check.ok ? `The magnitudes differ from the catalogue's: ${s.check.checks.map((x) => `${x.band} ${x.diff >= 0 ? '+' : '−'}${Math.abs(x.diff).toFixed(3)}`).join(', ')} mag.` : null;
+  const notes = [...(differ ? [differ] : []), ...(s.notes || []), ...(s.warnings || []).filter((x) => !/edge of its prior|not constrained by the data/.test(x))];
+  return h('div', { class: 'card', id: 'starCard', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, `Star: ${S.host}`),
     table([
       ['Effective temperature', pm(p.teff, ' K'), fin(c.teff) ? `catalogue ${c.teff} K` : ''],
       p.rstar && ['Radius', pm(p.rstar, ' R☉'), fin(c.rad) ? `catalogue ${c.rad} R☉` : ''],
@@ -113,207 +104,244 @@ function starCard(S) {
       ['Scatter about the model', `${num(p.scatter_mag.median, 3)} mag`, p.scatter_mag.median > 0.05 ? 'more than photometry should give: the models fit this star less well' : ''],
     ], 'starTable'),
     notes.length ? h('ul', { class: 'hint', style: 'margin:8px 0 0 18px;padding:0' }, notes.map((n) => h('li', {}, n))) : null,
-    h('div', { style: 'margin-top:10px' }, figure('cvSed', `Spectral energy distribution of ${S.host}: magnitudes and the fitted model`, `${stem(S.host)}_sed`, `${S.host}: spectral energy distribution (ESL survey)`, sed, csv, 380)));
+    h('div', { style: 'margin-top:10px' }, figure('cvSed', `Spectral energy distribution of ${S.host}: magnitudes and the fitted model`, `${stem(S.host)}_sed`, `${S.host}: spectral energy distribution (ESL survey)`, sed, csv, 380)),
+    h('p', { class: 'hint', id: 'starHow', style: 'margin-top:6px' }, 'Fitted with PHOENIX model atmospheres (the line in the figure: the model spectrum at the grid\'s resolution, reddened) and Gaia\'s parallax; log g and [Fe/H] are priors, not measurements.'));
 }
 
 // ---- a planet -----------------------------------------------------------------------------------------------------------
-function planetCard(S, P, k) {
-  const t = P.timing, f = P.fit && P.fit.status === 'ok' ? P.fit : null, kids = [h('h2', { style: 'margin-top:0' }, P.name, P.candidate_of_tess ? h('span', { class: 'hint', style: 'font-weight:400' }, '  (TESS candidate, not a confirmed planet)') : null)];
-  if (t && t.flags && t.flags.length) kids.push(h('p', { class: 'note', id: `flags${k}` }, `Timing: ${t.flags.join('; ')}. A candidate for follow-up, not a detection of a companion: no dynamical model has been fitted.`));
-  if (f) {
-    const p = f.parameters;
-    const I = f.individual && f.individual.status === 'ok' && f.individual.n >= 2 ? f.individual.parameters : null;
-    // a parameter one transit hardly constrains: each fit's own error well above the scatter of the fits (they return their prior)
-    const e1 = (key) => { const q = I && I[key]; if (!q) return NaN; if (fin(q.single_err)) return q.single_err; const v = (f.individual.windows || []).map((w) => w.errors && w.errors[key]).filter(fin).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : NaN; };
-    const prior = (key) => e1(key) > 2.5 * (I[key].scatter || 0), iv = (key, unit = '') => (I ? (prior(key) ? h('span', { title: `each single fit's own error is ±${+e1(key).toPrecision(2)}: one transit hardly constrains it` }, msc(I[key], unit), ' †') : msc(I[key], unit)) : '—');
-    const anyPrior = I && ['rprs', 'depth_ppm', 'inc', 'b', 'ars', 't14_h', 'ld0', 'ld1', 'rho_star'].some((k) => I[k] && prior(k));
-    const T0 = p.t0_last && fin(p.t0_last.median) ? p.t0_last : p.t0;
-    kids.push(h('h3', {}, 'Transit fits'), h('p', { class: 'hint' }, `${f.windows} transits, ${f.points.toLocaleString()} points${f.shifted ? ', timing variations taken out first' : ''}. `
-      + `a/R★ from Kepler's law with M★ ${f.star.mstar[0]} ± ${f.star.mstar[1]} M☉ and R★ ${f.star.rstar[0]} ± ${f.star.rstar[1]} R☉.`
-      + (I ? ` The second column: each transit fitted on its own (${f.individual.n}), the median and, in brackets, the scatter.` : '')
-      + (f.converged ? '' : ' The sampler did not converge: the uncertainties are approximate.')),
-      table2(['', 'All transits in one fit', I ? 'Median of single fits (scatter)' : '', ''], [
-        ['Rp/R★', pm(p.rprs), iv('rprs')], ['Transit depth', pm(p.depth_ppm, ' ppm'), iv('depth_ppm', ' ppm'), '(Rp/R★)²'], ['Inclination', pm(p.inc, '°'), iv('inc', '°')], ['Impact parameter', pm(p.b), iv('b')],
-        ['a/R★', pm(p.ars), iv('ars'), 'Kepler\'s law'], ['Duration T14', pm(p.t14_h, ' h'), iv('t14_h', ' h')],
-        ['Limb darkening u1', pm(p.ld0), iv('ld0'), `prior ${f.priors.ld.u[0].toFixed(2)} ± ${f.priors.ld.sigma}`], ['Limb darkening u2', pm(p.ld1), iv('ld1'), `prior ${f.priors.ld.u[1].toFixed(2)} ± ${f.priors.ld.sigma}`],
-        ['Stellar density', pm(p.rho_star, ' g cm⁻³'), iv('rho_star', ' g cm⁻³')],
-        ['Period', pm(p.per, ' d'), I ? 'held' : '—'],
-        ['Mid-transit T0', pm(T0, ' BJD_TDB'), I ? 'see O−C' : '—', T0 === p.t0 ? 'middle of the data' : 'latest transit (epoch 0)'],
-      ], `fitTable${k}`), anyPrior ? h('p', { class: 'hint', style: 'margin-top:4px' }, '† One transit hardly constrains it: each single fit\'s own error is well above their scatter, so the median of the fits largely returns the prior.') : null, (f.warnings || []).length ? h('p', { class: 'hint' }, f.warnings.join(' ')) : null);
+/** A value with its interval as the digits the error asks for: { v, up, dn } (strings; up and dn absent without an error). */
+export function pmParts(p) {
+  if (!p || !fin(p.median)) return null;
+  const up = p.hi - p.median, dn = p.median - p.lo, e = Math.min(...[up, dn].filter((x) => x > 0));
+  if (!fin(e)) return { v: String(+p.median.toPrecision(6)) };
+  const d = Math.max(0, Math.min(10, 1 - Math.floor(Math.log10(e)))), f = (x) => x.toFixed(d);
+  return { v: f(p.median), up: f(up), dn: f(dn) };
+}
+/** What the fit's values imply (deriveSystem): the planet's radius, orbit, temperature and, with the catalogue's mass,
+ * its density, gravity and the star's velocity amplitude. Each { median, lo, hi }: the value at the medians, the
+ * intervals from each input moved to the ends of its own 68% interval in turn, added in quadrature. */
+export function derivedOf(fit, teff, mplanet = 0) {
+  const p = fit.parameters, inp = { rprs: p.rprs, ars: p.ars, inc: p.inc, per: p.per, rstar: p.rstar, mstar: p.mstar, ...(teff && fin(teff.median) ? { teff } : {}) };
+  const run = (o) => deriveSystem({ rprs: o.rprs, per: o.per, tmid: 0, ars: o.ars, inc: o.inc, ecc: +fit.ecc || 0, omega: fin(+fit.omega) ? +fit.omega : 90 }, { rstar: o.rstar, mstar: o.mstar, teff: o.teff ?? NaN, mplanet: mplanet > 0 ? mplanet : 0 });
+  const med = Object.fromEntries(Object.entries(inp).map(([k, q]) => [k, q.median])), D0 = run(med), out = {};
+  for (const key of ['rpJup', 'rpEarth', 'aAU', 'teq', 'insol', 'rhoPlanet', 'loggp', 'K', 't23']) {
+    if (!fin(D0[key])) continue; let up = 0, dn = 0;
+    for (const [k, q] of Object.entries(inp)) { if (!fin(q.lo) || !fin(q.hi)) continue; const d = [q.lo, q.hi].map((v) => run({ ...med, [k]: v })[key] - D0[key]).filter(fin); up = Math.hypot(up, Math.max(0, ...d)); dn = Math.hypot(dn, Math.max(0, ...d.map((v) => -v))); }
+    out[key] = { median: D0[key], lo: D0[key] - dn, hi: D0[key] + up };
   }
+  return out;
+}
+/** The planet's parameter table as rows: { group, label, tex (the label in LaTeX), q ({ median, lo, hi }) or text, unit, texUnit, cat (the catalogue's value, as text), note }. */
+export function parameterRows(S, P) {
+  const f = P.fit && P.fit.status === 'ok' ? P.fit : null, t = P.timing && P.timing.status === 'ok' ? P.timing : null, c = P.catalogue || {}, sh = P.shallow, rows = [];
+  const add = (group, label, tex, q, unit = '', texUnit = unit, cat = '', note = '') => { if (q == null || (typeof q === 'object' && !fin(q.median))) { if (cat === '' || cat == null) return; q = null; } else if (typeof q === 'string') q = { text: q }; rows.push({ group, label, tex, q, unit, texUnit, cat: cat == null ? '' : String(cat), note }); };
+  const cv = (v, d) => (fin(v) ? (d === undefined ? String(v) : v.toFixed(d)) : '');
+  if (f) {
+    const p = f.parameters, T0 = p.t0_last && fin(p.t0_last.median) ? p.t0_last : p.t0, D = derivedOf(f, S.star && S.star.status === 'ok' ? S.star.parameters.teff : null, c.mass_mjup);
+    add('Transit', 'Period P', '$P$', p.per, ' d', 'd', cv(c.ephemeris_period_days ?? c.period_days));
+    add('Transit', 'Mid-transit T0', '$T_0$', T0, ' BJD_TDB', 'BJD$_{\\rm TDB}$', '', T0 === p.t0 ? 'middle of the data' : 'latest transit');
+    add('Transit', 'Rp/R★', '$R_p/R_\\star$', p.rprs, '', '', cv(c.rprs));
+    add('Transit', 'Depth (Rp/R★)²', '$(R_p/R_\\star)^2$', p.depth_ppm, ' ppm', 'ppm');
+    add('Transit', 'Impact parameter b', '$b$', p.b);
+    add('Transit', 'Inclination i', '$i$', p.inc, '°', 'deg', cv(c.inc));
+    add('Transit', 'a/R★', '$a/R_\\star$', p.ars, '', '', '', 'Kepler\'s law with M★ and R★');
+    add('Transit', 'Duration T14', '$T_{14}$', p.t14_h, ' h', 'h', cv(c.duration_hours));
+    add('Transit', 'Limb darkening u1', '$u_1$', p.ld0, '', '', '', `prior ${f.priors.ld.u[0].toFixed(2)} ± ${f.priors.ld.sigma}`);
+    add('Transit', 'Limb darkening u2', '$u_2$', p.ld1, '', '', '', `prior ${f.priors.ld.u[1].toFixed(2)} ± ${f.priors.ld.sigma}`);
+    add('Transit', 'Stellar density ρ★', '$\\rho_\\star$', p.rho_star, ' g cm⁻³', 'g\\,cm$^{-3}$');
+    add('Derived', 'Planet radius Rp', '$R_p$', D.rpJup, ' RJ', '$R_{\\rm J}$', cv(c.radius_rjup, 3));
+    add('Derived', 'Planet radius Rp', '$R_p$', D.rpEarth, ' R⊕', '$R_\\oplus$');
+    add('Derived', 'Semi-major axis a', '$a$', D.aAU, ' AU', 'AU');
+    add('Derived', 'Equilibrium temperature Teq', '$T_{\\rm eq}$', D.teq, ' K', 'K', '', 'zero albedo, full redistribution');
+    add('Derived', 'Insolation S', '$S$', D.insol, ' S⊕', '$S_\\oplus$');
+    if (c.mass_mjup > 0) {
+      add('With the catalogue\'s mass', 'Mass Mp', '$M_p$', null, '', '', `${c.mass_mjup >= 0.1 ? `${+c.mass_mjup.toPrecision(3)} MJ` : `${+(c.mass_mjup * 317.83).toPrecision(3)} M⊕`}`, 'not measured here');
+      add('With the catalogue\'s mass', 'Density ρp', '$\\rho_p$', D.rhoPlanet, ' g cm⁻³', 'g\\,cm$^{-3}$', '', 'our radius, the catalogue\'s mass (its error not included)');
+      add('With the catalogue\'s mass', 'Surface gravity log g', '$\\log g_p$', D.loggp, ' (cgs)', '(cgs)');
+      add('With the catalogue\'s mass', 'Velocity amplitude K', '$K$', D.K, ' m/s', 'm\\,s$^{-1}$', '', 'expected, not measured');
+    }
+  } else if (Object.keys(c).length) {
+    add('Catalogue', 'Period P', '$P$', null, '', '', `${cv(c.ephemeris_period_days ?? c.period_days)} d`);
+    if (c.rprs) add('Catalogue', 'Rp/R★', '$R_p/R_\\star$', null, '', '', cv(c.rprs));
+    if (c.mass_mjup) add('Catalogue', 'Mass Mp', '$M_p$', null, '', '', `${+c.mass_mjup.toPrecision(3)} MJ`);
+    if (c.inc) add('Catalogue', 'Inclination i', '$i$', null, '', '', `${cv(c.inc)}°`);
+    if (fin(c.ecc)) add('Catalogue', 'Eccentricity e', '$e$', null, '', '', cv(c.ecc));
+  }
+  const one = (v, e) => ({ median: v, lo: v - e, hi: v + e });
+  if (t) {
+    const e = t.ephemeris, q = t.quadratic, pr = t.periodic;
+    add('Transit times', 'Period P', '$P$', one(e.per, e.per_err), ' d', 'd', '', `${t.n} transits timed one by one, ${t.sectors} sectors`);
+    add('Transit times', 'T0', '$T_0$', fin(e.t0_last) ? one(e.t0_last, e.t0_last_err) : one(e.t0, e.t0_err), ' BJD_TDB', 'BJD$_{\\rm TDB}$', '', fin(e.t0_last) ? 'latest transit' : 'weighted mean epoch');
+    add('Transit times', 'Scatter of O−C', 'rms(O$-$C)', { median: t.rms_min, lo: NaN, hi: NaN }, ' min', 'min', '', `median error ${num(t.median_err_min, 2)} min; χ²/dof ${num(e.chi2r, 1)}`);
+    if (pr) add('Transit times', 'Strongest period in O−C', '$P_{\\rm TTV}$', { median: pr.period_days, lo: NaN, hi: NaN }, ' d', 'd', '', `±${num(pr.amp_min, 1)} min; false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; may be an alias of the sectors\' spacing' : ''}`);
+    if (q) add('Transit times', 'Change of period dP/dt', '$\\dot P$', one(q.dPdt_ms_yr, q.err_ms_yr), ' ms/yr', 'ms\\,yr$^{-1}$', '', `ΔBIC ${num(q.d_bic, 1)} against a constant period`);
+  }
+  if (sh && sh.ephemeris) {
+    const e = sh.ephemeris;
+    add('Transit times', 'Mean period P', '$\\bar P$', one(e.per, e.per_err), ' d', 'd', cv(c.ephemeris_period_days ?? c.period_days), `${e.n} sectors' mid-times; ${sh.detected} of ${sh.sectors.length} sectors above the control search`);
+    add('Transit times', 'Local period, sector by sector', '$P_{\\rm local}$', `${Math.min(...sh.sectors.map((r) => r.per)).toFixed(3)} to ${Math.max(...sh.sectors.map((r) => r.per)).toFixed(3)} d`, '', '', c.period_days ? `${c.period_days} (osculating)` : '', 'the period wanders with the timing variations');
+    if (e.ttv) add('Transit times', 'O−C half-amplitude', '$A_{\\rm TTV}$', { median: e.ttv.amp_min, lo: NaN, hi: NaN }, ' min', 'min', '', `a sinusoid of ${e.ttv.period_days.toFixed(1)} d (${e.ttv.from}); scatter about it ${num(e.rms_min, 0)} min`);
+  }
+  return rows;
+}
+const cellText = (r) => (r.q ? r.q.text || (fin(r.q.lo) ? pm(r.q, r.unit) : `${+r.q.median.toPrecision(3)}${r.unit}`) : '—');
+/** The table as Markdown and as LaTeX (a tabular; booktabs rules), for pasting into a document. */
+export function parametersMarkdown(name, rows) {
+  const out = [`**${name}** (ESL survey)`, '', '| Parameter | Value | Catalogue | Note |', '|---|---|---|---|']; let g = null;
+  for (const r of rows) { if (r.group !== g) { g = r.group; out.push(`| *${g}* | | | |`); } out.push(`| ${r.label} | ${cellText(r)} | ${r.cat || ''} | ${r.note || ''} |`); }
+  return out.join('\n') + '\n';
+}
+export function parametersLatex(name, rows) {
+  const esc = (s) => String(s || '').replace(/([%&#_])/g, '\\$1').replace(/★/g, '$_\\star$').replace(/⊕/g, '$_\\oplus$').replace(/±/g, '$\\pm$').replace(/−/g, '$-$').replace(/χ²/g, '$\\chi^2$').replace(/ρ/g, '$\\rho$').replace(/Δ/g, '$\\Delta$').replace(/°/g, '$^\\circ$').replace(/σ/g, '$\\sigma$').replace(/⁻³/g, '$^{-3}$').replace(/¼|½/g, '');
+  const val = (r) => { if (!r.q) return '--'; if (r.q.text) return esc(r.q.text); const q = fin(r.q.lo) ? pmParts(r.q) : { v: String(+r.q.median.toPrecision(3)) }; return (q.up === undefined ? `$${q.v}$` : q.up === q.dn ? `$${q.v} \\pm ${q.up}$` : `$${q.v}^{+${q.up}}_{-${q.dn}}$`) + (r.texUnit ? ` ${r.texUnit}` : ''); };
+  const out = ['\\begin{table}', `\\caption{${esc(name)}: parameters from the ESL survey of TESS transits.}`, '\\begin{tabular}{llll}', '\\toprule', 'Parameter & Value & Catalogue & Note \\\\', '\\midrule']; let g = null;
+  for (const r of rows) { if (r.group !== g) { if (g !== null) out.push('\\midrule'); g = r.group; out.push(`\\multicolumn{4}{l}{\\textit{${esc(g)}}} \\\\`); } out.push(`${r.tex} & ${val(r)} & ${esc(r.cat)} & ${esc(r.note)} \\\\`); }
+  out.push('\\bottomrule', '\\end{tabular}', '\\end{table}');
+  return out.join('\n') + '\n';
+}
+async function copyText(txt, msg, what) {
+  try { await navigator.clipboard.writeText(txt); msg.textContent = `${what} copied.`; }
+  catch { const ta = h('textarea', { style: 'position:fixed;left:-9999px' }); ta.value = txt; document.body.append(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* shown below */ } ta.remove(); msg.textContent = ok ? `${what} copied.` : 'The browser did not allow copying: use "Save" instead.'; }
+}
+function parameterTable(S, P, k) {
+  const rows = parameterRows(S, P); if (!rows.length) return [];
+  const body = []; let g = null;
+  for (const r of rows) { if (r.group !== g) { g = r.group; body.push(h('tr', { class: 'grp' }, h('th', { colspan: 4, scope: 'colgroup', style: 'text-align:left;font-weight:600;padding-top:8px' }, g))); }
+    body.push(h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, r.label), h('td', { style: 'white-space:nowrap' }, cellText(r)), h('td', { style: 'white-space:nowrap' }, r.cat || ''), h('td', { class: 'hint' }, r.note || ''))); }
+  const msg = h('span', { class: 'hint', role: 'status', id: `copyMsg${k}` });
+  return [h('div', { class: 'tried', style: 'padding:0;margin-top:10px' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `parTable${k}`, class: 'kv cmp' },
+    h('thead', {}, h('tr', {}, ['Parameter', 'This survey', 'Catalogue', ''].map((x) => h('th', { scope: 'col', style: 'text-align:left;font-weight:500' }, x)))), h('tbody', {}, body)))),
+  h('div', { class: 'row', style: 'margin-top:6px;gap:8px;flex-wrap:wrap;align-items:center' },
+    h('button', { class: 'btn', type: 'button', id: `copyTex${k}`, onclick: () => copyText(parametersLatex(P.name, rows), msg, 'LaTeX table') }, 'Copy as LaTeX'),
+    h('button', { class: 'btn', type: 'button', id: `copyMd${k}`, onclick: () => copyText(parametersMarkdown(P.name, rows), msg, 'Markdown table') }, 'Copy as Markdown'), msg)];
+}
+/** The global fit as a light curve: every transit laid on the others at its own time (timing variations taken out), binned, with the model; residuals under it. */
+function foldFigure(P, k) {
+  const F = P.fit.fold, ppm = (v) => (v - 1) * 1e6, y = F.flux.map(ppm), e = F.err.map((v) => v * 1e6), res = F.flux.map((v, i) => (v - F.binned_model[i]) * 1e6);
+  const render = (ctx, W, H, print, title) => {
+    const th = print ? PHOT_PRINT : PHOT_THEME, H2 = Math.round(H * 0.3), H1 = H - H2;
+    renderPanel(ctx, W, H1, { x: F.hours, series: [{ y, err: e, color: th.data, kind: 'dots', size: 2.4, label: `${F.windows} transits, binned` }, { x: F.model.hours, y: F.model.flux.map(ppm), color: th.ok, kind: 'line', size: 1.6, label: 'fit' }], yLabel: axisLabel('Relative flux (ppm)'), title: title || '' }, th);
+    ctx.save(); ctx.translate(0, H1); renderPanel(ctx, W, H2, { x: F.hours, series: [{ y: res.map(() => 0), color: th.ok, kind: 'line', size: 1 }, { y: res, err: e, color: th.data, kind: 'dots', size: 2.4 }], xLabel: axisLabel('Time from mid-transit (h)'), yLabel: 'Residual' }, th); ctx.restore();
+  };
+  return figure(`cvFit${k}`, `The transits of ${P.name} laid on one another with the fitted model, and the residuals`, `${stem(P.name)}_transit`, `${P.name}: ${F.windows} TESS transits and the fit (ESL survey)`, render, () => 'hours_from_mid_transit,relative_flux,flux_err,points,model\n' + F.hours.map((x, i) => `${x},${F.flux[i]},${F.err[i]},${F.n[i]},${F.binned_model[i]}`).join('\n') + '\n', 320);
+}
+// the orbit count along the top of a plot against time: ticks at round epochs
+const epochTicks = (eA, eB, xOf) => ({ label: 'Orbit number (epoch)', ticks: niceTicks(Math.min(eA, eB), Math.max(eA, eB), 7).map((E) => Math.round(E)).filter((E, i, a) => a.indexOf(E) === i).map((E) => ({ x: xOf(E), text: String(E) })) });
+
+function planetCard(S, P, k) {
+  const t = P.timing, f = P.fit && P.fit.status === 'ok' ? P.fit : null, sh = P.shallow || null;
+  const kids = [h('h2', { style: 'margin-top:0' }, P.name, P.candidate_of_tess ? h('span', { class: 'hint', style: 'font-weight:400' }, '  (TESS candidate, not a confirmed planet)') : null)];
+  if (t && t.flags && t.flags.length) kids.push(h('p', { class: 'note', id: `flags${k}` }, `Timing: ${t.flags.join('; ')} (a flag for follow-up, not a detection).`));
+  if (sh) kids.push(h('p', { class: 'hint', id: `shallow${k}` }, `Too shallow to time one transit, and its transits do not keep one period: each sector was searched for its own period and phase (${sh.detected} of ${sh.sectors.length} above the same search beside the planet's period), and the transits are stacked at those local times. The alignment is chosen on the data, so the depth is biased high.`));
+  if (f && f.fold) kids.push(h('div', { style: 'margin-top:6px' }, foldFigure(P, k)));
+  if (f && !f.converged) kids.push(h('p', { class: 'hint' }, 'The sampler did not converge: the uncertainties are approximate.'));
+  if (f && (f.warnings || []).length) kids.push(h('p', { class: 'hint' }, f.warnings.join(' ')));
+  kids.push(...parameterTable(S, P, k));
   if (t && t.status === 'ok') {
-    const e = t.ephemeris, q = t.quadratic, pr = t.periodic, oc = t.oc;
-    kids.push(h('h3', {}, 'Transit times'), h('p', { class: 'hint' }, `${t.n} transits in ${t.sectors} sector${t.sectors > 1 ? 's' : ''} over ${num(t.span_days, 0)} d, each timed on its own with the transit's shape held fixed.`),
-      table([
-        ['Period', `${e.per.toFixed(Math.max(5, Math.min(9, 1 - Math.floor(Math.log10(e.per_err)))))} ± ${e.per_err.toExponential(1)} d`, t.catalogue && fin(t.catalogue.d_per_sigma) ? `${Math.abs(t.catalogue.d_per_sigma).toFixed(1)}σ from the catalogue's` : ''],
-        fin(e.t0_last) ? ['T0', `${e.t0_last.toFixed(5)} ± ${e.t0_last_err.toFixed(5)} BJD_TDB`, 'latest transit (epoch 0)'] : ['T0', `${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)} BJD_TDB`, 'at the weighted mean epoch'],
-        ['χ² per degree of freedom', num(e.chi2r, 2), e.scaled ? 'above 1: the ephemeris errors are scaled by its square root' : ''],
-        ['Scatter of O−C', `${num(t.rms_min, 2)} min`, `median error ${num(t.median_err_min, 2)} min`],
-        q && ['Change of period', Math.abs(q.err_ms_yr) >= 1000 ? `${num(q.dPdt_ms_yr / 1000, 1)} ± ${num(q.err_ms_yr / 1000, 1)} s/yr` : `${num(q.dPdt_ms_yr, 1)} ± ${num(q.err_ms_yr, 1)} ms/yr`, `ΔBIC ${num(q.d_bic, 1)} against a constant period`],
-        pr && ['Strongest period in O−C', `${num(pr.period_days, 1)} d, ${num(pr.amp_min, 2)} ± ${num(pr.amp_err_min, 2)} min`, `false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; near the spacing of the sectors: may be an alias' : ''}`],
-      ], `timeTable${k}`));
-    const x = oc.map((r) => r.t - 2457000), sel = { i: -1 };
-    // what the table's companions would do to these times (companion_estimate's curves: ttvModeCurve), one value per
-    // transit between the first and the last; the rows of the table below choose which are drawn
-    const ce = P.companion_estimate, cand = ce ? [...(ce.modes || []), ...(ce.ecc_modes || []).filter((m) => m.holds)].filter((m) => m.curve) : [];
-    const e0 = oc[0].epoch, tc0 = oc[0].t - oc[0].oc_min / 1440, eAll = Array.from({ length: oc[oc.length - 1].epoch - e0 + 1 }, (_, i) => e0 + i), xAll = eAll.map((E) => tc0 + (E - e0) * e.per - 2457000);
-    const best = cand.map((_, i) => i).sort((p, q) => cand[p].curve.rms_min - cand[q].curve.rms_min).slice(0, 2);
-    P.curves = cand.map((m, i) => ({ m, key: CURVE_COLOURS[i % CURVE_COLOURS.length], on: best.includes(i), y: eAll.map((E) => ttvCurveAt(m.curve, E)),
-      label: `${m.curve.period_days} d, ${m.curve.mass_mjup >= 0.1 ? `${m.curve.mass_mjup} MJ` : `${+(m.curve.mass_mjup * 317.83).toPrecision(2)} M⊕`}${m.ecc ? `, e ${m.ecc}` : ''}` }));
-    P.redrawCurves = () => redraw();
+    const e = t.ephemeris, oc = t.oc, x = oc.map((r) => r.t - 2457000), sel = { i: -1 };
+    // what the table's companions would do to these times (ttvModeCurve), ranked by χ² against the measured times:
+    // every curve has the same free numbers (an offset, a slope, the phases), so χ² ranks them as the evidence would
+    const ce = P.companion_estimate, all = ce ? [...(ce.modes || []), ...(ce.inner_modes || []), ...(ce.ecc_modes || [])].filter((m) => m.curve) : [];
+    const chi2Of = (m) => oc.reduce((a, r) => a + ((r.oc_min - ttvCurveAt(m.curve, r.epoch)) / r.err_min) ** 2, 0);
+    const ranked = all.map((m) => ({ m, chi2: chi2Of(m) })).sort((a, b) => a.chi2 - b.chi2);
+    // the three best, and for each known planet the group that holds it or is nearest to it in period ratio
+    const cand = [...ranked.slice(0, 3), ...ranked.slice(3).filter((q, i, a) => (q.m.holds || q.m.near) && a.findIndex((x) => (x.m.holds || x.m.near) === (q.m.holds || q.m.near)) === i && !ranked.slice(0, 3).some((x) => (x.m.holds || x.m.near) === (q.m.holds || q.m.near)))];
+    const e0 = oc[0].epoch, tc0 = oc[0].t - oc[0].oc_min / 1440, eAll = Array.from({ length: oc[oc.length - 1].epoch - e0 + 1 }, (_, i) => e0 + i), xOf = (E) => tc0 + (E - e0) * e.per - 2457000, xAll = eAll.map(xOf);
+    const f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
+    P.curves = cand.map(({ m, chi2 }, i) => ({ m, chi2, key: CURVE_COLOURS[i % CURVE_COLOURS.length], on: true, y: eAll.map((E) => ttvCurveAt(m.curve, E)),
+      label: `${m.inner ? 'inner' : 'outer'} ${m.curve.period_days} d, ${m.curve.mass_mjup >= 0.1 ? `${m.curve.mass_mjup} MJ` : `${+(m.curve.mass_mjup * 317.83).toPrecision(2)} M⊕`}${m.ecc ? `, e ${m.ecc}` : ''}` }));
     const panel = (th, title) => ({ x, series: [{ y: oc.map(() => 0), color: th.text, kind: 'line', size: 1, label: 'linear ephemeris' }, ...P.curves.filter((c) => c.on).map((c) => ({ x: xAll, y: c.y, color: th[c.key], kind: 'line', size: 1.3, label: c.label })), { y: oc.map((r) => r.oc_min), err: oc.map((r) => r.err_min), color: th.model, kind: 'dots', size: 2.6, label: 'TESS transits' },
-      ...(sel.i >= 0 && !title ? [{ y: oc.map((r, i) => (i === sel.i ? r.oc_min : NaN)), color: th.star, kind: 'dots', size: 4.5 }] : [])], xLabel: axisLabel('Time (BJD_TDB − 2457000)'), yLabel: axisLabel('O−C (min)'), title: title || '' });
+      ...(sel.i >= 0 && !title ? [{ y: oc.map((r, i) => (i === sel.i ? r.oc_min : NaN)), color: th.star, kind: 'dots', size: 4.5 }] : [])], xLabel: axisLabel('Time (BJD_TDB − 2457000)'), yLabel: axisLabel('O−C (min)'), xTop: epochTicks(e0, oc[oc.length - 1].epoch, xOf), title: title || '' });
     const render = (ctx, W, H, print, title) => { const th = print ? PHOT_PRINT : PHOT_THEME; renderPanel(ctx, W, H, panel(th, title), th); };
-    const fig = figure(`cvOc${k}`, `Observed minus calculated transit times of ${P.name}. Point at a transit, or choose one in the list below, to see its photometry.`, `${stem(P.name)}_oc`, `${P.name}: transit times against the linear ephemeris (ESL survey, TESS)`, render, () => 'epoch,bjd_tdb,oc_min,err_min,sector\n' + oc.map((r) => [r.epoch, r.t, r.oc_min, r.err_min, r.sector].join(',')).join('\n') + '\n'
-      + (P.curves.some((c) => c.on) ? `\n# companions of the look-up table (amplitudes and periods from the table, phases fitted to the times above): O-C in minutes\nepoch,bjd_tdb_linear,${P.curves.filter((c) => c.on).map((c) => `"${c.label}"`).join(',')}\n` + eAll.map((E, i) => [E, (xAll[i] + 2457000).toFixed(6), ...P.curves.filter((c) => c.on).map((c) => c.y[i].toFixed(3))].join(',')).join('\n') + '\n' : ''));
+    const fig = figure(`cvOc${k}`, `Observed minus calculated transit times of ${P.name} against time and orbit number. Point at a transit, or choose one in the list below, to see its photometry.`, `${stem(P.name)}_oc`, `${P.name}: transit times against the linear ephemeris (ESL survey, TESS)`, render, () => 'epoch,bjd_tdb,oc_min,err_min,sector\n' + oc.map((r) => [r.epoch, r.t, r.oc_min, r.err_min, r.sector].join(',')).join('\n') + '\n'
+      + (P.curves.some((c) => c.on) ? `\n# companions of the look-up table (amplitudes and periods from the table, phases fitted to the times above): O-C in minutes\nepoch,bjd_tdb_linear,${P.curves.filter((c) => c.on).map((c) => `"${c.label}"`).join(',')}\n` + eAll.map((E, i) => [E, (xAll[i] + 2457000).toFixed(6), ...P.curves.filter((c) => c.on).map((c) => c.y[i].toFixed(3))].join(',')).join('\n') + '\n' : ''), 300);
     const cv = fig[0], box = h('div', { id: `lc${k}`, style: 'margin-top:8px' });
-    const pick = h('select', { id: `pick${k}`, 'aria-label': `A transit of ${P.name}, to see its photometry`, onchange: (ev) => choose(+ev.target.value) }, h('option', { value: -1 }, 'Choose a transit…'), oc.map((r, i) => h('option', { value: i }, `epoch ${r.epoch}, sector ${r.sector}: O−C ${r.oc_min >= 0 ? '+' : '−'}${Math.abs(r.oc_min).toFixed(1)} ± ${r.err_min.toFixed(1)} min`)));
+    const pick = h('select', { id: `pick${k}`, style: 'max-width:100%;min-width:0', 'aria-label': `A transit of ${P.name}, to see its photometry`, onchange: (ev) => choose(+ev.target.value) }, h('option', { value: -1 }, 'Choose a transit…'), oc.map((r, i) => h('option', { value: i }, `epoch ${r.epoch}, sector ${r.sector}: O−C ${r.oc_min >= 0 ? '+' : '−'}${Math.abs(r.oc_min).toFixed(1)} ± ${r.err_min.toFixed(1)} min`)));
     const choose = (i) => { if (i === sel.i) return; sel.i = i; pick.value = String(i); redraw(); if (i >= 0) showTransit(P, t, oc[i], box, k); else box.replaceChildren(); };
-    const nearest = (ev) => { const b = cv.getBoundingClientRect(), S = panelScales(b.width, b.height, panel(PHOT_THEME, null)), px = ev.clientX - b.left, py = ev.clientY - b.top; let best = -1, d = 18 * 18; oc.forEach((r, i) => { const q = (S.X(x[i]) - px) ** 2 + (S.Y(r.oc_min) - py) ** 2; if (q < d) { d = q; best = i; } }); return best; };
+    const nearest = (ev) => { const b = cv.getBoundingClientRect(), Sc = panelScales(b.width, b.height, panel(PHOT_THEME, null)), px = ev.clientX - b.left, py = ev.clientY - b.top; let best = -1, d = 18 * 18; oc.forEach((r, i) => { const q = (Sc.X(x[i]) - px) ** 2 + (Sc.Y(r.oc_min) - py) ** 2; if (q < d) { d = q; best = i; } }); return best; };
     cv.style.cursor = 'crosshair'; cv.style.touchAction = 'manipulation';
     cv.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse') { const i = nearest(ev); if (i >= 0) choose(i); } });
     cv.addEventListener('click', (ev) => { const i = nearest(ev); if (i >= 0) choose(i); });
-    kids.push(h('div', { style: 'margin-top:10px' }, h('p', { class: 'hint', style: 'margin:0 0 4px' }, 'Point at a transit (or tap it, or choose it in the list) to see the photometry its time was measured from.'), fig[0], h('div', { class: 'row', style: 'margin-top:6px;gap:8px;flex-wrap:wrap' }, h('label', { style: 'min-width:min(100%,280px)' }, 'Transit', pick), fig[1]), box));
+    kids.push(h('h3', {}, 'Transit times'), fig[0], h('div', { class: 'row', style: 'margin-top:6px;gap:8px;flex-wrap:wrap' }, h('label', { style: 'flex:1 1 240px;min-width:0;max-width:100%' }, 'Transit', pick), fig[1]), box);
+    if (ce && P.curves.length) {
+      const sw = (c) => h('label', { class: 'tog', style: 'display:inline-flex;gap:6px;align-items:center;white-space:nowrap' }, h('input', { type: 'checkbox', checked: c.on, 'aria-label': `Draw the companion at ${c.label} on the O−C figure`, onchange: (ev) => { c.on = ev.target.checked; redraw(); } }), h('span', { 'aria-hidden': 'true', style: `display:inline-block;width:18px;height:3px;border-radius:2px;background:${PHOT_THEME[c.key]}` }));
+      const dyn = S.followup && S.followup.dynamics, nb = dyn && (dyn.ttv || []).find((r) => r.planet === P.name && r.status === 'ok' && r.simulated && fin(r.simulated.half_amplitude_in_tess_span_min) && (r.simulated.periods_days || []).length);
+      const rng = (a) => (f3(a[0]) === f3(a[1]) ? f3(a[0]) : `${f3(a[0])}–${f3(a[1])}`), chiL = oc.reduce((a, r) => a + (r.oc_min / r.err_min) ** 2, 0);
+      kids.push(h('h3', {}, 'What companion would give this timing?'),
+        h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `compTable${k}` }, h('thead', {}, h('tr', {}, ['Plot', 'Orbit', 'Period ratio', 'Period (d)', 'Mass (M Jup)', 'Mass (M⊕)', 'χ²'].map((q) => h('th', {}, q)))),
+          h('tbody', {}, P.curves.map((c) => h('tr', {}, h('td', {}, sw(c)), h('td', {}, `${c.m.inner ? 'inside' : 'outside'}${c.m.ecc ? `, e = ${c.m.ecc}${c.m.omega !== undefined ? `, ω = ${c.m.omega}°` : ''}` : ', circular'}${c.m.holds ? ` (holds ${c.m.holds})` : c.m.near ? ` (nearest to ${c.m.near})` : ''}`), ...[rng(c.m.ratio), rng(c.m.period_days), rng(c.m.mass_mjup), c.m.mass_mearth ? rng(c.m.mass_mearth) : rng(c.m.mass_mjup.map((v) => v * 317.83))].map((q) => h('td', { style: 'white-space:nowrap' }, q)), h('td', {}, c.chi2.toFixed(0)))))))),
+        h('p', { class: 'hint', id: `comp${k}` }, `The three best of ${(ce.groups || 0) + (ce.inner_groups || 0) + (ce.ecc_modes || []).length || all.length} groups of a table of three-body simulations (companions outside${ce.inner_modes ? ' and inside' : ''} the orbit), by χ² against the ${oc.length} times (a line alone: ${chiL.toFixed(0)})${P.curves.length > 3 ? ', and the group nearest to each known planet' : ''}. Where to start an N-body fit, not a measurement.${(ce.known || []).length ? ` Known: ${ce.known.map((o) => `${o.name} at ${f3(o.period_days)} d (ratio ${f3(o.ratio)}${fin(o.circular_amp_min) ? `; on a circular orbit ±${f3(o.circular_amp_min)} min` : ''})`).join(', ')}.` : ''}${nb ? ` The catalogue's orbits integrated (N-body) give ±${nb.simulated.half_amplitude_in_tess_span_min.toFixed(1)} min with a period of ${nb.simulated.periods_days[0].toFixed(0)} d; measured ±${nb.measured.half_amplitude_min.toFixed(1)} min.` : ''}`));
+    }
+  } else if (sh && sh.ephemeris) {
+    // a planet timed sector by sector: one point per sector, the sinusoid at its neighbour's O − C period
+    const e = sh.ephemeris, oc = e.oc, x = oc.map((r) => r.t - 2457000), xs = Array.from({ length: 400 }, (_, i) => x[0] + ((x[x.length - 1] - x[0]) * i) / 399);
+    const model = e.ttv ? xs.map((v) => e.ttv.amp_min * Math.sin((2 * Math.PI * (v + 2457000 - e.ttv.t_ref)) / e.ttv.period_days + e.ttv.phase)) : null, xOf = (E) => e.t0 + E * e.per - 2457000;
+    const render = (ctx, W, H, print, title) => { const th = print ? PHOT_PRINT : PHOT_THEME; renderPanel(ctx, W, H, { x, series: [{ y: oc.map(() => 0), color: th.text, kind: 'line', size: 1, label: 'linear ephemeris' }, ...(model ? [{ x: xs, y: model, color: th.ok, kind: 'line', size: 1.3, label: `sinusoid, ${e.ttv.period_days.toFixed(1)} d` }] : []), { y: oc.map((r) => r.oc_min), err: oc.map((r) => r.err_min), color: th.model, kind: 'dots', size: 3, label: 'one point per TESS sector' }], xLabel: axisLabel('Time (BJD_TDB − 2457000)'), yLabel: axisLabel('O−C (min)'), xTop: epochTicks(oc[0].epoch, oc[oc.length - 1].epoch, xOf), title: title || '' }, th); };
+    kids.push(h('h3', {}, 'Transit times, sector by sector'), ...figure(`cvOc${k}`, `Observed minus calculated mid-times of ${P.name}, one per TESS sector, against time and orbit number`, `${stem(P.name)}_oc`, `${P.name}: sector mid-times against the linear ephemeris (ESL survey, TESS)`, render, () => 'sector,epoch,bjd_tdb,oc_min,err_min,sinusoid_min,local_period_days,snr,above_control\n' + oc.map((r) => [r.sector, r.epoch, r.t, r.oc_min, r.err_min, r.model_min, r.local_period, r.snr, r.detected ? 1 : 0].join(',')).join('\n') + '\n', 300),
+      e.ambiguous ? h('p', { class: 'note' }, 'The number of orbits across the gaps between seasons is not settled: another count fits nearly as well.') : null);
   } else if (t) kids.push(h('p', { class: 'hint' }, `${t.n} transit time${t.n === 1 ? '' : 's'} kept: too few for an ephemeris of our own.`));
-  if (P.companion_estimate) kids.push(...companionBlock(P, k));
-  if (!t && !f) kids.push(h('p', { class: 'hint' }, 'No results yet.'));
-  kids.push(useLinks(P, t));
+  const noTransit = P.catalogue && P.catalogue.transiting === false;
+  if (!t && !f && !sh) kids.push(h('p', { class: 'hint' }, noTransit ? 'Not known to transit (the catalogue\'s values, from radial velocities): no TESS result.' : 'No result of our own yet: the transits are too shallow to time one by one.'));
+  kids.push(useLinks(P, t, noTransit));
   return h('div', { class: 'card', id: `planet${k}`, style: 'padding:12px 14px;margin-top:10px' }, kids);
 }
-
-// ---- a flagged planet: which outer companion would give its O−C (the table of three-body simulations) ------------------------
 const CURVE_COLOURS = ['star', 'ok', 'post', 'bad', 'data', 'warn'];   // theme keys, so screen and saved figure agree
-function companionBlock(P, k) {
-  const c = P.companion_estimate, f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2)), rng = (a) => (f3(a[0]) === f3(a[1]) ? f3(a[0]) : `${f3(a[0])}–${f3(a[1])}`), t1 = c.terms[0];
-  const curves = P.curves || [], toggle = (m) => { const q = curves.find((z) => z.m === m); if (!q) return ''; return h('label', { class: 'tog', style: 'display:inline-flex;gap:6px;align-items:center;white-space:nowrap' }, h('input', { type: 'checkbox', checked: q.on, 'aria-label': `Draw the companion at ${q.label} on the O−C figure`, onchange: (ev) => { q.on = ev.target.checked; P.redrawCurves(); } }), h('span', { 'aria-hidden': 'true', style: `display:inline-block;width:18px;height:3px;border-radius:2px;background:${PHOT_THEME[q.key]}` })); };
-  const out = [h('h3', {}, 'What companion would give this timing?'),
-    h('p', { class: 'hint', id: `comp${k}` }, `${t1 ? `The O−C is fitted by ±${f3(t1.amp_min)} min every ${f3(t1.period_days)} d${c.terms[1] ? ` and ±${f3(c.terms[1].amp_min)} min every ${f3(c.terms[1].period_days)} d` : ''} (scatter ${f3(c.rms_line_min)} → ${f3(c.rms_fit_min)} min). ` : ''}`
-      + (c.cells ? `In a table of 219,504 three-body simulations, these outer companions on circular orbits give that amplitude and period${c.groups > c.modes.length ? ` (the ${c.modes.length} largest of ${c.groups} groups)` : ''}:` : `No outer companion on a circular orbit at period ratios ${c.covers.ratio[0]} to ${c.covers.ratio[1]} gives that amplitude and period.`))];
-  if (c.cells) out.push(h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `compTable${k}` }, h('thead', {}, h('tr', {}, [...(curves.length ? ['On the O−C plot'] : []), 'Period ratio', 'Period (d)', 'Mass (M Jup)', 'Mass (M⊕)', ...(curves.length ? ['Scatter left (min)'] : [])].map((x) => h('th', {}, x)))),
-    h('tbody', {}, c.modes.map((m) => h('tr', {}, [...(curves.length ? [h('td', {}, toggle(m))] : []), ...[rng(m.ratio), rng(m.period_days), rng(m.mass_mjup), rng(m.mass_mearth)].map((x) => h('td', { style: 'white-space:nowrap' }, x)), ...(curves.length ? [h('td', {}, m.curve ? f3(m.curve.rms_min) : '—')] : [])])))))),
-    curves.length ? h('p', { class: 'hint', id: `compCurves${k}` }, `Tick a group to draw its companion on the O−C figure: the table's amplitudes and periods at the middle of the group, the phases fitted to the times. Scatter left: of the times about that curve (${f3(c.rms_line_min)} min about the line). `, ...curves.filter((q) => q.m.ecc).flatMap((q) => [toggle(q.m), ' ', `${q.m.holds}'s group (e ${q.m.ecc}${q.m.omega !== undefined ? `, ω ${q.m.omega}°` : ''}; scatter left ${f3(q.m.curve.rms_min)} min) `])) : null,
-    c.ecc_modes && c.ecc_modes.length ? h('p', { class: 'hint', id: `compEcc${k}` }, 'On an eccentric orbit: ' + c.ecc_modes.map((m) => `e = ${m.ecc}${m.omega !== undefined ? `, ω = ${m.omega}°` : ''}, ${rng(m.period_days)} d, ${rng(m.mass_mjup)} M Jup${m.holds ? ` (holds ${m.holds})` : ''}`).join('; ') + ' (the largest groups and any that holds a known planet; ' + (c.ecc_modes.some((m) => m.omega !== undefined) ? 'ω: where the companion\'s periastron points, 90° toward the observer' : 'one orientation of the orbit, matched within a factor 3') + ').') : null,
-    c.known && c.known.length ? h('p', { class: 'hint', id: `compKnown${k}` }, knownText(c)) : null,
-    h('p', { class: 'hint' }, 'Where to start an N-body fit, not a measurement: with few transits the O−C period can be an alias, an eccentric companion needs less mass, and matching cells do not show that a companion exists.'));
-  return out;
-}
-
-/** The system's other known planets against the estimate: would each, on a circular orbit, give the timing measured? */
-function knownText(c) {
-  const f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
-  return 'Known planets of this system: ' + c.known.map((o) => `${o.name} (${f3(o.period_days)} d, period ratio ${f3(o.ratio)})` + (o.inner ? ', an inner planet: not in the table'
-    : o.circular_amp_min !== undefined ? `, which on a circular orbit would give ±${f3(o.circular_amp_min)} min${c.half_amplitude_min ? (o.circular_amp_min > c.half_amplitude_min / 2 && o.circular_amp_min < c.half_amplitude_min * 2 ? ': about what is measured' : o.circular_amp_min < c.half_amplitude_min ? `: less than the ±${f3(c.half_amplitude_min)} min measured${o.eccentric_amp_min !== undefined ? '' : o.ecc > 0.05 ? ` (its orbit is eccentric, e = ${o.ecc}, beyond the table's 0.4)` : ''}` : ': more than is measured') : ''}`
-      + (o.eccentric_amp_min !== undefined ? `; with its eccentricity (e = ${o.ecc}${o.omega !== undefined ? `, ω = ${o.omega}°` : ''}) ±${f3(o.eccentric_amp_min)} min${o.eccentric_amp_range_min ? ` (${f3(o.eccentric_amp_range_min[0])} to ${f3(o.eccentric_amp_range_min[1])} min over the orientations of the table)` : ''}${c.half_amplitude_min && o.eccentric_amp_min > c.half_amplitude_min / 3 && o.eccentric_amp_min < c.half_amplitude_min * 3 ? ', which is of the size measured' : ''}` : '')
-      : o.outside_table ? ', outside the table' : ', mass not known')).join('; ') + '. A known planet is the first explanation to test; the ranges above assume an unseen one.';
-}
 
 // ---- where a planet's results go next: the analyzer (timing, N-body, velocities) and the planner ------------------------
-function useLinks(P, t) {
+function useLinks(P, t, noTransit = false) {
   const q = encodeURIComponent(P.name), ok = t && t.status === 'ok', plan = ok && surveyEphemeris(planningEntry(t));
-  return h('div', { class: 'row uselinks', style: 'margin-top:10px;gap:8px;flex-wrap:wrap' },
-    ok ? h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&tt=find`, title: 'Opens the analyzer on its Timing tab with the published mid-transit times, these TESS times among them; its Dynamics block integrates the system and searches for a companion that explains the timing' }, 'Timing and N-body in the analyzer') : null,
-    h('a', { class: 'btn', href: `${ROOT}planet/${planetSlug(P.name)}/`, title: 'The planet\'s own page: catalogue values with their papers, published transit times, the next transits from any observatory' }, 'Planet page'),
-    P.candidate_of_tess ? null : h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&rv=find`, title: 'Opens the analyzer and searches the public archives for radial velocities of the star' }, 'Search for radial velocities'),
-    h('a', { class: 'btn', href: `${ROOT}plan/?planet=${q}${plan ? '&eph=survey' : ''}`, title: plan ? `The planner with this ephemeris${plan.ttvErr > 0 ? `; ${(plan.ttvErr * 1440).toFixed(0)} min is added to the uncertainty of each predicted time for the timing variations` : ''}` : 'The planner (the survey has no ephemeris that holds a period: the published one is used)' }, plan ? 'Plan transits with this ephemeris' : 'Plan transits'));
+  return h('div', { class: 'uselinks', style: 'margin-top:10px' },
+    h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+      noTransit ? null : h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&tt=find`, title: 'Opens the analyzer on its Timing tab with the published mid-transit times; its Dynamics block integrates the system and searches for a companion that explains the timing' }, 'Timing and N-body in the analyzer'),
+      P.candidate_of_tess ? null : h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&rv=find`, title: 'Opens the analyzer and searches the public archives for radial velocities of the star' }, 'Radial velocities in the analyzer'),
+      noTransit ? null : h('a', { class: 'btn', href: `${ROOT}plan/?planet=${q}${plan ? '&eph=survey' : ''}`, title: plan ? `The planner with this ephemeris${plan.ttvErr > 0 ? `; ${(plan.ttvErr * 1440).toFixed(0)} min is added to the uncertainty of each predicted time for the timing variations` : ''}` : 'The planner (the survey has no ephemeris that holds a period: the published one is used)' }, plan ? 'Plan transits with this ephemeris' : 'Plan transits'),
+      P.candidate_of_tess ? null : h('a', { class: 'btn', href: `${ROOT}planet/${planetSlug(P.name)}/`, title: 'The planet\'s own page: catalogue values with their papers, published transit times, the next transits from any observatory' }, 'Planet page')));
 }
 
-// ---- follow-up: the search with the known planets taken out, the dynamics, the velocities in the archives -----------------
-// tools/survey/residual.mjs and dynamics.mjs. Everything here is below the level of a detection unless it says otherwise.
+// ---- follow-up: the search with the known planets taken out; what the archives hold for a further analysis ---------------
+// tools/survey/residual.mjs. A peak here is a candidate for follow-up, never a detection.
 function followCard(S) {
-  const F = S.followup; if (!F) return null;
-  const R = F.residual, D = F.dynamics, kids = [h('h2', { style: 'margin-top:0' }, 'Follow-up: is there another planet?')], more = [];
-  const stab = new Map(((D && D.stability && D.stability.candidates) || []).map((c) => [c.per.toFixed(4), c]));
+  const F = S.followup, R = F && F.residual, D = F && F.dynamics, kids = [h('h2', { style: 'margin-top:0' }, 'Follow-up: is there another planet?')];
   if (R) {
-    const thr = 7.1, flagSnr = (R.threshold && R.threshold.flag_snr) || 4, ppm = (x) => (x * 1e6).toFixed(0);
-    const flagOf = (p) => p.flag !== undefined ? p.flag : p.snr >= thr && p.sde >= 7 ? 'threshold' : p.snr >= flagSnr && p.transits >= 2 ? 'candidate' : null;
-    const net = R.peaks.some((p) => p.ml), prom = R.peaks.filter((p) => isProminent(p, R.floor_snr)), top = prom.filter((p) => aboveNull(p, R.null)).slice(0, 2), nulled = prom.length - prom.filter((p) => aboveNull(p, R.null)).length; // (a dip no stronger than the null test's is noise: the same rule as the table's, listedDips)
-    // the periodogram of what is left, with its version without aliases (residualClean; the Search card has the one as observed)
-    const names = R.masked.map((m) => m.name).join(', '), rsp = R.spectrum;
-    // nothing is drawn where nothing is searched for (residualClean's `excluded`: the cleaned spectrum is empty there)
-    const shown = (rsp.excluded || []).length && rsp.snr_clean ? rsp.snr.map((v, i) => (rsp.snr_clean[i] == null ? null : v)) : rsp.snr;
-    const render = (ctx, W, H, print, title) => spectrumPanel(ctx, W, H, print ? PHOT_PRINT : PHOT_THEME, { periods: rsp.periods, snr: shown, clean: rsp.snr_clean || null, label: 'periodogram', bands: zoneBands(rsp, print ? PHOT_PRINT : PHOT_THEME, W < 560), marks: top.map((p) => ({ x: p.per, color: (print ? PHOT_PRINT : PHOT_THEME).warn })), title: title || (names.length > 30 ? 'Known planets subtracted' : `${names} subtracted`), threshold: thr });
-    const csv = () => 'period_days,snr,sde,snr_without_aliases\n' + rsp.periods.map((x, i) => `${x},${rsp.snr[i]},${rsp.sde ? rsp.sde[i] : ''},${rsp.snr_clean ? rsp.snr_clean[i] : ''}`).join('\n') + '\n';
-    const fl = R.floor_snr;
-    kids.push(h('p', { class: 'hint', id: 'followHow' }, `${R.sectors.length} TESS sectors searched from ${R.pmin} to ${+(+R.pmax).toFixed(1)} d after ${names} ${R.masked.length > 1 ? 'were' : 'was'} subtracted at ${R.masked.length > 1 ? 'their' : 'its'} measured transit times. Green: without aliases.${zoneNote(rsp)}${trainsNote(rsp) || (rsp.periods[0] < 0.9 * R.pmax ? ` The periodogram ends at ${rsp.periods[0].toFixed(0)} d, as far as one unbroken stretch of data holds two transits; longer periods are searched from pairs of single dips.` : '')}`),
-      h('div', { style: 'margin-top:6px' }, figure('cvFollow', `Transit-search periodogram of ${S.host} with the known planets subtracted, and the same without aliases`, `${stem(S.host)}_residual_search`, `${S.host}: periodogram with the known planets subtracted (ESL survey)`, render, csv, 250)),
-      h('p', { class: top.length ? 'note' : 'hint', id: 'followSummary' }, top.length
-        ? `${top.length === 1 ? 'One dip stands out' : `${top.length} dips stand out`} in what is left: ${top.map((p) => `P = ${p.per.toFixed(4)} d, ${ppm(p.depth)} ± ${ppm(p.err)} ppm, SNR ${p.snr.toFixed(1)}`).join('; ')}. A candidate, not a detection${fin(top[0].floor_snr) ? ` (noise alone reaches SNR ${top[0].floor_snr.toFixed(1)} near that period)` : fin(fl) ? ` (noise alone reaches SNR ${fl.toFixed(1)} here)` : ''}.`
-        : `${R.peaks.some((p) => p.flag === 'unstable' && p.level === 'threshold' && p.snr > (fin(p.floor_snr) ? p.floor_snr : fl)) ? 'No dip is offered for follow-up' : 'Nothing stands out in what is left'}: ${(() => { const res = R.peaks.filter((p) => p.flag === 'residue'), one = R.peaks.filter((p) => p.flag === 'threshold' && p.snr_robust < thr).length, low = R.peaks.filter((p) => p.flag === 'threshold' && !(p.snr_robust < thr) && p.snr <= (fin(p.floor_snr) ? p.floor_snr : fl)).length, two = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && p.transits < 3).length, prs = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && !(p.transits < 3) && p.from_pairs && p.snr_robust < 7.1).length;
-          const who = [...new Set(res.map((p) => ((p.near_ratio || '').match(/(?:^1\/1 of |^inside the Hill sphere of |fall on )(.+?)(?:'s|,|$)/) || [])[1]).filter(Boolean))].join(', ') || 'a known planet';
-          const uns = R.peaks.filter((p) => p.flag === 'unstable').length, unt = R.peaks.filter((p) => p.flag === 'untested').length;
-          const strong = R.peaks.filter((p) => p.flag === 'unstable' && p.level === 'threshold' && p.snr > (fin(p.floor_snr) ? p.floor_snr : fl));
-          const why = [uns && `${uns} ${uns === 1 ? 'is' : 'are'} closer to a known planet than a stable orbit can be${strong.length ? ` (${strong.map((p) => `P = ${p.per.toFixed(4)} d, ${ppm(p.depth)} ± ${ppm(p.err)} ppm, SNR ${p.snr.toFixed(1)}`).join('; ')}: above the noise here, in the table below, and not a detection)` : ''}`, unt && `${unt} ${unt === 1 ? 'is' : 'are'} at a period the data do not show twice`, nulled && `${nulled} ${nulled === 1 ? 'is' : 'are'} no stronger than what the light curve upside down gives (the null test)`, res.length && `${res.length} ${res.length === 1 ? 'is' : 'are'} what the subtraction of ${who} left (inside its Hill sphere, or on its transits)`, one && `${one} ${one === 1 ? 'comes' : 'come'} from a single transit`, low && `${low} ${low === 1 ? 'is' : 'are'} inside the noise at ${low === 1 ? 'its' : 'their'} period`, two && `${two} ${two === 1 ? 'has' : 'have'} two transits only`, prs && `${prs} at long periods ${prs === 1 ? 'is' : 'are'} the best of many pairs of single dips and under the threshold without ${prs === 1 ? 'its' : 'their'} strongest transit`].filter(Boolean);
-          return why.length ? `of the strongest dips, ${why.join('; ')}` : `no dip above SNR ${thr}`; })()}, and none of the dips from SNR ${flagSnr} repeats in every season without being an alias${fin(fl) ? ` (noise alone reaches SNR ${fl.toFixed(1)} here)` : ''}.`));
-    // ---- a prominent dip: its fold, and the way to follow it up ----
-    top.forEach((p, n) => {
-      const c = stab.get(p.per.toFixed(4)), name = `${S.host} candidate ${p.per.toFixed(3)} d`;
-      const facts = [`${p.transits} transits`, `duration ${(p.dur * 24).toFixed(2)} h`, `SNR without the strongest transit ${fin(p.snr_robust) ? p.snr_robust.toFixed(1) : '—'}`, `per season ${(p.seasons || []).map((q) => (q.depth / q.err).toFixed(1) + 'σ').join(', ')}`,
-        fin(p.odd_even_sigma) ? `odd/even ${p.odd_even_sigma.toFixed(1)}σ` : null, c && fin(c.radius_earth) ? `${c.radius_earth.toFixed(1)} R⊕` : null, c ? `orbit ${c.stable === true ? 'stable' : c.stable === false ? 'unstable' : 'not excluded'} beside the known planets` : null].filter(Boolean);
-      const go = new URL(`analyze/photometry/?tic=${S.tic}&signal=${encodeURIComponent([p.per.toFixed(6), p.t0.toFixed(6), (p.dur * 24).toFixed(3), name].join(','))}&depth=${Math.round(p.depth * 1e6)}`, new URL(ROOT, location.href)).href;
-      const box = h('div', { class: 'tried', id: `followCand${n}`, style: 'padding:10px 12px;margin-top:8px' }, h('h3', { style: 'margin:0 0 4px' }, `Candidate at ${p.per.toFixed(4)} d`), h('p', { class: 'hint', style: 'margin:0 0 6px' }, facts.join(' · ') + '.'));
-      if (hasFold(p)) {
-        const Fd = p.fold.transit;
-        box.append(...figure(`cvFold${n}`, `The light curve of ${S.host} with the known planets subtracted, folded on the candidate's period of ${p.per.toFixed(4)} days`, `${stem(name)}_fold`, `${S.host}: folded on ${p.per.toFixed(4)} d, known planets subtracted (ESL survey)`, (ctx, W, H, print, title) => foldPanel(ctx, W, H, print ? PHOT_PRINT : PHOT_THEME, p, title), () => 'hours_from_mid_transit,flux,flux_err,points,model\n' + Fd.hours.map((x, i) => `${x},${Fd.flux[i]},${Fd.err[i]},${Fd.n[i]},${Fd.model[i]}`).join('\n') + '\n', 230));
-      } else box.append(h('p', { class: 'hint' }, 'The fold of this dip is made when the follow-up stage is run again (tools/survey/residual.mjs).'));
-      box.append(h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px' },
-        h('a', { class: 'btn primary', id: `followGo${n}`, href: go, title: 'Opens Photometry with this star\'s TESS light curves, its known planets and this candidate, and prepares their transits; from there "Send to Analyze" gives the ephemeris (Timing), a global fit and an N-body analysis (Dynamics)' }, 'Follow up this candidate'),
-        h('span', { class: 'hint' }, 'TESS light curves → transit windows → Analyze: ephemeris, global fit, N-body.')));
-      kids.push(box);
-    });
-    // ---- the rest, folded away ----
-    // a row of the list pointed at (or focused, or tapped) shows that dip's fold beside it
-    const peekNote = h('p', { class: 'hint', style: 'margin:0 2px 4px;font-size:11px' }), peekCv = h('canvas', { style: 'width:100%;height:190px;display:block' }), peek = h('div', { class: 'tried', id: 'followPeek', hidden: true, role: 'img', style: 'position:fixed;z-index:40;width:min(360px,calc(100vw - 16px));padding:6px;pointer-events:none;background:var(--panel);box-shadow:0 8px 30px var(--shadow2, #000a)' }, peekNote, peekCv);
-    let peeked = null, peekedRow = null;
-    const hidePeek = () => { peek.hidden = true; peeked = null; peekedRow = null; };
-    const showPeek = (p, tr) => {
-      if (!hasFold(p)) return; const fresh = peeked !== p; peeked = p; peekedRow = tr; peek.hidden = false; peek.setAttribute('aria-label', `The light curve folded on ${p.per.toFixed(4)} days, known planets subtracted`);
-      const b = tr.getBoundingClientRect(), w = peek.offsetWidth, hh = peek.offsetHeight || 224, below = b.bottom + 6 + hh <= window.innerHeight;
-      peek.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, b.left + 24))}px`; peek.style.top = `${below ? b.bottom + 6 : Math.max(8, b.top - hh - 6)}px`;
-      if (!fresh) return;   // moved with the page: the figure is drawn already
-      const g = fitCanvas(peekCv, 190); foldPanel(g.ctx, g.W, g.H, PHOT_THEME, p, `P = ${p.per.toFixed(3)} d`); peekNote.textContent = sectorNote(p);
-    };
-    const peekRow = (p) => (hasFold(p) ? { tabindex: 0, style: 'cursor:help', onpointerenter: (ev) => { if (ev.pointerType === 'mouse') showPeek(p, ev.currentTarget); }, onpointerleave: (ev) => { if (ev.pointerType === 'mouse') hidePeek(); },
-      onfocus: (ev) => showPeek(p, ev.currentTarget), onblur: hidePeek, onclick: (ev) => { if (peeked === p && ev.detail) hidePeek(); else showPeek(p, ev.currentTarget); } } : {});
-    window.addEventListener('scroll', () => { if (!peeked) return; const b = peekedRow.getBoundingClientRect(); if (!peekedRow.isConnected || b.bottom < 0 || b.top > window.innerHeight) hidePeek(); else showPeek(peeked, peekedRow); }, { passive: true });   // the figure stays with its row
-    more.push(peek);
-    // which dips are listed is the core's rule (listedDips): the values of the anti-aliased analysis, above the null test
-    const { listed, matched, residues, strongest: best } = listedDips(R), N = R.null, nulTop = N ? (N.dips || []).slice().sort((x, y) => y.snr - x.snr)[0] : null, snrOf = (p) => (p.clean ? p.clean.snr : p.snr);
-    more.push(h('h3', {}, 'Isolated dips of the residual search'), h('p', { class: 'hint', id: 'followListed' }, `${listed.length ? `${listed.length} of the ${R.peaks.length} strongest dips` : `None of the ${R.peaks.length} strongest dips`} ${listed.length === 1 ? 'stands' : 'stand'} ${ISOLATED_EXCESS} or more in SNR above the periodogram around ${listed.length === 1 ? 'it' : 'them'}${N ? ` and ${NULL_EXCESS} or more above the null test` : ''}${listed.length || matched.length ? '' : best ? ` (the most isolated: ${best.per.toFixed(3)} d, ${best.isolation.toFixed(1)} above)` : ''}. The numbers are those of the anti-aliased analysis: each dip on the light curve with the strongest one subtracted, so the same transits counted at another period are not listed twice. A flat periodogram holds many peaks a little above the threshold, which are not listed either.${residues.length ? ` ${residues.length === 1 ? 'One isolated dip is' : `${residues.length} isolated dips are`} what the subtraction left of ${[...new Set(residues.map((p) => ((p.near_ratio || '').match(/of (.+)$|fall on (.+?)'s/) || []).slice(1).find(Boolean)).filter(Boolean))].join(' and ') || 'a known planet'} (at ${residues.slice(0, 6).map((p) => p.per.toFixed(2)).join(', ')}${residues.length > 6 ? ', …' : ''} d) and not listed: folded, they all show that planet's transit.` : ''}${listed.length ? ' Point at a row for its transit, each sector in its own colour.' : ''}`),
-      ...(N ? [h('p', { class: 'hint', id: 'followNull' }, `Null test: the same search on the light curve upside down, where a transit would be a brightening and no planet can show. Its strongest dip${nulTop ? ` has SNR ${nulTop.snr.toFixed(1)} at ${nulTop.per.toFixed(2)} d${nulTop.from_pairs ? ' (two single events)' : ''}${fin(nulTop.score) ? `, and the event network scores it ${nulTop.score.toFixed(2)}` : ''}` : ` has SNR ${num(Math.max(N.grid || 0, N.pairs || 0), 1)}`}: that is what this star's noise gives. ` +
-        (matched.length ? `${matched.length === 1 ? 'One isolated dip is' : `${matched.length} isolated dips are`} no more than ${NULL_EXCESS} above it and not listed: ${matched.map((p) => `${p.per.toFixed(2)} d (SNR ${snrOf(p).toFixed(1)}, ${p.transits} transits${p.same_events && p.same_events.length ? `; the same transits also fit ${p.same_events.slice().sort((x, y) => y - x).slice(0, 4).map((x) => x.toFixed(2)).join(', ')} d` : ''})`).join('; ')}. Noise explains ${matched.length === 1 ? 'it' : 'them'} as well as a planet does.` : 'No isolated dip was set aside by it.'))] : []),
-      ...(listed.length ? [h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'followTable', style: 'white-space:nowrap' },
-        h('thead', {}, h('tr', {}, [['Period (d)'], ['Depth (ppm)'], ['Duration (h)'], ['SNR on the light curve with the strongest dip subtracted (the anti-aliased analysis)', 'SNR'], ['SNR above the periodogram near this period', 'Above its surroundings'], ...(N ? [['SNR above the strongest dip of the inverted light curve (the null test)', 'Above the null']] : []), ['SNR without its strongest transit', 'SNR −1'], ['SDE'], ['Transits'], ['Depth over its error in each TESS season', 'Per season (σ)'], ['Flag'], ...(net ? [['The alias network\'s reading of the period (true period in units of this one) and its probability; then the median score of the single transits from the event network', 'Network']] : []), ['Radius (R⊕)'], ['Could it stay?'], ['K (m/s)']].map(([t, x]) => h('th', { ...(x ? { title: t } : {}), ...(/^(Flag|Could|The alias)/.test(t) ? { style: 'text-align:left' } : {}) }, x || t)))),
-        h('tbody', {}, listed.map((p) => { const c = stab.get(p.per.toFixed(4)), fl = flagOf(p); return h('tr', peekRow(p), h('td', {}, p.per.toFixed(4)), h('td', {}, `${ppm(p.depth)} ± ${ppm(p.err)}`), h('td', {}, (p.dur * 24).toFixed(2)), h('td', {}, snrOf(p).toFixed(1)), h('td', {}, fin(p.isolation) ? p.isolation.toFixed(1) : '—'), ...(N ? [h('td', {}, fin(p.null_excess) ? p.null_excess.toFixed(1) : '—')] : []), h('td', {}, fin(p.snr_robust) ? p.snr_robust.toFixed(1) : '—'), h('td', {}, p.sde.toFixed(1)), h('td', {}, String(p.transits)),
-          h('td', {}, (p.seasons || []).map((q) => (q.depth / q.err).toFixed(1)).join(', ')), h('td', { style: 'text-align:left' }, fl === 'threshold' ? 'above threshold' : fl === 'candidate' ? `candidate${p.repeats ? ', repeats' : ''}${p.same_events && p.same_events.length ? `; also fits ${p.same_events.slice().sort((x, y) => y - x).slice(0, 4).map((x) => x.toFixed(2)).join(', ')} d` : ''}` : fl === 'alias' ? `alias${p.near_ratio ? ` (${p.near_ratio})` : ''}` : fl === 'unstable' ? `not stable (${(p.near_ratio || '').replace('not Hill-stable ', '')})` : fl === 'untested' ? `not tested (two transits for ${Math.round(100 * (p.coverage || 0))}% of phases)` : fl === 'residue' ? (/^1\/1 of |^inside the Hill/.test(p.near_ratio || '') ? `residue (${p.near_ratio})` : `residue (on ${((p.near_ratio || '').match(/fall on (.+?)'s/) || [])[1] || 'a known planet'}'s transits)`) : p.asked ? `looked at on request${p.near_ratio ? ` (${p.near_ratio})` : ''}: no dip stands out here` : '—'), ...(net ? [h('td', { style: 'text-align:left' }, p.ml ? `${p.ml.alias ? `${p.ml.alias.true_period} (${p.ml.alias.p.toFixed(2)})` : '—'}, score ${p.ml.median_score != null ? p.ml.median_score.toFixed(2) : '—'}` : '—')] : []), h('td', {}, c && fin(c.radius_earth) ? c.radius_earth.toFixed(1) : '—'),
-          h('td', c ? { style: 'text-align:left', title: `${c.min_delta_hill != null ? `nearest planet ${c.min_delta_hill} Hill radii away` : ''}${c.integration_ok === false ? '; close encounter in the integration' : c.megno != null ? `; MEGNO ${c.megno.toFixed(1)}` : ''}` } : {}, c ? `${c.stable === true ? 'yes' : c.stable === false ? 'no' : 'not excluded'}${c.integration_ok === false ? ' (close encounter)' : c.megno != null ? ` (MEGNO ${c.megno.toFixed(1)})` : ''}` : '—'), h('td', {}, c ? c.k_ms.toFixed(1) : '—')); })))))] : []),
-      h('p', { class: 'hint', style: 'margin-top:6px' }, `“SNR −1” is the SNR without the dip's strongest transit. ${net ? '“Network”: the period as the alias network reads it (P: this period; 2P, 3P, P/2, P/3: the true period in units of this one) with its probability, and the event network\'s median score of the single transits (0 to 1; at these depths one transit is inside the noise, so low scores are expected and say little; for a dip made of two single events a high score says little too: pairs of events in inverted light curves, which are noise, score as high). ' : ''}“Could it stay?”: the catalogue's planets with a planet added at that period on a circular orbit, its mass from its radius (${D && D.stability ? 'Hill and AMD criteria, then an integration with the chaos indicator MEGNO: about 2 is regular, larger is chaotic' : 'not computed'}). K is the velocity amplitude that mass would give.`),
-      h('p', { class: 'hint', id: 'followLimits', style: 'margin-top:6px' }, `Depth a transit needs at SNR ${thr}${R.limits[0] && R.limits[0].depth_flag ? ` (at the flag level, SNR ${flagSnr})` : ''}: ${R.limits.map((l) => `${ppm(l.depth_7_1)}${l.depth_flag ? ` (${ppm(l.depth_flag)})` : ''} ppm at ${l.per} d`).join(', ')}.`));
-  }
-  if (D && D.ttv && D.ttv.length) {
-    more.push(h('h3', {}, 'Do the known planets explain the timing?'));
-    for (const r of D.ttv.filter((x) => x.status === 'ok')) {
-      const others = D.catalogue_planets.filter((p) => p.name !== r.planet), ratio = r.measured.half_amplitude_min / r.simulated.half_amplitude_in_tess_span_min;
-      more.push(h('p', { class: 'hint', id: 'followTtv' }, `An N-body integration of the catalogue's planets (${D.catalogue_planets.map((p) => `${p.letter}: ${p.per.toFixed(3)} d, ${p.mplanet} MJ, e ${p.ecc}${p.transiting ? '' : ', not transiting'}`).join('; ')}) moves the transits of ${r.planet} by ±${r.simulated.half_amplitude_in_tess_span_min.toFixed(0)} min over the span TESS covered, with periods of ${r.simulated.periods_days.slice(0, 2).map((x) => x.toFixed(0)).join(' and ')} d; the ${r.measured.n} measured times span ±${r.measured.half_amplitude_min.toFixed(0)} min. ` +
-        (ratio > 0.4 && ratio < 2.5 ? `${others.map((p) => p.name).join(' and ')} therefore account${others.length === 1 ? 's' : ''} for variations of this size: no further planet is needed to explain them.` : 'The sizes differ by more than a factor 2.5: the catalogue\'s planets do not obviously account for them.') +
-        ` Amplitudes are compared, not phases (the published elements are years old)${r.measured.period_days ? `; the ${r.measured.period_days.toFixed(0)} d of the periodogram above comes from ${r.measured.n} times in a few seasons and may be an alias of the longer cycle` : ''}.` +
-        (r.grid ? ` A companion fitted to the times alone (circular, coplanar, outside; ${r.grid.cells} trial masses and periods) lowers χ² from ${r.grid.chi2_linear.toFixed(0)} to ${r.grid.best.chi2.toFixed(0)} at ${r.grid.best.period_days} d and ${r.grid.best.mass_mjup} MJ, not at ${r.grid.catalogue_companions.map((q) => `${q.name} (${q.period.toFixed(1)} d, ${q.mass} MJ)`).join(' or ')}: ${r.measured.n} times in a few seasons do not identify the companion on their own, and velocities or more transits are needed.` : '')));
+    const rsp = R.spectrum, names = R.masked.map((m) => m.name).join(' and '), ex = rsp.excluded || [], ppm = (x) => (x * 1e6).toFixed(0);
+    const out = (per) => ex.some((z) => per >= z.lo && per <= z.hi), base = rsp.snr_clean || rsp.snr;
+    // nothing is drawn or looked for where an orbit would not be stable beside a known planet, or the data do not test
+    const y = base.map((v, i) => (v == null || out(rsp.periods[i]) ? null : v));
+    // a peak is judged against the periodogram around it (localPeaks: the running median and scatter in log period),
+    // not against one SNR for all periods: the level rises with period
+    const L = localPeaks(rsp.periods, y, { breaks: rsp.trains_above ? [rsp.trains_above] : [] }), dipAt = (per) => R.peaks.find((p) => Math.abs(p.per / per - 1) < 0.01) || null;
+    const peaks = L.peaks.slice(0, 8).map((q) => ({ ...q, dip: dipAt(q.per) }));
+    const render = (ctx, W, H, print, title) => { const th = print ? PHOT_PRINT : PHOT_THEME, nar = W < 480;
+      renderPanel(ctx, W, H, { x: rsp.periods, xLog: true, series: [{ y, color: th.data, kind: 'line', size: 1, label: nar ? 'search' : rsp.snr_clean ? 'periodogram, aliases removed' : 'periodogram' }, { y: L.trend, color: th.text, kind: 'line', size: 1, label: nar ? 'median' : 'running median' }, { y: L.level, color: th.warn, kind: 'line', size: 1.2, label: nar ? `+${L.sigma}σ` : `median + ${L.sigma} × scatter` }],
+        marks: peaks.map((p) => ({ x: p.per, color: th.warn })), bands: zoneBands(rsp, th, W < 560), xLabel: axisLabel('Period (d)'), yLabel: 'SNR', title: title || '' }, th); };
+    const csv = () => 'period_days,snr,snr_without_aliases,searched,running_median,scatter,level\n' + rsp.periods.map((x, i) => [x, rsp.snr[i], rsp.snr_clean ? rsp.snr_clean[i] ?? '' : '', y[i] == null ? 0 : 1, L.trend[i] ?? '', L.scatter[i] ?? '', L.level[i] ?? ''].join(',')).join('\n') + '\n';
+    const st = ex.filter((z) => z.kind !== 'untested');
+    kids.push(h('p', { class: 'hint', id: 'followHow' }, `${R.sectors.length} TESS sectors with ${names} subtracted at ${R.masked.length > 1 ? 'their' : 'its'} measured transit times, searched from ${R.pmin} to ${rsp.periods.reduce((a, b) => Math.max(a, b), 0).toFixed(0)} d.${st.length ? ` Grey: periods where an orbit beside ${[...new Set(st.map((z) => z.name))].join(' or ')} would not be stable (${st.map((z) => `${z.lo.toFixed(2)}–${z.hi.toFixed(2)} d`).join(', ')}), left out.` : ''}`),
+      h('div', { style: 'margin-top:6px' }, figure('cvFollow', `Transit-search periodogram of ${S.host} with the known planets subtracted, the level of the periodogram around each period, and the peaks above it`, `${stem(S.host)}_residual_search`, `${S.host}: periodogram with ${names.length > 40 ? 'the known planets' : names} subtracted (ESL survey)`, render, csv, 270)),
+      h('p', { class: peaks.length ? 'note' : 'hint', id: 'followSummary' }, peaks.length
+        ? `${peaks.length === 1 ? 'One peak stands' : `${peaks.length} peaks stand`} ${L.sigma} or more scatters above the periodogram around ${peaks.length === 1 ? 'it' : 'them'}. ${peaks.length === 1 ? 'A candidate' : 'Candidates'} for follow-up, not ${peaks.length === 1 ? 'a detection' : 'detections'}.`
+        : `No peak stands ${L.sigma} scatters above the periodogram around it: nothing to follow up in these data.`));
+    if (peaks.length) {
+      const N = R.null, says = (p) => { const d = p.dip; if (!d) return 'not among the stored dips'; return [d.flag === 'alias' ? `alias${d.near_ratio ? ` (${d.near_ratio})` : ''}` : d.flag === 'residue' ? 'what a known planet\'s subtraction left' : d.flag === 'untested' ? 'seen twice for few phases' : null, N && !aboveNull(d, N) ? 'no stronger than the light curve upside down gives' : null, d.transits < 3 ? `${d.transits} transits only` : null, d.from_pairs ? 'from pairs of single dips' : null].filter(Boolean).join('; ') || 'repeats'; };
+      const go = (d, per) => new URL(`analyze/photometry/?tic=${S.tic}&signal=${encodeURIComponent([d.per.toFixed(6), d.t0.toFixed(6), (d.dur * 24).toFixed(3), `${S.host} candidate ${per.toFixed(3)} d`].join(','))}&depth=${Math.round(d.depth * 1e6)}`, new URL(ROOT, location.href)).href;
+      kids.push(h('div', { class: 'tried', style: 'padding:0;margin-top:6px' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'followTable', style: 'white-space:nowrap' },
+        h('thead', {}, h('tr', {}, ['Period (d)', 'SNR', 'Above its surroundings', 'Depth (ppm)', 'Transits', 'Per season (σ)', 'Note', ''].map((x) => h('th', { style: /Note/.test(x) ? 'text-align:left' : '' }, x)))),
+        h('tbody', {}, peaks.map((p, n) => { const d = p.dip; return h('tr', {}, h('td', {}, p.per.toFixed(4)), h('td', {}, p.snr.toFixed(1)), h('td', {}, `${p.excess.toFixed(1)} scatters`), h('td', {}, d ? `${ppm(d.depth)} ± ${ppm(d.err)}` : '—'), h('td', {}, d ? String(d.transits) : '—'), h('td', {}, d ? (d.seasons || []).map((q) => (q.depth / q.err).toFixed(1)).join(', ') : '—'), h('td', { style: 'text-align:left;white-space:normal' }, says(p)),
+          h('td', {}, d && fin(d.t0) ? h('a', { id: `followGo${n}`, href: go(d, p.per), title: 'Opens Photometry with this star\'s TESS light curves, its known planets and this candidate; from there "Send to Analyze" gives the ephemeris, a global fit and an N-body analysis' }, 'Follow up') : '')); }))))));
+      const first = peaks.find((p) => p.dip && hasFold(p.dip));
+      if (first) { const p = first.dip, Fd = p.fold.transit; kids.push(h('div', { style: 'margin-top:10px' }, figure('cvFold0', `The light curve of ${S.host} with the known planets subtracted, folded on ${p.per.toFixed(4)} days`, `${stem(S.host)}_${p.per.toFixed(3)}d_fold`, `${S.host}: folded on ${p.per.toFixed(4)} d, known planets subtracted (ESL survey)`, (ctx, W, H, print, title) => foldPanel(ctx, W, H, print ? PHOT_PRINT : PHOT_THEME, p, title), () => 'hours_from_mid_transit,flux,flux_err,points,model\n' + Fd.hours.map((x, i) => `${x},${Fd.flux[i]},${Fd.err[i]},${Fd.n[i]},${Fd.model[i]}`).join('\n') + '\n', 230))); }
     }
+  } else kids.push(h('p', { class: 'hint' }, 'The search with the known planets subtracted has not been run for this star.'));
+  // ---- what there is to work with: published times per planet, velocities of the star ----
+  const withA = S.planets.filter((P) => P.archive && !(P.catalogue && P.catalogue.transiting === false)), rv = D && D.rv && D.rv.sets && D.rv.sets.length ? D.rv.sets : null, a0 = withA[0] && withA[0].archive;
+  if (withA.length || rv) {
+    const rows = withA.map((P) => { const a = P.archive, parts = [a.transit_times_tess && `${a.transit_times_tess} TESS`, a.transit_times_kepler && `${a.transit_times_kepler} Kepler`, a.transit_times_literature && `${a.transit_times_literature} literature`].filter(Boolean).join(', ');
+      return h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, `Mid-transit times, ${P.name}`), h('td', {}, `${a.transit_times}${parts ? ` (${parts})` : ''}${a.transit_times && a.transit_times_span_days ? ` over ${Math.round(a.transit_times_span_days)} d` : ''}`), h('td', {}, a.transit_times ? h('a', { href: `${ROOT}analyze/?planet=${encodeURIComponent(P.name)}&tt=find` }, 'Open in the analyzer') : '')); });
+    const nRv = rv ? rv.reduce((s, q) => s + q.unique, 0) : a0 ? a0.rv_points : 0, by = rv ? rv.map((q) => `${q.instrument} ${q.unique}`).join(', ') : a0 ? Object.entries(a0.rv_by || {}).map(([s, n]) => `${s} ${n}`).join(', ') : '';
+    const pl = S.planets.find((P) => !P.candidate_of_tess) || S.planets[0];
+    rows.push(h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, `Radial velocities, ${S.host}`), h('td', {}, `${nRv}${by ? ` (${by})` : ''}`), h('td', {}, nRv && pl ? h('a', { href: `${ROOT}analyze/?planet=${encodeURIComponent(pl.name)}&rv=find` }, 'Open in the analyzer') : '')));
+    kids.push(h('h3', {}, 'Data for a further analysis'), h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'followData', class: 'kv' }, h('tbody', {}, rows)))));
   }
-  if (D && D.stability) more.push(h('p', { class: 'hint' }, `The catalogued system: ${D.stability.known.findings[0] || (D.stability.known.stable ? 'stable' : 'not shown stable')}`));
-  if (D && D.rv) {
-    const V = D.rv, ks = ((D.stability && D.stability.candidates) || []).map((c) => c.k_ms).filter(fin), kLo = Math.min(...ks), kHi = Math.max(...ks), errOf = (s) => (s.median_error >= 100 ? (s.median_error / 1000).toFixed(1) + ' km/s' : num(s.median_error, 1) + ' m/s');
-    const best = V.sets.length ? Math.min(...V.sets.map((s) => s.median_error)) : NaN, amps = V.published_amplitudes || [];
-    more.push(h('h3', {}, 'Radial velocities in the archives'),
-      V.sets.length ? table(V.sets.map((s) => [s.instrument, `${s.unique} velocities over ${num(s.span_days, 0)} d`, `median error ${errOf(s)}`, s.reference ? String(s.reference).split(' (')[0] : '']), 'followRv') : h('p', { class: 'hint' }, 'None of the archives searched holds velocities of this star.'),
-      h('p', { class: 'hint', id: 'followRvNote', style: 'margin-top:6px' }, `${V.sources.length} archives searched on ${String(V.retrieved).slice(0, 10)}. ` +
-        (amps.length && fin(best) ? (best < 0.5 * Math.min(...amps.map((p) => p.k_ms)) ? `Errors of ${errOf({ median_error: best })} are enough for ${amps.map((p) => `${p.name} (K ${p.k_ms} m/s)`).join(' and ')}: these velocities can go into a fit with the transit times. ` : `The catalogue quotes velocity amplitudes for ${amps.map((p) => `${p.name} (${p.k_ms} m/s)`).join(' and ')}, which the velocities found here are too coarse to show. `) : '') +
-        (ks.length ? `A planet at one of the periods above would move the star by ${kLo.toFixed(0)} to ${kHi.toFixed(0)} m/s for the masses assumed${fin(best) ? `, ${best > 2 * kHi ? 'well below' : 'near'} the ${errOf({ median_error: best })} of the best velocities found: ${best > 2 * kHi ? 'they cannot weigh it' : 'they could constrain it'}` : ''}.` : '')));
-  }
-  more.push(h('h3', {}, 'What a confirmation needs'), h('ul', { class: 'hint', style: 'margin:0 0 0 18px;padding:0' },
-    h('li', {}, 'A period that predicts: transits seen at three or more predicted times in data not used to find it (a new TESS sector, or ground-based photometry at the depth above).'),
-    h('li', {}, 'A mass: velocities precise enough for the amplitude K above, over several orbits, or timing variations it causes in a neighbour.'),
-    h('li', {}, 'An orbit that can last beside the known planets (the column “Could it stay?”).')));
-  if (more.length) kids.push(h('details', { id: 'followMore', style: 'margin-top:10px' }, h('summary', {}, 'Details: every dip, the dynamics, archive velocities, what a confirmation needs'), more));
   return h('div', { class: 'card', id: 'followCard', style: 'padding:12px 14px;margin-top:10px' }, kids);
 }
 
@@ -360,18 +388,24 @@ async function showTransit(P, t, r, box, k) {
 
 // ---- the search ---------------------------------------------------------------------------------------------------------
 function searchCard(S) {
-  const R = S.search; if (!R) return h('div', { class: 'card', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, 'Search for other signals'), h('p', { class: 'hint' }, 'The whole light curve has not been searched yet.'));
-  const sp = R.spectrum, unknown = new Set(R.new);
-  const clean = sp.snr_clean && sp.clean_method ? sp.snr_clean : null;
+  const R = S.search; if (!R) return h('div', { class: 'card', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, 'Search for transits'), h('p', { class: 'hint' }, 'The whole light curve has not been searched yet.'));
+  const sp = R.spectrum, unknown = new Set(R.new), clean = sp.snr_clean && sp.clean_method ? sp.snr_clean : null, res = S.followup && S.followup.residual;
   const render = (ctx, W, H, print, title) => { const th = print ? PHOT_PRINT : PHOT_THEME; spectrumPanel(ctx, W, H, th, { periods: sp.periods, snr: sp.snr, clean, label: 'as searched', marks: R.found.map((p, i) => ({ x: p.per, color: unknown.has(i) ? th.warn : th.ok })), title }); };
-  const resNote = S.followup && S.followup.residual ? ' The periodogram with the known planets subtracted is under Follow-up.' : '';
-  const what = (p, i) => (p.match ? `${p.match.name}${p.match.ratio && p.match.ratio !== '1' ? ` (${p.match.ratio})` : ''}` : 'not in the catalogues');
-  return h('div', { class: 'card', id: 'searchCard', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, 'Search for other signals'),
-    h('p', { class: 'hint' }, `${R.sectors.length} TESS sector${R.sectors.length > 1 ? 's' : ''}, ${R.points.toLocaleString()} points over ${num(R.span, 0)} d, searched for periodic transits with every signal found taken out before the next. The figure shows the periodogram as searched and, in green, the same without the aliases of the signals found${clean ? (sp.clean_method === 'residual' ? ' (the spectrum of the light curve once their transits are taken out)' : ' (their harmonics replaced by the level beside them)') : ': not stored for this star'}; dashed lines mark the signals. ${R.new.length ? `${R.new.length} signal${R.new.length > 1 ? 's are' : ' is'} not matched to a known planet or candidate: unvetted, and often the residue of a known planet whose transits do not keep a period.` : 'Every signal found is a known planet or candidate.'}${trainsNote(sp)}${resNote}`),
-    h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'searchTable' },
-      h('thead', {}, h('tr', {}, ['Period (d)', 'Depth (ppm)', 'Duration (h)', 'SNR', 'Transits', 'Rules say', 'Is'].map((x) => h('th', {}, x)))),
-      h('tbody', {}, R.found.map((p, i) => h('tr', {}, h('td', {}, p.per.toFixed(5)), h('td', {}, `${(p.depth * 1e6).toFixed(0)} ± ${(p.err * 1e6).toFixed(0)}`), h('td', {}, (p.dur * 24).toFixed(2)), h('td', {}, p.snr.toFixed(1)), h('td', {}, String(p.transits)), h('td', {}, p.verdict), h('td', {}, unknown.has(i) ? h('b', {}, what(p, i)) : what(p, i)))))))),
-    h('div', { style: 'margin-top:10px' }, figure('cvSearch', `Transit-search periodogram of ${S.host}, as observed`, `${stem(S.host)}_search`, `${S.host}: transit-search periodogram (ESL survey, ${R.sectors.length} TESS sectors)`, render, () => 'period_days,snr,sde,snr_without_aliases\n' + sp.periods.map((x, i) => `${x},${sp.snr[i]},${sp.sde[i]},${clean ? clean[i] : ''}`).join('\n') + '\n')));
+  // a signal no catalogue planet matches, with a period within 12% of one: a planet whose transits do not keep a period
+  // can show up like that, so it is named; whether it is that planet is what the search with that planet subtracted says
+  const what = (p) => {
+    if (p.match) return `${p.match.name}${p.match.ratio && p.match.ratio !== '1' ? ` (${p.match.ratio})` : ''}`;
+    const nb = S.planets.map((P) => ({ P, per: (P.fit && P.fit.status === 'ok' && P.fit.parameters.per.median) || (P.shallow && P.shallow.ephemeris && P.shallow.ephemeris.per) || (P.catalogue && P.catalogue.period_days) })).filter((q) => q.per > 0 && Math.abs(p.per / q.per - 1) < 0.12).sort((a, b) => Math.abs(p.per / a.per - 1) - Math.abs(p.per / b.per - 1))[0];
+    if (!nb) return 'not in the catalogues';
+    const left = res && res.masked.some((m) => m.name === nb.P.name) ? res.peaks.find((q) => Math.abs(q.per / p.per - 1) < 0.005) : null;
+    return `not in the catalogues; ${Math.abs(100 * (p.per / nb.per - 1)).toFixed(0)}% from ${nb.P.name}'s period${left ? `, and still there with ${nb.P.name} subtracted at its own transit times (SNR ${left.snr.toFixed(1)}): not that planet's transits` : res ? `, and gone once ${nb.P.name} is subtracted: that planet` : ''}`;
+  };
+  return h('div', { class: 'card', id: 'searchCard', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, 'Search for transits'),
+    h('p', { class: 'hint' }, `${R.sectors.length} TESS sector${R.sectors.length > 1 ? 's' : ''}, ${R.points.toLocaleString()} points over ${num(R.span, 0)} d.${clean ? ' Green: the periodogram without the aliases of the signals found.' : ''} ${R.new.length ? `${R.new.length} signal${R.new.length > 1 ? 's are' : ' is'} not matched to a known planet: unvetted.` : 'Every signal found is a known planet or candidate.'}`),
+    h('div', { style: 'margin-top:6px' }, figure('cvSearch', `Transit-search periodogram of ${S.host}, as observed and without aliases`, `${stem(S.host)}_search`, `${S.host}: transit-search periodogram (ESL survey, ${R.sectors.length} TESS sectors)`, render, () => 'period_days,snr,sde,snr_without_aliases\n' + sp.periods.map((x, i) => `${x},${sp.snr[i]},${sp.sde[i]},${clean ? clean[i] : ''}`).join('\n') + '\n')),
+    h('div', { class: 'tried', style: 'padding:0;margin-top:8px' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'searchTable' },
+      h('thead', {}, h('tr', {}, ['Period (d)', 'Depth (ppm)', 'Duration (h)', 'SNR', 'Transits', 'Rules say', 'Is'].map((x) => h('th', { style: x === 'Is' ? 'text-align:left' : '' }, x)))),
+      h('tbody', {}, R.found.map((p, i) => h('tr', {}, h('td', {}, p.per.toFixed(5)), h('td', {}, `${(p.depth * 1e6).toFixed(0)} ± ${(p.err * 1e6).toFixed(0)}`), h('td', {}, (p.dur * 24).toFixed(2)), h('td', {}, p.snr.toFixed(1)), h('td', {}, String(p.transits)), h('td', {}, p.verdict), h('td', { style: 'text-align:left;white-space:normal;min-width:16em' }, unknown.has(i) ? h('b', {}, what(p)) : what(p)))))))));
 }
 
 // ---- the system as a short paper: a Markdown file of everything on this page, and the assistant's write-up of it -----------
@@ -434,7 +468,7 @@ function showSystem(S, open = null) {
   if (V.orbit) V.orbit.stop();
   $('app').replaceChildren(...[h('p', { class: 'hint', style: 'margin:0 0 10px' }, h('a', { href: `${ROOT}survey/` }, '← All systems'), `  ·  ESL survey  ·  TIC ${S.tic}  ·  built ${S.built} (${S.version})`),
     S.unreviewed ? h('p', { class: 'note', id: 'unreviewed', role: 'status' }, 'Read from the data repository: compiled by the survey batch and not yet looked at by hand. Flags are candidates, not detections.') : null,
-    orbitCard(S), reportBar(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
+    reportBar(S), orbitCard(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
   redraw();
 }
 function showList(I, missing = null) {
@@ -498,8 +532,7 @@ function orbitCard(S) {
   const teff = med(S.star && S.star.parameters && S.star.parameters.teff), rstar = med(f0.rstar);
   const box = h('div', { class: 'oc-box' });
   const card = h('div', { class: 'card', id: 'orbit', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, fitted.length > 1 ? 'The system' : 'The orbit'), box,
-    h('p', { class: 'hint' }, `To scale from our fit of the TESS transits: ${fitted.map((P) => `${P.name} (P = ${med(pars(P).per).toFixed(4)} d, a/R★ = ${med(pars(P).ars).toFixed(2)}, Rp/R★ = ${med(pars(P).rprs).toFixed(4)}, i = ${med(pars(P).inc).toFixed(2)}°)`).join('; ')}`
-      + `${Number.isFinite(teff) ? `; the star at ${Math.round(teff)} K from its magnitudes` : ''}.${fitted.some((P) => P.fit.ecc > 0) ? ` Eccentricity and ω as the fit held them (${fitted.map((P) => `e = ${(+P.fit.ecc || 0).toFixed(3)}, ω = ${Math.round(+P.fit.omega || 0)}°`).join('; ')}).` : ' Circular orbits, as fitted.'}${left.length ? ` Not drawn, without a fit of their own: ${left.map((P) => P.name).join(', ')}.` : ''} Drag to turn, scroll or pinch to zoom; "From Earth" is the view along our line of sight.`));
+    left.length ? h('p', { class: 'hint' }, `Not drawn, without a fit of their own: ${left.map((P) => P.name).join(', ')}.`) : null);
   requestAnimationFrame(() => { V.orbit = mountOrbitView(box, { name: S.host, teff, rstar, planets: fitted.map((P) => ({ name: P.name, per: med(pars(P).per), tmid: med(pars(P).t0), ars: med(pars(P).ars), rprs: med(pars(P).rprs), inc: med(pars(P).inc), ecc: +P.fit.ecc || 0, omega: +P.fit.omega || 0 })) }); });
   return card;
 }

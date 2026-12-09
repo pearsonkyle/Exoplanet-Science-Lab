@@ -17,7 +17,16 @@
 // EXOTIC's nbody branch (exotic/api/nbody.py: estimate_prior), rewritten here on our own integrator.
 //
 // What the table is not: eccentric or inclined orbits (an eccentricity of a few percent changes the resonant term by
-// factors, Lithwick, Xie & Wu 2012), an inner companion, or more than one companion. It gives where to start.
+// factors, Lithwick, Xie & Wu 2012), or more than one companion. It gives where to start.
+//
+// An inner companion has its own table (public/nbody/ttv_table_inner.eslt, header `companion: 'inner'`): the planet
+// whose transits are timed is the outer body and the perturber is inside it. The layout and the names of the axes are
+// the same and keep their meaning by role, not by place:
+//   ratio  = P_companion / P_transiting   (below 1 in the inner table: 0.238 to 0.834, the outer range inverted)
+//   qOut   = m_companion / M_star         (the perturber, wherever it is)
+//   qIn    = m_transiting / M_star        (the planet whose O - C the cell holds)
+// and times stay in units of the transiting planet's period, epochs in its transits. Every reader below takes either
+// table and reads the meaning from the header; what comes from an inner table is tagged `inner: true`.
 import { nbody, lithwickTTV } from './nbody.js';
 import { lombScargle, fitSinusoids } from './periodogram.js';
 
@@ -75,6 +84,9 @@ export function twoTermFit(epochs, times, errs = null, opt = {}) {
  * Times are in units of the inner period. Returns { status (0 ok, 1 close encounter or unbound: the pair does not
  * stay, 2 no result), amp, rms (of O - C), p1, a1, ph1, p2, a2, ph2 (the two terms, by amplitude), explained,
  * ratioMean (the ratio of the mean periods measured in the simulation), minSepHill, transits }.
+ * An inner companion is the same call with ratio < 1: "the inner planet" above is then the transiting planet (period
+ * 1, mass ratio qIn, `orbits` of it integrated, its O - C kept) and the companion (qOut) is inside it; the step is a
+ * 20th of the shorter period.
  */
 export function ttvCell(qIn, qOut, ratio, opt = {}) {
   const orbits = opt.orbits ?? 400, P = 10, mstar = 1, t0 = 5, bad = (status, extra = {}) => ({ status, amp: NaN, rms: NaN, p1: NaN, a1: NaN, ph1: NaN, p2: NaN, a2: NaN, ph2: NaN, explained: NaN, ratioMean: NaN, minSepHill: NaN, transits: 0, ...extra });
@@ -101,8 +113,13 @@ const linspace = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) *
 /** The grid's axes from a specification: { ratio: [min, max, n] or several such segments [[1.2, 2.5, 651], [2.5,
  * 4.2, 426]] (finer where the resonances are close together), qOut: [min, max, n] (logarithmic), qIn: [values] }. */
 export const TTV_DEFAULT_GRID = { ratio: [[1.2, 2.5, 651], [2.5, 4.2, 426]], qOut: [5e-7, 7.2e-3, 51], qIn: [3e-6, 3e-5, 3e-4, 3e-3] };
+/** The inner-companion table's grid (spec.companion: 'inner'): ratio = P_companion / P_transiting from 1/4.2 to 1/1.2,
+ * in steps of 0.0005 from 0.44 to 0.70 (the 1:2, 3:5 and 2:3 commensurabilities: 0.0005 at 0.5 is the outer table's
+ * 0.002 at 2) and of 0.001 outside; the masses as in the outer table. */
+export const TTV_INNER_GRID = { ratio: [[0.238, 0.44, 203], [0.44, 0.70, 521], [0.70, 0.834, 135]], qOut: TTV_DEFAULT_GRID.qOut, qIn: TTV_DEFAULT_GRID.qIn };
+const isInner = (T) => T.companion === 'inner';
 export function ttvAxes(spec = {}) {
-  const r = spec.ratio || TTV_DEFAULT_GRID.ratio, q = spec.qOut || TTV_DEFAULT_GRID.qOut, ratio = [];
+  const r = spec.ratio || (spec.companion === 'inner' ? TTV_INNER_GRID : TTV_DEFAULT_GRID).ratio, q = spec.qOut || TTV_DEFAULT_GRID.qOut, ratio = [];
   for (const seg of Array.isArray(r[0]) ? r : [r]) for (const v of linspace(...seg)) if (!ratio.length || v > ratio[ratio.length - 1] + 1e-9) ratio.push(v);
   return { ratio, qOut: logspace(...q), qIn: spec.qIn || TTV_DEFAULT_GRID.qIn };
 }
@@ -121,13 +138,14 @@ export function buildTtvTable(spec = {}, opt = {}) {
     status[k] = c.status; for (const f of FIELDS) data[f][k] = c[f];
     if (opt.onCell) opt.onCell(k, N);
   }
-  return { format: TTV_TABLE_FORMAT, version: TTV_TABLE_VERSION, axes: ax, ...cellOpt, fields: FIELDS, status, data };
+  if (spec.companion === 'inner' && !(ax.ratio[nR - 1] < 1)) throw new Error('buildTtvTable: an inner companion has period ratios below 1');
+  return { format: TTV_TABLE_FORMAT, version: TTV_TABLE_VERSION, ...(spec.companion === 'inner' ? { companion: 'inner' } : {}), axes: ax, ...cellOpt, fields: FIELDS, status, data };
 }
 
 /** The table as JSON-ready (numbers to 4 significant figures, null where there is none) and back. */
 export function packTtvTable(T, meta = {}) {
   const q = (v) => (fin(v) ? +v.toPrecision(4) : null);
-  return { format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(5)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}), ...(T.axes.omegaOut ? { omegaOut: T.axes.omegaOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields,
+  return { format: T.format, version: T.version, ...(T.companion ? { companion: T.companion } : {}), ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(5)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}), ...(T.axes.omegaOut ? { omegaOut: T.axes.omegaOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields,
     status: Array.from(T.status), data: Object.fromEntries(T.fields.map((f) => [f, Array.from(T.data[f], q)])) };
 }
 export function readTtvTable(J) {
@@ -143,7 +161,7 @@ export function readTtvTable(J) {
 // -32768 where there is no value), `explained` as round(10000 v).
 const ESLT = [0x45, 0x53, 0x4c, 0x54], LOGQ = 2000, LINQ = 10000, NONE = -32768;
 export function encodeTtvTable(T, meta = {}) {
-  const head = new TextEncoder().encode(JSON.stringify({ format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(6)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}), ...(T.axes.omegaOut ? { omegaOut: T.axes.omegaOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields })), N = T.status.length;
+  const head = new TextEncoder().encode(JSON.stringify({ format: T.format, version: T.version, ...(T.companion ? { companion: T.companion } : {}), ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(6)), qIn: T.axes.qIn, ...(T.axes.eOut ? { eOut: T.axes.eOut } : {}), ...(T.axes.omegaOut ? { omegaOut: T.axes.omegaOut } : {}) }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, eOut: T.eOut ?? 0, omegaOut: T.omegaOut ?? 90, fields: T.fields })), N = T.status.length;
   const pad = (4 - ((8 + head.length + N) % 2)) % 2, out = new Uint8Array(8 + head.length + N + pad + 2 * N * T.fields.length), dv = new DataView(out.buffer);
   out.set(ESLT, 0); dv.setUint32(4, head.length, true); out.set(head, 8); out.set(T.status, 8 + head.length);
   let o = 8 + head.length + N + pad;
@@ -209,6 +227,8 @@ export function ttvSubTable(T, keep) {
  *   epoch 0: amp sin(2π E / period + phase)) }], offset_min, slope_min (per epoch), rms_min (of the measured O − C
  *   about the curve), rms_line_min (about a line alone) } or null when the table does not hold the companion.
  * A drawing of what the table says, not a fit of a companion: amplitudes and periods are not adjusted.
+ * A group of the inner-companion table (mode.inner) needs that table as T; sys.per and sys.mIn stay the transiting
+ * planet's, and the result carries inner: true with the companion's own period (shorter than sys.per).
  */
 export function ttvModeCurve(T, sys, mode, epochs, oc, errs = null) {
   const mOut = Math.sqrt(mode.mass_mjup[0] * mode.mass_mjup[1]), ratio = 0.5 * (mode.ratio[0] + mode.ratio[1]), mIn = sys.mIn ?? (sys.qIn > 0 ? sys.qIn * sys.mstar * MSUN_MJUP : 0);
@@ -228,7 +248,7 @@ export function ttvModeCurve(T, sys, mode, epochs, oc, errs = null) {
     const L = lineOf(r); if (!best || L.chi2 < best.chi2) best = { ...L, ph: [p1, p2] };
   }
   const r3 = (v) => +v.toPrecision(3), r4 = (v) => +v.toPrecision(4);
-  return { mass_mjup: r3(mOut), period_days: r4(ratio * sys.per), ratio: r4(ratio), ...(mode.ecc > 0 ? { ecc: mode.ecc, ...(mode.omega !== undefined ? { omega: mode.omega } : {}) } : {}),
+  return { mass_mjup: r3(mOut), period_days: r4(ratio * sys.per), ratio: r4(ratio), ...(isInner(T) ? { inner: true } : {}), ...(mode.ecc > 0 ? { ecc: mode.ecc, ...(mode.omega !== undefined ? { omega: mode.omega } : {}) } : {}),
     terms: terms.map((t, k) => ({ period_epochs: r4(t.period_epochs), amp_min: r3(A[k]), phase: +best.ph[k].toFixed(4) })), offset_min: r4(best.a), slope_min: +best.b.toPrecision(4), rms_min: r3(best.rms), rms_line_min: r3(lineOf(Float64Array.from(oc)).rms) };
 }
 /** The curve of ttvModeCurve at epochs E (minutes). */
@@ -244,6 +264,10 @@ const bracket = (ax, v, log = false) => { const n = ax.length; if (!(v >= ax[0] 
  * interpolated). Returns { inside (the grid holds the point), stable (none of the four cells failed), amp, rms, terms:
  *   [{ period_epochs, period_days, amp }] (days), explained, ratio, qOut, qIn (the layer used), cell: [iIn, iRatio,
  *   iQ] } or { inside: false }.
+ * With the inner-companion table the same call describes a companion inside the transiting planet: per and mIn (or
+ * mPlanet) are the transiting planet's, mOut (or mCompanion) and perOut (or perCompanion; or ratio =
+ * P_companion / P_transiting < 1) the companion's; the terms are those of the transiting (outer) planet's O − C and
+ * the result carries inner: true; a term with a period beyond twice the integration (800 transits) is left out.
  */
 export function ttvFromTable(T, p) {
   if (T.axes.eOut) {   // an eccentric companion: the two nearest eccentricities, amplitudes interpolated in log
@@ -262,14 +286,19 @@ export function ttvFromTable(T, p) {
     const b = (a + 1) % om.length, gap = (((om[b] - om[a]) % 360) + 360) % 360 || 360, u = ((((w - om[a]) % 360) + 360) % 360) / gap, mx = mixU(u), N = u < 0.5 ? all[a] : all[b];
     return done(N, { stable: all[a].stable && all[b].stable, amp: mx(all[a].amp, all[b].amp), rms: mx(all[a].rms, all[b].rms), ...range, omega: p.omega, omega_layers: [om[a], om[b]] });
   }
-  const ratio = p.ratio ?? p.perOut / p.per, qOut = p.mOut / (p.mstar * MSUN_MJUP), qInWant = Math.max(p.mIn || 0, 1e-9) / (p.mstar * MSUN_MJUP), ax = T.axes;
-  const R = bracket(ax.ratio, ratio), Q = bracket(ax.qOut, qOut, true); if (!R || !Q) return { inside: false, ratio, qOut };
+  const inner = isInner(T) ? { inner: true } : {};
+  const ratio = p.ratio ?? (p.perOut ?? p.perCompanion) / p.per, qOut = (p.mOut ?? p.mCompanion) / (p.mstar * MSUN_MJUP), qInWant = Math.max(p.mIn ?? p.mPlanet ?? 0, 1e-9) / (p.mstar * MSUN_MJUP), ax = T.axes;
+  const R = bracket(ax.ratio, ratio), Q = bracket(ax.qOut, qOut, true); if (!R || !Q) return { inside: false, ratio, qOut, ...inner };
   let iIn = 0; for (let i = 1; i < ax.qIn.length; i++) if (Math.abs(Math.log(ax.qIn[i] / qInWant)) < Math.abs(Math.log(ax.qIn[iIn] / qInWant))) iIn = i;
   const nR = ax.ratio.length, nQ = ax.qOut.length, at = (r, q) => (iIn * nR + r) * nQ + q, ks = [at(R.a, Q.a), at(R.a, Q.b), at(R.b, Q.a), at(R.b, Q.b)], ws = [(1 - R.u) * (1 - Q.u), (1 - R.u) * Q.u, R.u * (1 - Q.u), R.u * Q.u];
   const stable = ks.every((k) => T.status[k] === 0), near = ks[ws.indexOf(Math.max(...ws))];
   const mix = (f) => { let s = 0, sw = 0; ks.forEach((k, i) => { const v = T.data[f][k]; if (T.status[k] === 0 && fin(v) && v > 0) { s += ws[i] * Math.log(v); sw += ws[i]; } }); return sw > 0 ? Math.exp(s / sw) : NaN; };
+  // A term whose refined period is beyond twice the integration (twoTermFit's own search limit) is the curvature of a
+  // slower variation, degenerate with the line, and its amplitude means nothing (it can be many times the O − C's):
+  // the inner table does not return it. (The outer tables have such cells too, 1.2% of them, and return them as before.)
+  const longest = 2 * (T.orbits ?? 400);
   const P = p.per ?? 1, term = (pf, af) => ({ period_epochs: T.data[pf][near], period_days: T.data[pf][near] * P, amp: mix(af) * P });
-  return { inside: true, stable, amp: mix('amp') * P, rms: mix('rms') * P, terms: [term('p1', 'a1'), term('p2', 'a2')].filter((t) => fin(t.amp) && fin(t.period_epochs)), explained: T.data.explained[near], ratio, qOut, qIn: ax.qIn[iIn], cell: [iIn, R.u < 0.5 ? R.a : R.b, Q.u < 0.5 ? Q.a : Q.b] };
+  return { inside: true, stable, amp: mix('amp') * P, rms: mix('rms') * P, terms: [term('p1', 'a1'), term('p2', 'a2')].filter((t) => fin(t.amp) && fin(t.period_epochs) && (!isInner(T) || t.period_epochs <= longest)), explained: T.data.explained[near], ratio, qOut, qIn: ax.qIn[iIn], cell: [iIn, R.u < 0.5 ? R.a : R.b, Q.u < 0.5 ? Q.a : Q.b], ...inner };
 }
 
 /**
@@ -287,6 +316,9 @@ export function ttvFromTable(T, p) {
  * same variations with less mass. A table with an eccentricity axis returns the groups of every eccentricity (modes
  * tagged ecc, by_ecc); its eccentric layers hold one orientation of the companion's orbit and match within a factor 3
  * (ampFactor), which covers 89% of the other orientations tried (test/ttvtable.test.mjs).
+ * With the inner-companion table the groups are companions inside the transiting planet: each carries inner: true,
+ * ratio below 1 and period_days shorter than obs.per (the result too has inner: true); obs is unchanged (per, mIn and
+ * the O − C are the transiting planet's).
  */
 export function ttvPrior(T, obs, opt = {}) {
   if (T.axes.eOut) {   // every eccentricity (and orientation) of the table: the groups of each, tagged with it
@@ -317,11 +349,11 @@ export function ttvPrior(T, obs, opt = {}) {
     while (stack.length) { const c = stack.pop(), r = (c / nQ) | 0, q = c % nQ; g.cells++; g.r0 = Math.min(g.r0, r); g.r1 = Math.max(g.r1, r); g.q0 = Math.min(g.q0, q); g.q1 = Math.max(g.q1, q);
       for (const [dr, dq] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, qq = q + dq; if (rr < 0 || rr >= nR || qq < 0 || qq >= nQ) continue; const d = rr * nQ + qq; if (map[d] && !seen[d]) { seen[d] = 1; stack.push(d); } } }
     const m = [ax.qOut[g.q0] * M, ax.qOut[g.q1] * M];
-    modes.push({ ratio: [ax.ratio[g.r0], ax.ratio[g.r1]], period_days: [ax.ratio[g.r0] * P, ax.ratio[g.r1] * P], mass_mjup: m, mass_mearth: m.map((v) => v * MJUP_MEARTH), cells: g.cells });
+    modes.push({ ratio: [ax.ratio[g.r0], ax.ratio[g.r1]], period_days: [ax.ratio[g.r0] * P, ax.ratio[g.r1] * P], mass_mjup: m, mass_mearth: m.map((v) => v * MJUP_MEARTH), cells: g.cells, ...(isInner(T) ? { inner: true } : {}) });
   }
   modes.sort((a, b) => b.cells - a.cells);
   const all = (key) => (modes.length ? [Math.min(...modes.map((m) => m[key][0])), Math.max(...modes.map((m) => m[key][1]))] : null);
-  return { cells, layer: ax.qIn[iIn], modes, mass_mjup: all('mass_mjup'), period_days: all('period_days'), unstable, map };
+  return { cells, layer: ax.qIn[iIn], modes, mass_mjup: all('mass_mjup'), period_days: all('period_days'), unstable, map, ...(isInner(T) ? { inner: true } : {}) };
 }
 
 /** The analytic near-resonant amplitude of the inner planet (Lithwick, Xie & Wu 2012) in units of its period, for a
@@ -329,6 +361,14 @@ export function ttvPrior(T, obs, opt = {}) {
 export function lithwickInner(qIn, qOut, ratio) {
   const L = lithwickTTV({ mstar: 1, P1: 1, P2: ratio, m1: qIn * MSUN_MJUP, m2: qOut * MSUN_MJUP });
   return { amp: L.amp1, superPeriod: L.superPeriod, j: L.j, delta: L.delta, valid: L.valid };
+}
+
+/** The same for the outer planet of a pair (their V2), in units of ITS period: the check of the inner-companion table.
+ * qOuter: the transiting (outer) planet's mass ratio, qInner: the inner companion's, ratio = P_inner / P_outer < 1
+ * (the mean periods). Returns { amp, superPeriod (in the outer planet's periods: its transits), j, delta, valid }. */
+export function lithwickOuter(qOuter, qInner, ratio) {
+  const L = lithwickTTV({ mstar: 1, P1: ratio, P2: 1, m1: qInner * MSUN_MJUP, m2: qOuter * MSUN_MJUP });
+  return { amp: L.amp2, superPeriod: L.superPeriod, j: L.j, delta: L.delta, valid: L.valid };
 }
 
 /**
@@ -345,6 +385,9 @@ export function lithwickInner(qIn, qOut, ratio) {
  *   found no term), grid: { ratio: [lo, hi], mass_mjup: [lo, hi] } (what the table covers for this star) }.
  * A circular, coplanar, outer companion is assumed: the matching cells are where to start a fit, not a measurement,
  * and no cell matching does not rule a companion out (an eccentric, inner or more distant one is not in the table).
+ * Inner companions: opt.inner = the inner-companion table (ttv_table_inner.eslt) adds prior_inner, the same look-up
+ * there (groups tagged inner: true, ratio < 1; ratio and grid_inner say what that table covers). T may also be the
+ * inner table itself: `prior` then holds the inner groups and has inner: true.
  */
 export function ttvEstimate(T, obs, opt = {}) {
   if (!(T.status instanceof Uint8Array)) T = readTtvTable(T);
@@ -363,15 +406,22 @@ export function ttvEstimate(T, obs, opt = {}) {
   let prior = null, priorEcc = null;
   if (F.terms.length && half > 0) {
     const p = ttvPrior(T, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
-    prior = { cells: p.cells, layer: p.layer, modes: p.modes, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, ...(opt.map ? { map: Array.from(p.map) } : {}) };
+    prior = { cells: p.cells, layer: p.layer, modes: p.modes, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, ...(opt.map ? { map: Array.from(p.map) } : {}), ...(p.inner ? { inner: true } : {}) };
   }
   if (F.terms.length && half > 0 && opt.eccentric) {   // the same look-up in the table of eccentric companions (ttv_table_ecc.eslt)
     const TE = opt.eccentric.status instanceof Uint8Array ? opt.eccentric : readTtvTable(opt.eccentric), p = ttvPrior(TE, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
     priorEcc = { cells: p.cells, layer: p.layer, modes: p.modes, by_ecc: p.by_ecc, ...(p.by_layer ? { by_layer: p.by_layer, omegas: p.omegas } : {}), mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, omega_deg: p.omegas ? null : (TE.omegaOut ?? 90) };
   }
+  let priorInner = null, gridInner = null;
+  if (opt.inner) {   // and in the table of inner companions (ttv_table_inner.eslt)
+    const TI = opt.inner.status instanceof Uint8Array ? opt.inner : readTtvTable(opt.inner), ai = TI.axes;
+    gridInner = { ratio: [ai.ratio[0], ai.ratio[ai.ratio.length - 1]], mass_mjup: [ai.qOut[0] * M, ai.qOut[ai.qOut.length - 1] * M] };
+    if (F.terms.length && half > 0) { const p = ttvPrior(TI, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
+      priorInner = { inner: true, cells: p.cells, layer: p.layer, modes: p.modes, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable }; }
+  }
   return { n, epochs: Es, ephemeris: { per: F.per, t0: F.t0 }, oc_min: Array.from(F.oc, (v) => v * DAY), rms_line_min: F.rms0 * DAY, rms_fit_min: F.rms * DAY, chi2_line: cLine, chi2_fit: cFit,
     beyond_errors: es ? cLine / (n - 2) > 2 : null, half_amplitude_min: half * DAY,
-    terms: F.terms.map((t) => ({ period_epochs: t.period, period_days: t.period * F.per, amp_min: t.amp * DAY, phase: t.phase })), explained: F.explained, prior, ...(opt.eccentric ? { prior_ecc: priorEcc } : {}),
+    terms: F.terms.map((t) => ({ period_epochs: t.period, period_days: t.period * F.per, amp_min: t.amp * DAY, phase: t.phase })), explained: F.explained, prior, ...(opt.eccentric ? { prior_ecc: priorEcc } : {}), ...(opt.inner ? { prior_inner: priorInner, grid_inner: gridInner } : {}),
     grid: { ratio: [ax.ratio[0], ax.ratio[ax.ratio.length - 1]], mass_mjup: [ax.qOut[0] * M, ax.qOut[ax.qOut.length - 1] * M] } };
 }
 
@@ -381,6 +431,9 @@ export function ttvEstimate(T, obs, opt = {}) {
  * a few hundredths from where the circular table puts it; see docs/guide/ttv-table.md, TOI-2202 and TOI-216) in at
  * most `perGroup` steps, and `nMass` masses [M_Jup] across their bounds widened by 1.5.
  * Returns { ratios, masses } (companionSearch's options; with ecc and omega for groups of the eccentric table) or null when nothing matched.
+ * Groups of the inner-companion table (inner: true) give ratios below 1 (P_companion / P_transiting, at most 1/1.15)
+ * and inner: true; the padding and the step are a quarter of the outer ones (0.0125, 0.0015: the same at 1:2 as 0.05
+ * and 0.006 at 2:1). Inner and outer groups are not mixed: the kind is that of the largest group.
  */
 export function ttvSearchGrid(prior, opt = {}) {
   if (!prior || !prior.modes || !prior.modes.length) return null;
@@ -389,8 +442,9 @@ export function ttvSearchGrid(prior, opt = {}) {
   // and at one orientation where the table has several: that of the largest group at this eccentricity (opt.omega picks another)
   const omOf = byE.length && byE[0].omega !== undefined ? (opt.omega ?? byE[0].omega) : null, pool = omOf === null ? byE : byE.filter((m) => m.omega === omOf);
   if (!pool.length) return null;
-  const top = pool.slice(0, opt.top ?? 3), per = opt.perGroup ?? 24, nM = opt.nMass ?? 6, pad = opt.pad ?? 0.05, ratios = [], r5 = (v) => +v.toPrecision(5);
-  for (const m of top) { const lo = Math.max(1.15, m.ratio[0] - pad), hi = m.ratio[1] + pad, n = Math.max(3, Math.min(per, Math.round((hi - lo) / 0.006) + 1)); for (let i = 0; i < n; i++) ratios.push(r5(lo + ((hi - lo) * i) / (n - 1))); }
+  const inner = !!prior.modes[0].inner, kind = inner ? pool.filter((m) => m.inner) : pool.some((m) => m.inner) ? pool.filter((m) => !m.inner) : pool;
+  const top = kind.slice(0, opt.top ?? 3), per = opt.perGroup ?? 24, nM = opt.nMass ?? 6, pad = opt.pad ?? (inner ? 0.0125 : 0.05), ratios = [], r5 = (v) => +v.toPrecision(5);
+  for (const m of top) { const lo = inner ? Math.max(0.05, m.ratio[0] - pad) : Math.max(1.15, m.ratio[0] - pad), hi = inner ? Math.min(1 / 1.15, m.ratio[1] + pad) : m.ratio[1] + pad, n = Math.max(3, Math.min(per, Math.round((hi - lo) / (inner ? 0.0015 : 0.006)) + 1)); for (let i = 0; i < n; i++) ratios.push(r5(lo + ((hi - lo) * i) / (n - 1))); }
   const lo = Math.min(...top.map((m) => m.mass_mjup[0])) / 1.5, hi = Math.max(...top.map((m) => m.mass_mjup[1])) * 1.5;
-  return { ratios: [...new Set(ratios)].sort((a, b) => a - b), masses: Array.from({ length: nM }, (_, k) => +(lo * (hi / lo) ** (k / (nM - 1))).toPrecision(3)), ...(eccOf > 0 ? { ecc: eccOf, omega: omOf ?? prior.omega_deg ?? 90 } : {}) };
+  return { ratios: [...new Set(ratios)].sort((a, b) => a - b), masses: Array.from({ length: nM }, (_, k) => +(lo * (hi / lo) ** (k / (nM - 1))).toPrecision(3)), ...(eccOf > 0 ? { ecc: eccOf, omega: omOf ?? prior.omega_deg ?? 90 } : {}), ...(inner ? { inner: true } : {}) };
 }

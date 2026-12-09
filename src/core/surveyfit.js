@@ -51,7 +51,7 @@ export function globalFit(product, star, opts = {}) {
   if (!(star && star.mstar && star.rstar && star.mstar[0] > 0 && star.rstar[0] > 0)) return { status: 'no star', warnings: ['The star\'s mass and radius are needed: a/R★ follows from them.'] };
   const G = globalData(product, { shifts: o.shifts || null, maxPoints: o.maxPoints });
   if (G.windows < 1) return { status: 'no windows', warnings };
-  if (G.windows < G.windows_available) warnings.push(`${G.windows} of ${G.windows_available} windows fitted (every ${Math.ceil(G.windows_available / G.windows)}th), to keep the fit under ${o.maxPoints} points.`);
+  if (G.windows < G.windows_available) warnings.push(`${G.windows} of ${G.windows_available} windows fitted (one in ${Math.ceil(G.windows_available / G.windows)}), to keep the fit under ${o.maxPoints} points.`);
   const sh = product.shape || {}, ecc = o.ecc ?? sh.ecc ?? 0, omega = o.omega ?? sh.omega ?? 90, eph = o.ephemeris || { per: product.ephemeris.per, t0: product.ephemeris.tmid };
   const M = star.mstar[0], R = star.rstar[0], sM = star.mstar[1] > 0 ? star.mstar[1] : o.mstarFrac * M, sR = star.rstar[1] > 0 ? star.rstar[1] : o.rstarFrac * R;
   // T0 at the transit nearest the middle of the data
@@ -94,6 +94,34 @@ export function globalFit(product, star, opts = {}) {
   if (parameters.b.median > 1 - parameters.rprs.median) warnings.push('A grazing transit: Rp/R★ and the inclination are degenerate, and the radius ratio is a lower limit.');
   return { status: 'ok', parameters, epoch0: nE, epochs_to_last: nL - nE, ecc, omega, chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
     priors: { ld: { u, sigma: sig }, mstar: [M, sM], rstar: [R, sR] }, shifted: !!o.shifts, warnings };
+}
+
+/**
+ * The global fit as a figure: every window of the fit, its baseline divided out and its measured timing variation
+ * taken out (`shifts`, as in the fit), against the time from mid-transit, binned, with the model at the fit's best
+ * values. product, star as in globalFit; fit: its result. opts: { shifts, bins (61), ecc, omega }.
+ * Returns { hours, flux, err, n (per bin), model: { hours, flux } (the model averaged in fine bins, exposure included),
+ * rms_ppm (of the binned residuals), half_hours } or null when the fit has no values.
+ */
+export function globalFold(product, star, fit, opts = {}) {
+  if (!fit || fit.status !== 'ok' || !fit.parameters) return null;
+  const G = globalData(product, { shifts: opts.shifts || null, maxPoints: GLOBAL_FIT_DEFAULTS.maxPoints }); if (G.windows < 1) return null;
+  const P = fit.parameters, b = (k) => (fin(P[k].best) ? P[k].best : P[k].median), per = b('per'), tmid = b('t0') - TREF;
+  const values = { rprs: b('rprs'), inc: b('inc'), per, tmid, ecc: opts.ecc ?? fit.ecc ?? 0, omega: opts.omega ?? fit.omega ?? 90, ld0: b('ld0'), ld1: b('ld1'), mstar: b('mstar'), rstar: b('rstar'), mplanet: 0 };
+  const ars0 = arsFromKepler(per, values.mstar, 0, values.rstar);
+  for (const sg of G.data.segments) sg.supersample = supersampleFor(sg.exptime, per, values.rprs, ars0);
+  const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free: [{ key: 'rprs', prior: { type: 'uniform', a: values.rprs * 0.5, b: values.rprs * 2 } }] });
+  const det = prob.detail([values.rprs]); if (!det || !det.base) return null;
+  const n = G.points, ph = new Float64Array(n), y = new Float64Array(n), m = new Float64Array(n); let half = 0;
+  for (let i = 0; i < n; i++) { const d = G.data.t[i] - tmid; ph[i] = (d - per * Math.round(d / per)) * 24; y[i] = G.data.f[i] / det.base[i]; m[i] = det.transit[i]; half = Math.max(half, Math.abs(ph[i])); }
+  const bin = (nb) => { const w = (2 * half) / nb, sy = new Float64Array(nb), sw = new Float64Array(nb), sm = new Float64Array(nb), c = new Int32Array(nb);
+    for (let i = 0; i < n; i++) { const k = Math.min(nb - 1, Math.max(0, Math.floor((ph[i] + half) / w))), wt = 1 / (G.data.e[i] * G.data.e[i]); sy[k] += wt * y[i]; sw[k] += wt; sm[k] += m[i]; c[k]++; }
+    const out = { hours: [], flux: [], err: [], n: [], model: [] };
+    for (let k = 0; k < nb; k++) if (c[k] > 0) { out.hours.push(-half + (k + 0.5) * w); out.flux.push(sy[k] / sw[k]); out.err.push(1 / Math.sqrt(sw[k])); out.n.push(c[k]); out.model.push(sm[k] / c[k]); }
+    return out; };
+  const B = bin(opts.bins || 61), F = bin(Math.max(120, 4 * (opts.bins || 61))), r6 = (v) => +v.toFixed(6), r4 = (v) => +v.toFixed(4);
+  const res = B.flux.map((v, i) => v - B.model[i]), rms = Math.sqrt(res.reduce((a, v) => a + v * v, 0) / Math.max(1, res.length));
+  return { hours: B.hours.map(r4), flux: B.flux.map(r6), err: B.err.map(r6), n: B.n, binned_model: B.model.map(r6), model: { hours: F.hours.map(r4), flux: F.model.map(r6) }, rms_ppm: +(rms * 1e6).toFixed(1), half_hours: r4(half), windows: G.windows, points: n };
 }
 
 /** What the individual fits report: every parameter but the times (T0 and P are the ephemeris's, not a window's). */

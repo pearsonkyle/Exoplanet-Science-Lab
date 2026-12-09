@@ -115,7 +115,8 @@ class TtvEstimate(Model):
     first), ``prior`` (the table's matching cells: ``cells``, ``modes`` (connected groups with ``ratio``,
     ``period_days``, ``mass_mjup``, ``mass_mearth``), and the overall ``mass_mjup``, ``mass_mearth``, ``period_days``,
     ``ratio`` bounds; None when no term was found), ``prior_ecc`` (the same among eccentric companions, with
-    ``eccentric=True``: its ``modes`` carry ``ecc``, ``by_ecc`` counts the matches of each eccentricity) and ``grid`` (what the table covers for this star). The bounds
+    ``eccentric=True``: its ``modes`` carry ``ecc``, ``by_ecc`` counts the matches of each eccentricity), ``prior_inner`` (the same among companions inside the
+    planet's orbit, with ``inner=True``: ratios below 1; ``grid_inner`` is what that table covers) and ``grid`` (what the table covers for this star). The bounds
     are where to start an N-body fit, not a measurement."""
 
     n: int
@@ -132,6 +133,8 @@ class TtvEstimate(Model):
     explained: float = 0.0
     prior: Optional[Dict[str, Any]] = Field(default=None, repr=False)
     prior_ecc: Optional[Dict[str, Any]] = Field(default=None, repr=False)
+    prior_inner: Optional[Dict[str, Any]] = Field(default=None, repr=False)
+    grid_inner: Optional[Dict[str, Any]] = Field(default=None, repr=False)
     grid: Dict[str, Any] = Field(default_factory=dict, repr=False)
 
     def model(self, epochs: Any) -> np.ndarray:
@@ -154,7 +157,7 @@ class TtvEstimate(Model):
 def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float]] = None, *, per: float, mstar: float, tmid: Optional[float] = None,
                            epochs: Optional[Sequence[int]] = None, planet_mass_mjup: Optional[float] = None, amp_factor: float = 2.0,
                            period_factor: float = 1.3, max_period_transits: Optional[float] = None, eccentric: bool = False,
-                           site: Optional[str] = None) -> TtvEstimate:
+                           inner: bool = False, site: Optional[str] = None) -> TtvEstimate:
     """Which companion could cause these transit timing variations? A first answer in milliseconds, before any N-body fit.
 
     ``times``: mid-transit times of one transiting planet (BJD_TDB, at least 8, each transit once), ``errs`` their
@@ -177,8 +180,12 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
     factor 2. The transiting planet is on a circular orbit in every cell: its own eccentricity changes the
     amplitude as much (WASP-148 b: 9 min without, 30 min with), which only the N-body fit accounts for.
 
+    ``inner=True`` looks among companions inside the planet's orbit as well (``nbody/ttv_table_inner.eslt``: 174,828
+    integrations with the companion at period ratios 0.238 to 0.834, circular and coplanar, in steps of 0.0005 around
+    1:2) and returns ``prior_inner``, the same fields as ``prior`` with ratios below 1 and ``inner: True`` on each group.
+
     The bounds are where to start a fit (``Session`` with the N-body model, :func:`system_dynamics` with ``grid``), not
-    a measurement: an eccentric companion gives the same variations with less mass; inner companions, wider pairs and
+    a measurement: an eccentric companion gives the same variations with less mass; wider pairs and
     several companions are not in the table; sparse times can put the periodogram on an alias. The MCP tool
     ``ttv_companion_estimate`` gives the same numbers.
 
@@ -201,6 +208,8 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
         opt["maxPeriod"] = float(max_period_transits)
     import base64
     table = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table.eslt", 120)).decode("ascii")
+    if inner:
+        opt["inner"] = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table_inner.eslt", 120)).decode("ascii")
     if eccentric:
         opt["eccentric"] = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table_ecc.eslt", 120)).decode("ascii")
     r = core.invoke("ttvtable.ttvEstimate", table, obs, opt)

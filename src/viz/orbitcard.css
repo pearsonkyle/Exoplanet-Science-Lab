@@ -9,3 +9,9 @@
 .orbitcard .hud-b { flex-wrap: nowrap; }
 .orbitcard .stage-clock { white-space: nowrap; }
 @media (max-width: 520px) { .orbitcard .stage-clock { display: none; } }   /* one row: play and the loop choice */
+/* the time of the model by hand, under the stage */
+.orbitcard .oc-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.orbitcard .oc-ctl label { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
+.orbitcard .oc-ctl select { font-size: 16px; min-height: 36px; }
+.orbitcard .oc-ctl .chip { min-height: 36px; min-width: 40px; }
+.orbitcard .oc-scrub { flex: 1 1 160px; min-width: 120px; min-height: 36px; }

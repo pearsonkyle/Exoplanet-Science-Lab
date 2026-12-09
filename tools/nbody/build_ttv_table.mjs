@@ -11,6 +11,21 @@
 // of the hosts' masses in the NASA archive snapshot, printed below); the period ratio from 1.2 to 2.5.
 // The inner planet's mass ratio takes four values across the sample's 2nd to 98th percentiles.
 // About 45 ms a cell: the default 66,504 cells take a quarter of an hour on four threads.
+//
+// --inner: the table of INNER companions, public/nbody/ttv_table_inner.eslt (header companion: 'inner'). The planet
+// whose transits are timed is the outer body; ratio = P_companion / P_transiting < 1, the companion's mass ratio on
+// the same 51 values, the transiting planet's on the same four. Times stay in units of the transiting planet's
+// period and --orbits (400) counts ITS orbits, so every cell holds 401 of its transits; the step is a 20th of the
+// companion's (shorter) period.
+//   node tools/nbody/build_ttv_table.mjs --inner --threads 8
+// The grid (TTV_INNER_GRID): 0.238 to 0.834, the outer table's 1.2 to 4.2 inverted; steps of 0.0005 from 0.44 to
+// 0.70 and of 0.001 outside: 857 ratios, 174,828 cells. Why: a step of 0.0005 at 1:2 is the outer table's 0.002 at
+// 2:1 (d(1/r) = dr / r²), and the same fine step runs through 3:5 (0.6) and 2:3 (0.667), where the first-order
+// terms are as narrow; below 0.44 (1:3, 2:5, 1:4) and above 0.70 (3:4, 4:5, where heavy pairs do not stay) the
+// variations change more slowly with the ratio or the cells are empty. Cost, measured before choosing: 40 to 60 ms
+// a cell on a free core whatever the ratio (the companion's shorter period costs steps, its transits cost little),
+// which left room for the fine step everywhere it matters. The build of 2026-12-09: 1144 s on 8 threads (other jobs
+// running), 150,724 cells with a result, 24,104 where the pair does not stay, none failed; 2.63 MB.
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -20,7 +35,8 @@ import { buildTtvTable, ttvAxes, encodeTtvTable, readTtvTable, stackTtvTables, t
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const nums = (k, d) => (arg(k) ? arg(k).split(',').map(Number) : d), segs = (k) => (arg(k) ? arg(k).split('/').map((x) => x.split(',').map(Number)) : undefined);
-const spec = { ratio: segs('--ratio'), qOut: nums('--qout', undefined), qIn: nums('--qin', undefined), orbits: +arg('--orbits', 400), eOut: +arg('--ecc', 0), omegaOut: +arg('--omega', 90) };
+const INNER = process.argv.includes('--inner');
+const spec = { ...(INNER ? { companion: 'inner' } : {}), ratio: segs('--ratio'), qOut: nums('--qout', undefined), qIn: nums('--qin', undefined), orbits: +arg('--orbits', 400), eOut: +arg('--ecc', 0), omegaOut: +arg('--omega', 90) };
 
 // --stack a.eslt,b.eslt,... [--circular public/nbody/ttv_table.eslt]: tables of single eccentricities (--ecc) joined along an eccentricity axis, the circular
 // table thinned to their grid as the layer e = 0
@@ -59,6 +75,6 @@ const T = buildTtvTable(spec, { from: 0, to: 0 }), nQ = ax.qOut.length, nI = ax.
 for (const P of parts) for (let i = 0; i < nI; i++) for (let r = P.from; r < P.to; r++) for (let q = 0; q < nQ; q++) { const k = (i * nR + r) * nQ + q; T.status[k] = P.status[k]; for (const f of T.fields) T.data[f][k] = P.data[f][k] ?? NaN; }
 const count = (s) => T.status.reduce((a, v) => a + (v === s), 0), secs = (Date.now() - t0) / 1000;
 console.log(`${T.status.length} cells in ${secs.toFixed(0)} s on ${threads} threads: ${count(0)} with a result, ${count(1)} where the pair does not stay (close encounter or lost transits), ${count(2)} failed`);
-const out = resolve(REPO, arg('--out', 'public/nbody/ttv_table.eslt')); mkdirSync(dirname(out), { recursive: true });
-const bytes = encodeTtvTable(T, { built: new Date().toISOString().slice(0, 10), sample, units: 'times in units of the inner planet\'s period, masses as fractions of the star\'s; periods of the terms in transits (epochs)' });
+const out = resolve(REPO, arg('--out', INNER ? 'public/nbody/ttv_table_inner.eslt' : 'public/nbody/ttv_table.eslt')); mkdirSync(dirname(out), { recursive: true });
+const bytes = encodeTtvTable(T, { built: new Date().toISOString().slice(0, 10), sample, units: INNER ? 'an inner companion: ratio = P_companion / P_transiting (< 1), qOut = the companion\'s mass / the star\'s, qIn = the transiting (outer) planet\'s; times in units of the transiting planet\'s period; periods of the terms in its transits (epochs)' : 'times in units of the inner planet\'s period, masses as fractions of the star\'s; periods of the terms in transits (epochs)' });
 writeFileSync(out, bytes); console.log(`wrote ${out} (${(bytes.length / 1e6).toFixed(2)} MB)`);

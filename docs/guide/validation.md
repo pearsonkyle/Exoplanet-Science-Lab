@@ -759,11 +759,57 @@ six seasons (before: 2.38185 d, 71 ± 16 ppm, 0.42 h, SNR 4.4). It is above the 
 the strongest dip of the inverted light curve (6.6 on the grid, 7.0 from pairs). It is flagged `unstable`: 2.381 d is
 inside the range around c that is not Hill-stable (2.02 to 2.43 d with c's catalogued 7.6 M⊕), and the three-body
 integration with the catalogued orbits fails for a 3 M⊕ planet there. The period is within 0.02% of 15/14 of c's.
-It is not a detection and not a candidate of ours: what has to be ruled out first is that it is c itself, or what the
-subtraction leaves of c, whose transits (timing variations of hours, an osculating period of 2.1664 d against a mean
-of 2.2222 d in the archive) no linear ephemeris follows. That needs a photodynamical model of b and c, which has not
-been run. The other four systems of the page were searched again with the same two changes; none lists a dip
+It is not a detection and not a candidate of ours. Whether it is c itself, or what the subtraction leaves of c, was
+tested next (below): it is neither. The other four systems of the page were searched again with the same two changes; none lists a dip
 (WASP-148's 95.78 d pair is 0.5 above its null, HD 191939, TOI-201 and TOI-1266 have nothing isolated).
+
+*TOI-1408 c, sector by sector* (`src/core/shallow.js`, `tools/survey/shallow.mjs`, `test/shallow.test.mjs`, 10
+checks). c is about 200 ppm deep, so no single transit can be timed, and its transits do not keep one period: folded
+on any one period it smears (52 ppm at the archive's 2.2222 d). With b subtracted, each of the 18 sectors is searched
+on its own for a period within 3.5% of the catalogue's and a phase (`localEphemerides`); the same search at
+neighbouring periods where no planet is known is the control. Every sector gives a dip of 138 to 240 ppm at SNR 4.7
+to 8.0 with a local period of 2.168 to 2.225 d; the control's median is 3.1 and its largest 5.5 over 36 searches, and
+14 of the 18 sectors are above that. One line through those 14 mid-times (`stitchEphemeris`) needs the number of
+orbits across gaps of up to two years: a line alone does not settle it, a line plus a sinusoid at the period of b's
+own O−C (138.6 d) does. Mean period 2.195910 ± 0.000049 d, T0 2458750.8266, half-amplitude 353 min, scatter about it
+70 min; the next-best count leaves 423 min. The transits stacked at their local times (`stackedProduct`, 176 windows,
+88 fitted) give Rp/R★ 0.01423 +0.00042 −0.00043, b = 0.609 +0.045 −0.055, i = 83.44°, depth 202 ± 12 ppm, T14 2.57 h
+(archive: Rp/R★ 0.0134, i 82.6°, 2.67 h). The alignment is chosen on the same data, so the depth is biased high; the
+test puts a number on that for an injected planet (197 ppm injected, TTV of ±5 h every 140 d, 8 sectors: recovered
+over injected 1.00, mid-times within 17 min, amplitude 295 against 300 min, cycle count right with the sinusoid and
+wrong without it; with no planet the sectors' median SNR is 3.6 against a control of 3.4). The sinusoid's period is
+taken from b, not fitted, and the 4 sectors under the control's largest are left out of the line: both are choices,
+not measurements. A photodynamical fit of b and c together has not been run.
+
+*The 2.381 d dip is not c.* With c subtracted at those sector-wise times (its mean transit 206 ppm, 221 transits) and
+b at its measured times, the dip stays: 73 ± 7 ppm, SNR 10.0 (9.7 without its strongest transit), SDE 12.5, 2.1, 2.3,
+5.8, 6.5, 3.0 and 6.0σ in the six seasons. With c's transits masked instead of subtracted it is 64.8 ± 8.0 ppm (SNR
+8.1), against 69.2 ± 8.0 with a mask of the same size beside c's transits and 73.6 unmasked: c's in-transit points
+carry none of it. It is 8% from c's period and inside the range where an orbit beside c is not Hill-stable (1.99 to
+2.40 d), so it is flagged `unstable`, the Follow-up card leaves that range out, and the Search card names it as not
+in the catalogues and not c's transits. What it is has not been established; it is not a candidate of ours.
+
+*Peaks against the periodogram around them* (`localPeaks` in `src/core/survey.js`, `test/survey.test.mjs`). The
+Follow-up card no longer holds one SNR against all periods: the level of these periodograms rises with period (for
+TOI-1408 from 7 at 1 d to 14 at 90 d). The level is the running median within ±0.15 dex of period, the scatter 1.4826
+times the median absolute deviation in the same window, and a peak is a local maximum 5 scatters above the level; a
+window does not reach across the period where the spectrum changes from a grid to pairs of dips. On a made spectrum
+(level rising from 3 to 9, scatter 0.5) a peak 4 above the level is found at 8.4 scatters, 200 spectra without one
+give 0 peaks, and one threshold at the long end's level would have passed 48 of 1,500 points; beside a step of 3 in
+the level the scatter is 0.52 with the break and 1.88 without. On the survey's pages none of the five stars searched
+(WASP-148, HD 191939, TOI-201, TOI-1266, TOI-1408 with b and c out) has such a peak: an empty list is the result.
+
+*The system page* was rearranged on 2026-12-09: report buttons first, then orbit, star, a card per planet (the fit as
+a folded light curve, `globalFold`; one table of fitted, derived and timing values beside the catalogue's, copied as
+LaTeX or Markdown; O−C with orbit numbers on the top axis and the three table companions of lowest χ², plus the group
+nearest to each known planet), Search and Follow-up. Derived values (`derivedOf`: radius, semi-major axis,
+equilibrium temperature, insolation, and with the catalogue's mass density, gravity and K) take each input to the
+ends of its 68% interval in turn and add the changes in quadrature; correlations between inputs are not carried, and
+the catalogue mass's error is not included. Checked by hand in the browser on TOI-1408, WASP-148, HD 191939, TOI-216
+and WASP-12 at 1100 px and on WASP-148 at 375 px: every button opens its target (the analyzer with the published
+times, with the archive's velocities, the planner with the survey ephemeris, the planet pages in a built copy),
+the copy buttons give a `tabular` and a Markdown table, no console errors. `test/layout_check.py --only survey`
+passes at 390, 768 and 1440 px (the list and WASP-148). No other Playwright check visits this page.
 
 The O−C figure overlays the
 companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).
@@ -1471,7 +1517,21 @@ medians within 0.4σ but widths 0.57 to 0.9 of the nested ones, and reported as 
 101 of 1,200, shape 0.71). The method is local: it was not tested as a way to find a solution, only to describe
 one. The stored result of the WASP-148 example was not rerun with it.
 
-Not covered: an eccentric transiting planet, inclined companions, inner companions, ratios above 4.2, two perturbers; the Python and
+Inner companions have their own table (`public/nbody/ttv_table_inner.eslt`, 174,828 integrations at period ratios
+0.238 to 0.834, steps of 0.0005 between 0.44 and 0.70; [the table's guide](ttv-table#an-inner-companion-the-third-table)):
+against Lithwick, Xie & Wu's formula for the outer planet of a pair within 12% in amplitude and to three figures in
+super-period at six ratios beside 1:2 and 2:3; against `nbody()` in physical units 0 to 1% at four systems and 11%
+beside 4:7; a simulated companion at ratio 0.521 with 12 M⊕ is inside the group found (0.516 to 0.527, 4.7 to 26.4
+M⊕). For TOI-1408 b (±7 min every 138.6 d) one group is at 1:2 (ratio 0.498 to 0.509, 4.7 to 32 M⊕) and holds the
+known c (7.6 M⊕); on a circular orbit c itself would give ±1.8 min from the table (nearest mass layer; ±2.3 to ±10.9
+min integrated with b's own mass, depending on c's period), and ±7 to ±34 min with its catalogued eccentricity, so
+the amplitude measured needs c's eccentricity, which no table here holds for an inner companion. The look-up is in
+the survey page's companion table, the analyzer's Quick estimate ("Search inner ranges"), the assistant's
+`companion_estimate` (`inner_companions`), MCP `ttv_companion_estimate` (`prior_inner`; `mcp/test.mjs`) and Python
+(`inner=True`; `python/tests/test_ttv_estimate.py`). `companion_search` on an inner grid was started from the button
+but not run to the end.
+
+Not covered: an eccentric transiting planet, inclined companions, eccentric inner companions, ratios above 4.2 or below 0.238, two perturbers; the Python and
 MCP paths are tested on the shipped table but `ttv_companion_estimate` by planet name needs the site's timing
 index and was run on TOI-2202 b only. The Dynamics block's "Quick estimate" was checked by hand in the browser,
 not by a scripted test.

@@ -42,6 +42,36 @@ export function listedDips(R) {
   // (a dip asked for by period, residualSearch's look_at, is listed whatever it is: the reader wants its numbers)
   return { listed: [...iso.filter((p) => aboveNull(p, R.null)), ...peaks.filter((p) => p.asked && !(iso.includes(p) && aboveNull(p, R.null)))], matched: iso.filter((p) => !aboveNull(p, R.null) && !p.asked), residues: all.filter((p) => p.flag === 'residue' && !p.asked), strongest: peaks.reduce((a, p) => (Number.isFinite(p.isolation) && (!a || p.isolation > a.isolation) ? p : a), null) };
 }
+/** How far above its surroundings a periodogram peak must stand to be named (localPeaks): in units of the local scatter. */
+export const PEAK_SIGMA = 5;
+/**
+ * The peaks of a periodogram above its own local level. A periodogram's SNR is not flat: it rises with period (fewer
+ * transits, more red noise per transit), so one number for all periods is too strict at the short end and too loose
+ * at the long end. Here the level at each period is the running median of the spectrum within `window` (dex in
+ * period, either side), the scatter the robust one (1.4826 × the median absolute deviation) in the same window, and a
+ * peak is a local maximum at least `sigma` scatters above the level. Values that are null (ranges not searched) are
+ * skipped. periods, snr: the spectrum (any order); breaks: periods a window does not reach across. Returns { trend, scatter, level (trend + sigma × scatter), each as an
+ * array beside periods, null where not searched; peaks: [{ per, snr, above (snr − trend), excess (in scatters), index }]
+ * strongest first, one per 1% in period }.
+ */
+export function localPeaks(periods, snr, { window = 0.15, sigma = PEAK_SIGMA, breaks = [] } = {}) {
+  const n = periods.length, ok = (i) => Number.isFinite(snr[i]) && periods[i] > 0, idx = Array.from({ length: n }, (_, i) => i).filter(ok).sort((a, b) => periods[a] - periods[b]);
+  const x = idx.map((i) => Math.log10(periods[i])), y = idx.map((i) => snr[i]), m = idx.length, trend = new Array(n).fill(null), scatter = new Array(n).fill(null), level = new Array(n).fill(null), z = new Float64Array(m);
+  const medOf = (v) => { const q = v.slice().sort((a, b) => a - b), k = q.length; return k ? (k % 2 ? q[k >> 1] : 0.5 * (q[k / 2 - 1] + q[k / 2])) : NaN; };
+  // a window does not reach across a break (a period where the spectrum changes kind: its level steps there)
+  const br = breaks.filter((b) => b > 0).map((b) => Math.log10(b)), seg = x.map((v) => br.filter((b) => v > b).length);
+  let lo = 0, hi = 0;
+  for (let k = 0; k < m; k++) {
+    while (x[k] - x[lo] > window || seg[lo] < seg[k]) lo++; while (hi < m && x[hi] - x[k] <= window && seg[hi] <= seg[k]) hi++;
+    const w = y.slice(lo, hi), t = medOf(w), sc = Math.max(1e-9, 1.4826 * medOf(w.map((v) => Math.abs(v - t))));
+    trend[idx[k]] = t; scatter[idx[k]] = sc; level[idx[k]] = t + sigma * sc; z[k] = (y[k] - t) / sc;
+  }
+  const cand = []; for (let k = 0; k < m; k++) if (z[k] >= sigma && (k === 0 || y[k] >= y[k - 1]) && (k === m - 1 || y[k] >= y[k + 1])) cand.push(k);
+  cand.sort((a, b) => z[b] - z[a]); const peaks = [];
+  for (const k of cand) { const per = periods[idx[k]]; if (peaks.some((p) => Math.abs(p.per / per - 1) < 0.01)) continue; peaks.push({ per, snr: y[k], above: y[k] - trend[idx[k]], excess: z[k], index: idx[k] }); }
+  return { trend, scatter, level, peaks, sigma, window };
+}
+
 /** The dips of a residual search (its result or stored file) offered for a closer look: prominent (isProminent) and,
  * where the null test was run, above it (aboveNull): the summaries' rule, the same as the list's. */
 export const prominentDips = (R) => ((R && R.peaks) || []).filter((p) => isProminent(p, R.floor_snr) && aboveNull(p, R.null));

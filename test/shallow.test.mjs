@@ -1,0 +1,67 @@
+// A shallow planet with timing variations of hours, found sector by sector (src/core/shallow.js).
+// Reference: injected transits with known mid-times. A planet of 180 ppm at 2.2 d whose transits wander by ±5 h with
+// a period of 140 d (TOI-1408 c's size of effect) in eight TESS-like sectors of white noise, two seasons 700 d apart;
+// and the same noise with no planet.
+import { makeTransit } from '../src/core/transit.js';
+import { rng } from '../src/core/lcprep.js';
+import { prepareSearch, fitAt } from '../src/core/transitsearch.js';
+import { localEphemerides, stitchEphemeris, localTransits, stackedProduct } from '../src/core/shallow.js';
+
+let ok = true;
+const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
+const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+const P = { per: 2.2, t0: 2459000.4, rprs: 0.0134, ars: 5.3, inc: 84, ecc: 0, omega: 90, ld: [0.38, 0.15], ldLaw: 'quadratic' }, AMP = 5 / 24, PTTV = 140, SIG = 570e-6, CAD = 120 / 86400;
+const ttv = (tc) => AMP * Math.sin((2 * Math.PI * (tc - P.t0)) / PTTV);
+const starts = [0, 27.4, 54.8, 82.2, 700, 727.4, 754.8, 782.2].map((d) => 2459000 + d), ranges = starts.map((a, i) => ({ sector: i + 1, a, b: a + 26.5 }));
+function star(seed, planet) {
+  const R = rng(seed), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R()), t = [], f = [], truth = [];
+  if (planet) for (let E = -5; E < 380; E++) { const lin = P.t0 + E * P.per, tc = lin + ttv(lin); if (ranges.some((r) => tc > r.a && tc < r.b)) truth.push({ E, tc, m: makeTransit({ ...P, tmid: tc }) }); }
+  for (const r of ranges) for (let x = r.a; x < r.b; x += CAD) { if (Math.abs(x - r.a - 13.2) < 0.5) continue;   // the gap in the middle of a sector
+    let v = 1; for (const q of truth) if (Math.abs(x - q.tc) < 0.15) v *= q.m(x); t.push(x); f.push(v + SIG * g()); }
+  return { L: prepareSearch(Float64Array.from(t), Float64Array.from(f)), truth };
+}
+const depthTrue = (() => { const m = makeTransit({ ...P, tmid: 0 }); return 1 - m(0); })(), dur = 2.3 / 24;
+
+const A = star(11, true), t0 = Date.now(), loc = localEphemerides(A.L, ranges, { per: 2.21, width: 0.035, dur });
+console.log(`     ${A.L.t.length} points, ${A.truth.length} transits of ${(depthTrue * 1e6).toFixed(0)} ppm injected; the search took ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+for (const r of loc.rows) console.log(`     sector ${r.sector}: P ${r.per.toFixed(4)} d, ${(r.depth * 1e6).toFixed(0)} ± ${(r.err * 1e6).toFixed(0)} ppm, SNR ${r.snr.toFixed(1)}, control ${r.control_snr.toFixed(1)}`);
+check('every sector gives a row, most above the control search', loc.rows.length === 8 && loc.detected >= 6, `${loc.detected} of 8 above the control's largest (${loc.threshold.toFixed(1)}); control median ${loc.control.median.toFixed(1)}`);
+// each sector's mid-time against the injected transit nearest to it, and its local period against the local spacing of the injected transits
+const dt = loc.rows.map((r) => { const q = A.truth.reduce((a, b) => (Math.abs(b.tc - r.tc) < Math.abs(a.tc - r.tc) ? b : a)); return (r.tc - q.tc) * 1440; });
+const dP = loc.rows.map((r) => { const ins = A.truth.filter((q) => q.tc > r.a && q.tc < r.b), n = ins.length, pl = (ins[n - 1].tc - ins[0].tc) / (ins[n - 1].E - ins[0].E); return r.per - pl; });
+check('the sectors\' mid-times are the injected ones within 45 min (the variations curve inside a sector)', dt.every((v) => Math.abs(v) < 45), `departures ${dt.map((v) => v.toFixed(0)).join(', ')} min; quoted errors ${loc.rows.map((r) => (r.tc_err * 1440).toFixed(0)).join(', ')} min`);
+check('the local periods follow the injected spacing within 0.004 d', dP.every((v) => Math.abs(v) < 0.004), `departures ${dP.map((v) => v.toFixed(4)).join(', ')} d; local periods ${Math.min(...loc.rows.map((r) => r.per)).toFixed(3)} to ${Math.max(...loc.rows.map((r) => r.per)).toFixed(3)} d`);
+// the depth: biased high, because the alignment is chosen on the same data
+const ratio = loc.rows.reduce((a, r) => a + r.depth, 0) / loc.rows.length / depthTrue;
+check('the mean depth of the sectors is the injected one, biased high by less than half', ratio > 0.9 && ratio < 1.5, `recovered over injected ${ratio.toFixed(2)}`);
+
+// ---- one ephemeris through the sectors: the cycle count across 700 d, the period, the sinusoid ----
+const eph = stitchEphemeris(loc.rows, { ttv_period: PTTV, all: true });
+const Etrue = loc.rows.map((r) => A.truth.reduce((a, b) => (Math.abs(b.tc - r.tc) < Math.abs(a.tc - r.tc) ? b : a)).E), dE = eph.rows.map((r, i) => r.epoch - eph.rows[0].epoch - (Etrue[i] - Etrue[0]));
+check('the cycle count across the gap is the injected one', dE.every((v) => v === 0), `epochs ${eph.rows.map((r) => r.epoch).join(', ')}; the next-best count leaves ${eph.alternatives[0] ? eph.alternatives[0].rms_min.toFixed(0) : '-'} min against ${eph.rms_min.toFixed(0)} min`);
+check('the mean period is the injected one within 3σ (and 2e-4 d)', Math.abs(eph.per - P.per) < Math.max(3 * eph.per_err, 1e-5) && Math.abs(eph.per - P.per) < 2e-4, `${eph.per.toFixed(6)} ± ${eph.per_err.toFixed(6)} d against ${P.per}`);
+check('the sinusoid\'s half-amplitude is the injected one within 20%', Math.abs(eph.ttv.amp_min / (AMP * 1440) - 1) < 0.2, `${eph.ttv.amp_min.toFixed(0)} min against ${(AMP * 1440).toFixed(0)} min; scatter about it ${eph.rms_min.toFixed(0)} min`);
+// (not a check: a line alone need not find the count when the variations are hours; the neighbour's O − C period is what settles it)
+const noSin = stitchEphemeris(loc.rows, { all: true });
+console.log(`     without the sinusoid: scatter ${noSin.rms_min.toFixed(0)} min about a line, cycle count ${noSin.rows.every((r, i) => r.epoch - noSin.rows[0].epoch === Etrue[i] - Etrue[0]) ? 'right' : 'wrong'}, period ${noSin.per.toFixed(5)} d`);
+
+// ---- every transit at its local time: once each, and near the injected one ----
+const list = localTransits(loc.rows, A.L.t[0], A.L.t[A.L.t.length - 1]).filter((x) => ranges.some((r) => x.tc > r.a && x.tc < r.b)), near = list.map((x) => Math.min(...A.truth.map((q) => Math.abs(q.tc - x.tc))) * 1440);
+const gaps = list.slice(1).map((x, i) => x.tc - list[i].tc).filter((g) => g < 5);
+check('the transit list holds each transit in the data once', Math.abs(list.length - A.truth.length) <= 2 && Math.min(...gaps) > 0.8 * P.per, `${list.length} listed, ${A.truth.length} injected; smallest spacing ${Math.min(...gaps).toFixed(2)} d`);
+check('nine in ten listed transits are within 60 min of an injected one', near.filter((v) => v < 60).length >= 0.9 * list.length, `median ${med(near).toFixed(0)} min, largest ${Math.max(...near).toFixed(0)} min`);
+// stacked at the local times the transit is deeper than folded at the mean period (the reason for all this)
+const stackDepth = (() => { let gg = 0, gy = 0; for (const r of loc.rows) { gg += 1 / (r.err * r.err); gy += r.depth / (r.err * r.err); } return gy / gg; })(), flat = fitAt(A.L, eph.per, eph.t0, dur);
+check('folded at the mean period the transit is smeared away; at the local times it is not', flat.depth < 0.5 * depthTrue && stackDepth > 0.9 * depthTrue, `${(flat.depth * 1e6).toFixed(0)} ppm at one period (SNR ${flat.snr.toFixed(1)}), ${(stackDepth * 1e6).toFixed(0)} ppm at the local times, ${(depthTrue * 1e6).toFixed(0)} ppm injected`);
+// the product for the global fit: one window per transit, the shifts as the departures from the line
+const SP = stackedProduct(A.L, loc.rows, eph, { dur, planet: 'X c' }), sh = [...SP.shifts.values()].map((v) => Math.abs(v) * 1440);
+check('the stacked product has a window per transit and shifts of the size of the variations', Math.abs(SP.transits - A.truth.length) <= 4 && SP.product.windows.length === SP.product.times.length && Math.max(...sh) < 1.4 * AMP * 1440 && Math.max(...sh) > 0.6 * AMP * 1440, `${SP.transits} windows; largest shift ${Math.max(...sh).toFixed(0)} min`);
+
+// ---- no planet: what the search gives on noise ----
+const N = star(12, false), locN = localEphemerides(N.L, ranges, { per: 2.21, width: 0.035, dur }), sN = locN.rows.map((r) => r.snr), sA = loc.rows.map((r) => r.snr);
+check('with no planet the rows are no stronger than the control rows; with it they are well above', med(sN) < locN.control.median + 1 && med(sA) > loc.control.median + 1.5, `no planet: median SNR ${med(sN).toFixed(1)} (control ${locN.control.median.toFixed(1)}), ${locN.detected} of 8 above the control's largest; planet: median ${med(sA).toFixed(1)} (control ${loc.control.median.toFixed(1)})`);
+const ephN = stitchEphemeris(locN.rows, { ttv_period: PTTV, all: true });
+console.log(`     no planet: the stitched ephemeris leaves ${ephN ? ephN.rms_min.toFixed(0) : '-'} min of scatter (planet: ${eph.rms_min.toFixed(0)} min)`);
+
+console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

@@ -608,6 +608,7 @@ export function residualSearch(lc, known = [], opts = {}) {
   // makes, so every dip of that search is noise or systematics: what the search finds on this star with nothing to find
   if (opts.invert) { const b = L0.base; f = Float64Array.from(f, (v) => 2 * b - v); }
   let L = planets.length || opts.invert ? prepareSearch(L0.t, f, { rho }) : L0;
+  if (opts.only_subtract) return { L, keep, masked, rho };   // subtractedLightCurve: the light curve the search would run on
   const S = specOf(L), seas = seasons(L.t), out = [];
   // the figure's spectrum: the grid, and beyond its longest period the best train of the pair search (longTrains)
   const LT = longTrains(S, pmax);
@@ -738,6 +739,10 @@ export function residualSearch(lc, known = [], opts = {}) {
   }
   return R;
 }
+
+/** The light curve residualSearch runs on: flattened, the known planets' transits subtracted at their measured or
+ * fitted times. Returns { L (prepareSearch's: t, f, sigma, noise, base, span), keep, masked (as residualSearch's), rho }. */
+export const subtractedLightCurve = (lc, known = [], opts = {}) => residualSearch(lc, known, { ...opts, only_subtract: true });
 
 /**
  * The residual periodogram without aliases (the anti-alias filter of the search, cleanSpectrum, on the spectrum of the

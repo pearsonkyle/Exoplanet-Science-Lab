@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "8a98a71cc6448978",
+ "sourceHash": "191b4c3484bc3d84",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2006418,
-   "sha256": "b26311144b1fbfc25725bf3c98d16090a6b8954df6bd36c5e8d00a0a3d83ceaf"
+   "bytes": 2024254,
+   "sha256": "97969fe158e8083eb70363f48ff8445a5c9254c01403fb404ea6fa64bccd2a54"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -102,6 +102,7 @@
   "src/core/sed.js",
   "src/core/sequence.js",
   "src/core/session.js",
+  "src/core/shallow.js",
   "src/core/simsky.js",
   "src/core/skyclimate.js",
   "src/core/skyfield.js",
@@ -1274,6 +1275,7 @@
    "signalSummary",
    "singleSector",
    "subtractKnownTransits",
+   "subtractedLightCurve",
    "tessFileClass",
    "tessPartFromFits",
    "thinLike",
@@ -1314,6 +1316,13 @@
    "summarizeFit",
    "validateSession",
    "valuesFromSession"
+  ],
+  "shallow": [
+   "localEphemerides",
+   "localTransits",
+   "sliceL",
+   "stackedProduct",
+   "stitchEphemeris"
   ],
   "simsky": [
    "TRACKING_PRESETS",
@@ -1436,6 +1445,7 @@
   "survey": [
    "ISOLATED_EXCESS",
    "NULL_EXCESS",
+   "PEAK_SIGMA",
    "PLAN_LIMITS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
@@ -1448,6 +1458,7 @@
    "isProminent",
    "keptTimes",
    "listedDips",
+   "localPeaks",
    "magnitudeCheck",
    "matchByTimes",
    "packEphemerides",
@@ -1470,6 +1481,7 @@
    "WINDOW_KEYS",
    "globalData",
    "globalFit",
+   "globalFold",
    "windowFits"
   ],
   "surveyreport": [
@@ -1603,11 +1615,13 @@
   ],
   "ttvtable": [
    "TTV_DEFAULT_GRID",
+   "TTV_INNER_GRID",
    "TTV_TABLE_FORMAT",
    "TTV_TABLE_VERSION",
    "buildTtvTable",
    "encodeTtvTable",
    "lithwickInner",
+   "lithwickOuter",
    "packTtvTable",
    "readTtvTable",
    "stackTtvTables",

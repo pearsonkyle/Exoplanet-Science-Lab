@@ -196,4 +196,25 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
     && a && a.host === 'Test-1' && !a.unreviewed && b && b.host === 'Other' && b.unreviewed && none === null);
 }
 
+// ---- the peaks of a periodogram above its own local level (localPeaks) ----
+// Reference: a made spectrum. The level rises with log period from 3 to 9 (as the survey's spectra do), Gaussian
+// scatter of 0.5 on it, one peak 4 above the level at 2.4 d; and the same without the peak, 200 times, for the rate
+// at which noise alone passes.
+{
+  const { localPeaks, PEAK_SIGMA } = await import('../src/core/survey.js');
+  const R = rng(5), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R()), n = 1500, periods = Array.from({ length: n }, (_, i) => 100 * (0.5 / 100) ** (i / (n - 1)));
+  const made = (peak) => periods.map((p) => 3 + 6 * (Math.log10(p / 0.5) / Math.log10(200)) + 0.5 * g() + (peak && Math.abs(p / 2.4 - 1) < 0.004 ? 4 : 0));
+  const A = localPeaks(periods, made(true)), hit = A.peaks.find((p) => Math.abs(p.per / 2.4 - 1) < 0.01), i24 = periods.findIndex((p) => p < 2.4);
+  let falseP = 0, trials = 200; for (let k = 0; k < trials; k++) falseP += localPeaks(periods, made(false)).peaks.length;
+  const flat = made(true).filter((v, i) => v > 9 - 1e-9 || Math.abs(periods[i] / 2.4 - 1) < 0.004).length;
+  check('a peak 4 above a rising level is found, and noise alone gives none in most spectra', !!hit && hit.excess >= PEAK_SIGMA && A.peaks.length <= 2 && falseP <= 0.1 * trials,
+    `at ${hit ? hit.per.toFixed(3) : '-'} d: SNR ${hit ? hit.snr.toFixed(1) : '-'}, ${hit ? hit.above.toFixed(1) : '-'} above a level of ${A.trend[i24].toFixed(2)} (scatter ${A.scatter[i24].toFixed(2)}; made 0.5), ${hit ? hit.excess.toFixed(1) : '-'} scatters; ${falseP} peaks in ${trials} spectra without one; one threshold at the long end's level (9) would pass ${flat} of the ${n} points`);
+  const withGap = made(true).map((v, i) => (periods[i] > 4 && periods[i] < 5 ? null : v)), B = localPeaks(periods, withGap);
+  check('ranges that were not searched are skipped', B.level.every((v, i) => (withGap[i] === null) === (v === null)) && B.peaks.some((p) => Math.abs(p.per / 2.4 - 1) < 0.01));
+  // a step in the level (where the survey's spectra change from a grid to pairs of dips): the level beside it is not raised
+  const step = made(false).map((v, i) => (periods[i] > 40 ? v - 3 : v)), i39 = periods.findIndex((p) => p < 39), C0 = localPeaks(periods, step), C1 = localPeaks(periods, step, { breaks: [40] });
+  check('with a break at a step of 3 in the level, the scatter beside it is the made one (without the break it is not)', C1.scatter[i39] < 0.8 && C0.scatter[i39] > 2 * C1.scatter[i39] && C1.peaks.length === 0,
+    `scatter at 39 d: ${C1.scatter[i39].toFixed(2)} with the break, ${C0.scatter[i39].toFixed(2)} without (made 0.5)`);
+}
+
 process.exit(ok ? 0 : 1);

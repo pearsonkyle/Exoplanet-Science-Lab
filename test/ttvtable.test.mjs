@@ -4,7 +4,7 @@
 // the table's interpolation.
 // Eccentric companions: REBOUND (IAS15) transit times of the same three bodies, test/make_ttvecc_reference.py.
 import { existsSync, readFileSync } from 'node:fs';
-import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, ttvModeCurve, ttvCurveAt, lithwickInner, stackTtvTables, ttvLayer, ttvSubTable } from '../src/core/ttvtable.js';
+import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, ttvModeCurve, ttvCurveAt, lithwickInner, lithwickOuter, stackTtvTables, ttvLayer, ttvSubTable } from '../src/core/ttvtable.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
 
@@ -213,6 +213,99 @@ const MJ = 1047.5655, t0ms = Date.now();
     check('a table companion drawn over measured times: the group that holds the simulated companion follows 18 noisy transits in three seasons (scatter under a third of that about a line) with the simulation\'s amplitude within 30%; a group at another period ratio does not; the curve is the sum of its stored terms',
       c && d && c.rms_min < 0.33 * c.rms_line_min && d.rms_min > 2 * c.rms_min && Math.abs(ampCurve / ampSim - 1) < 0.3 && Math.abs(ttvCurveAt(c, 3) - (c.offset_min + 3 * c.slope_min + c.terms.reduce((s, t) => s + t.amp_min * Math.sin((6 * Math.PI) / t.period_epochs + t.phase), 0))) < 1e-9 && ttvModeCurve(C, sys, { ratio: [9, 9.1], mass_mjup: [1, 2] }, ep, lineOc) === null,
       `scatter about a line ${c.rms_line_min} min, about the group's curve ${c.rms_min} min, about the other group's ${d.rms_min} min; amplitude ±${ampCurve.toFixed(1)} min against ±${ampSim.toFixed(1)} simulated; terms ${c.terms.map((t) => `±${t.amp_min} min every ${t.period_epochs} transits`).join(', ')}`);
+  }
+}
+// ---- an inner companion: the transiting planet is the outer body (public/nbody/ttv_table_inner.eslt) -------------------------
+// References: Lithwick, Xie & Wu 2012 for the OUTER planet of a pair (their V', lithwickOuter); nbody() in days and Jupiter
+// masses; a companion simulated at another starting phase; TOI-1408 b's measured O − C against the catalogued c.
+{
+  // the O − C of planets[0] from nbody() in physical units: half the peak-to-peak about a straight line (days) and the times
+  const direct = (ms, P, mPl, mComp, ratio, phase, nOrb, e = 0, w = 90) => {
+    const sim = nbody({ mstar: ms, rstar: 1, planets: [{ per: P, tmid: 1, ecc: 0, omega: 90, inc: 90, mplanet: mPl }, { per: P * ratio, tmid: 1 + phase * P * ratio, ecc: e, omega: w, inc: 90, mplanet: mComp }] }, { tEnd: 1 + (nOrb + 0.5) * P, transits: true });
+    const tr = sim.transits[0], T = Array.from(tr.t.subarray(0, tr.n)), n = T.length; let sx = 0, sy = 0, sxx = 0, sxy = 0; T.forEach((v, i) => { sx += i; sy += v; sxx += i * i; sxy += i * v; });
+    const b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a0 = (sy - b * sx) / n, oc = T.map((v, i) => v - a0 - b * i);
+    return { ok: sim.ok, n, T, amp: 0.5 * (Math.max(...oc) - Math.min(...oc)) };
+  };
+  // (a) cells near the 1:2 and 2:3 commensurabilities against the analytic amplitude of the outer planet
+  const out = [], far = [];
+  for (const [r, q] of [[0.485, 3e-5], [0.515, 3e-5], [0.53, 3e-5], [0.647, 1e-5], [0.655, 1e-5], [0.48, 1e-4]]) { const c = ttvCell(1e-5, q, r), L = lithwickOuter(1e-5, q, c.ratioMean); out.push({ r, c, L, da: c.a1 / L.amp - 1, dp: c.p1 / L.superPeriod - 1 }); }
+  check('an inner companion near 1:2 and 2:3 (2 to 6% away, small masses): the slow term of the OUTER planet\'s O − C has the amplitude of Lithwick, Xie & Wu 2012 (their outer planet) within 15% and their super-period within 3%',
+    out.every((o) => o.c.status === 0 && o.c.transits >= 400 && o.L.valid && Math.abs(o.da) < 0.15 && Math.abs(o.dp) < 0.03), out.map((o) => `${o.r}: ${(100 * o.da).toFixed(1)}%, ${o.c.p1.toFixed(1)} against ${o.L.superPeriod.toFixed(1)} transits`).join('; '));
+  // where the formula is not enough: the side of 2:3 toward 3:4. Sampled at the outer planet's transits its chopping at
+  // twice the synodic frequency falls exactly on the super-period, and the formula holds the resonant term only: the excess
+  // grows with the distance from 2:3 and does not depend on the masses (so it is not the integration). Close to the
+  // resonance a second, mass-dependent excess appears (orbits started circular carry a free eccentricity ~ μ/Δ).
+  for (const [r, q] of [[0.672, 1e-6], [0.68, 1e-6], [0.687, 1e-6], [0.687, 1e-7], [0.672, 1e-5]]) { const c = ttvCell(q, q, r), L = lithwickOuter(q, q, c.ratioMean); far.push(`${r} at m/M★ ${q}: ${(100 * (c.a1 / L.amp - 1)).toFixed(1)}%`); }
+  console.log(`info  beyond 2:3 (toward 3:4) the simulated slow term is larger than the formula's (both planets of the mass ratio given): ${far.join('; ')}`);
+  const a = ttvCell(1e-5, 1e-5, 0.57), b = ttvCell(1e-5, 2e-5, 0.57);
+  check('an inner companion away from resonance: twice the companion mass gives twice the amplitude within 3%', a.status === 0 && Math.abs(b.amp / a.amp / 2 - 1) < 0.03, `ratio ${(b.amp / a.amp).toFixed(3)}`);
+  // (b) one cell in physical units
+  { const qt = 3e-4, qc = 1e-4, r = 0.58, c = ttvCell(qt, qc, r), ms = 0.47, P = 7.3, d = direct(ms, P, qt * ms * MJ, qc * ms * MJ, r, 0.25, 400);
+    check('an inner companion, a 0.47 M☉ star and a 7.3 d transiting planet integrated in days and Jupiter masses with the default step: O − C amplitude equals the cell\'s × the period within 1%; the cell holds 401 transits of the outer planet', c.status === 0 && c.transits === 401 && d.n === 401 && Math.abs(d.amp / (c.amp * P) - 1) < 0.01, `${(d.amp * 1440).toFixed(3)} min against ${(c.amp * P * 1440).toFixed(3)} min`); }
+  check('a Jupiter-mass companion just inside (period ratio 0.8) is marked as not staying', ttvCell(1e-5, 1e-3, 0.8).status === 1);
+
+  const f = new URL('../public/nbody/ttv_table_inner.eslt', import.meta.url), fo = new URL('../public/nbody/ttv_table.eslt', import.meta.url);
+  if (!existsSync(f)) console.log('info  public/nbody/ttv_table_inner.eslt is not built (node tools/nbody/build_ttv_table.mjs --inner)');
+  else {
+    const T = readTtvTable(new Uint8Array(readFileSync(f))), ax = T.axes, n = T.status.length, okCells = T.status.reduce((s, v) => s + (v === 0), 0), gone = T.status.reduce((s, v) => s + (v === 1), 0);
+    const step = (v) => { const i = ax.ratio.findIndex((x) => x >= v - 1e-9); return ax.ratio[i + 1] - ax.ratio[i]; };
+    check('the shipped inner table: header companion "inner", period ratios 1/4.2 to 1/1.2 (0.0005 apart at 1:2, 3:5 and 2:3), the outer table\'s masses, no cell missing',
+      T.companion === 'inner' && ax.ratio[0] <= 1 / 4.2 + 1e-9 && ax.ratio.at(-1) >= 1 / 1.2 - 1e-9 && ax.ratio.at(-1) < 1 && [0.5, 0.6, 0.6665].every((v) => Math.abs(step(v) - 0.0005) < 1e-6) && ax.qOut.length === 51 && Math.abs(ax.qOut[0] / 5e-7 - 1) < 1e-5 && Math.abs(ax.qOut.at(-1) / 7.2e-3 - 1) < 1e-5 && ax.qIn.join() === '0.000003,0.00003,0.0003,0.003' && n === ax.ratio.length * 51 * 4 && okCells + gone === n,
+      `${n} cells (${ax.ratio.length} ratios × 51 × 4): ${okCells} with a result, ${gone} where the pair does not stay, ${n - okCells - gone} failed`);
+    // (b) read between its cells against nbody() in physical units, away from the commensurabilities
+    const rows = [];
+    for (const s of [{ mstar: 1, per: 9.1, mIn: 0.03, mOut: 0.05, ratio: 0.5713 }, { mstar: 0.5, per: 6.4, mIn: 0.02, mOut: 0.01, ratio: 0.4317 }, { mstar: 1.2, per: 12.3, mIn: 1, mOut: 0.5, ratio: 0.3862 }, { mstar: 0.95, per: 30.1, mIn: 0.29, mOut: 0.39, ratio: 0.2931 }, { mstar: 0.8, per: 5.5, mIn: 0.25, mOut: 0.02, ratio: 0.7207 }]) {
+      const L = ttvFromTable(T, s), qL = L.qIn * s.mstar * MJ, d = direct(s.mstar, s.per, qL, s.mOut, s.ratio, 0.25, 400), own = direct(s.mstar, s.per, s.mIn, s.mOut, s.ratio, 0.25, 400);
+      rows.push({ s, L, d, da: L.amp / d.amp - 1, dOwn: L.amp / own.amp - 1 });
+    }
+    check('the inner table read between its cells: the O − C amplitude of the transiting (outer) planet within 20% of nbody() in days and Jupiter masses for five systems away from resonances; results tagged inner',
+      rows.every((x) => x.L.inside && x.L.stable && x.L.inner === true && x.d.ok && Math.abs(x.da) < 0.2), rows.map((x) => `ratio ${x.s.ratio}: ${(x.L.amp * 1440).toFixed(2)} min against ${(x.d.amp * 1440).toFixed(2)} (${(100 * x.da).toFixed(0)}%; with the planet's own mass and not the layer's ${(100 * x.dOwn).toFixed(0)}%)`).join('; '));
+    check('outside the inner grid the table says so, and the aliases mCompanion, perCompanion and mPlanet read the same cell', ttvFromTable(T, { ...rows[0].s, ratio: 1.6 }).inside === false && ttvFromTable(T, { ...rows[0].s, ratio: 0.2 }).inside === false && ttvFromTable(T, { mstar: 1, per: 9.1, mPlanet: 0.03, mCompanion: 0.05, perCompanion: 9.1 * 0.5713 }).amp === rows[0].L.amp);
+    // times in, groups out: an inner companion simulated at another starting phase, a third of the transits missing
+    {
+      const ms = 0.9, P = 8.4, ratio = 0.521, mPl = 3e-4 * ms * MJ, mC = 4e-5 * ms * MJ, d = direct(ms, P, mPl, mC, ratio, 0.6, 150), u = rng(8), sig = 20 / 86400;
+      const keep = d.T.map((_, i) => i).filter((i) => !(i > 50 && i < 100)), times = keep.map((i) => 2459000 + d.T[i] + sig * gauss(u));
+      const t1 = Date.now(), E = ttvEstimate(T, { times, errs: times.map(() => sig), per: P, mstar: ms, mIn: mPl }), dt = Date.now() - t1, pr = E.prior;
+      const hit = pr && pr.modes.find((m) => ratio >= m.ratio[0] - 1e-9 && ratio <= m.ratio[1] + 1e-9 && mC >= m.mass_mjup[0] && mC <= m.mass_mjup[1]);
+      const G = ttvSearchGrid(pr), eo = existsSync(fo) ? ttvEstimate(readTtvTable(new Uint8Array(readFileSync(fo))), { times, errs: times.map(() => sig), per: P, mstar: ms, mIn: mPl }, { inner: T }) : null;
+      check('ttvEstimate on the inner table, from simulated times of the outer planet (another starting phase, 49 of 151 transits missing, 20 s errors): the true inner companion is inside a matching group; groups carry inner: true, ratios below 1 and periods shorter than the planet\'s; the search grid stays inside; with the outer table and opt.inner the same groups come back as prior_inner beside the outer ones',
+        E.beyond_errors === true && !!hit && pr.inner === true && pr.modes.every((m) => m.inner === true && m.ratio[1] < 1 && m.period_days[1] < P) && pr.cells < 0.05 * ax.ratio.length * 51 && G && G.inner === true && G.ratios.every((r) => r > 0 && r <= 1 / 1.15 + 1e-9) && G.masses.length === 6
+        && (!eo || (eo.prior_inner && eo.prior_inner.cells === pr.cells && eo.prior_inner.modes.length === pr.modes.length && eo.prior && !eo.prior.inner && eo.prior.modes.every((m) => m.inner === undefined && m.ratio[0] > 1) && eo.grid_inner.ratio[1] < 1)),
+        `O − C ±${E.half_amplitude_min.toFixed(2)} min every ${E.terms[0].period_days.toFixed(1)} d; ${pr.cells} of ${ax.ratio.length * 51} cells in ${pr.modes.length} groups (${dt} ms), the one holding the truth (ratio ${ratio}, ${(mC * 317.828).toFixed(1)} M⊕): ratio ${hit ? `${hit.ratio[0].toFixed(3)}–${hit.ratio[1].toFixed(3)}, ${hit.mass_mearth[0].toFixed(1)}–${hit.mass_mearth[1].toFixed(1)} M⊕, ${hit.cells} cells` : 'none'}`);
+    }
+    // a group's curve over measured times, as for the outer table: nbody() transit times of a 0.3 M_Jup planet at 8 d with a
+    // 30 M⊕ companion inside it at period ratio 1/1.9 (5% from 1:2), started 0.61 of its orbit after the planet's transit;
+    // three seasons of 6 transits 45 transits apart (the outer planet sees half as many transits per super-period as the
+    // inner one: the same span in super-periods as the outer table's check), 0.5 min noise. Over twice that span the curve
+    // runs out of phase: the super-period here is 9.98 transits, the table's (another starting phase, the nearest cell) 9.83.
+    {
+      const ms = 1, P = 8, ratio = 1 / 1.9, mC = 30 / 317.828, mPl = 0.3, d = direct(ms, P, mPl, mC, ratio, 0.61, 200), u = rng(11);
+      const ep = [...Array(6).keys(), ...Array(6).keys()].map((k, i) => k + (i < 6 ? 0 : 45)).concat([...Array(6).keys()].map((k) => k + 90)), times = ep.map((e) => d.T[e] + 0.5 * gauss(u) / 1440);
+      const F = twoTermFit(ep, times, null, { terms: 1 }), lineOc = ep.map((e, i) => (times[i] - (F.t0 + F.per * e)) * 1440);
+      const here = { ratio: [ratio - 0.003, ratio + 0.003], mass_mjup: [mC / 1.2, mC * 1.2], inner: true }, off = { ratio: [0.585, 0.59], mass_mjup: [mC / 1.2, mC * 1.2], inner: true };
+      const sys = { mstar: ms, per: P, mIn: mPl }, c = ttvModeCurve(T, sys, here, ep, lineOc, ep.map(() => 1)), o = ttvModeCurve(T, sys, off, ep, lineOc, ep.map(() => 1));
+      const dense = c ? Array.from({ length: d.n }, (_, i) => ttvCurveAt(c, i) - c.offset_min - c.slope_min * i) : [0], ampCurve = 0.5 * (Math.max(...dense) - Math.min(...dense));
+      check('an inner companion of the table drawn over measured times: the group that holds the simulated companion follows 18 noisy transits of the outer planet in three seasons (scatter under half of that about a line) with the simulation\'s amplitude within 30%; a group at another period ratio does not; the curve is tagged inner with the companion\'s period shorter than the planet\'s',
+        !!c && !!o && c.inner === true && c.ratio < 1 && c.period_days < P && c.rms_min < 0.5 * c.rms_line_min && o.rms_min > 1.5 * c.rms_min && Math.abs(ampCurve / (d.amp * 1440) - 1) < 0.3 && ttvModeCurve(T, sys, { ratio: [0.1, 0.11], mass_mjup: [1, 2] }, ep, lineOc) === null,
+        c && o ? `scatter about a line ${c.rms_line_min} min, about the group's curve ${c.rms_min} min, about the other group's ${o.rms_min} min; amplitude ±${ampCurve.toFixed(1)} min against ±${(d.amp * 1440).toFixed(1)} simulated; companion drawn at ${c.period_days} d; terms ${c.terms.map((t) => `±${t.amp_min} min every ${t.period_epochs} transits`).join(', ')}` : 'no curve');
+    }
+    // (c) TOI-1408 b (4.4247 d, 1.866 M_Jup, a 1.312 M☉ star): its measured O − C, ±7 min every 138.6 d; the known inner planet
+    // c is at about 2.17 to 2.22 d (ratio 0.49 to 0.50) with 7.6 M⊕ on an orbit of e ≈ 0.135. The table is circular.
+    {
+      const sys = { per: 4.4247, mstar: 1.312, mIn: 1.866 }, mc = 7.6, pr = ttvPrior(T, { ...sys, amp: 7 / 1440, period_days: 138.6 });
+      const near = pr.modes.filter((m) => m.ratio[0] <= 0.51 && m.ratio[1] >= 0.49), holds = near.filter((m) => m.mass_mearth[0] <= 3 * mc && m.mass_mearth[1] >= mc / 3), exact = near.filter((m) => m.mass_mearth[0] <= mc && m.mass_mearth[1] >= mc);
+      const big = holds.slice().sort((x, y) => y.cells - x.cells)[0], fmt = (m) => `ratio ${m.ratio[0].toFixed(4)}–${m.ratio[1].toFixed(4)} (${m.period_days[0].toFixed(3)}–${m.period_days[1].toFixed(3)} d), ${m.mass_mearth[0].toFixed(1)}–${m.mass_mearth[1].toFixed(1)} M⊕, ${m.cells} cells`;
+      check('TOI-1408 b, O − C ±7 min every 138.6 d, in the inner table: a matching group spans period ratios inside 0.49 to 0.51 with companion masses within a factor 3 of c\'s 7.6 M⊕ (where to start an N-body fit, not a measurement: c is eccentric, the table circular)',
+        pr.inner === true && holds.length > 0 && holds.every((m) => m.inner === true && m.period_days[1] < sys.per),
+        `layer m/M★ ${pr.layer} (b: ${(sys.mIn / (sys.mstar * MJ)).toExponential(2)}); ${pr.cells} cells in ${pr.modes.length} groups, ${near.length} of them reaching 0.49–0.51; the largest of those: ${big ? fmt(big) : 'none'}; groups holding 7.6 M⊕ itself: ${exact.length}${exact.length ? ` (${fmt(exact.slice().sort((x, y) => y.cells - x.cells)[0])})` : ''}`);
+      // the other way: what the table gives for c as catalogued, on a circular orbit, against nbody() circular and eccentric
+      const line = [];
+      for (const pc of [2.17, 2.195, 2.22]) {
+        const N = ttvFromTable(T, { ...sys, mOut: mc / 317.828, perOut: pc }), dc = direct(sys.mstar, sys.per, sys.mIn, mc / 317.828, pc / sys.per, 0.25, 400), de = [0, 90, 180, 270].map((w) => direct(sys.mstar, sys.per, sys.mIn, mc / 317.828, pc / sys.per, 0.25, 400, 0.135, w).amp * 1440);
+        line.push(`c at ${pc} d (ratio ${(pc / sys.per).toFixed(4)}): table ±${(N.amp * 1440).toFixed(1)} min${N.terms.length ? `, terms every ${N.terms.map((t) => t.period_days.toFixed(0)).join(' and ')} d` : ''}; nbody() circular with b's own mass ±${(dc.amp * 1440).toFixed(1)} min; with e = 0.135 at four orientations ±${Math.min(...de).toFixed(1)} to ±${Math.max(...de).toFixed(1)} min`);
+      }
+      console.log(`info  TOI-1408 c as catalogued (7.6 M⊕), b's O − C over 400 transits; measured ±7 min every 138.6 d:\n      ${line.join('\n      ')}`);
+    }
   }
 }
 console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s)`);

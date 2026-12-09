@@ -43,6 +43,13 @@ export function systemFacts(S) {
       if (t.periodic) L.push(`Strongest period in O−C: ${sg(t.periodic.period_days, 4)} d, ${sg(t.periodic.amp_min)} ± ${sg(t.periodic.amp_err_min)} min, false-alarm probability ${sg(t.periodic.fap, 2)}${t.periodic.alias_risk ? ' (near the spacing of the sectors: may be an alias)' : ''}`);
       if ((t.flags || []).length) L.push(`Timing flags: ${t.flags.join('; ')} (candidates for follow-up, not detections)`);
     } else if (P.timing) L.push(`${P.timing.n} transit time${P.timing.n === 1 ? '' : 's'}: too few for an ephemeris`);
+    const sh = P.shallow && P.shallow.ephemeris ? P.shallow : null;
+    if (sh) {
+      const e = sh.ephemeris, per = sh.sectors.map((r) => r.per);
+      L.push(`Too shallow to time one transit: each of ${sh.sectors.length} TESS sectors searched for its own period and phase near the catalogue's, ${sh.detected} above the same search at neighbouring periods (largest SNR there ${sg(sh.threshold)}); local periods ${Math.min(...per).toFixed(3)} to ${Math.max(...per).toFixed(3)} d`);
+      L.push(`Mean period through ${e.n} sectors' mid-times ${e.per.toFixed(6)} ± ${e.per_err.toFixed(6)} d${e.ttv ? `, with O−C following a sinusoid of ${sg(e.ttv.period_days, 4)} d (${e.ttv.from}) of half-amplitude ${sg(e.ttv.amp_min)} min and a scatter of ${sg(e.rms_min)} min about it` : `, O−C scatter ${sg(e.rms_min)} min`}${e.ambiguous ? '; the number of orbits across the gaps between seasons is not settled' : ''}`);
+      if (f && f.stacked) L.push('The fit above is of the transits stacked at those local times, which are chosen on the same data: its depth is biased high');
+    }
     const c = P.companion_estimate;
     if (c) {
       if (c.terms[0]) L.push(`O−C fitted by ±${sg(c.terms[0].amp_min)} min every ${sg(c.terms[0].period_days, 4)} d${c.terms[1] ? ` and ±${sg(c.terms[1].amp_min)} min every ${sg(c.terms[1].period_days, 4)} d` : ''}; scatter ${sg(c.rms_line_min)} min before, ${sg(c.rms_fit_min)} min after`);
@@ -55,7 +62,7 @@ export function systemFacts(S) {
   const s = S.search;
   if (s) {
     search.push(`Transit search of ${s.points} points in sectors ${s.sectors.join(', ')}: ${s.found.length} signal${s.found.length === 1 ? '' : 's'} above the threshold (SNR 7.1), ${s.new.length} not matched to a known planet or candidate`);
-    for (const x of s.new) search.push(`Unmatched signal: period ${sg(x.per, 6)} d, depth ${sg(x.depth * 1e6)} ppm, SNR ${sg(x.snr)}${x.verdict ? `, ${x.verdict}` : ''} (a candidate, not vetted)`);
+    for (const x of s.new.map((i) => (typeof i === 'number' ? s.found[i] : i)).filter(Boolean)) search.push(`Unmatched signal: period ${sg(x.per, 6)} d, depth ${sg(x.depth * 1e6)} ppm, SNR ${sg(x.snr)}${x.verdict ? `, ${x.verdict}` : ''} (a candidate, not vetted)`);
   }
   const fu = S.followup, r = fu && fu.residual, d = fu && fu.dynamics;
   if (r) {

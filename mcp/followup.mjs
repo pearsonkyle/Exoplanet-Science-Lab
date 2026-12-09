@@ -85,10 +85,11 @@ export const TTV_ESTIMATE_TOOL = {
     period_factor: { type: 'number', description: 'And one of its two periods within this factor of the strongest measured one. Default 1.3.' },
     max_period_transits: { type: 'number', description: 'Longest O-C period searched, in transits. Default twice the span of the times.' },
     eccentric: { type: 'boolean', description: 'Also look among companions on eccentric orbits (prior_ecc). Default false.' },
+    inner: { type: 'boolean', description: 'Look among companions inside the planet\'s orbit too (prior_inner: period ratios 0.24 to 0.83, circular). Default true.' },
     series: { type: 'boolean', description: 'Also return the transit numbers (epochs) and the O-C of every time in minutes (oc_min). Default false.' } } },
 };
 
-let ttvTable = null, ttvEcc = null;
+let ttvTable = null, ttvEcc = null, ttvInner = null;
 export async function ttvEstimateTool(args, { pub, publishedTimes, log = () => {} }) {
   const cat = args.name ? catalogueSystem(pub, args.name) : null, p = cat ? cat.planets.find((q) => key(q.name) === key(args.name)) || cat.planets.find((q) => q.transiting) : null;
   if (args.name && !cat && !(args.per > 0 && args.mstar > 0)) throw new Error(`${args.name} is not in the catalogue snapshot: give per, mstar and times`);
@@ -101,23 +102,26 @@ export async function ttvEstimateTool(args, { pub, publishedTimes, log = () => {
   rows = rows.filter((x) => Number.isFinite(x.t));
   const withErr = rows.every((x) => x.e > 0), withEpoch = rows.every((x) => Number.isInteger(x.n));
   ttvTable ??= readTtvTable(new Uint8Array(readFileSync(resolve(pub, 'nbody/ttv_table.eslt'))));
+  const innPath = resolve(pub, 'nbody/ttv_table_inner.eslt'); if (!ttvInner && existsSync(innPath)) ttvInner = readTtvTable(new Uint8Array(readFileSync(innPath)));
+  const useInner = args.inner !== false && !!ttvInner;
   const eccPath = resolve(pub, 'nbody/ttv_table_ecc.eslt'); if (!ttvEcc && existsSync(eccPath)) ttvEcc = readTtvTable(new Uint8Array(readFileSync(eccPath)));
   if (args.eccentric && !ttvEcc) throw new Error('the table of eccentric companions (nbody/ttv_table_ecc.eslt) is not in this copy of the site');
   log(`ttv_companion_estimate: ${rows.length} times (${from}), P ${per} d, M★ ${mstar}`);
   const R = ttvEstimate(ttvTable, { times: rows.map((x) => x.t), errs: withErr ? rows.map((x) => x.e) : null, epochs: withEpoch ? rows.map((x) => x.n) : null, per, tmid, mstar, mIn: args.planet_mass_mjup > 0 ? args.planet_mass_mjup : p && p.mplanet > 0 ? p.mplanet : undefined },
-    { ampFactor: args.amp_factor > 1 ? args.amp_factor : undefined, periodFactor: args.period_factor > 1 ? args.period_factor : undefined, maxPeriod: args.max_period_transits > 0 ? args.max_period_transits : undefined, ...(args.eccentric ? { eccentric: ttvEcc } : {}) });
+    { ampFactor: args.amp_factor > 1 ? args.amp_factor : undefined, periodFactor: args.period_factor > 1 ? args.period_factor : undefined, maxPeriod: args.max_period_transits > 0 ? args.max_period_transits : undefined, ...(args.eccentric ? { eccentric: ttvEcc } : {}), ...(useInner ? { inner: ttvInner } : {}) });
   const r3 = (v) => +v.toPrecision(3), t = R.terms[0], say = [];
   say.push(`${R.n} times: rms about a straight line ${r3(R.rms_line_min)} min${R.beyond_errors === null ? ' (no errors given)' : R.beyond_errors ? ', beyond the errors' : ', within about the errors (reduced χ² of the line under 2): the terms below may be noise'}`);
   if (t) say.push(`strongest term ±${r3(t.amp_min)} min with a period of ${r3(t.period_days)} d (${r3(t.period_epochs)} transits)${R.terms[1] ? `, second ±${r3(R.terms[1].amp_min)} min at ${r3(R.terms[1].period_days)} d` : ''}; rms after both ${r3(R.rms_fit_min)} min`);
   if (R.prior && R.prior.cells) say.push(`${R.prior.cells} table cells match, in ${R.prior.modes.length} group${R.prior.modes.length > 1 ? 's' : ''}; the largest: period ratio ${R.prior.modes[0].ratio.map((v) => v.toFixed(3)).join(' to ')} (companion at ${R.prior.modes[0].period_days.map(r3).join(' to ')} d), ${R.prior.modes[0].mass_mearth.map(r3).join(' to ')} Earth masses`);
   else say.push(`no cell of the table matches (it covers circular outer companions at period ratios ${R.grid.ratio.join(' to ')} and ${r3(R.grid.mass_mjup[0] * 317.828)} Earth to ${r3(R.grid.mass_mjup[1])} Jupiter masses around this star)`);
   if (R.prior_ecc) { const ms = R.prior_ecc.modes.filter((m) => m.ecc > 0); say.push(ms.length ? `among eccentric companions the largest group: e = ${ms[0].ecc}, period ratio ${ms[0].ratio.map((v) => v.toFixed(3)).join(' to ')}, ${ms[0].mass_mearth.map(r3).join(' to ')} Earth masses` : 'no eccentric companion of the table matches'); R.prior_ecc = { ...R.prior_ecc, modes: ms.slice(0, 12) }; }
+  if (R.prior_inner) { const mi = R.prior_inner.modes; say.push(mi.length ? `among companions inside the planet's orbit the largest group: period ratio ${mi[0].ratio.map((v) => v.toFixed(3)).join(' to ')} (${mi[0].period_days.map(r3).join(' to ')} d), ${mi[0].mass_mearth.map(r3).join(' to ')} Earth masses` : `no circular inner companion of the table matches (period ratios ${R.grid_inner.ratio.join(' to ')})`); R.prior_inner = { ...R.prior_inner, modes: mi.slice(0, 12) }; }
   if (!args.series) { delete R.epochs; delete R.oc_min; }
   // the catalogue's other planets of the system: what each would give on a circular orbit (the first explanation to test)
   const known = [];
   for (const o of cat && p ? cat.planets.filter((q) => q.name !== p.name && q.per > 0) : []) {
     const ratio = o.per / R.ephemeris.per, k = { name: o.name, period_days: o.per, period_ratio: r3(ratio), ...(o.mplanet > 0 ? { mass_mjup: o.mplanet } : {}), ...(o.ecc > 0 ? { ecc: o.ecc } : {}) };
-    if (ratio < 1) k.note = 'an inner planet: not in the table';
+    if (ratio < 1) { if (!useInner) k.note = 'an inner planet: the table of inner companions is not in this copy of the site'; else if (!(o.mplanet > 0)) k.note = 'no mass in the catalogue'; else { const L = ttvFromTable(ttvInner, { mstar, per: R.ephemeris.per, mIn: args.planet_mass_mjup > 0 ? args.planet_mass_mjup : p && p.mplanet > 0 ? p.mplanet : undefined, mOut: o.mplanet, ratio }); if (L.inside && L.stable) k.circular_half_amplitude_min = r3(L.amp * 1440); else k.note = L.inside ? 'the pair does not stay on circular orbits in the table' : 'outside the table of inner companions'; } }
     else if (o.mplanet > 0) { const L = ttvFromTable(ttvTable, { mstar, per: R.ephemeris.per, mOut: o.mplanet, ratio }); if (L.inside && L.stable) k.circular_half_amplitude_min = r3(L.amp * 1440); else k.note = L.inside ? 'the pair does not stay on circular orbits in the table' : 'outside the table';
       if (ttvEcc && o.ecc > 0.05) { const X = ttvFromTable(ttvEcc, { mstar, per: R.ephemeris.per, mOut: o.mplanet, ratio, ecc: o.ecc, omega: Number.isFinite(o.omega) ? o.omega : undefined }); if (X.inside && X.stable) { k.eccentric_half_amplitude_min = r3(X.amp * 1440); if (X.omega !== null && X.omega !== undefined) k.omega_deg = X.omega; if (X.amp_range) k.eccentric_half_amplitude_range_min = X.amp_range.map((v) => r3(v * 1440)); } } }
     else k.note = 'no mass in the catalogue';
@@ -125,5 +129,5 @@ export async function ttvEstimateTool(args, { pub, publishedTimes, log = () => {
   }
   for (const k of known) if (k.circular_half_amplitude_min !== undefined) say.push(`${k.name}, a known planet at ${r3(k.period_days)} d (period ratio ${k.period_ratio}), would give ±${k.circular_half_amplitude_min} min on a circular orbit against ±${r3(R.half_amplitude_min)} min measured${k.eccentric_half_amplitude_min !== undefined ? ` and ±${k.eccentric_half_amplitude_min} min with its catalogued eccentricity (e = ${k.ecc}; one orientation of the orbit, system_dynamics integrates the catalogue's orbits)` : k.ecc > 0.05 && k.circular_half_amplitude_min < R.half_amplitude_min / 2 ? ` (its orbit is eccentric, e = ${k.ecc}, beyond the table: system_dynamics integrates the catalogue's orbits)` : ''}: test the known planet before an unseen one`);
   return { planet: p ? p.name : null, host: cat ? cat.host : null, times_from: from, per_used: per, mstar, ...R, prior: R.prior ? { ...R.prior, modes: R.prior.modes.slice(0, 12) } : null, known_planets: known,
-    reading: say.join('. ') + '. Where to start an N-body fit, not a measurement: a circular coplanar outer companion is assumed, and matching cells do not show that a companion exists.' };
+    reading: say.join('. ') + '. Where to start an N-body fit, not a measurement: one circular coplanar companion is assumed (outside the orbit, or inside it in prior_inner), and matching cells do not show that a companion exists.' };
 }

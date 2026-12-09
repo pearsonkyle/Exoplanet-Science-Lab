@@ -22,7 +22,7 @@ import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
 import { readTtvTable } from '../core/ttvtable.js';
 import { readTimingIndex, timingOf } from '../core/timesources.js';
 
-let ttvTable = null, ttvEcc = null;   // the look-up table, read once
+let ttvTable = null, ttvEcc = null, ttvInner = null;   // the look-up table, read once
 
 export { TOOL_SPECS };
 const sig = ops.sig;
@@ -380,7 +380,8 @@ export function createTools(ctx) {
       if (!ctx.siteBytes) throw new Error('the look-up table is not available here');
       ttvTable ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table.eslt'));
       if (args && args.eccentric) ttvEcc ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table_ecc.eslt'));
-      return ops.companionEstimateOf(doc(false), ttvTable, { ...(args || {}), eccentric: args && args.eccentric ? ttvEcc : undefined });
+      if (!(args && args.inner === false)) { try { ttvInner ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table_inner.eslt')); } catch { /* a copy of the site without that table: outer companions only */ } }
+      return ops.companionEstimateOf(doc(false), ttvTable, { ...(args || {}), eccentric: args && args.eccentric ? ttvEcc : undefined, inner: args && args.inner === false ? undefined : ttvInner || undefined });
     },
     async companion_search({ options }) {
       const r = await api.companionSearch(options || {});

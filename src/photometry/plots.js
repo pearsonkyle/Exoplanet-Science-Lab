@@ -29,6 +29,7 @@ const fmt = (v, step) => { const d = Math.max(0, Math.min(8, Math.ceil(-Math.log
  * One panel.
  * @param p { x, series: [{ y, x (optional: the series' own x, e.g. a model on a fine grid; the axes follow p.x), color, kind: 'dots' | 'line' | 'err', size, err, mask (Uint8Array: 0 = draw faint), label }],
  *            xLabel, yLabel, title, xOffset (subtracted from x for the labels), yPad, xLog (a logarithmic x axis),
+ *            xTop: { label, ticks: [{ x, text }] } (a second scale of x along the top; linear axes),
  *            marks: [{ x, color }] (vertical lines), bands: [{ x0, x1, color, label }] (shaded ranges of x: not searched, left out; a label is named in the legend, once) }
  */
 /** A legend entry: the series' mark before its name, so the legend does not rest on colour alone. */
@@ -36,7 +37,7 @@ const key = (s) => (s.kind === 'line' ? '— ' : '■ ') + s.label;
 export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
   if (p.xLog) p = { ...p, x: Float64Array.from(p.x, (v) => (v > 0 ? Math.log10(v) : NaN)), series: p.series.map((q) => (q.x ? { ...q, x: Float64Array.from(q.x, (v) => (v > 0 ? Math.log10(v) : NaN)) } : q)), xOffset: 0, marks: (p.marks || []).map((m) => ({ ...m, x: Math.log10(m.x) })), bands: (p.bands || []).map((b) => ({ ...b, x0: Math.log10(b.x0), x1: Math.log10(b.x1) })) };
-  const mL = 62, mR = 10, mT = p.title ? 20 : 8, mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
+  const mL = 62, mR = 10, mT = (p.title ? 20 : 8) + (p.xTop ? 30 : 0), mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < p.x.length; i++) { const v = p.x[i]; if (v === v) { if (v < x0) x0 = v; if (v > x1) x1 = v; } }
   for (const s of p.series) for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || (s.mask && !s.mask[i] && s.kind !== 'line')) continue; if (v < y0) y0 = v; if (v > y1) y1 = v; }
@@ -57,6 +58,13 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
       const x = Math.round(X(v)) + 0.5, val = Math.pow(10, d) * m; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(val >= 1 ? String(Math.round(val)) : val.toPrecision(1), x, mT + ph + 4);
     }
   } else for (const v of tx.ticks) { const x = Math.round(X(v + xo)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(fmt(v, tx.step), x, mT + ph + 4); }
+  // a second scale of the same axis along the top (the orbit count over a plot against time): ticks given in x
+  if (p.xTop && !p.xLog) {
+    ctx.textBaseline = 'bottom'; ctx.strokeStyle = th.frame; let last = -Infinity;
+    for (const k of p.xTop.ticks || []) { const x = Math.round(X(k.x)) + 0.5; if (x < mL || x > mL + pw) continue; ctx.beginPath(); ctx.moveTo(x, mT - 4); ctx.lineTo(x, mT); ctx.stroke(); const w = ctx.measureText(k.text).width; if (x - w / 2 > last + 6) { ctx.fillText(k.text, x, mT - 5); last = x + w / 2; } }
+    if (p.xTop.label) ctx.fillText(p.xTop.label, mL + pw / 2, mT - 17);
+    ctx.textBaseline = 'top'; ctx.strokeStyle = th.grid;
+  }
   ctx.strokeStyle = th.frame; ctx.strokeRect(mL + 0.5, mT + 0.5, pw, ph);
   ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip();
   for (const b of p.bands || []) { const a0 = Math.max(mL, Math.min(mL + pw, X(b.x0))), a1 = Math.max(mL, Math.min(mL + pw, X(b.x1))); if (!(a1 > a0)) continue; ctx.fillStyle = b.color || th.warn; ctx.globalAlpha = 0.14; ctx.fillRect(a0, mT, a1 - a0, ph); ctx.globalAlpha = 1; }
@@ -98,7 +106,7 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
  * pixels for the same W, H and p (linear x axis). Kept beside renderPanel: the margins and padding are its own.
  */
 export function panelScales(W, H, p) {
-  const mL = 62, mR = 10, mT = p.title ? 20 : 8, mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
+  const mL = 62, mR = 10, mT = (p.title ? 20 : 8) + (p.xTop ? 30 : 0), mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < p.x.length; i++) { const v = p.x[i]; if (v === v) { if (v < x0) x0 = v; if (v > x1) x1 = v; } }
   for (const s of p.series) for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || (s.mask && !s.mask[i] && s.kind !== 'line')) continue; if (v < y0) y0 = v; if (v > y1) y1 = v; }
