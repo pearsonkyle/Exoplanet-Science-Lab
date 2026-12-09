@@ -17,6 +17,14 @@ import { fitEphemeris } from './ephemeris.js';
 import { timingPeriodogram } from './periodogram.js';
 import { gammaln } from './periodogram.js';
 
+/** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
+ * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
+ * is not an alias; and with floor (the search's floor_snr) its SNR above the noise floor. A peak flagged 'alias' or
+ * 'residue' (what a known planet's subtraction left) never is. Still not a detection. Pass floor explicitly: as a
+ * filter callback the second argument would be the index. */
+export const isProminent = (p, floor = NaN) => !!p && !(p.snr <= floor)
+  && ((p.flag === 'threshold' && !(p.snr_robust < 7.1)) || (p.flag === 'candidate' && !!p.repeats));
+
 const fin = Number.isFinite;
 export const SURVEY_VERSION = 'esl-survey 0.1';
 export const SURVEY_LIMITS = { minLinear: 3, minPeriodic: 10, minQuadratic: 8, minSectors: 2, fap: 1e-3, dBic: 10, sigma: 3 };
@@ -43,9 +51,12 @@ export function keptTimes(product) {
  * probability; 0 = analytic only), limits (SURVEY_LIMITS), at (BJD at which the two ephemerides are compared;
  * default the last kept time + 1 yr) }.
  * Returns { planet, n, n_all, sectors, span_days, status: 'no times' | 'too few' | 'ok',
- *   ephemeris: { t0, per, t0_err, per_err, epoch0 (the catalogue epoch number T0 belongs to), chi2, dof, chi2r, p_chi2, scaled },
+ *   ephemeris: { t0, per, t0_err, per_err, epoch0 (the catalogue epoch number T0 belongs to), chi2, dof, chi2r, p_chi2, scaled,
+ *     t0_last, t0_last_err (the latest kept transit's time on the line, its error with the covariance of T0 and P),
+ *     epoch_last (its number in the product's count) },
  *   catalogue: { per, tmid, d_per_sigma, drift_min (ours minus the catalogue's prediction at `at`), at },
- *   oc: [{ epoch, t, oc_min, err_min, sector }], rms_min, median_err_min,
+ *   oc: [{ epoch (counted from the latest kept transit: 0, then −1, −2, … back), product_epoch (the product's own number,
+ *     which finds the transit's window), t, oc_min, err_min, sector }], rms_min, median_err_min,
  *   quadratic: { dPdt_ms_yr, err_ms_yr, sigma, d_bic } | null,
  *   periodic: { period_epochs, period_days, amp_min, amp_err_min, fap, fap_bootstrap, d_bic, power, alias_risk } | null,
  *   flags: ['excess scatter', 'period change candidate', 'periodic candidate'], candidate: any flag, notes: [] }
@@ -60,8 +71,13 @@ export function timingAnalysis(product, opts = {}) {
   const e0 = Math.round(se / sw), E = K.map((r) => r.epoch - e0), T = K.map((r) => r.t), S = K.map((r) => r.err);
   let lin; try { lin = fitEphemeris(E, T, S, 1); } catch (err) { out.status = 'too few'; out.notes.push(String(err.message || err)); return out; }
   const chi2r = lin.dof > 0 ? lin.chi2 / lin.dof : null, scale = chi2r > 1 ? Math.sqrt(chi2r) : 1, p = lin.dof > 0 ? chi2Tail(lin.chi2, lin.dof) : null;
-  out.ephemeris = { t0: lin.t0, per: lin.per, t0_err: lin.err.t0 * scale, per_err: lin.err.per * scale, epoch0: e0, chi2: lin.chi2, dof: lin.dof, chi2r, p_chi2: p, scaled: scale > 1 };
-  out.oc = K.map((r, i) => ({ epoch: r.epoch, t: r.t, oc_min: (r.t - (lin.t0 + lin.per * E[i])) * 1440, err_min: r.err * 1440, sector: r.sector }));
+  // the reference shown to the reader is the latest transit (epochs 0, −1, −2, … back from it), whose time is what
+  // a prediction starts from; the line itself stays at the weighted mean epoch, where T0 and P are uncorrelated, which
+  // the planner's errors rely on (planningEntry). The latest time's error carries their covariance (predict).
+  const eL = K[n - 1].epoch, last = lin.predict(eL - e0);
+  out.ephemeris = { t0: lin.t0, per: lin.per, t0_err: lin.err.t0 * scale, per_err: lin.err.per * scale, epoch0: e0, chi2: lin.chi2, dof: lin.dof, chi2r, p_chi2: p, scaled: scale > 1,
+    t0_last: last.t, t0_last_err: last.sigma * scale, epoch_last: eL };
+  out.oc = K.map((r, i) => ({ epoch: r.epoch - eL, product_epoch: r.epoch, t: r.t, oc_min: (r.t - (lin.t0 + lin.per * E[i])) * 1440, err_min: r.err * 1440, sector: r.sector }));
   out.rms_min = Math.sqrt(out.oc.reduce((s, r) => s + r.oc_min * r.oc_min, 0) / n);
   out.median_err_min = S.slice().sort((a, b) => a - b)[n >> 1] * 1440;
   const c = product.ephemeris;
@@ -215,4 +231,18 @@ export function ephemerisLookup(file) {
   const m = new Map();
   if (file && file.planets) for (const [name, row] of Object.entries(file.planets)) m.set(planKey(name), Object.fromEntries(file.columns.map((c, i) => [c, row[i]])));
   return (name) => m.get(planKey(name)) || null;
+}
+
+/**
+ * The heading of a survey page: the planet's name on a planet's own page (opened by that name), else the system's
+ * planets ("TOI-270 b, c and d"; "WASP-12 b"), else the host. Shared by the page and its static copy (tools/seo/survey_pages.mjs).
+ */
+export function surveyHeading(S, open = null) {
+  const key = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9.]/g, '');
+  const names = (S.planets || []).map((p) => p.name).filter(Boolean), host = S.host || (S.tic ? `TIC ${S.tic}` : 'Survey');
+  const hit = open && names.find((n) => key(n) === key(open)); if (hit) return hit;
+  if (!names.length) return host;
+  const tails = names.map((n) => (n.startsWith(host + ' ') ? n.slice(host.length + 1) : null));
+  const join = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+  return tails.every((t) => t && /^[a-z]$/.test(t)) ? `${host} ${join(tails)}` : join(names);
 }

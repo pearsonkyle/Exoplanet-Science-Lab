@@ -60,7 +60,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page) are not offered here; the companion search is (the session api has it)
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs || ['companionSearch', 'addCompanion'].includes(t.needs)).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 14 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics', 'ttv_companion_estimate'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 15 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'survey_system', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics', 'ttv_companion_estimate'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -157,6 +157,13 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
     on.isError ? on.text : online ? `${od.sets.length} sets from ${od.sources.filter((s) => s.status === 'found').length} archives; ${od.sets_written} written, ${od.points_written} unique points` : 'offline');
   const bad = await call('find_radial_velocities', { name: 'Not A Star 123' }), bad2 = await call('find_radial_velocities', { ra: 10, dec: 10, sources: ['nope'] });
   check('an unknown star or archive is refused with a reason', bad.isError && /catalogue snapshot/.test(bad.text) && bad2.isError && /unknown archive/.test(bad2.text));
+}
+{ // one system of the ESL survey (the site's copy in public/survey/): fits side by side, T0 at the latest transit, prominent dips
+  const one = await call('survey_system', { name: 'WASP-148 b', oc: false }), d = one.data || {}, P = (d.planets || [])[0] || {};
+  const bad = await call('survey_system', { name: 'Not A Star 123' });
+  check('survey_system: WASP-148 by its planet, the global fit with Rp/R★, the ephemeris and the follow-up\'s prominent dips with what opens them; an unknown name refused',
+    !one.isError && d.host === 'WASP-148' && P.fit && P.fit.all_transits.rprs.value > 0.05 && P.ephemeris && P.ephemeris.per > 8.8 && !P.oc && Array.isArray(d.followup.prominent) && d.followup.prominent.every((x) => x.open.page === 'photometry') && /WASP-148 b/.test(d.facts) && bad.isError && /no system/.test(bad.text),
+    one.isError ? one.text : `${d.host}: Rp/R★ ${P.fit.all_transits.rprs.value}, single fits ${P.fit.single_transits ? P.fit.single_transits.n : 'none'}, T0 latest ${P.ephemeris.t0_latest}; prominent ${d.followup.prominent.map((x) => x.period_days).join(', ') || 'none'}`);
 }
 { // what the archives hold per planet (public/archive/tally.json, counted monthly)
   const one = await call('archive_holdings', { names: ['gj436b'] }), r = ((one.data || {}).rows || [])[0] || {};
@@ -401,7 +408,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 14 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 15 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

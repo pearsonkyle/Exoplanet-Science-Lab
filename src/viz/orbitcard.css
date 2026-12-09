@@ -1,0 +1,19 @@
+/* The 3D figure of a system on the survey's pages (src/viz/orbitcard.js): the analyzer's scene in a box of its own. */
+.orbitcard .oc-stage { position: relative; height: clamp(300px, 52vh, 520px); border-radius: 8px; overflow: hidden; background: #05070d; border: 1px solid var(--line, #26304a); touch-action: none; }
+.orbitcard .oc-viz { position: absolute; inset: 0; }
+.orbitcard .oc-viz canvas { display: block; width: 100%; height: 100%; }
+.orbitcard .oc-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.orbitcard .lbl { position: absolute; transform: translate(-50%, -50%); font: 10.5px var(--mono, ui-monospace, monospace); letter-spacing: .08em; text-transform: uppercase; color: #cfe6ffcc; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+.orbitcard .lbl.planet { color: #fff; transform: translate(12px, -160%); }
+.orbitcard .oc-inset { position: absolute; left: 12px; bottom: 56px; width: 140px; height: 140px; border: 1px solid #5fd4ff55; border-radius: 4px; pointer-events: none; }
+.orbitcard .oc-inset span { position: absolute; left: 0; top: -17px; font: 9.5px var(--mono, ui-monospace, monospace); letter-spacing: .08em; text-transform: uppercase; color: #9fdcff; text-shadow: 0 0 5px #000; white-space: nowrap; }
+.orbitcard .oc-inset[hidden] { display: none; }
+.orbitcard .oc-bar { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.orbitcard .seg { display: inline-flex; border: 1px solid #ffffff2a; border-radius: 8px; overflow: hidden; background: #0b0f18cc; }
+.orbitcard .seg button, .orbitcard .oc-play { min-height: 40px; min-width: 44px; padding: 0 12px; font: 13px system-ui, sans-serif; color: #dfe6f3; background: transparent; border: 0; cursor: pointer; }
+.orbitcard .seg button + button { border-left: 1px solid #ffffff2a; }
+.orbitcard .seg button.on { background: #5fd4ff22; color: #fff; }
+.orbitcard .oc-play { margin-left: auto; border: 1px solid #ffffff2a; border-radius: 8px; background: #0b0f18cc; }
+.orbitcard .seg button:focus-visible, .orbitcard .oc-play:focus-visible { outline: 2px solid #5fd4ff; outline-offset: -2px; }
+.orbitcard .oc-loading { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; color: #9fb0c8; }
+@media (max-width: 480px) { .orbitcard .seg button, .orbitcard .oc-play { padding: 0 9px; font-size: 12.5px; } .orbitcard .lbl { font-size: 9.5px; } }

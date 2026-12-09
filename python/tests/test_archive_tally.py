@@ -85,3 +85,24 @@ def test_tess_product_from_the_data_repository_layout(tmp_path):
     bad.write_bytes(bytes(b))
     with pytest.raises(RuntimeError, match="checksum"):
         esl.tess_product("Test-1 b", bases=[str(tmp_path / "products") + "/"])
+
+
+def test_survey_system_from_the_site_copy(tmp_path):
+    """esl.survey_system reads the site's survey/ (looked at by hand) and then a data-repository copy (unreviewed), by
+    host, planet or TIC, through the core's surveyapi.surveySummary: the same numbers as the page and the MCP tool."""
+    import json
+    if not (PUBLIC / "survey" / "index.json").exists():
+        pytest.skip("no survey in this checkout")
+    s = esl.survey_system("wasp148b", sites=[str(PUBLIC)], bases=[])
+    p = s.planet("WASP-148 b")
+    assert s.host == "WASP-148" and not s.unreviewed and p["fit"]["all_transits"]["rprs"]["value"] > 0.05 and p["ephemeris"]["per"] > 8.8
+    assert all(x["open"]["page"] == "photometry" for x in s.followup["prominent"]) and "WASP-148 b" in s.facts
+    repo = tmp_path / "repo"
+    (repo / "systems").mkdir(parents=True)
+    sys7 = json.loads((PUBLIC / "survey" / "systems" / "115524421.json").read_text())
+    sys7.update(host="Other", tic=7)
+    (repo / "index.json").write_text(json.dumps({"systems": [{"tic": 7, "host": "Other", "planets": ["Other b"]}]}))
+    (repo / "systems" / "7.json").write_text(json.dumps(sys7))
+    o = esl.survey_system("TIC 7", sites=[str(PUBLIC)], bases=[str(repo) + "/"])
+    assert o.host == "Other" and o.unreviewed
+    assert esl.survey_system("Not A Star 123", sites=[str(PUBLIC)], bases=[str(repo) + "/"]) is None

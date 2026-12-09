@@ -23,7 +23,7 @@ export const PAGES = {
   home: { path: '', about: 'the landing page', params: [] },
   plan: { path: 'plan/', about: 'observable transits from a site in a range of nights', params: ['planet', 'site'] },
   observe: { path: 'observe/', about: 'the sky from a place at a time', params: ['planet', 't', 'lat', 'lon', 'elev', 'transit', 'err'] },
-  photometry: { path: 'analyze/photometry/', about: 'light curves from images', params: ['demo'] },
+  photometry: { path: 'analyze/photometry/', about: 'light curves from images; with tic and signal ("period,t0,duration_h,name") a candidate\'s TESS transits prepared for Analyze', params: ['demo', 'tic', 'signal', 'depth'] },
   analyze: { path: 'analyze/', about: 'model and fit transits, velocities and timing', params: ['planet', 'handoff'] },
   search: { path: 'search/', about: 'the catalogue of known planets', params: ['planet', 'q'] },
   spectroscopy: { path: 'analyze/spectroscopy/', about: 'time-series spectra (JWST x1dints, tables, or an Ariel/JWST simulation) to a transmission or emission spectrum', params: [] },

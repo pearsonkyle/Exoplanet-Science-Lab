@@ -1,7 +1,9 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup } from '../src/core/survey.js';
+import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent } from '../src/core/survey.js';
+import { residualViews } from '../src/core/searchapi.js';
+import { surveySummary, surveySystem } from '../src/core/surveyapi.js';
 import { nbody } from '../src/core/nbody.js';
 import { midTimeUncertainty } from '../src/core/observability.js';
 import { rng } from '../src/core/lcprep.js';
@@ -138,6 +140,58 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
   const L = ephemerisLookup(packEphemerides([{ name: 'Two Giants b', entry: e }, { name: 'quiet', entry: qe }]));
   check('planning: no allowance without excess scatter; one sector is refused; the packed file gives the entry back by name', qe.ttv_min === 0 && surveyEphemeris(qe).ttvErr === 0 && surveyEphemeris(one) === null && Math.abs(L('two-giants b').per - e.per) < 1e-8 && Math.abs(L('TWO GIANTS B').ttv_min - e.ttv_min) < 0.01 && L('nobody') === null,
     `quiet planet: P ± ${qe.per_err.toExponential(1)} d from 30 times; one sector: ${one.n} times over ${one.span_days.toFixed(0)} d`);
+}
+
+{
+  const H = surveyHeading, T = { host: 'TOI-270', planets: ['b', 'c', 'd'].map((l) => ({ name: `TOI-270 ${l}` })) };
+  const got = [H({ host: 'WASP-12', planets: [{ name: 'WASP-12 b' }] }), H(T), H(T, 'toi-270 c'), H(T, 'TOI-270'), H({ host: 'TOI-216', planets: [{ name: 'TOI-216.01' }, { name: 'TOI-216.02' }] }), H({ tic: 7, planets: [] })];
+  check('page heading: the planet on its own page, the system\'s planets on the system page, the host or TIC without planets', got.join('|') === 'WASP-12 b|TOI-270 b, c and d|TOI-270 c|TOI-270 b, c and d|TOI-216.01 and TOI-216.02|TIC 7', got.join(' | '));
+}
+
+{
+  // the reader's reference is the latest transit: epochs 0, −1, … back from it; the line stays at the mean epoch
+  const P = 3.2, T = 2459000.3, ep = [-120, -119, -80, -79, -40, -2, 0, 3, 41, 44], sig = 0.0008;
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const times = ep.map((e) => ({ epoch: e, bjd_tdb: T + P * e + sig * 2 * rnd(), err: sig, sector: 1 }));
+  const a = timingAnalysis({ planet: 'x', times }), e = a.ephemeris, eLast = 44;
+  const lineAt = e.t0 + e.per * (eLast - e.epoch0), sd = Math.hypot(e.t0_err, e.per_err * (eLast - e.epoch0));
+  check('epochs from the latest transit: all ≤ 0, the latest 0, the product\'s numbers kept; T0 there on the line, its error with the covariance (between the uncorrelated sum and its upper bound)',
+    a.oc.every((r) => r.epoch <= 0) && a.oc[a.oc.length - 1].epoch === 0 && a.oc[0].epoch === -164 && a.oc.every((r) => r.product_epoch - r.epoch === eLast) && e.epoch_last === eLast
+    && Math.abs(e.t0_last - lineAt) < 1e-9 && e.t0_last_err >= sd * 0.999 && e.t0_last_err <= (e.t0_err + e.per_err * (eLast - e.epoch0)) * 1.001,
+    `T0 last ${e.t0_last.toFixed(6)} ± ${(e.t0_last_err * 1440).toFixed(3)} min (at the mean epoch ± ${(e.t0_err * 1440).toFixed(3)} min)`);
+}
+
+{
+  // the follow-up's two periodograms and their anti-aliased versions; what counts as prominent
+  const periods = Array.from({ length: 2000 }, (_, i) => 0.5 * 1.002 ** i), at = (p) => periods.reduce((k, x, i) => (Math.abs(x / p - 1) < Math.abs(periods[k] / p - 1) ? i : k), 0), bump = (y, p, h) => { const i = at(p); if (i >= 0) y[i] = h; return y; };
+  const flat = () => periods.map(() => 4);
+  const s0 = bump(bump(bump(flat(), 5, 40), 10, 15), 2.5, 12), s1 = bump(bump(flat(), 7, 9), 14, 7), s2 = flat();
+  const R = { span: 300, rho: 1, masked: [{ name: 'b', period: 5 }], spectrum: { periods, snr: s1 }, iterations: [{ step: 0, snr: s0 }, { step: 1, snr: s1 }, { step: 2, snr: s2, removed: { per: 7, dur: 0.1 } }],
+    floor_snr: 6,
+    peaks: [{ per: 7, flag: 'candidate', repeats: true, snr: 9 }, { per: 14, flag: 'alias', repeats: true, snr: 7 }, { per: 3.3, flag: 'candidate', repeats: false, snr: 8 }, { per: 1.1, flag: 'threshold', snr: 12, snr_robust: 11 },
+      { per: 5, flag: 'residue', snr: 30, snr_robust: 29 }, { per: 2.2, flag: 'threshold', snr: 20, snr_robust: 2 }, { per: 0.8, flag: 'threshold', snr: 5.5 }] };
+  const V = residualViews(R), o = V.observed.snr_clean, c = V.residual.snr_clean;
+  const one = residualViews({ ...R, iterations: R.iterations.slice(0, 2) });
+  check('anti-aliased periodograms: as observed, the known planet\'s 2P and P/2 go and its own peak stays; with it out, the strongest dip\'s 2P goes and the dip stays; with no dip taken out the two are equal; prominent: above the threshold also without its strongest transit, or a candidate in every season that is not an alias, and above the noise floor; never a residue of a known planet',
+    o[at(5)] === 40 && o[at(10)] === 4 && o[at(2.5)] === 4 && c[at(7)] === 9 && c[at(14)] === 4 && one.residual.snr_clean.every((v, i) => v === s1[i]) && V.prominent.map((p) => p.per).join() === '7,1.1' && !isProminent(null) && isProminent(R.peaks[6]) && !isProminent(R.peaks[6], 6),
+    `observed at P, 2P, P/2: ${o[at(5)]}, ${o[at(10)]}, ${o[at(2.5)]}; residual at the dip and its 2P: ${c[at(7)]}, ${c[at(14)]}`);
+}
+
+{
+  // the reader of a system for MCP and Python: fits side by side, T0 at the latest transit, the follow-up's dips
+  const q = (m, a = 0.01) => ({ median: m, lo: m - a, hi: m + a, best: m });
+  const fitP = { rprs: q(0.1, 0.001), depth_ppm: q(10000, 100), inc: q(88), b: q(0.3), ars: q(10), t14_h: q(2.5), ld0: q(0.4), ld1: q(0.2), rho_star: q(1.4), per: q(3.2, 1e-6), t0: q(2459000.1, 1e-4), t0_last: q(2459300.1, 2e-4) };
+  const S = { host: 'Test-1', tic: 42, star: null, planets: [{ name: 'Test-1 b', fit: { status: 'ok', windows: 9, points: 900, parameters: fitP, individual: { status: 'ok', n: 9, parameters: { rprs: { median: 0.101, scatter: 0.002, n: 9 } } }, star: { mstar: [1, 0.1], rstar: [1, 0.1] }, priors: { ld: { u: [0.4, 0.2], sigma: 0.1 } } },
+    timing: { status: 'ok', n: 9, sectors: 2, span_days: 300, rms_min: 1, median_err_min: 1, flags: [], ephemeris: { per: 3.2, per_err: 1e-6, t0: 2459150.1, t0_err: 1e-4, chi2r: 1, t0_last: 2459300.1, t0_last_err: 2e-4, epoch_last: 47 }, oc: [{ epoch: -1, t: 2459296.9, oc_min: 0.5, err_min: 1, sector: 2 }, { epoch: 0, t: 2459300.1, oc_min: -0.2, err_min: 1, sector: 2 }] } }],
+    followup: { residual: { floor_snr: 5, masked: [{ name: 'Test-1 b' }], peaks: [{ per: 7.5, t0: 2459001.2, dur: 0.1, depth: 4e-4, err: 7e-5, snr: 6.4, snr_robust: 5.8, transits: 20, flag: 'candidate', repeats: true }, { per: 1.07, flag: 'alias', repeats: false }] } } };
+  const sm = surveySummary(S), P0 = sm.planets[0];
+  const files = { '/site/survey/index.json': { systems: [{ tic: 42, host: 'Test-1', planets: ['Test-1 b'] }] }, '/site/survey/systems/42.json': S, 'https://repo/index.json': { systems: [{ tic: 7, host: 'Other', planets: ['Other b'] }] }, 'https://repo/systems/7.json': { ...S, host: 'Other', tic: 7 } };
+  const getJson = async (u) => files[u] ?? null;
+  const [a, b, none] = await Promise.all([surveySystem('test-1b', { getJson, siteRoots: ['/site/'], bases: ['https://repo/'] }), surveySystem('TIC 7', { getJson, siteRoots: ['/site/'], bases: ['https://repo/'] }), surveySystem('Nobody', { getJson, siteRoots: ['/site/'], bases: ['https://repo/'] })]);
+  check('survey_system\'s reader: the fit of all transits beside the median of the single fits, T0 at the latest transit (epoch 0), the prominent dip with what opens its follow-up; found by planet on the site, by TIC in the data repository (unreviewed), null when absent',
+    P0.fit.all_transits.rprs.value === 0.1 && P0.fit.single_transits.rprs.median === 0.101 && P0.fit.single_transits.n === 9 && P0.fit.t0_latest_transit.value === 2459300.1 && P0.ephemeris.t0_latest === 2459300.1 && P0.oc[1].epoch === 0
+    && sm.followup.prominent.length === 1 && sm.followup.prominent[0].open.params.signal.startsWith('7.500000,2459001.200000,2.400,') && /latest transit/.test(sm.facts) && /fitted on its own/.test(sm.facts)
+    && a && a.host === 'Test-1' && !a.unreviewed && b && b.host === 'Other' && b.unreviewed && none === null);
 }
 
 process.exit(ok ? 0 : 1);

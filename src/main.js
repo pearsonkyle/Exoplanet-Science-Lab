@@ -511,6 +511,23 @@ function installRVSets(list, notes = []) {
  * fractions) by row time, and the detrending chosen there. They are put on the points the reader kept (alignColumns)
  * and the systematics model is built on them. Part of the light-curve load (no undo step of its own).
  */
+/** The planet the hand-off names (a candidate from the survey, or the photometry page's first planet): its period,
+ * mid-transit time and, when given, Rp/R★, a/R★ and inclination become the first planet's values, so the fit starts there. */
+function handoffPlanet(hnd) {
+  const p = hnd.planet; if (!p || !(p.per > 0) || !Number.isFinite(p.tmid) || !S.data) return;
+  const tRef = S.data.tRef || 0, v = { per: p.per, tmid: p.tmid - tRef };
+  // the transit nearest the middle of the data, so the fit's T0 is least correlated with P
+  const mid = 0.5 * (S.data.t[0] + S.data.t[S.data.t.length - 1]); v.tmid += Math.round((mid - v.tmid) / p.per) * p.per;
+  for (const k of ['rprs', 'ars', 'inc']) if (Number.isFinite(p[k]) && p[k] > 0) v[k] = p[k];
+  S.values = { ...S.values, ...v };   // the load that came before took its undo step
+  if (p.name) {
+    // named after the planet handed over, not the preset that was on show
+    S.name = p.name; S.preset = 'session';
+    const ps = $('#preset'); let opt = ps.querySelector('option[value=session]'); if (!opt) { opt = h('option', { value: 'session' }); ps.append(opt); } opt.textContent = p.name; ps.value = 'session';
+    if (S.data.epoch && S.data.segments) S.data = { ...S.data, name: `${p.name} · ${S.data.segments.length} epochs` };
+  }
+  S.fit = null; refresh(true);
+}
 function handoffDetrend(hnd) {
   if (!hnd.columns || !hnd.time || !S.data) return;
   const d = S.data, A = alignColumns(hnd.time, hnd.columns, Float64Array.from(d.t, (x) => x + (d.tRef || 0)));
@@ -2906,7 +2923,7 @@ async function init() {
   const query = new URLSearchParams(location.search);
   if (query.get('handoff')) {
     // a light curve produced on another page of the site (photometry), passed through local storage
-    try { const hnd = JSON.parse(localStorage.getItem('esl.handoff') || 'null'); if (hnd && hnd.kind === 'lightcurve' && hnd.text) { S.parseOpts = { time: 'auto', flux: 'auto' }; loadHandoffText(hnd); handoffDetrend(hnd); if (hnd.exptimeDays > 0) { S.exptimeMin = Number((hnd.exptimeDays * 1440).toFixed(4)); refresh(); } showTab('data'); flash('Light curve received'); localStorage.removeItem('esl.handoff'); try { projectHandle().addFile({ kind: 'lightcurve', name: hnd.name || 'light curve', page: 'photometry', n: S.data.t.length }); } catch { /* no project */ } } } catch (err) { console.warn('hand-off failed', err); }
+    try { const hnd = JSON.parse(localStorage.getItem('esl.handoff') || 'null'); if (hnd && hnd.kind === 'lightcurve' && hnd.text) { S.parseOpts = { time: 'auto', flux: 'auto' }; loadHandoffText(hnd); handoffDetrend(hnd); handoffPlanet(hnd); if (hnd.exptimeDays > 0) { S.exptimeMin = Number((hnd.exptimeDays * 1440).toFixed(4)); refresh(); } showTab('data'); flash('Light curve received'); localStorage.removeItem('esl.handoff'); try { projectHandle().addFile({ kind: 'lightcurve', name: hnd.name || 'light curve', page: 'photometry', n: S.data.t.length }); } catch { /* no project */ } } } catch (err) { console.warn('hand-off failed', err); }
   } else if (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) {
     // ?example=<id>: a worked example, as from the start page (the survey's system pages link to theirs)
     loadExample(EXAMPLES.find((e) => e.id === query.get('example'))).catch((err) => { flash(err.message); intro.open(); });

@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "0a78543000d88adb",
+ "sourceHash": "e33a12c80fb7a03e",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1939674,
-   "sha256": "d6f11e8f87c08722507d6906b215c68c4c0e49a0de22080919471b402ef7c2c1"
+   "bytes": 1953319,
+   "sha256": "8373020236e0cf977226348c1232139baf9efe680e28852a329e3b5b597053ab"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -119,6 +119,7 @@
   "src/core/stellar.js",
   "src/core/stellarspec.js",
   "src/core/survey.js",
+  "src/core/surveyapi.js",
   "src/core/surveyfit.js",
   "src/core/surveyreport.js",
   "src/core/tessproducts.js",
@@ -1243,12 +1244,14 @@
    "characterizeSignal",
    "cleanSpectrum",
    "foldSignal",
+   "isProminent",
    "knownTransits",
    "lcRank",
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
    "residualSearch",
+   "residualViews",
    "searchLightCurve",
    "searchLightCurveAsync",
    "searchWindow",
@@ -1422,6 +1425,7 @@
    "bandOffsets",
    "chi2Tail",
    "ephemerisLookup",
+   "isProminent",
    "keptTimes",
    "magnitudeCheck",
    "matchByTimes",
@@ -1429,12 +1433,22 @@
    "planningEntry",
    "robustStats",
    "surveyEphemeris",
+   "surveyHeading",
    "timingAnalysis"
+  ],
+  "surveyapi": [
+   "SURVEY_ARCHIVE_BASES",
+   "surveyEntry",
+   "surveySummary",
+   "surveySystem"
   ],
   "surveyfit": [
    "GLOBAL_FIT_DEFAULTS",
+   "WINDOW_FIT_DEFAULTS",
+   "WINDOW_KEYS",
    "globalData",
-   "globalFit"
+   "globalFit",
+   "windowFits"
   ],
   "surveyreport": [
    "factsText",

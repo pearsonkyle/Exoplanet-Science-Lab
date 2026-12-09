@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { systemFacts } from '../../src/core/surveyreport.js';
+import { surveyHeading } from '../../src/core/survey.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fin = Number.isFinite;
@@ -22,7 +23,7 @@ export function systemSummary(S) {
   const name = S.host || `TIC ${S.tic}`, planets = S.planets || [], rows = [];
   for (const P of planets) {
     const t = P.timing || {}, e = t.ephemeris, f = (P.fit && P.fit.parameters) || null;
-    rows.push(`<tr><td><a href="../../planet/${planetSlug(P.name)}/" title="The planet: catalogue values, published times, next transits">${esc(P.name)}</a>${P.candidate_of_tess ? ' (TESS candidate)' : ''}</td><td>${e && fin(e.per) ? `${e.per.toFixed(7)} ± ${fin(e.per_err) ? e.per_err.toFixed(7) : '?'}` : '—'}</td><td>${e && fin(e.t0) ? `${e.t0.toFixed(5)} ± ${fin(e.t0_err) ? e.t0_err.toFixed(5) : '?'}` : '—'}</td><td>${t.n ?? '—'}</td><td>${fin(t.span_days) ? t.span_days.toFixed(0) : '—'}</td><td>${esc((t.flags || []).join(', ') || '—')}</td></tr>`);
+    rows.push(`<tr><td><a href="../../planet/${planetSlug(P.name)}/" title="The planet: catalogue values, published times, next transits">${esc(P.name)}</a>${P.candidate_of_tess ? ' (TESS candidate)' : ''}</td><td>${e && fin(e.per) ? `${e.per.toFixed(7)} ± ${fin(e.per_err) ? e.per_err.toFixed(7) : '?'}` : '—'}</td><td>${e && fin(e.t0_last) ? `${e.t0_last.toFixed(5)} ± ${e.t0_last_err.toFixed(5)}` : e && fin(e.t0) ? `${e.t0.toFixed(5)} ± ${fin(e.t0_err) ? e.t0_err.toFixed(5) : '?'}` : '—'}</td><td>${t.n ?? '—'}</td><td>${fin(t.span_days) ? t.span_days.toFixed(0) : '—'}</td><td>${esc((t.flags || []).join(', ') || '—')}</td></tr>`);
   }
   const R = S.followup && S.followup.residual, cands = R ? R.peaks.filter((p) => p.flag === 'candidate') : [], over = R ? R.peaks.filter((p) => p.flag === 'threshold') : [];
   const follow = R ? `<p>Search with the known transits subtracted: ${over.length ? `${over.length} signal${over.length > 1 ? 's' : ''} above the search's threshold (SNR 7.1 with SDE 7)` : 'no signal reaches the search\'s threshold (SNR 7.1 with SDE 7)'}; ${cands.length} dip${cands.length === 1 ? '' : 's'} flagged from SNR ${(R.threshold && R.threshold.flag_snr) || 4} as candidates to look at${cands.filter((p) => p.repeats).length ? `, ${cands.filter((p) => p.repeats).length} of them repeating in every TESS season (${cands.filter((p) => p.repeats).map((p) => `${p.per.toFixed(3)} d`).join(', ')})` : ''}. A flag is a reason to look, not a detection.</p>` : '';
@@ -31,7 +32,7 @@ export function systemSummary(S) {
   const title = `${name}: TESS transit times, ephemeris and transit search · ESL survey`;
   const description = `${name}${pl ? ` (${pl})` : ''}: transit mid-times measured in TESS light curves by the Exoplanet Science Lab survey, the ephemeris through them, timing residuals, a fit of all transits, the star from its magnitudes and a search for other transit signals.`.slice(0, 300);
   const html = `<section id="static-summary"><h2>${esc(name)}${S.tic ? ` (TIC ${S.tic})` : ''}</h2>`
-    + (rows.length ? `<div class="scroll xscroll"><table><thead><tr><th>Planet</th><th>Period (d)</th><th>T0 (BJD_TDB)</th><th>Transits timed</th><th>Span (d)</th><th>Flags</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '')
+    + (rows.length ? `<div class="scroll xscroll"><table><thead><tr><th>Planet</th><th>Period (d)</th><th>T0, latest transit (BJD_TDB)</th><th>Transits timed</th><th>Span (d)</th><th>Flags</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '')
     + (planets.length ? `<p>The planet${planets.length > 1 ? 's' : ''} themselves (catalogue values, published transit times, the next transits from any observatory): ${planets.map((p) => `<a href="../../planet/${planetSlug(p.name)}/">${esc(p.name)}</a>`).join(', ')}.</p>` : '')
     + found + follow + `<p class="hint">Built ${esc(S.built || '')} (${esc(S.version || '')}). The figures and the full tables load with the page.</p></section>`;
   return { title, description, html: html.replace('<p class="hint">Built', factsHtml(S) + '<p class="hint">Built') };
@@ -71,8 +72,9 @@ export function buildSurveyPages(dist = 'dist') {
       .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(description)}">`)
       .replace('<meta name="esl-root" content="../">', `<meta name="esl-root" content="../../">\n<meta name="esl-system" content="${esc(open)}">\n${jsonLd(title, description, S)}`)
       .replace(/((?:src|href)=")\.\.\//g, '$1../../')
-      .replace('<div id="app"></div>', `<div id="app">${html}</div>`);
-      if (!page.includes('esl-system') || !page.includes('static-summary')) throw new Error(`survey pages: the built survey page changed shape (${slug2})`);
+      .replace('<div id="app"></div>', `<div id="app">${html}</div>`)
+      .replace('<h1>Survey</h1>', `<h1>${esc(surveyHeading(S, open))}</h1>`);
+      if (!page.includes('esl-system') || !page.includes('static-summary') || page.includes('<h1>Survey</h1>')) throw new Error(`survey pages: the built survey page changed shape (${slug2})`);
       mkdirSync(join(dist, 'survey', slug2), { recursive: true }); writeFileSync(join(dist, 'survey', slug2, 'index.html'), page); slugs.push(slug2);
     };
     write(slug, systemSummary(S), S.host || S.tic);

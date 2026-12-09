@@ -3,7 +3,8 @@
 // (src/core/model.js). a/R★ is not sampled: it follows from Kepler's law with the star's mass and radius, which are
 // sampled under their priors (the star's density is what the transit's duration is weighed against).
 //
-// Sampled: Rp/R★, inclination, P, T0 (at the middle epoch, where it is least correlated with P), two quadratic
+// Sampled: Rp/R★, inclination, P, T0 (at the middle epoch, where it is least correlated with P; the latest window's
+// time t0_last follows from each sample, so its error carries the covariance), two quadratic
 // limb-darkening coefficients (Gaussian prior from the TESS-band table), M★, R★ (Gaussian priors). Each window has its
 // own baseline (a level and a slope in time, solved inside the likelihood). Each window's error bars are scaled by its
 // own sqrt(χ²/dof) and red-noise factor β from the timing stage, so the uncertainties carry the correlated noise.
@@ -12,6 +13,7 @@ import { buildProblem } from './model.js';
 import { MiniNest } from './nested.js';
 import { arsFromKepler } from './rv.js';
 import { impactParameter, transitDuration, rhoFromMR } from './catalog.js';
+import { robustStats } from './survey.js';
 
 const TREF = 2457000, fin = Number.isFinite, DEG = Math.PI / 180;
 export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000 };
@@ -40,7 +42,7 @@ const supersampleFor = (ex, per, rprs, ars) => { const ingress = Math.max(5 / 14
  * (σ optional: 10% and 5%). opts: { ephemeris: { t0 (BJD), per, t0_err, per_err, epoch0 } (the timing stage's; else the
  * product's), shifts: Map(epoch -> days) to take measured timing variations out before the shape is fitted, nlive,
  * maxCalls, maxSeconds, seed, ecc, omega }.
- * Returns { status: 'ok' | 'no windows' | 'no star', parameters: { rprs, inc, per, t0 (BJD_TDB), ld0, ld1, mstar,
+ * Returns { status: 'ok' | 'no windows' | 'no star', parameters: { rprs, inc, per, t0 (BJD_TDB), t0_last (the latest window's), ld0, ld1, mstar,
  * rstar, ars, b, t14_h, depth_ppm, rho_star (g/cm³) each { median, lo, hi, best } }, epoch0, chi2, points, windows,
  * windows_available, converged, ncalls, seconds, warnings }.
  */
@@ -54,6 +56,7 @@ export function globalFit(product, star, opts = {}) {
   const M = star.mstar[0], R = star.rstar[0], sM = star.mstar[1] > 0 ? star.mstar[1] : o.mstarFrac * M, sR = star.rstar[1] > 0 ? star.rstar[1] : o.rstarFrac * R;
   // T0 at the transit nearest the middle of the data
   const tm = 0.5 * (G.data.t[0] + G.data.t[G.points - 1]) + TREF, nE = Math.round((tm - eph.t0) / eph.per), t0 = eph.t0 + nE * eph.per, span = Math.max(eph.per, G.data.t[G.points - 1] - G.data.t[0]);
+  const nL = Math.round((G.data.t[G.points - 1] + TREF - eph.t0) / eph.per);   // the latest window's transit
   const k0 = sh.rprs > 0 ? sh.rprs : 0.05, ars0 = arsFromKepler(eph.per, M, 0, R);
   const incLo = Math.max(40, Math.acos(Math.min(0.999, (1 + 2 * k0) / (0.7 * ars0))) / DEG - 3);
   const dT = eph.t0_err > 0 ? Math.max(20 * eph.t0_err, 1 / 1440) : 15 / 1440, dP = eph.per_err > 0 ? Math.max(20 * eph.per_err, (1 / 1440) * eph.per / span) : (30 / 1440) * eph.per / span;   // ±20σ of the timing stage's ephemeris; without one, 15 min and 30 min over the span
@@ -79,7 +82,7 @@ export function globalFit(product, star, opts = {}) {
   const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0, kq = 0; const q = [0.16, 0.5, 0.84], out = []; for (const i of idx) { c += res.weights[i]; while (kq < 3 && c >= q[kq]) { out.push(v[i]); kq++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
   const ars = (t) => arsFromKepler(t[ix.per], t[ix.mstar], 0, t[ix.rstar]);
   const defs = {
-    rprs: (t) => t[ix.rprs], inc: (t) => t[ix.inc], per: (t) => t[ix.per], t0: (t) => t[ix.tmid] + TREF, ld0: (t) => t[ix.ld0], ld1: (t) => t[ix.ld1], mstar: (t) => t[ix.mstar], rstar: (t) => t[ix.rstar],
+    rprs: (t) => t[ix.rprs], inc: (t) => t[ix.inc], per: (t) => t[ix.per], t0: (t) => t[ix.tmid] + TREF, t0_last: (t) => t[ix.tmid] + TREF + (nL - nE) * t[ix.per], ld0: (t) => t[ix.ld0], ld1: (t) => t[ix.ld1], mstar: (t) => t[ix.mstar], rstar: (t) => t[ix.rstar],
     ars, b: (t) => impactParameter(ars(t), t[ix.inc], ecc, omega), t14_h: (t) => 24 * transitDuration(t[ix.per], ars(t), t[ix.inc], t[ix.rprs], ecc, omega),
     depth_ppm: (t) => 1e6 * t[ix.rprs] ** 2, rho_star: (t) => rhoFromMR(t[ix.mstar], t[ix.rstar]),
   };
@@ -89,6 +92,40 @@ export function globalFit(product, star, opts = {}) {
   if (!res.converged) warnings.push(`The sampler stopped before it converged (${res.stopReason || 'budget'}): the uncertainties are approximate.`);
   for (const [k, p] of [['rprs', free[0].prior], ['inc', free[1].prior], ['per', free[2].prior]]) { const m = k === 'inc' ? parameters.inc : parameters[k], w = p.b - p.a; if ((m.median - p.a < 0.02 * w && !(k === 'inc')) || (p.b - m.median < 0.02 * w && k !== 'inc')) warnings.push(`${k} sits at the edge of its prior.`); }
   if (parameters.b.median > 1 - parameters.rprs.median) warnings.push('A grazing transit: Rp/R★ and the inclination are degenerate, and the radius ratio is a lower limit.');
-  return { status: 'ok', parameters, epoch0: nE, ecc, omega, chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
+  return { status: 'ok', parameters, epoch0: nE, epochs_to_last: nL - nE, ecc, omega, chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
     priors: { ld: { u, sigma: sig }, mstar: [M, sM], rstar: [R, sR] }, shifted: !!o.shifts, warnings };
+}
+
+/** What the individual fits report: every parameter but the times (T0 and P are the ephemeris's, not a window's). */
+export const WINDOW_KEYS = ['rprs', 'depth_ppm', 'inc', 'b', 'ars', 't14_h', 'ld0', 'ld1', 'rho_star'];
+export const WINDOW_FIT_DEFAULTS = { nlive: 100, maxCalls: 150000, maxSeconds: 120, minPoints: 20 };
+
+/**
+ * Each transit window fitted on its own, with the global fit's model, priors and a/R★ from Kepler's law (globalFit on a
+ * product of one window): the mid-time free about the window's measured time (±20σ), P held at the ephemeris's (one
+ * transit holds no period). opts: { ephemeris: { per, per_err }, shifts, nlive, maxCalls, maxSeconds, minPoints, ecc, omega, seed,
+ * onWindow(i, n) }. Returns { status: 'ok' | 'no windows' | 'no star', n, parameters: { key: { median, scatter (1.4826
+ * MAD), err (of the median), single_err (the median of the fits' own 1σ), n } } for WINDOW_KEYS, windows: [{ epoch, sector, points,
+ * converged, values: { key: median }, errors: { key: half the 68% interval } }],
+ * failed }. The medians are of the windows' medians, so a window that holds little (few points, a gap) counts as one.
+ */
+export function windowFits(product, star, opts = {}) {
+  const o = { ...WINDOW_FIT_DEFAULTS, ...opts };
+  if (!(star && star.mstar && star.rstar && star.mstar[0] > 0 && star.rstar[0] > 0)) return { status: 'no star', n: 0 };
+  const per = (o.ephemeris && o.ephemeris.per) || product.ephemeris.per, perErr = (o.ephemeris && o.ephemeris.per_err) || 0;
+  const row = new Map(product.times.map((r) => [r.epoch + ':' + r.sector, r]));
+  const wins = product.windows.map((w) => ({ w, r: row.get(w.epoch + ':' + w.sector) })).filter((x) => x.r && !(x.r.bad && x.r.bad.length) && x.w.t.length >= o.minPoints && fin(x.r.bjd_tdb) && x.r.err > 0)
+    .sort((a, b) => a.w.t[0] - b.w.t[0]);
+  if (!wins.length) return { status: 'no windows', n: 0 };
+  const out = [], failed = [];
+  wins.forEach(({ w, r }, i) => {
+    if (o.onWindow) o.onWindow(i, wins.length);
+    const one = { ...product, windows: [w], times: [r] };
+    const g = globalFit(one, star, { ephemeris: { t0: r.bjd_tdb, per, t0_err: r.err, per_err: perErr }, shifts: o.shifts ? new Map([[r.epoch, o.shifts.get(r.epoch) || 0]]) : null,
+      nlive: o.nlive, maxCalls: o.maxCalls, maxSeconds: o.maxSeconds, seed: (o.seed ?? 42) + i, ecc: o.ecc, omega: o.omega });
+    if (g.status !== 'ok') { failed.push({ epoch: r.epoch, sector: r.sector, why: g.status }); return; }
+    out.push({ epoch: r.epoch, sector: r.sector, points: g.points, converged: g.converged, values: Object.fromEntries(WINDOW_KEYS.map((k) => [k, +g.parameters[k].median.toPrecision(8)])), errors: Object.fromEntries(WINDOW_KEYS.map((k) => [k, +(0.5 * (g.parameters[k].hi - g.parameters[k].lo)).toPrecision(3)])) });
+  });
+  const parameters = Object.fromEntries(WINDOW_KEYS.map((k) => { const st = robustStats(out.map((x) => x.values[k])), e1 = robustStats(out.map((x) => x.errors[k])).median; return [k, { median: st.median, scatter: st.scatter, err: st.err, single_err: e1, n: st.n }]; }));
+  return { status: out.length ? 'ok' : 'no windows', n: out.length, parameters, windows: out, failed };
 }

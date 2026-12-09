@@ -41,6 +41,7 @@ import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_PRODUCT_BASES, TESS
 import { SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, transitSearchTool, transitCharacterizeTool, transitResidualTool } from './transitsearch.mjs';
 import { DYNAMICS_TOOL, systemDynamicsTool, TTV_ESTIMATE_TOOL, ttvEstimateTool } from './followup.mjs';
 import { CLASSIFIER_TOOL, classifierTrainTool } from './classifier.mjs';
+import { surveySystem, SURVEY_ARCHIVE_BASES } from '../src/core/surveyapi.js';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
 
@@ -306,6 +307,20 @@ const TESS_TOOL = {
     file: { type: 'string', description: 'CSV file to write in the workspace (default tess/<planet>.csv).' },
     load: { type: 'boolean', description: 'Also load it as the session\'s light curve. Default false.' } } },
 };
+// one system of the ESL survey (src/core/surveyapi.js): this server's copy of the site first, then the data
+// repository's (ESL_SURVEY_SITE: another folder or address to read the data repository's survey/site/ from)
+const SURVEY_TOOL = {
+  name: 'survey_system', readOnly: true,
+  description: 'One system of the ESL survey (our own TESS results, the survey page): by host, planet or TIC. Each planet\'s fit of all transits together beside the median and scatter of its transits fitted one by one (Rp/R*, depth, inclination, b, a/R* from Kepler\'s law, T14, limb darkening, stellar density), its ephemeris with T0 at the latest transit (epoch 0; earlier transits have negative epochs) and the O-C, timing flags, the residual search\'s prominent dips (above the threshold, or seen in every season and not an alias) with `open` (the photometry page with the star\'s TESS light curves and the dip, for an ephemeris, a global fit and N-body in the analyzer), and the facts as text. Flags and dips are candidates, never detections. unreviewed: compiled by the batch, not looked at by hand.',
+  parameters: { type: 'object', properties: { name: { type: 'string', description: 'Host, planet or TIC ("WASP-148", "TOI-270 c", "TIC 115524421").' }, oc: { type: 'boolean', description: 'Include every transit\'s O-C. Default true.' } }, required: ['name'] },
+};
+async function surveySystemTool(args) {
+  if (!args.name) throw new Error('give a host, planet or TIC');
+  const env = process.env.ESL_SURVEY_SITE, getJson = async (u) => (/^https?:/.test(u) ? tessProductGet(u, 'json') : existsSync(u) ? JSON.parse(readFileSync(u, 'utf8')) : null);
+  const S = await surveySystem(args.name, { getJson, siteRoots: [PUBLIC + sep], bases: env ? [env] : SURVEY_ARCHIVE_BASES, oc: args.oc !== false });
+  if (!S) throw new Error(`the ESL survey has no system "${args.name}" (it covers hosts of planets with TESS transit times; try the host's name or its TIC)`);
+  return S;
+}
 async function tessProductGet(url, as) {
   if (!/^https?:/.test(url)) { const b = readFileSync(url); return as === 'json' ? JSON.parse(b.toString('utf8')) : new Uint8Array(b); }
   const r = await fetchRetry(url, { headers: { 'User-Agent': 'esl-mcp' } }, { timeout: 60000 });
@@ -498,7 +513,7 @@ Keys: rprs, ars, inc, per, tmid, ecc, omega, mplanet, ld0..ld3, a2, rvlin, rvqua
 Catalogue values and definitions come from tools as well: a short question about a named planet or star needs lookup_planet (then get_derived for radius, mass, depth, duration, equilibrium temperature), an uncertain name search_catalog, and "what is / how is X calculated" explain_method; do not answer those from memory. Put every setting the user names into the one call it belongs to, converted to the argument's unit (ppm, minutes, hours, seconds).
 Report numbers exactly as returned, each with the uncertainty it came with; never convert or compute one. For model comparison relay the "reading", "verdict" and "cautions" fields rather than interpreting ln Z yourself.
 Results that hold a table also carry it as a second text block (Markdown), ready to show as it is.
-Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; tess_windows writes (and with load=true loads) the ESL TESS survey's own light curve of a planet, the windows its TESS times were measured on; transit_search searches a star's TESS light curves (tic or name; or a file, or the session's light curve) for transiting planets and vets each signal for an eclipsing binary (odd/even, secondary eclipse), and transit_characterize vets one ephemeris (a TOI, a candidate); transit_residual_search takes the star's known planets out at their measured transit times and lists the strongest dips left with detection limits (peaks under SNR 7.1 and SDE 7 are not candidates), and system_dynamics compares the timing variations the catalogued planets give by N-body integration with the measured ones and says whether a hypothetical planet at a given period could stay (it confirms nothing); find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
+Archive data: archive_holdings counts what the archives hold per planet (velocities, mid-transit times, published spectra) to choose a batch; find_transit_times writes a planet's published mid-transit times (each transit once) and with load=true sets the timing list for fit_ephemeris; tess_windows writes (and with load=true loads) the ESL TESS survey's own light curve of a planet, the windows its TESS times were measured on; survey_system reads the survey's results for a system (fits of all transits and of each one, T0 at the latest transit, the follow-up's prominent dips); transit_search searches a star's TESS light curves (tic or name; or a file, or the session's light curve) for transiting planets and vets each signal for an eclipsing binary (odd/even, secondary eclipse), and transit_characterize vets one ephemeris (a TOI, a candidate); transit_residual_search takes the star's known planets out at their measured transit times and lists the strongest dips left with detection limits (peaks under SNR 7.1 and SDE 7 are not candidates), and system_dynamics compares the timing variations the catalogued planets give by N-body integration with the measured ones and says whether a hypothetical planet at a given period could stay (it confirms nothing); find_radial_velocities searches every public radial-velocity archive at a star (or name), writes the unique observations to a CSV in the workspace and with load=true loads them into the session; quote its credits.
 Apart from the session: star_fit gives a star's temperature, angular diameter and radius from catalogue magnitudes, star_match_spectrum the same from a low-resolution spectrum file; atmosphere_spectrum computes the transmission and emission spectrum of a model atmosphere (preset worlds or your own) and writes it to the workspace; atmosphere_retrieve fits such a model to measured spectra in workspace files (a retrieval: minutes; check "converged").`;
 
 /** Build the server on a workspace folder. Returns { server, tools, api, files }. */
@@ -512,7 +527,7 @@ export function createEslServer({ workspace, session } = {}) {
   const tools = createTools({ api, files, fetchJson, siteBytes: async (path) => new Uint8Array(readFileSync(resolve(PUBLIC, path))), where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, TTV_ESTIMATE_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SURVEY_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, TTV_ESTIMATE_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -524,6 +539,10 @@ export function createEslServer({ workspace, session } = {}) {
     };
     if (name === TALLY_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(archiveHoldings(args || {})) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === SURVEY_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await surveySystemTool(args || {})) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
     }
     if (name === TESS_TOOL.name) {

@@ -3,7 +3,7 @@
 // measured timing variations; the stability of a planet added). References: the injected numbers themselves
 // (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
 // velocity amplitudes, and nbody() called directly.
-import { residualSearch } from '../src/core/searchapi.js';
+import { residualSearch, isProminent } from '../src/core/searchapi.js';
 import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
 import { aRstar, centralDuration } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
@@ -113,6 +113,19 @@ const t0ms = Date.now();
     p.ml && p.ml.alias.true_period === 'P' && p.ml.median_score > 0.5 && mult.every((q) => q.flag === 'alias' || q.ml.alias.true_period === 'P') && !Rm.peaks[0].ml,
     `planet: read as ${p.ml && p.ml.alias.true_period} (${p.ml && p.ml.alias.p}), median score ${p.ml && p.ml.median_score}; ${mult.length} dips at its multiples: ${mult.map((q) => `${q.per.toFixed(2)} d ${q.flag} (${q.ml.alias.true_period})`).join(', ') || 'none'}`);
 }
+// ---- 3c. a transit that changes from season to season (a grazing planet whose depth drifts): the mean transit
+// subtracted leaves it behind; the peaks at its period and at ratios of it are its residue, never a dip to follow up
+{
+  const L = lightCurve(0), scale = (x) => (x < T0 + 28 ? 0.15 : x < T0 + 56 ? 0 : -0.15);
+  const f = L.f.map((v, i) => v - scale(L.t[i]) * L.dB[i]);
+  const R = residualSearch({ t: L.t, f }, known(L.times), { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per] }), m = R.masked[0];
+  const atB = R.peaks.filter((q) => Math.abs(q.per / B.per - 1) < 0.005), c = R.peaks.find((q) => Math.abs(q.per / C.per - 1) < 2e-3);
+  const res = R.peaks.filter((q) => q.flag === 'residue');
+  check('a known transit that changes depth by ±15% between seasons is left behind by the subtraction; the peak at its period is its residue (1/1), and no residue counts as prominent; the weaker planet stays prominent',
+    m.left_behind === true && atB.length === 1 && atB[0].flag === 'residue' && /^1\/1 of Test b/.test(atB[0].near_ratio) && res.every((q) => !isProminent(q, R.floor_snr)) && !!c && isProminent(c, R.floor_snr),
+    `scatter in the windows ${(m.rms_in * 1e6).toFixed(0)} ppm against ${(m.rms_out * 1e6).toFixed(0)} ppm; ${res.length} residue peaks (${res.map((q) => `${q.per.toFixed(3)} d ${q.near_ratio.split(',')[0]}, SNR ${q.snr.toFixed(1)}`).join('; ')}); weaker planet SNR ${c ? c.snr.toFixed(1) : '—'}, ${c ? c.flag : ''}`);
+}
+
 const msResidual = Date.now() - t0ms;
 
 // ---- 4. velocity amplitudes: textbook values ----------------------------------------------------------------------------

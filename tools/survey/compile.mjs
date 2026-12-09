@@ -10,6 +10,7 @@
 //   followup ({ residual, dynamics } of tools/survey/residual.mjs and dynamics.mjs; null without) }.
 // Also <to>/ephemerides.json: the ephemeris of every planet and candidate the timing stage has one for (all stars, whatever --tics).
 // Everything in it is ours: catalogue values appear only where a stage compared with them, and are named so.
+import { residualViews } from '../../src/core/searchapi.js';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { SURVEY_VERSION, planningEntry, packEphemerides } from '../../src/core/survey.js';
@@ -25,7 +26,10 @@ for (const f of ls('timing')) { const t = read(join(src, 'timing', f)); if (!t) 
 for (const f of ls('fit')) { const t = read(join(src, 'fit', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, planet, ...rest } = t, s = at(tic, host); if (!s.planets.has(planet)) s.planets.set(planet, { name: planet, candidate_of_tess: /^TOI-\d+\.\d+$/.test(planet), timing: null, fit: null }); s.planets.get(planet).fit = rest; }
 for (const f of ls('stars')) { const t = read(join(src, 'stars', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; at(tic, host).star = rest; }
 // follow-up of a star (tools/survey/residual.mjs, dynamics.mjs): the search with the known planets taken out at their measured times, the archives' velocities, the dynamics
-for (const f of ls('residual')) { const t = read(join(src, 'residual', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; const s = at(tic, host); s.followup = { ...(s.followup || {}), residual: rest }; }
+for (const f of ls('residual')) { const t = read(join(src, 'residual', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; const s = at(tic, host);
+  // the anti-aliased spectra (residualViews), for files written before the residual search stored them
+  if (rest.spectrum && !rest.spectrum.snr_clean && rest.iterations) { const v = residualViews(rest); rest.spectrum.snr_clean = v.residual.snr_clean; rest.spectrum.clean_method = v.residual.clean_method; const i0 = rest.iterations.find((x) => x.step === 0); if (i0 && v.observed) i0.snr_clean = v.observed.snr_clean; }
+  s.followup = { ...(s.followup || {}), residual: rest }; }
 for (const f of ls('dynamics')) { const t = read(join(src, 'dynamics', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; const s = at(tic, host); s.followup = { ...(s.followup || {}), dynamics: rest }; }
 for (const f of ls('search')) { const t = read(join(src, 'search', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; at(tic, host).search = rest; }
 

@@ -390,11 +390,15 @@ class ResidualSearch(Model):
     left in its windows against outside (``rms_in``, ``rms_out``). ``iterations``: the periodogram step by step (0:
     as observed; 1: the known planets out; 2: the strongest dip out too), ``snr`` on ``spectrum["periods"]``.
     ``floor_snr``: the SNR the best box reaches at a period without a signal. Each peak also has ``flag``
-    ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", or None),
+    ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", "residue": at a
+    known planet's period or a ratio of one its subtraction left behind, or None),
     ``repeats`` (2σ or more in every season) and, with the networks, ``ml``. ``peaks``: the strongest dips left, by
     SNR: ``per`` (days), ``t0``, ``dur`` (days), ``depth`` and ``err`` (fractions), ``snr``, ``snr_robust``, ``sde``,
     ``transits``, ``odd_even_sigma``, ``secondary``, ``seasons`` (depth and error in each season), ``near_ratio``
     (a simple ratio of a known planet's period), ``flags``, ``per_transit`` ([epoch, depth ppm, error ppm]).
+    ``spectrum["snr_clean"]`` (and ``snr_clean`` of step 0): the periodogram without the aliases of what was
+    subtracted. ``prominent()``: the dips above the threshold, or candidates in every season that are not aliases,
+    each with ``fold`` (the light curve with the known planets out, folded on it).
     ``limits``: the depth a transit would need to be found at 7.1σ (``depth_7_1``) and at the flag level
     (``depth_flag``) at a few periods. ``threshold``: the search's (SNR 7.1 with SDE 7) and ``flag_snr``. A flagged
     dip is a reason to look, never a planet: compare its SNR with ``floor_snr``."""
@@ -420,6 +424,21 @@ class ResidualSearch(Model):
         """The dips flagged "candidate" (SNR at or above the flag level with two transits; aliases left out): reasons
         to look, not detections. ``repeats``: only those 2σ or more in every season."""
         return [p for p in self.peaks if p.get("flag") == "candidate" and (p.get("repeats") or not repeats)]
+
+    def prominent(self) -> List[Dict[str, Any]]:
+        """The dips worth following up: above the search's threshold, its SNR without the strongest transit
+        (``snr_robust``) at 7.1 too, or flagged "candidate" with ``repeats`` (not an alias); and SNR above the noise
+        floor (``floor_snr``). "alias" and "residue" (what a known planet's subtraction left) never are. Each has
+        ``fold`` ({"transit": {"hours", "flux", "err", "n", "model"}, ...}). Still not detections."""
+        floor = getattr(self, "floor_snr", None)
+
+        def ok(p):
+            if floor is not None and p.get("snr") is not None and p["snr"] <= floor:
+                return False
+            if p.get("flag") == "threshold":
+                return not (p.get("snr_robust") is not None and p["snr_robust"] < 7.1)
+            return p.get("flag") == "candidate" and bool(p.get("repeats"))
+        return [p for p in self.peaks if ok(p)]
 
     def plot(self, ax=None):
         """The periodogram step by step, one panel a step (matplotlib): as observed, the known planets subtracted,

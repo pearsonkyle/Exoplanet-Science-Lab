@@ -17,6 +17,7 @@
 import { transitSearch, transitSearchAsync, characterize, centralDuration, template, prepareSearch, refine, boxSpectrum, fitAt, vet, oddEvenTest, secondaryEclipse, seasons } from './transitsearch.js';
 import { loadVetModel, aliasResolver, scoreTransits, aliasProbabilities } from './vetnet.js';
 import { ALIAS } from './mlsets.js';
+import { isProminent } from './survey.js';
 import { flatten, clipOutliers, trimAfterGaps, stitch, nanMedian, nanStd } from './lcprep.js';
 import { lightCurveFromFits } from './lcfits.js';
 
@@ -435,6 +436,28 @@ export function subtractKnownTransits(t, f, base, T, keep, minTransits = 3) {
 
 /** SNR from which residualSearch flags a dip as a candidate to look at (a flag, not a detection). */
 export const RESIDUAL_FLAG_SNR = 4;
+export { isProminent };
+
+/**
+ * The two periodograms of a residual search with their anti-aliased versions (cleanSpectrum): `observed` (step 0, the
+ * light curve as observed) without the aliases of the known planets, whose subtracted spectrum (step 1) stands in at
+ * their ratios; `residual` (step 1, the known planets out) without the aliases of the strongest dip, whose subtracted
+ * spectrum (step 2) stands in; with no step 2 (nothing reached the flag level) there is nothing to alias and the two
+ * are equal. R: residualSearch's result (or a survey file's `followup.residual`). Returns { observed: { periods, snr,
+ * snr_clean, clean_method } | null, residual: { ... }, prominent: [peaks] }.
+ */
+export function residualViews(R) {
+  const its = R.iterations || [], at = (k) => its.find((x) => x.step === k), grid = (it) => (it && it.periods) || R.spectrum.periods;
+  const view = (a, b, found) => {
+    if (!a) return null; const periods = grid(a), same = b && grid(b) === periods, spec = { periods, snr: a.snr };
+    if (!found.length) return { periods, snr: a.snr, snr_clean: a.snr.slice(), clean_method: null };
+    const c = cleanSpectrum(spec, found, R.span, { residual: same ? b.snr : null });
+    return { periods, snr: a.snr, snr_clean: c.snr_clean, clean_method: c.clean_method };
+  };
+  const known = (R.masked || []).filter((m) => m.period > 0).map((m) => ({ period: m.period, duration_hours: 24 * centralDuration(m.period, R.rho || 1) }));
+  const s1 = at(1) || { step: 1, snr: R.spectrum.snr }, s2 = at(2), dip = s2 && s2.removed ? [{ period: s2.removed.per, duration_hours: 24 * s2.removed.dur }] : [];
+  return { observed: at(0) ? view(at(0), s1, known) : null, residual: view(s1, s2, dip), prominent: (R.peaks || []).filter((p) => isProminent(p, R.floor_snr)) };
+}
 
 /**
  * The residual search: what is left in a light curve once the transits of the star's known planets are taken out at
@@ -471,12 +494,14 @@ export const RESIDUAL_FLAG_SNR = 4;
  *   within 1%, or null), flags, per_transit: [[epoch, depth ppm, error ppm]], step (the iteration whose spectrum it
  *   came from), flag ('threshold': SNR 7.1 with SDE 7; 'candidate': SNR ≥ flag_snr with two transits or more;
  *   'alias': such a dip whose period is a simple ratio of a known planet's, or that the alias network reads as
- *   another period; null), ml (with a classifier: { model, median_score, doubtful, transits, transit_snr, scorable,
+ *   another period; 'residue': a peak at a known planet's own period, or one whose signal is in the transits that fall on
+ *   those of a planet the subtraction left behind (left_behind; offKnown): what the subtraction missed, never a new dip; null), fold (a prominent dip only, isProminent: foldSignal on the light curve with the known
+ *   planets out), ml (with a classifier: { model, median_score, doubtful, transits, transit_snr, scorable,
  *   alias: { true_period, p, period } }, see mlOf),
  *   repeats (in two seasons or more, the depth is 2σ or more in each, and the SNR without the strongest transit
  *   reaches flag_snr) }]
  *   (by SNR), limits: [{ per, depth_7_1, depth_flag }] (7.1 × and flag_snr × the error of the template's depth at that
- *   period, central duration), spectrum (thinSpectrum of the first residual spectrum: periods, snr, sde),
+ *   period, central duration), spectrum (thinSpectrum of the first residual spectrum: periods, snr, sde; snr_clean, clean_method: residualViews'),
  *   iterations: [{ step, label, removed: { per, t0, dur, depth, snr } | null, snr (on spectrum.periods; `periods` of its
  *   own when the grid differs), top: { per, snr, sde } }] (step 0: the light curve as observed, the known planets in;
  *   1: they are out; 2...: the strongest dip of the step before is out too), mode, trial_periods, window_days,
@@ -506,15 +531,35 @@ export function residualSearch(lc, known = [], opts = {}) {
   let L = planets.length ? prepareSearch(L0.t, f, { rho }) : L0;
   const S = specOf(L), seas = seasons(L.t), out = [], sp = thinSpectrum(S, nPts);
   const pIn = Math.min(...planets.map((k) => k.period)), bySnr = (list) => list.slice().sort((a, b) => b.snr - a.snr);
+  // a known planet whose subtraction left its transits behind (left_behind: a grazing or changing transit the mean
+  // shape misses) rings at its own period and at every period whose transits keep landing on its own (2P, P/2, 5P/2,
+  // 4P/3 ...). Such a dip's signal is in those transits: its SNR from the transits clear of the planet's windows (each
+  // ±half of both durations, widened by the planet's largest measured departure) falls to under 0.6 of its SNR from all.
+  // A new planet loses only the few transits that happen to coincide. Returns [SNR clear / SNR all, name] or null.
+  const lb = planets.filter((k) => masked.some((m) => m.left_behind && m.period === k.period && m.name === (k.name ?? null)));
+  const devOf = (k) => { const m = masked.find((q) => q.period === k.period && q.name === (k.name ?? null)); return m && m.largest_departure_min > 0 ? m.largest_departure_min / 1440 : 0; };
+  const offKnown = (x) => {
+    if (!lb.length || !x.transits || !x.transits.length) return null;
+    let ga = 0, ya = 0, gc = 0, yc = 0; const hits = new Map();
+    for (const tr of x.transits) {
+      if (!(tr.err > 0)) continue;
+      const tc = x.t0 + tr.epoch * x.per, k = lb.find((q) => { const n = Math.round((tc - q.t0) / q.period); return Math.abs(tc - (q.t0 + n * q.period)) < 0.5 * (x.dur + centralDuration(q.period, rho)) + devOf(q); });
+      ga += 1 / tr.err ** 2; ya += tr.depth / tr.err ** 2;
+      if (k) hits.set(k.name, (hits.get(k.name) || 0) + 1); else { gc += 1 / tr.err ** 2; yc += tr.depth / tr.err ** 2; }
+    }
+    const all = ga > 0 ? ya / Math.sqrt(ga) : 0, clear = gc > 0 ? yc / Math.sqrt(gc) : 0, top = [...hits].sort((a, b) => b[1] - a[1])[0];
+    return all > 0 && top ? [clear / all, top[0]] : null;
+  };
   const describe = (Lk, c, step) => {
     const x = refine(Lk, c.per, c.t0, c.dur, { ld, keep }); if (!x || !(x.depth > 0)) return null;
     const v = vet(x, { minTransits: 2 }), oe = oddEvenTest(Lk, x, { ld, keep }), se = secondaryEclipse(Lk, x, { ld, keep });
     // the same template in each season on its own: a planet is there every time
     const per = seas.map(([i0, i1]) => { const s = { t0: Lk.t[i0], t1: Lk.t[i1 - 1] }; let gg = 0, gy = 0; for (const tr of x.transits) { const tc = x.t0 + tr.epoch * x.per; if (tc >= s.t0 - x.dur && tc <= s.t1 + x.dur) { gg += 1 / tr.err ** 2; gy += tr.depth / tr.err ** 2; } } return gg > 0 ? { from: s.t0, to: s.t1, depth: gy / gg, err: 1 / Math.sqrt(gg) } : null; }).filter(Boolean);
-    const near = planets.map((k) => { for (const [a, b] of RESIDUAL_RATIOS) if (Math.abs((x.per * b) / (k.period * a) - 1) < 0.01) return `${a}/${b} of ${k.name}`; return null; }).find(Boolean) || null;
+    const same = planets.find((k) => Math.abs(x.per / k.period - 1) < 0.005), off = same ? null : offKnown(x), echo = off && off[0] < 0.6 ? `its transits fall on ${off[1]}'s, which its subtraction left behind (SNR from the others ${(100 * Math.max(0, off[0])).toFixed(0)}% of all)` : null;
+    const near = same ? `1/1 of ${same.name}` : echo || planets.map((k) => { for (const [a, b] of RESIDUAL_RATIOS) if (Math.abs((x.per * b) / (k.period * a) - 1) < 0.01) return `${a}/${b} of ${k.name}`; return null; }).find(Boolean) || null;
     return { per: x.per, t0: x.t0, dur: x.dur, depth: x.depth, err: x.err, snr: x.snr, snr_robust: v.snrRobust, sde: c.sde, transits: v.transits, depth_chi2dof: v.chi2dof, max_share: v.maxShare, odd_even_sigma: oe ? oe.depth_sigma : null, secondary: se.best ? { phase: se.best.phase, depth: se.best.depth, snr: se.best.snr } : null, seasons: per, seasons_positive: per.filter((s) => s.depth > 0).length, near_ratio: near, flags: [...v.flags, ...(oe ? oe.flags : []), ...se.flags],
       per_transit: x.transits.map((tr) => [tr.epoch, +(tr.depth * 1e6).toFixed(0), +(tr.err * 1e6).toFixed(0)]), step,
-      flag: x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null,
+      flag: x.snr >= 7.1 && c.sde >= 7 ? (same || echo ? 'residue' : 'threshold') : x.snr >= flagSnr && v.transits >= 2 ? (same || echo ? 'residue' : 'candidate') : null,
       repeats: per.length >= 2 && per.every((q) => q.depth / q.err >= 2) && v.snrRobust >= flagSnr };
   };
   // the networks' reading of a dip (mlOf): each transit scored, and the period read against its aliases. A dip the alias
@@ -527,7 +572,10 @@ export function residualSearch(lc, known = [], opts = {}) {
     return d;
   };
   // the strongest overall, and the strongest inside the innermost known planet's orbit (ranked by SNR among the spectrum's peaks)
-  const pick = [...S.peaks.slice(0, nP), ...bySnr(S.peaks.filter((c) => c.per < 0.95 * pIn)).slice(0, nP)].filter((c, i, a) => a.findIndex((d) => Math.abs(d.per / c.per - 1) < 0.005) === i);
+  // (peaks at the known planets' own periods take one place: the strongest; the others would crowd out new dips)
+  const isRes = (c) => planets.some((k) => Math.abs(c.per / k.period - 1) < 0.005);
+  const firstRes = S.peaks.find(isRes), peaksNew = S.peaks.filter((c) => c === firstRes || !isRes(c));
+  const pick = [...peaksNew.slice(0, nP), ...bySnr(peaksNew.filter((c) => c.per < 0.95 * pIn)).slice(0, nP)].filter((c, i, a) => a.findIndex((d) => Math.abs(d.per / c.per - 1) < 0.005) === i);
   for (const c of pick) { const d = withMl(L, describe(L, c, 1)); if (d) out.push(d); }
   // the steps after: the strongest dip fitted (the search's template at its refined period, time and duration) and
   // subtracted, the periodogram taken again
@@ -553,8 +601,14 @@ export function residualSearch(lc, known = [], opts = {}) {
   // what could have been found (on the light curve with the known planets out)
   const L1 = planets.length ? prepareSearch(L0.t, f, { rho }) : L0;
   const limits = (opts.limit_periods || RESIDUAL_LIMIT_PERIODS).filter((p) => p >= pmin && p <= pmax).map((per) => { const x = fitAt(L1, per, L1.t[0] + 0.37 * per, centralDuration(per, rho), { ld, keep }); return x ? { per, depth_7_1: 7.1 * x.err, depth_flag: flagSnr * x.err } : null; }).filter(Boolean);
-  return { rho, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: nanMedian(Float64Array.from(S.snr).filter(fin)),
+  // a prominent dip (isProminent, at most two) folded on the light curve with the known planets out, for a look by eye
+  const floor = nanMedian(Float64Array.from(S.snr).filter(fin));
+  for (const d of out.filter((q) => isProminent(q, floor)).slice(0, 2)) d.fold = foldSignal(L1.t, L1.f, d);
+  const R = { rho, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: floor,
     mode: S.mode, trial_periods: S.periods.length, window_days: P0.window, threshold: { snr: 7.1, sde: 7, flag_snr: flagSnr } };
+  const views = residualViews(R); sp.snr_clean = views.residual.snr_clean; sp.clean_method = views.residual.clean_method;
+  if (views.observed && R.iterations[0]) R.iterations[0].snr_clean = views.observed.snr_clean;
+  return R;
 }
 
 // ---- TESS light curves from MAST ------------------------------------------------------------------------------------

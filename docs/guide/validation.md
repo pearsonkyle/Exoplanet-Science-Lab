@@ -518,6 +518,26 @@ the transit's duration asks for a denser star than the archive's mass and the SE
 the posterior; which of mass, radius or eccentricity is off is not decided by it. Windows of planets the timing
 stage flagged are shifted by their measured O−C first.
 
+Four more of the pilot's planets were fitted on 2026-12-09 (not yet compared with the archive): TOI-270 b (Rp/R★
+0.0358 ± 0.0016, i 88.88°, 5 windows), TOI-270 d (0.0522 ± 0.0010, 89.49°, 16), TOI-1266 c (0.0435 ± 0.0013, 89.20°, 8)
+and TOI-1408 b (79 windows). TOI-1408 b is grazing (b = 1.04 +0.38 −0.03): Rp/R★ 0.114 +0.36 −0.02 is a lower limit,
+degenerate with the inclination, and the page says so. TOI-201 c (one transit, its period only a prior) is left out,
+as the batch leaves out planets with fewer than three times.
+
+**Single-transit fits and T0 at the latest transit** (`windowFits` and `t0_last` of `globalFit`, `src/core/surveyfit.js`;
+`test/surveyfit.test.mjs`, 3 more checks). Each window is fitted on its own with the global fit's model and priors
+(a/R★ from Kepler's law, P held at the global fit's, the mid-time free about the measured one), and the page shows the
+median of these fits with their scatter beside the fit of all transits. On six of the simulated transits the median
+Rp/R★ is 0.1039 (scatter 0.0005; each fit's own error ±0.0016) against 0.105 true and 0.1053 from all 15 together, the
+inclination 86.48° (scatter 0.11°, one fit ±0.38°) against 86.3°. Where each fit's own error is well above the scatter
+(by 2.5 or more), one transit does not constrain the parameter and the fits return their prior: the page marks such
+values (†). On WASP-148 b (12 transits) that is the case for i, b, a/R★, limb darkening and density; Rp/R★ (0.0850,
+scatter 0.0019, against 0.0860 ± 0.0013), the depth and T14 are measured transit by transit. T0 is now given at the
+latest transit (epoch 0; earlier epochs are negative), from each sample as T0 + nP, so its error carries the covariance
+of T0 and P: on the simulation 0.18 min at n = 114 (T0 at the middle ±0.11 min, P ±0.07 s). The timing stage's linear
+ephemeris stays at the weighted mean epoch, where T0 and P are uncorrelated (the planner uses that), and reports T0 at
+the latest transit beside it.
+
 **Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
 WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
 transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period
@@ -577,6 +597,27 @@ source of the search (`papers`, `tools/rv/build_papers.mjs`; `test/rvbundle.test
 after the published BJD_UTC, as TDB − UTC was in 2014). A planet of 2 R⊕ at these periods would give 1 to 4 m/s:
 these velocities cannot weigh one. Not done: injections into this light curve to check the quoted limits, and the
 dips' positions on the detector.
+
+**What the Follow-up card shows** (`residualViews`, `isProminent`; `test/survey.test.mjs`). Two periodograms, as
+observed and with the known planets subtracted, each with its anti-aliased version (`cleanSpectrum`): at the simple
+ratios of what was subtracted the spectrum is replaced by the one computed after that subtraction, the signal's own peak
+kept. A dip is prominent when it is above the search's threshold also without its strongest transit (`snr_robust` ≥ 7.1),
+or a candidate in every season that is not an alias, and in both cases above the noise floor (`floor_snr`); only then is
+it folded and offered for follow-up. Checked on a constructed spectrum (a planet's 2P and P/2 go and its own peak stays;
+with no dip subtracted the two versions are equal; a threshold dip from one transit, one inside the floor and a residue
+are not prominent).
+
+A known planet whose mean transit does not fit every transit (TOI-1408 b is grazing: after the subtraction its windows
+scatter 731 ppm against 579 ppm outside, `left_behind`) rings at its own period and at every period whose transits keep
+landing on its own. Such a peak is flagged `residue`, never `threshold` or `candidate`: at the planet's own period, or
+when its SNR from the transits clear of that planet's windows is under 0.6 of its SNR from all (`followup.test.mjs`
+"3c": a transit whose depth changes by ±15% between seasons; the residue peaks keep 0 to 8% of their SNR away from its
+transits, the injected 500 ppm planet keeps its SNR and stays prominent). Peaks at the planets' own periods take one of
+the search's places, so the residue does not crowd new dips out. Rerun with this code on 2026-12-09: WASP-148 keeps one
+prominent dip, 7.513 d (SNR 6.4 over a floor of 5.3, 5.8 without its strongest transit); HD 191939 none (the one residue
+is HD 191939 c's own period); TOI-1408 none (13 residue peaks of b: before, 4.4247 d, 17.7 d and 22.1 d were offered as
+candidates); TOI-201 none (its three peaks near 28 d have SNR 17 to 19, but 0.3 to 1.4 without their strongest
+transit, under a floor of 16.2); TOI-1266 none.
 
 **Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,
 `python/tests/test_retry.py`, 4): a request is tried at most three times (never more than five), each try with

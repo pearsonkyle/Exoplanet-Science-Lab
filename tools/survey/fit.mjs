@@ -2,19 +2,21 @@
 // inclination, the ephemeris and what follows from them (a/R★, b, T14, depth) have uncertainties (src/core/surveyfit.js).
 //
 //   node tools/survey/fit.mjs --only "WASP-12 b,TOI-270 c" | --all [--planets-only] [--min-times 3] [--shard k/n] [--limit N] [--threads 8] [--redo]
+//     [--no-individual] [--window-seconds 120]
 //
 // The star: its radius from the survey's SED fit (data-src/survey/stars/<tic>.json, when its magnitudes were the
 // star's, no neighbour or poor astrometry suggests a blend and the scatter about the model is under 0.05 mag; a floor
 // of 3% on the error) else the catalogue's; its mass from the catalogue (the TOI
 // table has none: from log g and the radius, 15%). The ephemeris prior: the timing stage's (data-src/survey/timing/).
 // A planet the timing stage flagged has its measured O-C taken out of the windows first (`shifted`), so the shape is
-// not smeared. Writes data-src/survey/fit/<planet>.json and data-src/survey/fit.csv. Resumable; one planet per thread.
+// not smeared. Then each window is fitted on its own (windowFits: `individual`, the median and scatter of the
+// single-transit fits, every parameter but the times). Writes data-src/survey/fit/<planet>.json and data-src/survey/fit.csv. Resumable; one planet per thread.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { globalFit } from '../../src/core/surveyfit.js';
+import { globalFit, windowFits } from '../../src/core/surveyfit.js';
 import { SURVEY_VERSION } from '../../src/core/survey.js';
 
 const has = (k) => process.argv.includes(k), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
@@ -25,8 +27,14 @@ if (!isMainThread) {
   parentPort.on('message', ({ file, star, how }) => {
     try {
       const p = JSON.parse(readFileSync(join(dirIn, file), 'utf8')); let eph = null, shifts = null, flags = [];
-      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) shifts = new Map(t.oc.map((x) => [x.epoch, x.oc_min / 1440])); } } catch { /* no timing analysis: the product's ephemeris */ }
+      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) shifts = new Map(t.oc.map((x) => [x.product_epoch ?? x.epoch, x.oc_min / 1440])); } } catch { /* no timing analysis: the product's ephemeris */ }
       const r = globalFit(p, star, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds });
+      // each window on its own as well (all parameters but the times; P held at the global fit's)
+      if (r.status === 'ok' && !workerData.noIndividual) {
+        const W = windowFits(p, star, { ephemeris: { per: r.parameters.per.median, per_err: 0.5 * (r.parameters.per.hi - r.parameters.per.lo) }, shifts, maxSeconds: workerData.windowSeconds, ecc: r.ecc, omega: r.omega });
+        const q = (v) => (Number.isFinite(v) ? +v.toPrecision(7) : null);
+        r.individual = { status: W.status, n: W.n, parameters: W.parameters && Object.fromEntries(Object.entries(W.parameters).map(([k, v]) => [k, { median: q(v.median), scatter: q(v.scatter), err: q(v.err), single_err: q(v.single_err), n: v.n }])), windows: W.windows, failed: W.failed };
+      }
       const rec = { format: 'esl-survey-fit', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), planet: p.planet, host: p.host, tic: p.tic, star: { ...star, from: how }, ephemeris_prior: eph ? 'timing stage' : 'catalogue', timing_flags: flags, ...r };
       if (r.status === 'ok') for (const v of Object.values(rec.parameters)) for (const k of Object.keys(v)) v[k] = +v[k].toPrecision(12);
       writeFileSync(join(dirF, file), JSON.stringify(rec)); parentPort.postMessage({ file, rec: { ...rec, parameters: rec.parameters } });
@@ -72,8 +80,8 @@ if (!isMainThread) {
         w.postMessage({ file, ...s }); return; }
       w.terminate(); if (--live === 0) resolve();
     };
-    for (let i = 0; i < nT; i++) { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { maxSeconds: +arg('--max-seconds', 3600) }, argv: process.argv.slice(2) });
-      w.on('message', (m) => { done++; if (m.error) { failed++; console.log(`${done}/${todo.length} ${m.file}: ${m.error}`); } else { const r = m.rec, p = r.parameters; console.log(`${done}/${todo.length} ${r.planet}: ${r.status}${p ? `, Rp/R★ ${p.rprs.median.toFixed(5)} ± ${(0.5 * (p.rprs.hi - p.rprs.lo)).toFixed(5)}, i ${p.inc.median.toFixed(2)}°, b ${p.b.median.toFixed(3)}, P ${p.per.median.toFixed(7)} ± ${(0.5 * (p.per.hi - p.per.lo)).toExponential(1)} d, ${r.windows} windows, ${r.points} points${r.converged ? '' : ', NOT converged'}${r.shifted ? ', O-C removed' : ''}, ${r.seconds.toFixed(0)} s` : ''}`); } next(w); });
+    for (let i = 0; i < nT; i++) { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { maxSeconds: +arg('--max-seconds', 3600), windowSeconds: +arg('--window-seconds', 120), noIndividual: has('--no-individual') }, argv: process.argv.slice(2) });
+      w.on('message', (m) => { done++; if (m.error) { failed++; console.log(`${done}/${todo.length} ${m.file}: ${m.error}`); } else { const r = m.rec, p = r.parameters; console.log(`${done}/${todo.length} ${r.planet}: ${r.status}${p ? `, Rp/R★ ${p.rprs.median.toFixed(5)} ± ${(0.5 * (p.rprs.hi - p.rprs.lo)).toFixed(5)}, i ${p.inc.median.toFixed(2)}°, b ${p.b.median.toFixed(3)}, P ${p.per.median.toFixed(7)} ± ${(0.5 * (p.per.hi - p.per.lo)).toExponential(1)} d, ${r.windows} windows, ${r.points} points${r.converged ? '' : ', NOT converged'}${r.shifted ? ', O-C removed' : ''}, ${r.seconds.toFixed(0)} s${r.individual ? `; ${r.individual.n} single-transit fits, Rp/R★ median ${(r.individual.parameters?.rprs?.median ?? NaN).toFixed(5)} (scatter ${(r.individual.parameters?.rprs?.scatter ?? NaN).toFixed(5)})` : ''}` : ''}`); } next(w); });
       w.on('error', (e) => { failed++; console.log(`worker: ${e.message}`); if (--live === 0) resolve(); }); next(w); }
   });
   console.log(`${done} fitted, ${failed} failed or without a star; ${collate()} fits in the table; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
