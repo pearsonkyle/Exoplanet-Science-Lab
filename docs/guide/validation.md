@@ -574,9 +574,17 @@ holds both. Check (`test/searchapi.test.mjs`, a constructed spectrum): a peak le
 period is replaced by the level beside it and listed as an alias of that planet, and a dip's own peak stays.
 On the pilot's five systems that have a residual search the cleaning sets aside 0 to 58 points as aliases and
 lowers the strongest residual peak in two (SNR 9.3 to 8.8 and 74.8 to 69.2); it never raises one. The batch over
-all 1,209 hosts of a known planet with a survey product (`followup.mjs --all`) was started on 2026-12-08 and had
-38 done when this was written, at about 5 min a star; the pages of the other hosts show the observed
-periodogram only until it ends. **Not done:** no injection test of the cleaned residual curve on real light
+all 1,209 hosts of a known planet with a survey product (`followup.mjs --all`) ran on 2026-12-08 and 09 (two
+stopped with a crash under load and ran on a second try). Of the 1,170 it logged afresh, 238 have a dip above the
+search's threshold after the known planets are out, 1,042 a flagged dip (SNR 4 to 7.1) and 25 neither. **The 238
+are not planets as they stand:** in 114 of them the strongest dip is above SNR 20, mostly at periods of 13 to 30 d
+(a sector's length and its half) with SNR in the hundreds or thousands (HD 148797 at 28.2 d, SNR 3,235; TOI-1338 A,
+an eclipsing binary, at 14.6 d; KELT-2 A at 26.7 d). Those are single deep events, eclipses or steps at sector
+edges that the box search folds into a period, not checked one by one. The batch ran with the search as it was on 2026-12-08 (periods to 30 d). The
+rules added on 2026-12-09 (periods that are not stable or not seen twice left out, isolated dips only, the
+periodogram to the longest period the data test) were written after it and have been applied to the pilot's
+systems only. **Not done:** the batch again under those rules, and a look by hand at the 124 hosts whose strongest
+dip is below SNR 20. **Not done:** no injection test of the cleaned residual curve on real light
 curves (the comb and the last-step spectrum are each tested, their combination only on the constructed case).
 
 **Follow-up of one star: WASP-148** (`tools/survey/residual.mjs`, `dynamics.mjs`; the card "Follow-up" of
