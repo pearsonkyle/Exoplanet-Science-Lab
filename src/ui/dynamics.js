@@ -200,11 +200,12 @@ export function buildDynamics(el, app) {
       // the same look-up among eccentric companions: asked for, because that table is another download
       if (E.terms.length && !E.prior_ecc) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy, title: 'Look the same amplitude and period up among companions on eccentric orbits (e = 0.1 to 0.4): an eccentric companion gives the same variations with less mass, and reaches the planet from further out', onclick: () => estimate(true) }, 'Allow an eccentric companion')));
       else if (E.prior_ecc && E.prior_ecc.cells) {
-        const X = E.prior_ecc, ms = X.modes.filter((m) => m.ecc > 0), rowsE = ms.slice(0, 5).map((m) => `<tr><td>${m.ecc}</td><td>${rng(m.ratio.map((v) => +v.toFixed(3)))}</td><td>${rng(m.period_days)}</td><td>${rng(m.mass_mjup)}</td></tr>`), ge = ms.length ? ttvSearchGrid({ ...X, modes: ms }) : null;
+        const X = E.prior_ecc, ms = X.modes.filter((m) => m.ecc > 0), om = !!X.omegas, rowsE = ms.slice(0, 5).map((m) => `<tr><td>${m.ecc}</td>${om ? `<td>${m.omega}</td>` : ''}<td>${rng(m.ratio.map((v) => +v.toFixed(3)))}</td><td>${rng(m.period_days)}</td><td>${rng(m.mass_mjup)}</td></tr>`), ge = ms.length ? ttvSearchGrid({ ...X, modes: ms }) : null;
         if (ms.length) {
-          el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', id: 'eccTable', html: `<thead><tr><th>Eccentricity</th><th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th></tr></thead><tbody>${rowsE.join('')}</tbody>` })));
-          el.append(h('p', { class: 'note' }, `Eccentric outer companions that give it (${ms.length} group${ms.length > 1 ? 's' : ''}${ms.length > 5 ? ', the five largest shown' : ''}; one orientation of the orbit; a cell matches within a factor 3, which held for 9 orientations in 10 of those tried, fewer at e = 0.4). Where to search, not a measurement.`));
-          if (ge) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses with the companion at this eccentricity', onclick: () => search(ge) }, `Search at e = ${ge.ecc} (${ge.ratios.length} × ${ge.masses.length})`)));
+          el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', id: 'eccTable', html: `<thead><tr><th>Eccentricity</th>${om ? '<th title="Argument of periastron of the companion; 90°: periastron toward the observer">ω (°)</th>' : ''}<th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th></tr></thead><tbody>${rowsE.join('')}</tbody>` })));
+          el.append(h('p', { class: 'note' }, `Eccentric outer companions that give it (${ms.length} group${ms.length > 1 ? 's' : ''}${ms.length > 5 ? ', the five largest shown' : ''}; ${om ? `orientations of the orbit ${X.omegas.join('°, ')}°: a cell matches within a factor 2, and an orientation between two of these is within that of one of them in about 9 cases of 10` : 'one orientation of the orbit; a cell matches within a factor 3, which held for 9 orientations in 10 of those tried, fewer at e = 0.4'}). Where to search, not a measurement.`));
+          if (ge) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses with the companion at this eccentricity and orientation, both held', onclick: () => search(ge) }, `Search at e = ${ge.ecc}${om ? `, ω = ${ge.omega}°` : ''} (${ge.ratios.length} × ${ge.masses.length})`),
+            h('button', { class: 'chip small', id: 'searchOrient', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the same search four times, with the companion\'s periastron at 0°, 90°, 180° and 270°, and compare: the table cannot tell the orientation, and the solutions differ', onclick: () => searchOrient(ge) }, 'Search at four orientations')));
         } else el.append(h('p', { class: 'note' }, 'No eccentric companion of the table (e = 0.1 to 0.4) gives this amplitude and period either.'));
       } else if (E.prior_ecc) el.append(h('p', { class: 'note' }, 'No eccentric companion of the table (e = 0.1 to 0.4) gives this amplitude and period either.'));
     }
@@ -215,9 +216,13 @@ export function buildDynamics(el, app) {
       fitCanvas(cv, (c, W, H) => renderGridMap(c, W, H, { ...g, basePeriod: me.per, refined: rf ? { mass: rf.mass, period: rf.period } : null }, app.theme, { title: `${g.nSim} simulations · ${g.seconds.toFixed(1)} s` }));
       const better = g.chi2Linear - (rf ? rf.chi2 : g.best.chi2), nd = g.ndata;
       el.append(h('p', { class: 'note callout' + (better < 12 ? ' warn' : ''), html: rf
-        ? `Best companion after polishing: <b>${rf.mass.toFixed(3)} M Jup</b> with a mean period of <b>${rf.periodMean.toFixed(4)} d</b> (period ratio ${(rf.periodMean / me.per).toFixed(3)}${cache.pert ? `, eccentricity ${cache.pert.ecc} held` : ''}), χ² ${rf.chi2.toFixed(1)} for ${nd} times against ${g.chi2Linear.toFixed(1)} with no companion.`
+        ? `Best companion after polishing: <b>${rf.mass.toFixed(3)} M Jup</b> with a mean period of <b>${rf.periodMean.toFixed(4)} d</b> (period ratio ${(rf.periodMean / me.per).toFixed(3)}${cache.pert ? `, eccentricity ${cache.pert.ecc} ${cache.pert.omega !== 90 ? `and ω ${cache.pert.omega}° ` : ''}held` : ''}), χ² ${rf.chi2.toFixed(1)} for ${nd} times against ${g.chi2Linear.toFixed(1)} with no companion.`
           + (better < 12 ? ' That improvement is too small to claim a companion: three extra parameters are expected to gain about this much on noise alone.' : ' The chi-square surface has many narrow minima (aliases in period every few thousandths of a day, and a family on each side of every resonance): treat this as one solution that fits, and confirm it with a fit and with more data.')
         : `Best grid cell: ${g.best.mass.toFixed(3)} M Jup at ${g.best.period.toFixed(4)} d, χ² ${g.best.chi2.toFixed(1)} against ${g.chi2Linear.toFixed(1)} with no companion.` }));
+      if (cache.orient && cache.orient.length > 1) {
+        el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', id: 'orientTable', html: `<thead><tr><th>ω (°)</th><th>Period (d)</th><th>Mass (M Jup)</th><th>χ²</th></tr></thead><tbody>${cache.orient.map((o) => `<tr><td>${o.omega}</td><td>${Number.isFinite(o.period) ? o.period.toFixed(4) : '—'}</td><td>${Number.isFinite(o.mass) ? o.mass.toPrecision(3) : '—'}</td><td>${Number.isFinite(o.chi2) ? (o.best ? `<b>${o.chi2.toFixed(1)}</b>` : o.chi2.toFixed(1)) : 'failed'}</td></tr>`).join('')}</tbody>` })));
+        el.append(h('p', { class: 'note' }, `The same grid at e = ${cache.pert ? cache.pert.ecc : ''} with the companion's periastron at four orientations (90°: toward the observer); the map and the sentence above are the best of them. Where the χ² of two orientations differ by less than about 10, the times do not tell them apart: free the eccentricity and ω in the fit, and add radial velocities if there are any.`));
+      }
       if (rf && better >= 12) el.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn', title: 'Add the companion as a planet, switch the N-body model on and free its mass, period and phase, ready for a fit of the times', onclick: () => {
         app.addCompanion(companionCell(ctx, rf, cache.pert));
       } }, 'Add it as a planet and fit')));
@@ -236,7 +241,24 @@ export function buildDynamics(el, app) {
     catch (err) { cache.est = null; cache.estMsg = 'The estimate could not be made: ' + (err.message || err); }
     app.rebuild();
   }
+  // the same eccentric grid at four orientations of the companion's orbit, one after another; the best is left on show
+  async function searchOrient(grid) {
+    if (cache.busy) return;
+    const job = startJob({ label: 'Search at four orientations', show: () => { const m = document.getElementById('dynmsg'); if (m) m.scrollIntoView({ block: 'center' }); } }), oms = [0, 90, 180, 270], rows = [], kept = [];
+    cache.orient = null;
+    for (const [k, om] of oms.entries()) {
+      const done = companionSearch(app, { ...grid, omega: om, onProgress: (f) => { job.update({ fraction: (k + f) / oms.length }); const m = document.getElementById('dynmsg'); if (m) m.textContent = `Simulating… ω = ${om}°, ${Math.round(100 * f)}%`; } });
+      app.rebuild();
+      try { const r = await done, rf = r.refined; rows.push({ omega: om, period: rf ? rf.periodMean : r.grid.best.period, mass: rf ? rf.mass : r.grid.best.mass, chi2: rf ? rf.chi2 : r.grid.best.chi2 }); kept.push({ key: cache.key, grid: cache.grid, refined: cache.refined, pert: cache.pert }); }
+      catch { rows.push({ omega: om, period: NaN, mass: NaN, chi2: NaN }); kept.push(null); }
+    }
+    const ok = rows.map((r, i) => (Number.isFinite(r.chi2) && kept[i] ? i : -1)).filter((i) => i >= 0);
+    if (ok.length) { const b = ok.reduce((a, i) => (rows[i].chi2 < rows[a].chi2 ? i : a), ok[0]); rows[b].best = true; Object.assign(cache, kept[b], { msg: '', orient: rows }); job.finish('Search finished'); }
+    else job.fail('Search failed');
+    app.rebuild();
+  }
   async function search(grid) {
+    cache.orient = null;
     if (cache.busy) return;
     const job = startJob({ label: 'Search for an unseen companion', show: () => { const m = document.getElementById('dynmsg'); if (m) m.scrollIntoView({ block: 'center' }); } });
     const done = companionSearch(app, { ...(grid || {}), onProgress: (f) => { job.update({ fraction: f }); const m = document.getElementById('dynmsg'); if (m) m.textContent = `Simulating… ${Math.round(100 * f)}%`; } });

@@ -456,7 +456,8 @@ export function residualViews(R) {
   };
   const known = (R.masked || []).filter((m) => m.period > 0).map((m) => ({ period: m.period, duration_hours: 24 * centralDuration(m.period, R.rho || 1) }));
   const s1 = at(1) || { step: 1, snr: R.spectrum.snr }, s2 = at(2), dip = s2 && s2.removed ? [{ period: s2.removed.per, duration_hours: 24 * s2.removed.dur }] : [];
-  return { observed: at(0) ? view(at(0), s1, known) : null, residual: view(s1, s2, dip), prominent: (R.peaks || []).filter((p) => isProminent(p, R.floor_snr)) };
+  const rc = residualClean(R), rv = view(s1, s2, dip);
+  return { observed: at(0) ? view(at(0), s1, known) : null, residual: rc && rv ? { ...rv, snr_clean: rc.snr_clean, clean_method: rc.clean_method } : rv, prominent: (R.peaks || []).filter((p) => isProminent(p, R.floor_snr)) };
 }
 
 /**
@@ -606,9 +607,30 @@ export function residualSearch(lc, known = [], opts = {}) {
   for (const d of out.filter((q) => isProminent(q, floor)).slice(0, 2)) d.fold = foldSignal(L1.t, L1.f, d);
   const R = { rho, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: floor,
     mode: S.mode, trial_periods: S.periods.length, window_days: P0.window, threshold: { snr: 7.1, sde: 7, flag_snr: flagSnr } };
-  const views = residualViews(R); sp.snr_clean = views.residual.snr_clean; sp.clean_method = views.residual.clean_method;
-  if (views.observed && R.iterations[0]) R.iterations[0].snr_clean = views.observed.snr_clean;
+  const c = residualClean(R); if (c) R.spectrum = { ...R.spectrum, ...c };
+  const views = residualViews(R); if (views.observed && R.iterations[0] && R.iterations[0].step === 0) R.iterations[0].snr_clean = views.observed.snr_clean;
   return R;
+}
+
+/**
+ * The residual periodogram without aliases (the anti-alias filter of the search, cleanSpectrum, on the spectrum of the
+ * light curve with the known planets out). Two kinds of alias are left in that spectrum: of what remains of the known
+ * planets (their transits never subtract exactly), which fall at simple ratios of their periods and are replaced by
+ * the level beside them (the comb); and of each dip subtracted afterwards, for which the spectrum after the last
+ * subtraction is taken (nothing assumed about where they fall), the dips' own peaks kept.
+ * R: residualSearch's result (or the stored file of tools/survey/residual.mjs: spectrum, iterations, masked, span, rho).
+ * Returns { snr_clean (on spectrum.periods), clean_method: 'comb' | 'residual+comb' | 'residual', aliases: [{ of
+ *   (the period whose alias it is), kind: 'known planet' | 'dip', ratio, period, snr }] } or null without a spectrum.
+ */
+export function residualClean(R) {
+  const sp = R && R.spectrum; if (!sp || !sp.periods || !sp.snr) return null;
+  const dips = (R.iterations || []).filter((it) => it.removed).map((it) => ({ period: it.removed.per, duration_hours: it.removed.dur * 24 }));
+  const known = (R.masked || []).filter((m) => m.period > 0).map((m) => ({ period: m.period, duration_hours: 24 * centralDuration(m.period, R.rho || 1) }));
+  const last = (R.iterations || [])[(R.iterations || []).length - 1], res = dips.length && last && !last.periods && last.snr.length === sp.snr.length ? last.snr : null;
+  let snr = sp.snr; const aliases = [], how = [];
+  if (res) { const c = cleanSpectrum({ periods: sp.periods, snr }, dips, R.span, { residual: res }); snr = c.snr_clean; how.push('residual'); aliases.push(...c.aliases.map((a) => ({ of: dips[a.signal].period, kind: 'dip', ratio: a.ratio, period: a.period, snr: a.snr }))); }
+  if (known.length) { const c = cleanSpectrum({ periods: sp.periods, snr }, known, R.span); snr = c.snr_clean; how.push('comb'); aliases.push(...c.aliases.map((a) => ({ of: known[a.signal].period, kind: 'known planet', ratio: a.ratio, period: a.period, snr: a.snr }))); }
+  return how.length ? { snr_clean: snr, clean_method: how.join('+'), aliases } : null;
 }
 
 // ---- TESS light curves from MAST ------------------------------------------------------------------------------------

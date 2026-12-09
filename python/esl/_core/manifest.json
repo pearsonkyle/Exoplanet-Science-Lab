@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "f3aca3e860d20c12",
+ "sourceHash": "2b5a6899ed7178ef",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1983462,
-   "sha256": "c4d9e2d3d249a124b38a4a291a1ec17839c662de64ce327e89c0a58af6d98b08"
+   "bytes": 1988169,
+   "sha256": "4ddc6bfd46e59fa26c5e9ba031ee6456b29f1665ed5ddc98346176af7aaa3659"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1256,6 +1256,7 @@
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
+   "residualClean",
    "residualSearch",
    "residualViews",
    "searchLightCurve",

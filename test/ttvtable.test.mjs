@@ -152,15 +152,37 @@ const MJ = 1047.5655, t0ms = Date.now();
     pr.by_ecc.map((b) => `e ${b.ecc}: ${b.cells} cells`).join(', ') + `; search at e = ${G ? G.ecc : '?'}`);
   void k;
 }
+
+// ---- 8b. the orientation of the companion's orbit as a second axis ---------------------------------------------------------
+{
+  const spec = { ratio: [2.6, 2.8, 6], qOut: [3e-5, 3e-4, 4], qIn: [3e-5], orbits: 150 }, oms = [0, 90, 180, 270];
+  const circ = buildTtvTable({ ...spec, eOut: 0 }), ecc = oms.map((o) => buildTtvTable({ ...spec, eOut: 0.3, omegaOut: o })), T = stackTtvTables([circ, ...ecc]), back = readTtvTable(encodeTtvTable(T)), n = circ.status.length;
+  const same = (L, B) => Array.from(B.data.amp).every((v, i) => !(v > 0) || Math.abs(L.data.amp[i] / v - 1) < 1.3e-3) && L.status.every((v, i) => v === B.status[i]);
+  check('tables at four orientations stacked on a second axis survive the file: axes e = 0, 0.3 and ω = 0, 90, 180, 270°, every layer the table it was built as, the circular table under each orientation, and the layer taken without an orientation is the one at 90°',
+    back.axes.eOut.join() === '0,0.3' && back.axes.omegaOut.join() === '0,90,180,270' && back.status.length === 8 * n && oms.every((o, j) => same(ttvLayer(back, 1, j), ecc[j]) && ttvLayer(back, 1, j).omegaOut === o && same(ttvLayer(back, 0, j), circ)) && same(ttvLayer(back, 1), ecc[1]), `${back.status.length} cells`);
+  const qT = circ.axes.qOut[1], p = { mstar: 1, per: 10, mIn: 3e-5 * MJ, mOut: qT * MJ, ratio: 2.68, ecc: 0.3 }, at = (o) => ttvFromTable(T, { ...p, omega: o }), d270 = ttvCell(3e-5, qT, 2.68, { eOut: 0.3, omegaOut: 270, orbits: 150 }), d315 = ttvCell(3e-5, qT, 2.68, { eOut: 0.3, omegaOut: 315, orbits: 150 });
+  const lo = Math.min(at(270).amp, at(0).amp), hi = Math.max(at(270).amp, at(0).amp), none = ttvFromTable(T, p);
+  check('the look-up at a tabulated orientation is that layer (a direct simulation, within 1%); at 315° it lies between the layers at 270° and 0° (the axis is periodic); without an orientation it answers for 90° and gives the range over all four',
+    Math.abs(at(270).amp / (d270.amp * 10) - 1) < 0.01 && at(315).amp >= lo && at(315).amp <= hi && at(315).omega_layers.join() === '270,0'
+    && Math.abs(none.amp / at(90).amp - 1) < 1e-9 && none.amp_range[0] <= Math.min(...oms.map((o) => at(o).amp)) * 1.0001 && none.amp_range[1] >= Math.max(...oms.map((o) => at(o).amp)) * 0.9999 && at(-90).amp === at(270).amp,
+    `ω 0, 90, 180, 270: ±${oms.map((o) => (at(o).amp * 1440).toFixed(1)).join(', ')} min; at 315° ±${(at(315).amp * 1440).toFixed(1)} min from the table, ±${(d315.amp * 14400).toFixed(1)} min simulated: between orientations the table is a guide, not a value (40 companions: the mean of the neighbours is within a factor 2 in 88%)`);
+  // a companion at ω = 270°: its amplitude and period looked up; the group that holds it carries that orientation, and the search grid takes it
+  const c = 3 * 4 + 2, obs = { per: 10, mstar: 1, amp: ecc[3].data.amp[c] * 10, period_epochs: ecc[3].data.p1[c], mIn: 3e-5 * MJ }, pr = ttvPrior(T, obs), rT = circ.axes.ratio[3], mT = circ.axes.qOut[2] * MJ;
+  const holds = (m) => rT >= m.ratio[0] - 1e-9 && rT <= m.ratio[1] + 1e-9 && mT >= m.mass_mjup[0] * 0.999 && mT <= m.mass_mjup[1] * 1.001, hit = pr.modes.filter((m) => m.ecc === 0.3 && m.omega === 270 && holds(m)), G = ttvSearchGrid({ ...pr, modes: hit });
+  check('the amplitude and period of a cell at e = 0.3, ω = 270°: a group tagged with that eccentricity and orientation holds the companion, the circular layer is counted once, cells match within a factor 2 (not 3) when the table has the orientations, and the search grid carries e and ω',
+    hit.length > 0 && pr.by_layer.length === 5 && pr.by_layer.filter((b) => b.ecc === 0).length === 1 && pr.omegas.join() === '0,90,180,270' && G.ecc === 0.3 && G.omega === 270 && pr.modes.every((m) => m.ecc === 0 ? m.omega === undefined : oms.includes(m.omega))
+    && ttvPrior(T, obs, { ampFactor: 3 }).cells >= pr.cells, pr.by_layer.map((b) => `e ${b.ecc}${b.omega === null ? '' : ` ω ${b.omega}°`}: ${b.cells}`).join('; '));
+}
+
 // ---- 9. the shipped table of eccentric companions ------------------------------------------------------------------------------
 {
   const f = new URL('../public/nbody/ttv_table_ecc.eslt', import.meta.url), fc = new URL('../public/nbody/ttv_table.eslt', import.meta.url);
   if (existsSync(f) && existsSync(fc)) {
-    const T = readTtvTable(new Uint8Array(readFileSync(f))), C = readTtvTable(new Uint8Array(readFileSync(fc))), n = T.status.length / T.axes.eOut.length, cnt = T.axes.eOut.map((_, k) => T.status.subarray(k * n, (k + 1) * n).reduce((a, v) => a + (v === 0), 0));
-    check('the shipped table of eccentric companions: e = 0, 0.1, 0.2, 0.3, 0.4 on period ratios 1.2 to 4.196, no cell failed, fewer pairs stay as the eccentricity grows, and its circular layer is the circular table\'s cells',
-      T.axes.eOut.join() === '0,0.1,0.2,0.3,0.4' && T.axes.ratio[0] === 1.2 && Math.abs(T.axes.ratio.at(-1) - 4.196) < 1e-6 && !T.status.some((v) => v > 1) && cnt.every((v, i) => !i || v < cnt[i - 1])
+    const T = readTtvTable(new Uint8Array(readFileSync(f))), C = readTtvTable(new Uint8Array(readFileSync(fc))), oms = T.axes.omegaOut || [90], n = T.status.length / (T.axes.eOut.length * oms.length), cntOf = (j) => T.axes.eOut.map((_, k) => ttvLayer(T, k, j).status.reduce((a, v) => a + (v === 0), 0)), cnts = oms.map((_, j) => cntOf(j)), cnt = cnts[Math.max(0, oms.indexOf(90))];
+    check('the shipped table of eccentric companions: e = 0, 0.1, 0.2, 0.3, 0.4 at ω = 0, 90, 180, 270° on period ratios 1.2 to 4.196, no cell failed, fewer pairs stay as the eccentricity grows, and its circular layer is the circular table\'s cells',
+      T.axes.eOut.join() === '0,0.1,0.2,0.3,0.4' && oms.join() === '0,90,180,270' && n === 41964 && cnts.every((c) => c[0] === cnts[0][0] && c.every((v, i) => !i || v < c[i - 1])) && T.axes.ratio[0] === 1.2 && Math.abs(T.axes.ratio.at(-1) - 4.196) < 1e-6 && !T.status.some((v) => v > 1) && cnt.every((v, i) => !i || v < cnt[i - 1])
       && [[0, 10, 3], [1, 300, 20], [2, 537, 25]].every(([i, r, q]) => { const a = ttvLayer(T, 0).data.amp[(i * T.axes.ratio.length + r) * T.axes.qOut.length + q], L = ttvFromTable(C, { mstar: 1, per: 1, mIn: T.axes.qIn[i] * MJ, mOut: T.axes.qOut[q] * MJ, ratio: T.axes.ratio[r] }); return !(a > 0) || Math.abs(L.amp / a - 1) < 2e-3; }),
-      `${T.status.length} cells; with a result: ${cnt.map((v, i) => `e ${T.axes.eOut[i]}: ${v}`).join(', ')}`);
+      `${T.status.length} cells, ${n} a layer; with a result: ${cnts.map((c, j) => `ω ${oms[j]}°: ${c.join(', ')}`).join('; ')}`);
     // WASP-148: b (8.8038 d, 0.29 MJ) and c (34.52 d, 0.39 MJ, e = 0.36) around 0.954 M☉; b's measured timing is ±20 min
     const p = { mstar: 0.954, per: 8.8038, mIn: 0.29, mOut: 0.39, perOut: 34.52 }, a0 = ttvFromTable(T, { ...p, ecc: 0 }), a36 = ttvFromTable(T, { ...p, ecc: 0.36 });
     const q148 = (m) => m / (0.954 * MJ), d36 = ttvCell(q148(0.29), q148(0.39), 34.52 / 8.8038, { eOut: 0.36 }).amp * 8.8038 * 1440;
