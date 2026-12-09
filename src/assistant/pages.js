@@ -16,11 +16,12 @@ import { fileHandlers, knowledgeHandlers, KNOWLEDGE_TOOLS } from './tools.js';
 import { TOOL_SPECS } from './toolspec.js';
 import * as ops from './ops.js';
 import { projectCard, capabilities } from './project.js';
+import { siteSlug } from '../site/slugs.js';
 
 /** The pages of the site: folder under the site root, what it is for, the query parameters it understands. */
 export const PAGES = {
   home: { path: '', about: 'the landing page', params: [] },
-  plan: { path: 'plan/', about: 'observable transits from a site in a range of nights', params: ['planet'] },
+  plan: { path: 'plan/', about: 'observable transits from a site in a range of nights', params: ['planet', 'site'] },
   observe: { path: 'observe/', about: 'the sky from a place at a time', params: ['planet', 't', 'lat', 'lon', 'elev', 'transit', 'err'] },
   photometry: { path: 'analyze/photometry/', about: 'light curves from images', params: ['demo'] },
   analyze: { path: 'analyze/', about: 'model and fit transits, velocities and timing', params: ['planet', 'handoff'] },
@@ -30,6 +31,7 @@ export const PAGES = {
   retrieval: { path: 'analyze/retrieval/', about: 'an atmospheric retrieval: a model atmosphere fitted to transit, eclipse or night-side spectra by nested sampling, with the table of results, a corner plot, the spectrum with the posterior\'s band, and ln Z to compare models; it can simulate a spectrum to try', params: [] },
   star: { path: 'analyze/star/', about: 'the host star from its magnitudes: effective temperature, angular diameter, radius and luminosity by an SED fit, with catalogue lookup', params: [] },
   survey: { path: 'survey/', about: 'the ESL survey: our own results per star from TESS (transit times and ephemeris, a fit of all transits, the host star, a transit search, follow-up of residuals and dynamics, the companions that would give flagged timing), one page per system, with a report of the system as a short paper', params: ['system'] },
+  observatory: { path: 'observatory/', about: 'one observatory: where it is, the weather now and the forecast for its dark hours (Open-Meteo), seeing links, its cloud climate over ten years (ERA5), and tonight\'s observable transits from there; without a site, the list of observatories', params: ['site'] },
   validation: { path: 'methods/', about: 'the Methods page: how every technique is done and justified, with references, and its validation against other codes and published results', params: ['topic'] },
 };
 export const PAGE_IDS = Object.keys(PAGES);
@@ -46,6 +48,7 @@ export function pageUrl(root, page, params = {}) {
   const P = PAGES[page]; if (!P) throw new Error(`there is no page "${page}". The pages are: ${PAGE_IDS.join(', ')}.`);
   const u = new URL(P.path, root), q = { ...params };
   let hash = '';
+  if (page === 'observatory' && q.site) { const v = String(q.site).trim(); u.pathname += (/^[a-z0-9+-]+$/.test(v) ? v : siteSlug({ name: v })) + '/'; delete q.site; }
   if (page === 'validation' && q.topic) { hash = '#val-' + encodeURIComponent(String(q.topic).replace(/^#?(val-)?/, '')); delete q.topic; }
   for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v));
   if (page === 'analyze' && !u.searchParams.has('planet') && !u.searchParams.has('handoff')) u.searchParams.set('skipintro', '');
@@ -54,7 +57,7 @@ export function pageUrl(root, page, params = {}) {
 
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const NAVIGATE = { name: 'navigate', group: 'site', core: true,
-  description: 'Go to another page of the site and continue this request there with that page\'s tools. Pages: home, plan (observable transits), observe (the sky view), photometry (images to light curves), spectroscopy (time-series spectra to a transmission or emission spectrum), atmosphere (a model atmosphere and its spectrum), retrieval (fit an atmosphere to a spectrum), star (the host star from its magnitudes), analyze (models and fits), search (the catalogue), validation. "params" are that page\'s address parameters: plan {planet}, observe {planet, t (ISO UTC), lat, lon}, analyze {planet}, search {planet} or {q}, validation {topic}. Finish what this page can do first.',
+  description: 'Go to another page and continue this request there with its tools. Pages: home, plan (observable transits), observatory (a site\'s weather, climate and tonight\'s transits), observe (the sky view), photometry (images to light curves), spectroscopy (time-series spectra to a spectrum), atmosphere (a model atmosphere), retrieval (fit an atmosphere to a spectrum), star (the host star\'s SED), analyze (models and fits), search (the catalogue), validation. "params" are that page\'s address parameters: plan {planet} or {site}, observatory {site} (from observatory_find), observe {planet, t (ISO UTC), lat, lon}, analyze {planet}, search {planet} or {q}, validation {topic}. Finish this page\'s part first.',
   parameters: obj({ page: { type: 'string', enum: PAGE_IDS, description: 'The page to open.' }, params: { type: 'object', description: 'Address parameters of that page, e.g. {"planet": "WASP-43 b"}.', additionalProperties: { type: ['string', 'number'] } } }, ['page']) };
 const FILE_SPECS = [
   { name: 'list_files', group: 'files', readOnly: true, description: 'List the files of this conversation: those the user attached and those you produced (name, size, a one-line guess of what each holds). They travel with the conversation from page to page.', parameters: obj({}) },
@@ -148,7 +151,7 @@ export function createSiteTools({ page, root, analyzer = null, analyzerApi = nul
   async function call(name, rawArgs, opts = {}) {
     const spec = specs.find((t) => t.name === name);
     if (!spec) {
-      const elsewhere = /^(plan|observe|photometry|spectroscopy|atmosphere|retrieval|star|search|validation|methods)_/.test(String(name)) ? ` "${name}" looks like a tool of the ${String(name).split('_')[0] === 'methods' ? 'validation (Methods)' : String(name).split('_')[0]} page: call navigate to go there first.` : !analyzer && /^(load_|run_fit|set_free|set_prior|lookup_planet|get_results|run_experiment|export_file|import_session|simulate_)/.test(String(name)) ? ` "${name}" is a tool of the analyze page: call navigate {"page": "analyze"} first.` : '';
+      const elsewhere = /^(plan|observatory|observe|photometry|spectroscopy|atmosphere|retrieval|star|search|validation|methods)_/.test(String(name)) ? ` "${name}" looks like a tool of the ${String(name).split('_')[0] === 'methods' ? 'validation (Methods)' : String(name).split('_')[0]} page: call navigate to go there first.` : !analyzer && /^(load_|run_fit|set_free|set_prior|lookup_planet|get_results|run_experiment|export_file|import_session|simulate_)/.test(String(name)) ? ` "${name}" is a tool of the analyze page: call navigate {"page": "analyze"} first.` : '';
       return { ok: false, text: `ERROR: there is no tool "${name}" on this page (${page}).${elsewhere} The tools here are: ${specs.map((t) => t.name).join(', ')}.` };
     }
     if (analyzer && analyzer.specs.includes(spec)) {
