@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "2c53a455683fbcec",
+ "sourceHash": "43a625002178a41c",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1974481,
-   "sha256": "80cb5775d5c226c3535581be8fa4af542f142811fc36e5fbc4be86463d1ad073"
+   "bytes": 2000608,
+   "sha256": "6b6f10f658dd25343add52f89fdeaf022191d609857d2fc127acea80370f5013"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -120,6 +120,7 @@
   "src/core/stellar.js",
   "src/core/stellarspec.js",
   "src/core/survey.js",
+  "src/core/surveyapi.js",
   "src/core/surveyfit.js",
   "src/core/surveyreport.js",
   "src/core/tessproducts.js",
@@ -660,6 +661,7 @@
    "orbitElements",
    "orbitPath",
    "orbitPosition",
+   "phaseClock",
    "separation",
    "solveKepler",
    "trueAnomaly"
@@ -1245,17 +1247,25 @@
    "RESIDUAL_LIMIT_PERIODS",
    "RESIDUAL_RATIOS",
    "SEARCH_API_VERSION",
+   "TESTED_COVERAGE",
    "base64Bytes",
    "characterizeSignal",
    "cleanSpectrum",
    "foldSignal",
+   "hillPeriodZone",
+   "hillStableZone",
+   "isIsolated",
+   "isProminent",
    "knownTransits",
    "lcRank",
+   "longTrains",
+   "massRatioFromDepth",
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
    "residualClean",
    "residualSearch",
+   "residualViews",
    "searchLightCurve",
    "searchLightCurveAsync",
    "searchWindow",
@@ -1422,6 +1432,7 @@
    "tailShape"
   ],
   "survey": [
+   "ISOLATED_EXCESS",
    "PLAN_LIMITS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
@@ -1429,6 +1440,8 @@
    "bandOffsets",
    "chi2Tail",
    "ephemerisLookup",
+   "isIsolated",
+   "isProminent",
    "keptTimes",
    "magnitudeCheck",
    "matchByTimes",
@@ -1436,12 +1449,22 @@
    "planningEntry",
    "robustStats",
    "surveyEphemeris",
+   "surveyHeading",
    "timingAnalysis"
+  ],
+  "surveyapi": [
+   "SURVEY_ARCHIVE_BASES",
+   "surveyEntry",
+   "surveySummary",
+   "surveySystem"
   ],
   "surveyfit": [
    "GLOBAL_FIT_DEFAULTS",
+   "WINDOW_FIT_DEFAULTS",
+   "WINDOW_KEYS",
    "globalData",
-   "globalFit"
+   "globalFit",
+   "windowFits"
   ],
   "surveyreport": [
    "factsText",
@@ -1548,6 +1571,7 @@
    "characterize",
    "finishSpectrum",
    "fitAt",
+   "longestTestedPeriod",
    "maskSignal",
    "noiseModel",
    "oddEvenTest",
@@ -1561,6 +1585,7 @@
    "template",
    "transitSearch",
    "transitSearchAsync",
+   "twoTransitCoverage",
    "vet"
   ],
   "transmission": [
@@ -1582,9 +1607,11 @@
    "stackTtvTables",
    "ttvAxes",
    "ttvCell",
+   "ttvCurveAt",
    "ttvEstimate",
    "ttvFromTable",
    "ttvLayer",
+   "ttvModeCurve",
    "ttvPrior",
    "ttvSearchGrid",
    "ttvSubTable",

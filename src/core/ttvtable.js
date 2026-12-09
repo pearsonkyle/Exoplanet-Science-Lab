@@ -196,6 +196,44 @@ export function ttvSubTable(T, keep) {
   return { ...T, axes: { ratio: iR.map((i) => T.axes.ratio[i]), qOut: iQ.map((i) => T.axes.qOut[i]), qIn: iI.map((i) => T.axes.qIn[i]) }, status, data };
 }
 
+/**
+ * What a companion of the table would do to measured transit times: the O − C curve to draw over the measured one.
+ * The table holds the two terms' periods and amplitudes of a cell, not their phases (those follow from where the
+ * companion is on its orbit, which the table does not know): the companion is the centre of a group (mode of
+ * ttvPrior: the middle of its period ratios, the geometric mean of its masses, its ecc and omega when it has them),
+ * its terms come from ttvFromTable, and their two phases are fitted to the measured O − C on a 5° grid, together
+ * with a line (a companion changes the mean period too).
+ * T: the table the group came from (the eccentric one for a group with ecc > 0); sys: { mstar, per (days), mIn [M_Jup]
+ * or qIn (the layer ttvPrior used) }; epochs, oc (minutes), errs (minutes or null).
+ * Returns { mass_mjup, period_days, ratio, ecc, omega (as given), terms: [{ period_epochs, amp_min, phase (radians at
+ *   epoch 0: amp sin(2π E / period + phase)) }], offset_min, slope_min (per epoch), rms_min (of the measured O − C
+ *   about the curve), rms_line_min (about a line alone) } or null when the table does not hold the companion.
+ * A drawing of what the table says, not a fit of a companion: amplitudes and periods are not adjusted.
+ */
+export function ttvModeCurve(T, sys, mode, epochs, oc, errs = null) {
+  const mOut = Math.sqrt(mode.mass_mjup[0] * mode.mass_mjup[1]), ratio = 0.5 * (mode.ratio[0] + mode.ratio[1]), mIn = sys.mIn ?? (sys.qIn > 0 ? sys.qIn * sys.mstar * MSUN_MJUP : 0);
+  const N = ttvFromTable(T, { mstar: sys.mstar, per: sys.per, mIn, mOut, ratio, ...(mode.ecc > 0 ? { ecc: mode.ecc, omega: mode.omega } : T.axes.eOut ? { ecc: 0 } : {}) });
+  if (!N.inside || !N.terms || !N.terms.length) return null;
+  const terms = N.terms.filter((t) => t.amp > 0 && t.period_epochs > 0).slice(0, 2); if (!terms.length) return null;
+  const n = epochs.length, w = Float64Array.from({ length: n }, (_, i) => (errs && errs[i] > 0 ? 1 / (errs[i] * errs[i]) : 1));
+  let sw = 0, sx = 0, sxx = 0; for (let i = 0; i < n; i++) { sw += w[i]; sx += w[i] * epochs[i]; sxx += w[i] * epochs[i] * epochs[i]; }
+  const det = sw * sxx - sx * sx;
+  // the weighted line through r, and the sum of squares about it
+  const lineOf = (r) => { let sy = 0, sxy = 0; for (let i = 0; i < n; i++) { sy += w[i] * r[i]; sxy += w[i] * epochs[i] * r[i]; } const b = det > 0 ? (sw * sxy - sx * sy) / det : 0, a0 = (sy - b * sx) / sw; let c = 0, q = 0; for (let i = 0; i < n; i++) { const d = r[i] - a0 - b * epochs[i]; c += w[i] * d * d; q += d * d; } return { a: a0, b, chi2: c, rms: Math.sqrt(q / n) }; };
+  const A = terms.map((t) => t.amp * 1440), th = terms.map((t) => Float64Array.from(epochs, (e) => (2 * Math.PI * e) / t.period_epochs)), step = Math.PI / 36, r = new Float64Array(n);
+  let best = null;
+  for (let i1 = 0; i1 < 72; i1++) for (let i2 = 0; i2 < (terms.length > 1 ? 72 : 1); i2++) {
+    const p1 = i1 * step, p2 = i2 * step;
+    for (let i = 0; i < n; i++) r[i] = oc[i] - A[0] * Math.sin(th[0][i] + p1) - (terms.length > 1 ? A[1] * Math.sin(th[1][i] + p2) : 0);
+    const L = lineOf(r); if (!best || L.chi2 < best.chi2) best = { ...L, ph: [p1, p2] };
+  }
+  const r3 = (v) => +v.toPrecision(3), r4 = (v) => +v.toPrecision(4);
+  return { mass_mjup: r3(mOut), period_days: r4(ratio * sys.per), ratio: r4(ratio), ...(mode.ecc > 0 ? { ecc: mode.ecc, ...(mode.omega !== undefined ? { omega: mode.omega } : {}) } : {}),
+    terms: terms.map((t, k) => ({ period_epochs: r4(t.period_epochs), amp_min: r3(A[k]), phase: +best.ph[k].toFixed(4) })), offset_min: r4(best.a), slope_min: +best.b.toPrecision(4), rms_min: r3(best.rms), rms_line_min: r3(lineOf(Float64Array.from(oc)).rms) };
+}
+/** The curve of ttvModeCurve at epochs E (minutes). */
+export const ttvCurveAt = (c, E) => c.offset_min + c.slope_min * E + c.terms.reduce((s, t) => s + t.amp_min * Math.sin((2 * Math.PI * E) / t.period_epochs + t.phase), 0);
+
 const bracket = (ax, v, log = false) => { const n = ax.length; if (!(v >= ax[0] && v <= ax[n - 1])) return null; let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (ax[m] <= v) a = m; else b = m; } const u = log ? Math.log(v / ax[a]) / Math.log(ax[b] / ax[a]) : (v - ax[a]) / (ax[b] - ax[a]); return { a, b, u }; };
 
 /**

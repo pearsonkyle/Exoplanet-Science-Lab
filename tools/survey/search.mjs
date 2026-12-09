@@ -77,7 +77,7 @@ for (const [n, tic] of tics.entries()) {
   const rec = { format: 'esl-survey-search', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: j.host, tic: j.tic, rho: j.rho, sectors: j.sectors, points: j.points, span: j.span, noise: j.noise,
     found, known: j.known, at_known: j.at_known, new: found.map((p, i) => (p.match ? -1 : i)).filter((i) => i >= 0),
     // the periodogram as searched, and without the aliases of the signals found (snr_clean; clean_method says how)
-    spectrum: (() => { const sp = thinSpectrum(j.spectrum, 1500), c = cleanSpectrum(sp, found.map((p) => ({ period: p.per, duration_hours: p.dur * 24 })), j.span, { residual: thinLike(j.spectrum, j.spectrum_left, 1500) }); return { ...sp, snr_clean: c.snr_clean, clean_method: c.clean_method, aliases: c.aliases }; })() };
+    spectrum: (() => { const sp = thinSpectrum(j.spectrum, 1500, j.pmax), c = cleanSpectrum(sp, found.map((p) => ({ period: p.per, duration_hours: p.dur * 24 })), j.span, { residual: thinLike(j.spectrum, j.spectrum_left, 1500, j.pmax) }); return { ...sp, snr_clean: c.snr_clean, clean_method: c.clean_method, aliases: c.aliases }; })() };
   writeFileSync(f, JSON.stringify(rec)); done++;
   const nNew = collate();
   console.log(`${n + 1}/${tics.length} ${j.host || 'TIC ' + tic}: ${j.sectors.length} sectors, ${found.length} signals, ${rec.new.length} not known (${rec.new.map((i) => `P ${found[i].per.toFixed(3)} d SNR ${found[i].snr.toFixed(1)} ${found[i].verdict}`).join('; ') || '-'}); ${((Date.now() - t0) / 1000).toFixed(0)} s; ${nNew} unmatched so far`);

@@ -158,6 +158,17 @@ turns the largest groups into the mass and period grid for step 3.
 `ttvFromTable` goes the other way: for a given companion it returns the amplitude and the two periods of the
 planet's O−C.
 
+`ttvModeCurve` draws a group over the measured times: the companion at the middle of the group (its period ratios'
+mean, the geometric mean of its masses), the two terms `ttvFromTable` gives for it, and their two phases fitted to the
+measured O−C on a 5° grid together with a line. The phases have to be fitted because the table does not hold where the
+companion is on its orbit. The survey page's O−C figure shows these curves (the rows of the table of groups choose
+which), with the scatter of the times about each. It is a drawing of what the table says, not a fit: amplitudes and
+periods are not adjusted. Checked against `nbody()` at period ratio 1.9 (a 30 M⊕ companion started 0.61 of its orbit
+after the planet's transit, 18 transits in three seasons with 0.5 min noise): the scatter about the curve is 0.59 min
+against 3.11 min about a line, the amplitude ±6.6 min against ±6.2 simulated, and a group at ratio 1.7 leaves 3.4 min.
+At 3:2 and 2:1 themselves a cell's terms differ from a direct simulation (at 1.53: ±27 min every 716 transits in the
+table against ±17 min every 24 simulated at another starting phase), so a curve drawn there is only indicative.
+
 ## Steps 3 and 4: the N-body solver
 
 The table is a map of circular, coplanar pairs at one starting phase. It bounds the problem; it does not solve it.

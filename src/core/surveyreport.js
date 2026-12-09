@@ -5,6 +5,7 @@
 // Nothing is computed here: every number is one the survey's stages wrote. Flags and matching table cells are
 // candidates for follow-up and are written as such.
 
+import { isProminent } from './survey.js';
 const fin = Number.isFinite;
 const sg = (v, n = 3) => (fin(v) ? String(+Number(v).toPrecision(n)) : '?');
 /** "0.0850 +0.0012 −0.0011" from { median, lo, hi } (two significant figures of the smaller error). */
@@ -31,11 +32,13 @@ export function systemFacts(S) {
     if (f) {
       const p = f.parameters;
       L.push(`Fit of ${f.windows} transits (${f.points} points) together: Rp/R★ ${pmText(p.rprs)}, depth ${pmText(p.depth_ppm, ' ppm')}, inclination ${pmText(p.inc, '°')}, impact parameter ${pmText(p.b)}, duration ${pmText(p.t14_h, ' h')}, a/R★ ${pmText(p.ars)} (from Kepler's law, not fitted)`);
-      L.push(`Period ${pmText(p.per, ' d')}, mid-transit ${pmText(p.t0, ' BJD_TDB')}${f.converged === false ? '; the sampler did not converge' : ''}`);
+      L.push(`Period ${pmText(p.per, ' d')}, mid-transit ${p.t0_last ? `of the latest transit ${pmText(p.t0_last, ' BJD_TDB')}` : pmText(p.t0, ' BJD_TDB')}${f.converged === false ? '; the sampler did not converge' : ''}`);
+      const I = f.individual && f.individual.status === 'ok' && f.individual.n >= 2 ? f.individual.parameters : null, ms = (q, u = '') => (q && Number.isFinite(q.median) ? `${sg(q.median)} (scatter ${sg(q.scatter)})${u}` : '—');
+      if (I) L.push(`Each of ${f.individual.n} transits fitted on its own, median of the fits: Rp/R★ ${ms(I.rprs)}, depth ${ms(I.depth_ppm, ' ppm')}, inclination ${ms(I.inc, '°')}, impact parameter ${ms(I.b)}, duration ${ms(I.t14_h, ' h')}`);
     }
     if (t) {
       const e = t.ephemeris;
-      L.push(`${t.n} transit times in ${t.sectors} TESS sector${t.sectors > 1 ? 's' : ''} over ${sg(t.span_days, 4)} d: period ${e.per.toFixed(7)} ± ${e.per_err.toExponential(1)} d, T0 ${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)} BJD_TDB, O−C scatter ${sg(t.rms_min)} min against a median error of ${sg(t.median_err_min)} min (reduced χ² ${sg(e.chi2r)})`);
+      L.push(`${t.n} transit times in ${t.sectors} TESS sector${t.sectors > 1 ? 's' : ''} over ${sg(t.span_days, 4)} d: period ${e.per.toFixed(7)} ± ${e.per_err.toExponential(1)} d, ${Number.isFinite(e.t0_last) ? `T0 of the latest transit (epoch 0) ${e.t0_last.toFixed(5)} ± ${e.t0_last_err.toFixed(5)}` : `T0 ${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)}`} BJD_TDB, O−C scatter ${sg(t.rms_min)} min against a median error of ${sg(t.median_err_min)} min (reduced χ² ${sg(e.chi2r)})`);
       if (t.quadratic) L.push(`Period change ${sg(t.quadratic.dPdt_ms_yr)} ± ${sg(t.quadratic.err_ms_yr)} ms/yr (ΔBIC ${sg(t.quadratic.d_bic)} against a constant period)`);
       if (t.periodic) L.push(`Strongest period in O−C: ${sg(t.periodic.period_days, 4)} d, ${sg(t.periodic.amp_min)} ± ${sg(t.periodic.amp_err_min)} min, false-alarm probability ${sg(t.periodic.fap, 2)}${t.periodic.alias_risk ? ' (near the spacing of the sectors: may be an alias)' : ''}`);
       if ((t.flags || []).length) L.push(`Timing flags: ${t.flags.join('; ')} (candidates for follow-up, not detections)`);
@@ -58,6 +61,7 @@ export function systemFacts(S) {
   if (r) {
     const flagged = (r.peaks || []).filter((p) => p.flag === 'candidate'), thr = (r.peaks || []).filter((p) => p.flag === 'threshold'), rep = flagged.filter((p) => p.repeats);
     followup.push(`Residual search with ${(r.masked || []).map((m) => m.name).join(', ') || 'no planet'} subtracted at each transit's own mid-time: ${thr.length} dip${thr.length === 1 ? '' : 's'} at the threshold, ${flagged.length} flagged from SNR ${r.threshold ? r.threshold.flag_snr : 4} (the periodogram's noise floor is SNR ${sg(r.floor_snr)}), ${rep.length} of them seen in two seasons or more`);
+    for (const p of (r.peaks || []).filter((p) => isProminent(p, r.floor_snr)).slice(0, 2)) followup.push(`Prominent dip at ${sg(p.per, 5)} d (mid-transit ${sg(p.t0, 10)} BJD_TDB, duration ${sg(p.dur * 24)} h): to follow up with its transits, an ephemeris, a global fit and an N-body analysis (a candidate, not a detection)`);
     for (const p of [...thr, ...rep].slice(0, 4)) followup.push(`Dip at ${sg(p.per, 5)} d: depth ${sg(p.depth * 1e6)} ppm, SNR ${sg(p.snr)}, ${p.flag === 'threshold' ? 'at the threshold' : 'flagged, inside the noise floor'} (not a detection)`);
   }
   if (d) {
@@ -116,7 +120,7 @@ export function systemReport(S, opt = {}) {
   if (F.star.length) out.push('### Host star', '', ...F.star.map((x) => `- ${x}`), '');
   if (fits.length) out.push('### Planets', '', mdTable(['Planet', 'Rp/R★', 'Depth (ppm)', 'Inclination (°)', 'b', 'T14 (h)', 'a/R★', 'Period (d)'], fits.map((p) => { const q = p.fit.parameters; return [p.name, pmText(q.rprs), pmText(q.depth_ppm), pmText(q.inc), pmText(q.b), pmText(q.t14_h), pmText(q.ars), pmText(q.per)]; })), '');
   const timed = P.filter(okTiming);
-  if (timed.length) out.push('### Transit timing', '', mdTable(['Planet', 'Transits', 'Period (d)', 'T0 (BJD_TDB)', 'O−C scatter (min)', 'Median error (min)', 'Flags'], timed.map((p) => { const t = p.timing, e = t.ephemeris; return [p.name, t.n, `${e.per.toFixed(7)} ± ${e.per_err.toExponential(1)}`, `${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)}`, sg(t.rms_min), sg(t.median_err_min), (t.flags || []).join('; ') || 'none']; })), '');
+  if (timed.length) out.push('### Transit timing', '', mdTable(['Planet', 'Transits', 'Period (d)', 'T0, latest transit (BJD_TDB)', 'O−C scatter (min)', 'Median error (min)', 'Flags'], timed.map((p) => { const t = p.timing, e = t.ephemeris; return [p.name, t.n, `${e.per.toFixed(7)} ± ${e.per_err.toExponential(1)}`, Number.isFinite(e.t0_last) ? `${e.t0_last.toFixed(5)} ± ${e.t0_last_err.toFixed(5)}` : `${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)}`, sg(t.rms_min), sg(t.median_err_min), (t.flags || []).join('; ') || 'none']; })), '');
   for (const p of P) { const c = p.companion_estimate; if (!c || !c.cells) continue;
     out.push(`### A companion that would give ${p.name}'s timing`, '', `O−C: ${c.terms.map((t) => `±${sg(t.amp_min)} min every ${sg(t.period_days, 4)} d`).join(' and ')}. Outer companions on circular orbits with that amplitude and period:`, '', mdTable(['Period ratio', 'Period (d)', 'Mass (M_Jup)', 'Mass (M⊕)'], c.modes.map((m) => [rng(m.ratio, 4), rng(m.period_days, 4), rng(m.mass_mjup), rng(m.mass_mearth)])), '', 'These are where to start an N-body fit, not a measurement, and do not show that a companion exists.', ''); }
   if (F.search.length) out.push('### Transit search', '', ...F.search.map((x) => `- ${x}`), '');

@@ -163,7 +163,8 @@ function surveyCard(P, S, root) {
   const page = `${root}survey/${systemSlug(S)}/`;
   return card('Our TESS results (ESL survey)', `<p class="note">The Exoplanet Science Lab survey times every TESS transit of ${esc(S.host)} on its own and fits them together. The O−C diagram, every time, the fit, the host star's SED and the search for other planets are on <a href="${page}">the survey's page of ${esc(S.host)}</a>.</p>` + tableOf([
     t ? ['Period', perText(t.ephemeris), `${t.n} TESS transits over ${num(t.span_days, 0)} days`] : ['TESS transits timed', String(P.timing ? P.timing.n : 0), 'too few for an ephemeris of our own'],
-    t && ['Mid-transit T0', `${t.ephemeris.t0.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} ± ${t.ephemeris.t0_err.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} BJD_TDB`],
+    t && (Number.isFinite(t.ephemeris.t0_last) ? ['Mid-transit T0 (latest transit)', `${t.ephemeris.t0_last.toFixed(Math.max(5, digits(t.ephemeris.t0_last_err)))} ± ${t.ephemeris.t0_last_err.toFixed(Math.max(5, digits(t.ephemeris.t0_last_err)))} BJD_TDB`]
+      : ['Mid-transit T0', `${t.ephemeris.t0.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} ± ${t.ephemeris.t0_err.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} BJD_TDB`]),
     f && ['Rp/R★', pm(f.rprs), 'all transits in one fit'],
     t && t.flags && t.flags.length && ['Timing flags', t.flags.join('; '), 'a reason to look, not a detection'],
   ]) + periodogramFigure(S) + `<p><a class="btn" href="${page}">All our results for ${esc(S.host)}</a></p>`);

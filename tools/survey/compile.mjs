@@ -13,8 +13,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { SURVEY_VERSION, planningEntry, packEphemerides } from '../../src/core/survey.js';
-import { ttvEstimate, ttvFromTable, readTtvTable } from '../../src/core/ttvtable.js';
-import { residualClean } from '../../src/core/searchapi.js';
+import { ttvEstimate, ttvFromTable, readTtvTable, ttvModeCurve } from '../../src/core/ttvtable.js';
+import { residualClean, residualViews } from '../../src/core/searchapi.js';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const src = arg('--from', 'data-src/survey'), to = arg('--to', 'data-src/survey/site'), only = arg('--tics') ? new Set(arg('--tics').split(',').map((s) => s.trim())) : null;
@@ -27,7 +27,9 @@ for (const f of ls('fit')) { const t = read(join(src, 'fit', f)); if (!t || !kee
 for (const f of ls('stars')) { const t = read(join(src, 'stars', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; at(tic, host).star = rest; }
 // follow-up of a star (tools/survey/residual.mjs, dynamics.mjs): the search with the known planets taken out at their measured times, the archives' velocities, the dynamics
 for (const f of ls('residual')) { const t = read(join(src, 'residual', f)); if (!t || !keep(t.tic)) continue; if (t.spectrum && !t.spectrum.snr_clean) { const c = residualClean(t); if (c) t.spectrum = { ...t.spectrum, ...c }; }   // files written before the residual spectrum was cleaned of aliases
-  const { format, version, host, tic, ...rest } = t; const s = at(tic, host); s.followup = { ...(s.followup || {}), residual: rest }; }
+  const { format, version, host, tic, ...rest } = t; const s = at(tic, host);
+  { const i0 = (rest.iterations || []).find((x) => x.step === 0); if (i0 && !i0.snr_clean) { const v = residualViews(rest); if (v.observed) i0.snr_clean = v.observed.snr_clean; } }   // the as-observed spectrum without aliases, for older files
+  s.followup = { ...(s.followup || {}), residual: rest }; }
 for (const f of ls('dynamics')) { const t = read(join(src, 'dynamics', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; const s = at(tic, host); s.followup = { ...(s.followup || {}), dynamics: rest }; }
 for (const f of ls('search')) { const t = read(join(src, 'search', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; at(tic, host).search = rest; }
 
@@ -41,6 +43,8 @@ function companionOf(s, P) {
   try {
     const E = ttvEstimate(ttvTable, { times: oc.map((r) => r.t), errs: oc.map((r) => r.err_min / 1440), epochs: oc.map((r) => r.epoch), per: t.ephemeris.per, mstar }, ttvEcc ? { eccentric: ttvEcc } : {}), r3 = (v) => +v.toPrecision(3), r4 = (v) => +v.toPrecision(4);
     estimated++;
+    // what each group's companion would do to these times (ttvModeCurve: the table's terms, their phases fitted), for the O−C figure
+    const curveOf = (T, pr, m) => { try { const c = ttvModeCurve(T, { mstar, per: t.ephemeris.per, qIn: pr.layer }, m, oc.map((r) => r.epoch), oc.map((r) => r.oc_min), oc.map((r) => r.err_min)); return c ? { curve: c } : {}; } catch { return {}; } };
     // the system's other known planets against the estimate: what each would give on a circular orbit (outer ones in the table's range)
     const cat = (s.followup && s.followup.dynamics && s.followup.dynamics.catalogue_planets) || [], seen = new Set(), known = [];
     for (const o of [...cat, ...[...s.planets.values()].map((x) => ({ name: x.name, per: x.timing && x.timing.ephemeris ? x.timing.ephemeris.per : null }))]) {
@@ -53,10 +57,10 @@ function companionOf(s, P) {
       known.push(k);
     }
     return { mstar: r3(mstar), n: E.n, rms_line_min: r3(E.rms_line_min), rms_fit_min: r3(E.rms_fit_min), beyond_errors: E.beyond_errors, terms: E.terms.map((x) => ({ amp_min: r3(x.amp_min), period_days: r4(x.period_days), period_epochs: r4(x.period_epochs) })),
-      cells: E.prior ? E.prior.cells : 0, groups: E.prior ? E.prior.modes.length : 0, modes: E.prior ? E.prior.modes.slice(0, 5).map((m) => ({ ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), mass_mearth: m.mass_mearth.map(r3), cells: m.cells })) : [],
+      cells: E.prior ? E.prior.cells : 0, groups: E.prior ? E.prior.modes.length : 0, modes: E.prior ? E.prior.modes.slice(0, 5).map((m) => ({ ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), mass_mearth: m.mass_mearth.map(r3), cells: m.cells, ...curveOf(ttvTable, E.prior, m) })) : [],
       ...(E.prior_ecc ? { ecc_modes: (() => {   // the three largest eccentric groups, and any group that holds a known planet of the system (named)
         const em = E.prior_ecc.modes.filter((m) => m.ecc > 0), holds = (m) => (known.find((k) => !k.inner && k.mass_mjup > 0 && k.ratio >= m.ratio[0] - 0.01 && k.ratio <= m.ratio[1] + 0.01 && k.mass_mjup >= m.mass_mjup[0] && k.mass_mjup <= m.mass_mjup[1]) || {}).name;
-        return em.map((m, i) => ({ m, i, holds: holds(m) })).filter((x) => x.i < 3 || x.holds).slice(0, 6).map(({ m, holds: hn }) => ({ ecc: m.ecc, ...(m.omega !== undefined ? { omega: m.omega } : {}), ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), cells: m.cells, ...(hn ? { holds: hn } : {}) })); })() } : {}),
+        return em.map((m, i) => ({ m, i, holds: holds(m) })).filter((x) => x.i < 3 || x.holds).slice(0, 6).map(({ m, holds: hn }) => ({ ecc: m.ecc, ...(m.omega !== undefined ? { omega: m.omega } : {}), ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), cells: m.cells, ...(hn ? { holds: hn } : {}), ...curveOf(ttvEcc, E.prior_ecc, m) })); })() } : {}),
       half_amplitude_min: r3(E.half_amplitude_min), known, covers: { ratio: E.grid.ratio, mass_mjup: E.grid.mass_mjup.map(r3) } };
   } catch { return null; }
 }

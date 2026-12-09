@@ -224,3 +224,9 @@ export function eventTime(el, kind) {
   const t = el.tmid + (E - el.e * Math.sin(E) - el.M0) / el.n;
   return t - el.per * Math.round((t - el.tmid) / el.per);
 }
+
+/** Where t is on an orbit, as the 3D view's clock shows it: the time from the nearest mid-transit and the phase (−0.5 to 0.5). */
+export function phaseClock(t, tmid, per) {
+  const dth = (t - tmid - per * Math.round((t - tmid) / per)) * 24, ph = ((((t - tmid) / per) % 1) + 1.5) % 1 - 0.5;
+  return `${dth >= 0 ? '+' : '−'}${Math.abs(dth) < 100 ? Math.abs(dth).toFixed(2) + ' h' : (Math.abs(dth) / 24).toFixed(2) + ' d'}  ·  phase ${ph.toFixed(4)}`;
+}

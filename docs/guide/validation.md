@@ -518,6 +518,26 @@ the transit's duration asks for a denser star than the archive's mass and the SE
 the posterior; which of mass, radius or eccentricity is off is not decided by it. Windows of planets the timing
 stage flagged are shifted by their measured O−C first.
 
+Four more of the pilot's planets were fitted on 2026-12-09 (not yet compared with the archive): TOI-270 b (Rp/R★
+0.0358 ± 0.0016, i 88.88°, 5 windows), TOI-270 d (0.0522 ± 0.0010, 89.49°, 16), TOI-1266 c (0.0435 ± 0.0013, 89.20°, 8)
+and TOI-1408 b (79 windows). TOI-1408 b is grazing (b = 1.04 +0.38 −0.03): Rp/R★ 0.114 +0.36 −0.02 is a lower limit,
+degenerate with the inclination, and the page says so. TOI-201 c (one transit, its period only a prior) is left out,
+as the batch leaves out planets with fewer than three times.
+
+**Single-transit fits and T0 at the latest transit** (`windowFits` and `t0_last` of `globalFit`, `src/core/surveyfit.js`;
+`test/surveyfit.test.mjs`, 3 more checks). Each window is fitted on its own with the global fit's model and priors
+(a/R★ from Kepler's law, P held at the global fit's, the mid-time free about the measured one), and the page shows the
+median of these fits with their scatter beside the fit of all transits. On six of the simulated transits the median
+Rp/R★ is 0.1039 (scatter 0.0005; each fit's own error ±0.0016) against 0.105 true and 0.1053 from all 15 together, the
+inclination 86.48° (scatter 0.11°, one fit ±0.38°) against 86.3°. Where each fit's own error is well above the scatter
+(by 2.5 or more), one transit does not constrain the parameter and the fits return their prior: the page marks such
+values (†). On WASP-148 b (12 transits) that is the case for i, b, a/R★, limb darkening and density; Rp/R★ (0.0850,
+scatter 0.0019, against 0.0860 ± 0.0013), the depth and T14 are measured transit by transit. T0 is now given at the
+latest transit (epoch 0; earlier epochs are negative), from each sample as T0 + nP, so its error carries the covariance
+of T0 and P: on the simulation 0.18 min at n = 114 (T0 at the middle ±0.11 min, P ±0.07 s). The timing stage's linear
+ephemeris stays at the weighted mean epoch, where T0 and P are uncorrelated (the planner uses that), and reports T0 at
+the latest transit beside it.
+
 **Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
 WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
 transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period
@@ -560,9 +580,11 @@ search's threshold after the known planets are out, 1,042 a flagged dip (SNR 4 t
 are not planets as they stand:** in 114 of them the strongest dip is above SNR 20, mostly at periods of 13 to 30 d
 (a sector's length and its half) with SNR in the hundreds or thousands (HD 148797 at 28.2 d, SNR 3,235; TOI-1338 A,
 an eclipsing binary, at 14.6 d; KELT-2 A at 26.7 d). Those are single deep events, eclipses or steps at sector
-edges that the box search folds into a period, not checked one by one. **Not done:** a rule that sets these aside
-(a dip resting on one event, or at the sector period), and a look by hand at the 124 hosts whose strongest dip is
-below SNR 20. **Not done:** no injection test of the cleaned residual curve on real light
+edges that the box search folds into a period, not checked one by one. The batch ran with the search as it was on 2026-12-08 (periods to 30 d). The
+rules added on 2026-12-09 (periods that are not stable or not seen twice left out, isolated dips only, the
+periodogram to the longest period the data test) were written after it and have been applied to the pilot's
+systems only. **Not done:** the batch again under those rules, and a look by hand at the 124 hosts whose strongest
+dip is below SNR 20. **Not done:** no injection test of the cleaned residual curve on real light
 curves (the comb and the last-step spectrum are each tested, their combination only on the constructed case).
 
 **Follow-up of one star: WASP-148** (`tools/survey/residual.mjs`, `dynamics.mjs`; the card "Follow-up" of
@@ -595,6 +617,92 @@ source of the search (`papers`, `tools/rv/build_papers.mjs`; `test/rvbundle.test
 after the published BJD_UTC, as TDB − UTC was in 2014). A planet of 2 R⊕ at these periods would give 1 to 4 m/s:
 these velocities cannot weigh one. Not done: injections into this light curve to check the quoted limits, and the
 dips' positions on the detector.
+
+**What the Follow-up card shows** (`residualViews`, `isProminent`; `test/survey.test.mjs`). Two periodograms, as
+observed and with the known planets subtracted, each with its anti-aliased version (`cleanSpectrum`): at the simple
+ratios of what was subtracted the spectrum is replaced by the one computed after that subtraction, the signal's own peak
+kept. A dip is prominent when it is above the search's threshold also without its strongest transit (`snr_robust` ≥ 7.1),
+or a candidate in every season that is not an alias; in both cases with three transits or more and an SNR above the
+periodogram's noise near its period (the dip's `floor_snr`: the median SNR of the trial periods within a factor 1.25;
+the search's overall `floor_snr` where the dip lies beyond the grid). Only then is it offered for follow-up. With the
+search extended to 100 d on 2026-12-09, WASP-148 showed why: seven dips between 43 and 96 d passed the earlier rules,
+five of them two events lined up at different periods and two below the median SNR at their period (8.5 near 43 d
+against 5.3 over all periods). Checked on a constructed spectrum (a planet's 2P and P/2 go and its own peak stays;
+with no dip subtracted the two versions are equal; a threshold dip from one transit, one inside the floor and a residue
+are not prominent).
+
+A known planet whose mean transit does not fit every transit (TOI-1408 b is grazing: after the subtraction its windows
+scatter 731 ppm against 579 ppm outside, `left_behind`) rings at its own period and at every period whose transits keep
+landing on its own. Such a peak is flagged `residue`, never `threshold` or `candidate`: at the planet's own period, or
+when its SNR from the transits clear of that planet's windows is under 0.6 of its SNR from all (`followup.test.mjs`
+"3c": a transit whose depth changes by ±15% between seasons; the residue peaks keep 0 to 8% of their SNR away from its
+transits, the injected 500 ppm planet keeps its SNR and stays prominent). Peaks at the planets' own periods take one of
+the search's places, so the residue does not crowd new dips out. Rerun with this code on 2026-12-09: WASP-148 keeps one
+prominent dip, 7.513 d (SNR 6.4 against 6.0 near its period, 5.8 without its strongest transit); HD 191939 none (the one residue
+is HD 191939 c's own period); TOI-1408 none (13 residue peaks of b: before, 4.4247 d, 17.7 d and 22.1 d were offered as
+candidates); TOI-201 none (its three peaks near 28 d have SNR 17 to 19, but 0.3 to 1.4 without their strongest
+transit, under a floor of 16.2); TOI-1266 none.
+
+Every dip listed now carries its fold (the transit alone in 40 bins for the dips that are not prominent), which the
+system page shows when a row of the list is pointed at, focused or tapped, drawn by the same function as a candidate's
+figure. The follow-up stage searches to half the span, at most 100 d (30 d before; `residualSearch`'s default too). The
+periodogram's grid reaches as far as one unbroken stretch of data holds two transits (39.5 d for WASP-148, 28 d for
+TOI-1266, 97 to 100 d for HD 191939, TOI-201 and TOI-1408); beyond that the search pairs single dips. The figure continues
+there with the best train of boxes per bin of period that the pair search scored (`longTrains`: what was searched, on
+the same SNR scale, not a grid of periods), so it runs to 100 d for every system. A dip from pairs is the best of
+thousands of combinations of a few events: it is prominent only with its SNR without the strongest transit at 7.1
+(`from_pairs`; `followup.test.mjs` "3d": a 20.3 d planet in three seasons 400 d apart is found from pairs at SNR 43 and
+stays prominent, though its SDE among the trains is 3.0, which is why the SDE is not the test). On WASP-148 the eight
+pair dips between 42.9 and 95.8 d (SNR 6.6 to 8.5, 4.5 to 6.0 without the strongest transit) are therefore not offered.
+
+Inside a known planet's Hill sphere no second planet stays, so a dip there is what the subtraction left: the zone,
+P (1 ± 1.5 (q/3)^(1/3)), is flagged `residue` and the cleaned periodogram has no value there (shaded on the figure).
+The mass ratio q is the caller's where given, else from the depth of the mean transit (Chen & Kipping 2017; one
+Jupiter mass above 11.3 R⊕; the star's radius from its density on the main sequence unless given): an estimate, which
+enters as a cube root. Checks ("3d"): Jupiter's Hill radius of 0.355 au; the zone against Kepler's law at one Hill
+radius (±10.24% against +10.41% and −10.06%); Neptune's mass ratio from its depth, 4.3e-5 against 5.15e-5. Zones on
+the pilot systems: WASP-148 b 8.27 to 9.33 d (q 2.0e-4 from the depth; its measured mass gives 2.8e-4 and ±0.6 d),
+HD 191939 b, c and d 8.56 to 9.20, 27.6 to 29.6 and 37.0 to 39.7 d, TOI-201 b 48.2 to 57.8 d, TOI-1408 b 4.22 to
+4.63 d, TOI-1266 b and c 10.5 to 11.3 and 18.2 to 19.4 d. The prominent dips are unchanged: WASP-148's 7.513 d alone.
+The Search card's periodogram as observed runs to 100 d the same way (`thinSpectrum` and `thinLike` with `pmax`, which
+the search of a light curve, `searchLightCurve`, uses too): the search stage was rerun for the nine pilot systems on
+2026-12-09, each with the same signals as before, and five of them (WASP-148, TOI-2818, TOI-270, TOI-1266, WASP-12)
+now drawn beyond their grid's end (25 to 55 d). The dynamics stage was rerun for its three systems (WASP-148 with
+`--grid`, TOI-1408, TOI-1266), so the stability verdicts are for the dips now listed: on WASP-148 the 7.513 d dip
+stays unstable beside b, as before. The Follow-up card shows the periodogram with the known planets out and
+the same without aliases (`residualClean`), and the Search card the one as observed.
+
+Two ranges of period are left out of the follow-up search and shaded on its figure, each named in the legend
+(`spectrum.excluded`; nothing is drawn there and the cleaned periodogram is empty):
+
+- *Not stable beside a known planet* (flag `unstable`). Two planets on circular orbits cannot come close when they are
+  more than 2√3 mutual Hill radii apart (Gladman 1993); closer, they are lost unless a resonance protects them. For a
+  light companion beside a planet of mass ratio q the periods between P (1 ∓ 2.40 q^(1/3))^(3/2) are left out
+  (`hillStableZone`; q from the depth as above; the Hill sphere is inside the zone and stays `residue`). Check
+  (`followup.test.mjs`, section 6): beside a Jupiter at 20 d the zone is 13.3 to 27.5 d; planets at 15.5, 17.5, 23.5
+  and 26 d are lost in the direct integration, planets at 9, 12, 31 and 36 d are stable with MEGNO 2.00. For WASP-148 b
+  the zone is 7.03 to 10.70 d, which holds the 7.513 d dip the dynamics stage had already found unstable (2.3 Hill
+  radii from b). Limits: the criterion is for circular orbits and a companion of negligible mass, so it is the least
+  that is excluded (WASP-148 b has e = 0.2); a co-orbital companion would be inside it.
+- *Not tested: under two transits* (flag `untested`). `twoTransitCoverage` gives, for each period, the share of
+  mid-transit phases at which two transits or more fall on data; under one half (`TESTED_COVERAGE`) a planet is more
+  likely missed than seen twice. Check: one stretch of 27 d gives 1.00, 1.00, 0.80, 0.50, 0.35, 0.04 at 5, 13, 15, 18,
+  20 and 26 d, equal to (T − P)/P. The search ends at the longest period that passes (`longestTestedPeriod`), at most
+  100 d: with a year of continuous data (HD 191939, TOI-201) the data would test periods to 400 d, but the flattening
+  window is sized for transits of periods up to 30 d, and a first run to 400 d returned strong long dips that are its
+  product (isolations of 17 to 72), so the cap stays.
+
+The list under the figure holds the isolated dips only: SNR 2 or more above the level of the periodogram near the
+period (`isolation`, `isIsolated`). The level is taken from the spectrum with the strongest dip out, because a strong
+signal lifts the periodogram around its own period (test: a 20.3 d planet at SNR 43.4 stood only 2.8 times above its
+own surroundings, and stands 39.7 above the level with it out). Only listed dips carry a fold, and the fold holds the
+transit binned per sector (`fold.sectors`), drawn in a colour each: in the test the three parts hold 2, 1 and 1
+transits, as counted from the injected ephemeris, at 2257, 2170 and 2282 ppm (injected 2025 ppm). On WASP-148 six of
+the eleven strongest dips are listed, all from pairs of single dips: 68.4, 75.6, 84.5 and 95.8 d are one pair of events
+(sectors 26 and 78) at four periods that fit the gap between them, 3.1 to 3.2 above their surroundings; 43.5 d (three
+transits) and 62.1 d. None is prominent: with two transits the period is not determined, and the SNR without the
+strongest transit is 6.0. A third transit at one of the four periods would decide it. The O−C figure overlays the
+companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).
 
 **Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,
 `python/tests/test_retry.py`, 4): a request is tried at most three times (never more than five), each try with

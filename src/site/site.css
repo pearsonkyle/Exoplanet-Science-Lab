@@ -343,4 +343,10 @@ table.sortable th.n button.th-sort { justify-content: flex-end; }
   table.kv td.hint { grid-column: 1 / -1; text-align: left; padding-top: 0; border-top: 0; }
   table.kv td.hint:empty { display: none; }
   table.kv th, table.kv td:not(.hint) { border-bottom: 0; }
+  /* parameter | all transits | single transits: two values side by side, the note under them */
+  table.kv.cmp tr { grid-template-columns: minmax(5.5em, 28%) 1fr 1fr; column-gap: 8px; }
+  table.kv.cmp th { white-space: normal; }
+  table.kv.cmp thead th { font-size: 11px; }
+  table.kv.cmp thead th:nth-child(4) { display: none; }
+  table.kv.cmp td { overflow-wrap: normal; }
 }

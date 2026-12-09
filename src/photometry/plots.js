@@ -27,15 +27,15 @@ const fmt = (v, step) => { const d = Math.max(0, Math.min(8, Math.ceil(-Math.log
 
 /**
  * One panel.
- * @param p { x, series: [{ y, color, kind: 'dots' | 'line' | 'err', size, err, mask (Uint8Array: 0 = draw faint), label }],
+ * @param p { x, series: [{ y, x (optional: the series' own x, e.g. a model on a fine grid; the axes follow p.x), color, kind: 'dots' | 'line' | 'err', size, err, mask (Uint8Array: 0 = draw faint), label }],
  *            xLabel, yLabel, title, xOffset (subtracted from x for the labels), yPad, xLog (a logarithmic x axis),
- *            marks: [{ x, color }] (vertical lines) }
+ *            marks: [{ x, color }] (vertical lines), bands: [{ x0, x1, color, label }] (shaded ranges of x: not searched, left out; a label is named in the legend, once) }
  */
 /** A legend entry: the series' mark before its name, so the legend does not rest on colour alone. */
 const key = (s) => (s.kind === 'line' ? '— ' : '■ ') + s.label;
 export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H);
-  if (p.xLog) p = { ...p, x: Float64Array.from(p.x, (v) => (v > 0 ? Math.log10(v) : NaN)), xOffset: 0, marks: (p.marks || []).map((m) => ({ ...m, x: Math.log10(m.x) })) };
+  if (p.xLog) p = { ...p, x: Float64Array.from(p.x, (v) => (v > 0 ? Math.log10(v) : NaN)), series: p.series.map((q) => (q.x ? { ...q, x: Float64Array.from(q.x, (v) => (v > 0 ? Math.log10(v) : NaN)) } : q)), xOffset: 0, marks: (p.marks || []).map((m) => ({ ...m, x: Math.log10(m.x) })), bands: (p.bands || []).map((b) => ({ ...b, x0: Math.log10(b.x0), x1: Math.log10(b.x1) })) };
   const mL = 62, mR = 10, mT = p.title ? 20 : 8, mB = p.xLabel ? 30 : 18, pw = W - mL - mR, ph = H - mT - mB;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < p.x.length; i++) { const v = p.x[i]; if (v === v) { if (v < x0) x0 = v; if (v > x1) x1 = v; } }
@@ -59,17 +59,19 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   } else for (const v of tx.ticks) { const x = Math.round(X(v + xo)) + 0.5; ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.fillText(fmt(v, tx.step), x, mT + ph + 4); }
   ctx.strokeStyle = th.frame; ctx.strokeRect(mL + 0.5, mT + 0.5, pw, ph);
   ctx.save(); ctx.beginPath(); ctx.rect(mL, mT, pw, ph); ctx.clip();
+  for (const b of p.bands || []) { const a0 = Math.max(mL, Math.min(mL + pw, X(b.x0))), a1 = Math.max(mL, Math.min(mL + pw, X(b.x1))); if (!(a1 > a0)) continue; ctx.fillStyle = b.color || th.warn; ctx.globalAlpha = 0.14; ctx.fillRect(a0, mT, a1 - a0, ph); ctx.globalAlpha = 1; }
   for (const m of p.marks || []) { if (!Number.isFinite(m.x)) continue; const x = Math.round(X(m.x)) + 0.5; ctx.strokeStyle = m.color || th.warn; ctx.globalAlpha = 0.7; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, mT); ctx.lineTo(x, mT + ph); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
   for (const s of p.series) {
+    const sx = s.x || p.x;   // a series may have its own x (a model on a fine grid over the data's)
     if (s.kind === 'line') {
       ctx.strokeStyle = s.color; ctx.lineWidth = s.size || 1.5; ctx.beginPath(); let pen = false;
-      for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || !Number.isFinite(p.x[i])) { pen = false; continue; } if (pen) ctx.lineTo(X(p.x[i]), Y(v)); else { ctx.moveTo(X(p.x[i]), Y(v)); pen = true; } }
+      for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || !Number.isFinite(sx[i])) { pen = false; continue; } if (pen) ctx.lineTo(X(sx[i]), Y(v)); else { ctx.moveTo(X(sx[i]), Y(v)); pen = true; } }
       ctx.stroke(); ctx.lineWidth = 1;
     } else {
       const r = s.size || (p.x.length > 1500 ? 1 : p.x.length > 400 ? 1.4 : 2.2);
-      if (s.err) { ctx.strokeStyle = s.color; ctx.globalAlpha = 0.25; ctx.beginPath(); for (let i = 0; i < s.y.length; i++) { const v = s.y[i], e = typeof s.err === 'number' ? s.err : s.err[i]; if (!Number.isFinite(v) || !Number.isFinite(e)) continue; const x = X(p.x[i]); ctx.moveTo(x, Y(v - e)); ctx.lineTo(x, Y(v + e)); } ctx.stroke(); ctx.globalAlpha = 1; }
+      if (s.err) { ctx.strokeStyle = s.color; ctx.globalAlpha = 0.25; ctx.beginPath(); for (let i = 0; i < s.y.length; i++) { const v = s.y[i], e = typeof s.err === 'number' ? s.err : s.err[i]; if (!Number.isFinite(v) || !Number.isFinite(e)) continue; const x = X(sx[i]); ctx.moveTo(x, Y(v - e)); ctx.lineTo(x, Y(v + e)); } ctx.stroke(); ctx.globalAlpha = 1; }
       ctx.fillStyle = s.color;
-      for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || !Number.isFinite(p.x[i])) continue; ctx.globalAlpha = s.mask && !s.mask[i] ? 0.25 : (s.alpha ?? 0.9); ctx.fillRect(X(p.x[i]) - r, Y(v) - r, 2 * r, 2 * r); }
+      for (let i = 0; i < s.y.length; i++) { const v = s.y[i]; if (!Number.isFinite(v) || !Number.isFinite(sx[i])) continue; ctx.globalAlpha = s.mask && !s.mask[i] ? 0.25 : (s.alpha ?? 0.9); ctx.fillRect(X(sx[i]) - r, Y(v) - r, 2 * r, 2 * r); }
       ctx.globalAlpha = 1;
     }
   }
@@ -86,6 +88,9 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   // legend
   let lx = mL + pw - 6; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   for (const s of p.series.slice().reverse()) { if (!s.label) continue; ctx.fillStyle = s.color; ctx.fillText(key(s), lx, p.title ? 4 : mT + 4); lx -= ctx.measureText(key(s)).width + 14; }
+  // the shaded ranges, named on a row of their own inside the frame (a swatch before each name)
+  lx = mL + pw - 6; const by = (p.title ? mT : mT + 14) + 5, seen = new Set();
+  for (const b of (p.bands || []).slice().reverse()) { if (!b.label || seen.has(b.label)) continue; seen.add(b.label); const w = ctx.measureText(b.label).width; ctx.fillStyle = th.text; ctx.fillText(b.label, lx, by); ctx.fillStyle = b.color || th.warn; ctx.globalAlpha = 0.14 * 2.5; ctx.fillRect(lx - w - 16, by, 11, 11); ctx.globalAlpha = 1; ctx.strokeStyle = th.frame; ctx.strokeRect(lx - w - 15.5, by + 0.5, 10, 10); lx -= w + 30; }
 }
 
 /**

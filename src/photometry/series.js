@@ -138,12 +138,14 @@ export function createSeries(ctx) {
   /** The analyzer's hand-off record (the same shape the page's own "Open in Analyze" writes). */
   function handoff(which = 'windows') {
     const R = S.prep; if (!R) throw new Error('Prepare the light curve first.');
-    const text = preparedCsv(R, { windowsOnly: which === 'windows' }), pl = R.planets[0];
+    // S.only (a candidate to follow up, from the survey): its windows alone, and it is the planet handed over
+    const only = which === 'windows' && S.only && R.windows.some((w) => w.planet === S.only) ? S.only : null;
+    const text = preparedCsv(R, { windowsOnly: which === 'windows', planet: only }), pl = (only && S.planets.find((p) => p.name === only)) || R.planets[0];
     const ex = S.parts.map((p) => p.exptime).filter((v) => v > 0), exs = ex.length ? medianOf(ex) : null;
-    return { kind: 'lightcurve', name: `${S.info.name || ctx.name()}${which === 'windows' ? ` · ${R.windows.length} transits` : ' · flattened'}`, text, source: 'photometry', version: 'prep-1', exptime: exs, exptimeDays: exs ? exs / 86400 : null, target: S.info.name || null, ra: S.parts[0] && S.parts[0].ra, dec: S.parts[0] && S.parts[0].dec, timeSystem: 'BJD_TDB',
+    return { kind: 'lightcurve', name: `${only || S.info.name || ctx.name()}${which === 'windows' ? ` · ${only ? R.windows.filter((w) => w.planet === only).length : R.windows.length} transits` : ' · flattened'}`, text, source: 'photometry', version: 'prep-1', exptime: exs, exptimeDays: exs ? exs / 86400 : null, target: S.info.name || null, ra: S.parts[0] && S.parts[0].ra, dec: S.parts[0] && S.parts[0].dec, timeSystem: 'BJD_TDB',
       planet: pl ? { name: pl.name, per: pl.per, tmid: pl.tmid, t14: pl.t14, rprs: pl.rprs ?? null, ars: pl.ars ?? null, inc: pl.inc ?? null } : null,
       // per-row transit window (rows of `text`), for an analyzer that splits them into epochs; and the cadences, which differ between sectors
-      epochs: which === 'windows' ? { names: R.windows.map((w) => `${w.planet} E${w.epoch}`), note: 'the CSV column "epoch" is the index into names' } : null, cadences: [...new Set(ex)], preparation: record() };
+      epochs: which === 'windows' ? { names: R.windows.filter((w) => !only || w.planet === only).map((w) => `${w.planet} E${w.epoch}`), note: 'the CSV column "epoch" is the index into names' } : null, cadences: [...new Set(ex)], preparation: record() };
   }
   function send(which) {
     try { localStorage.setItem('esl.handoff', JSON.stringify(handoff(which))); } catch { ctx.setStatus('stPrep', 'Could not hand the light curve over (storage is full or blocked): save the CSV and open it in Analyze.', 'err'); return; }

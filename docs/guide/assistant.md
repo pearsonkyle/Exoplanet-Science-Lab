@@ -33,7 +33,7 @@ An API key, if your server needs one, is kept for the browser tab only unless yo
 
 ## What it can do on each page
 
-The full tool list, generated from the code, is in the [tool reference](../reference/mcp-tools). In short: Plan (site, dates, events, limits, list and open transits), Observe (site, time, target, filters, visible list), Photometry (frames, examine a star, focus map, stars, apertures and options, archive sectors, preparation, run, AAVSO report, hand-off), Spectroscopy (load, simulate, bins, fits, spectrum, export), Atmosphere (get, load a world, look up a planet, set, spectrum, fit a spectrum file: a retrieval), Retrieval (get, set what is free and its limits, load a spectrum file, simulate one, run, stop, export: see [Retrieval](./retrieval)), Star (get, look up, set, export), Search (query, planet, open), Survey (list systems, open one, read every number of the open system, save it as a short paper: see below), Methods (find a method with its checks, BibTeX), and the analyzer (about 58 tools, ending with `write_report`, the standard project report with its BibTeX, session and figures).
+The full tool list, generated from the code, is in the [tool reference](../reference/mcp-tools). In short: Plan (site, dates, events, limits, list and open transits), Observatory (find a site, the site and its weather links, the weather now and the forecast of each night's dark hours from Open-Meteo, the cloud climate of a week or month, tonight's transits with the cloud over each, open Plan there), Observe (site, time, target, filters, visible list), Photometry (frames, examine a star, focus map, stars, apertures and options, archive sectors, preparation, run, AAVSO report, hand-off), Spectroscopy (load, simulate, bins, fits, spectrum, export), Atmosphere (get, load a world, look up a planet, set, spectrum, fit a spectrum file: a retrieval), Retrieval (get, set what is free and its limits, load a spectrum file, simulate one, run, stop, export: see [Retrieval](./retrieval)), Star (get, look up, set, export), Search (query, planet, open), Survey (list systems, open one, read every number of the open system, follow up a prominent dip of its residual search, save it as a short paper: see below), Methods (find a method with its checks, BibTeX), and the analyzer (about 58 tools, ending with `write_report`, the standard project report with its BibTeX, session and figures).
 
 ## What the assistant keeps track of
 
@@ -73,6 +73,14 @@ assistant** has your model read the page's numbers (`survey_system`), write the 
 (`survey_report`). Numbers in its abstract that are not on the page are returned to it to correct and are listed
 in the file if they remain; an abstract that calls a flag or a table companion a detection is refused. Without a
 model the report still has an abstract, assembled from the facts.
+
+When the system's residual search has a prominent dip (above the search's threshold, or a candidate seen in every
+season that is not an alias), the Follow-up card shows it folded and a button, **Follow up this candidate**; the
+assistant's `survey_follow_up` does the same. It opens Photometry with the star's TESS light curves, its known planets
+and the candidate (`analyze/photometry/?tic=…&signal=P,T0,duration_h,name&depth=ppm`), prepares the transit windows,
+and "Open the transit windows in Analyze" hands over the candidate's windows alone, with its ephemeris, Rp/R★ from the
+depth and a/R★ from a known planet of the star by Kepler's law: from there `fit_ephemeris`, `run_fit` and the N-body
+tools. A dip is a candidate, never a detection; the card says when its orbit could not last beside the known planets.
 
 ## Equations, the Methods and the code
 

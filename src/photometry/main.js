@@ -1009,8 +1009,33 @@ async function fetchArchive(f, tg) {
 // ?demo=3: the sample EXOTIC is tested with. The file is looked for in public/photometry/ first and then in test/data/
 // (which only the development server serves): see the README about redistributing it.
 const HATP32 = { stars: [[424, 286], [465, 183], [512, 263]], planet: { per: 2.1500082, tmid: 2455867.402743, rprs: 0.14886, ars: 5.344, inc: 88.98, ecc: 0.159, omega: 50, tmidUnc: 0.01, perUnc: 1.3e-7, ld: [2.087256262382093, -3.7643210784163745, 4.249285588883468, -1.5722207728491862] }, ra: 31.0417, dec: 46.6897, lat: 32.4164, lon: -110.7344 };
+// ?tic=N&signal=<period d>,<mid-transit BJD_TDB>,<duration h>,<name>[&depth=<ppm>]: a candidate to follow up (the survey's "Follow up
+// this candidate"): the star's TESS light curves are found and loaded, the known planets and TOIs looked up, the
+// candidate added, and the transit windows prepared, ready for "Send to Analyze" (ephemeris, global fit, N-body).
+export function parseSignal(q, depth = NaN) {
+  const [per, tmid, dur, ...name] = String(q || '').split(','), v = { per: +per, tmid: +tmid, t14: +dur / 24, name: name.join(',').trim() };
+  return v.per > 0 && Number.isFinite(v.tmid) && v.tmid > 2.4e6 ? { name: v.name || `candidate ${v.per.toFixed(3)} d`, per: v.per, tmid: v.tmid, t14: v.t14 > 0 ? v.t14 : NaN, ...(depth > 0 ? { rprs: Math.sqrt(depth * 1e-6), depth } : {}) } : null;
+}
+async function followUpCandidate(tic, sig) {
+  $('inTarget').value = `TIC ${tic}`; await findArchive();
+  if (!P.archive || !P.archive.products.length) throw new Error($('stArch').textContent || `MAST holds no light curve of TIC ${tic}`);
+  const A = P.archive; A.sel = { ...(A.sel || {}), kind: 'lc' }; buildArchivePicker();
+  await loadArchive(A.pick());
+  if (P.mode !== 'series') throw new Error($('stArch').textContent || 'the light curves could not be loaded');
+  await series.lookup().catch(() => {});
+  if (sig && !series.S.planets.some((p) => Math.abs(p.per / sig.per - 1) < 0.001)) {
+    // a/R★ from a known planet of the same star by Kepler's third law; Rp/R★ from the depth when given
+    const ref = series.S.planets.find((p) => p.ars > 1 && p.per > 0), ars = ref ? ref.ars * (sig.per / ref.per) ** (2 / 3) : undefined;
+    series.S.planets.push({ ...sig, ...(ars ? { ars } : {}), t14Source: Number.isFinite(sig.t14) ? 'ESL survey' : '', source: 'ESL survey candidate', use: true });
+  }
+  if (sig) series.S.only = sig.name;   // the windows handed to Analyze: the candidate's
+  series.render(); await series.prepare();
+  setStatus('stPrep', `${sig ? sig.name : 'The candidate'}: its transits and the known planets' are prepared. "Open the transit windows in Analyze" gives the ephemeris (Timing), a global fit and an N-body analysis (Dynamics). A candidate, not a detection.`, 'ok');
+}
 (async () => {
   const demo = new URLSearchParams(location.search).get('demo'), look = new URLSearchParams(location.search).has('inspect');   // inspect: load the demo frames without measuring
+  const qTic = (new URLSearchParams(location.search).get('tic') || '').replace(/\D/g, ''), qSig = parseSignal(new URLSearchParams(location.search).get('signal'), +new URLSearchParams(location.search).get('depth'));
+  if (qTic) { try { await followUpCandidate(qTic, qSig); } catch (err) { setStatus('stArch', String(err.message || err), 'err'); } return; }
   try {
     if (demo === '1') {
       setStatus('stArch', 'Loading the bundled TESS cut-out of WASP-18 (700 cadences of sector 2)…');

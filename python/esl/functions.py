@@ -716,6 +716,77 @@ def tess_product(name: str, *, bases: Optional[Sequence[str]] = None, timeout: f
     raise RuntimeError(f"the ESL TESS products could not be read ({last})")
 
 
+SURVEY_ARCHIVE_BASES = (
+    "https://raw.githubusercontent.com/pearsonkyle/Exoplanet-Science-Lab-data/main/survey/site/",
+    "https://cdn.jsdelivr.net/gh/pearsonkyle/Exoplanet-Science-Lab-data@main/survey/site/",
+)
+
+
+class SurveySystem(Model):
+    """One system of the ESL survey (:func:`survey_system`): ``planets`` (each with ``fit``: ``all_transits``, the fit
+    of every transit together, and ``single_transits``, the median and scatter of the transits fitted one by one, both
+    for Rp/R*, depth, inclination, b, a/R* (Kepler's law), T14, limb darkening and stellar density; ``period_days`` and
+    ``t0_latest_transit``; ``ephemeris`` with ``t0_latest`` at epoch 0, earlier transits at negative epochs; ``oc``;
+    ``flags``), ``followup`` (``prominent`` dips of the residual search, each with ``open``: the photometry page's
+    parameters for its follow-up) and ``facts`` (the page's numbers as text). Flags and dips are candidates, never
+    detections; ``unreviewed``: compiled by the batch, not looked at by hand."""
+
+    host: str
+    tic: Union[int, str]
+    unreviewed: bool = False
+    star: Optional[Dict[str, Any]] = None
+    planets: List[Dict[str, Any]] = Field(default_factory=list)
+    followup: Optional[Dict[str, Any]] = None
+    facts: str = Field("", repr=False)
+    source: Optional[str] = None
+
+    def planet(self, name: str) -> Dict[str, Any]:
+        """One planet by name (case and spaces ignored)."""
+        k = _timing_key(name)
+        for p in self.planets:
+            if _timing_key(p["name"]) == k:
+                return p
+        raise KeyError(f"{name} is not among {[p['name'] for p in self.planets]}")
+
+
+def survey_system(name: str, *, sites: Optional[Sequence[str]] = None, bases: Optional[Sequence[str]] = None, oc: bool = True,
+                  timeout: float = 60) -> Optional[SurveySystem]:
+    """A system of the ESL survey by host, planet or TIC: the site's copy (``survey/``, the systems looked at by
+    hand) first, then the data repository's (every system the batch compiled). ``None`` when neither holds it. The
+    same numbers as the survey page and the MCP tool ``survey_system`` (``src/core/surveyapi.js``).
+
+    >>> s = esl.survey_system("WASP-148")
+    >>> s.planet("WASP-148 b")["fit"]["single_transits"]["rprs"]"""
+    import json as _json
+    roots = list(sites) if sites is not None else [site_location()]
+    tries = [(r if r.endswith("/") else r + "/") + "survey/" for r in roots] + [b if b.endswith("/") else b + "/" for b in (bases or SURVEY_ARCHIVE_BASES)]
+    def get(url: str) -> Any:
+        if url.startswith(("http://", "https://")):
+            return _json.loads(_http(url, timeout).decode("utf-8"))
+        return _json.loads(Path(url).read_text(encoding="utf-8"))
+    errors = []
+    for i, base in enumerate(tries):
+        try:
+            index = get(base + "index.json")
+        except Exception as err:  # noqa: BLE001 - the next copy
+            errors.append(f"{base}: {err}")
+            continue
+        e = core.invoke("surveyapi.surveyEntry", index, name)
+        if not e:
+            continue
+        try:
+            S = get(f"{base}systems/{e['tic']}.json")
+        except Exception as err:  # noqa: BLE001
+            errors.append(f"{base}: {err}")
+            continue
+        S["unreviewed"] = i >= len(roots)
+        out = core.invoke("surveyapi.surveySummary", S, {"oc": oc})
+        return SurveySystem(source=f"{base}systems/{e['tic']}.json", **out)
+    if len(errors) == len(tries):
+        raise RuntimeError("no survey index could be read: " + "; ".join(errors))
+    return None
+
+
 # ---- everything else --------------------------------------------------------------------------------------------
 
 class _Core:

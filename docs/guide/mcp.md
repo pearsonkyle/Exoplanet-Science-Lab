@@ -94,6 +94,12 @@ Eight tools are the server's own, apart from the session (they read the tables a
   and the survey's shape and times come back with it, with why each bad time is bad (a transit detected under 3σ is
   bad) and the odd/even test of the windows. `find_transit_times` returns that test too (`odd_even_tess`) when the
   survey has measured the planet. Try: *"Load our TESS windows of HAT-P-7 b and fit the transit shape."*
+- `survey_system`: one system of the ESL survey by host, planet or TIC (this server's copy of the site, then the data
+  repository's batch, marked `unreviewed`): each planet's fit of all transits beside the median and scatter of its
+  transits fitted one by one (with `single_err`, each fit's own 1σ: well above the scatter, the single fits return their
+  prior), the ephemeris with T0 at the latest transit (epoch 0, earlier transits negative) and the O−C, the timing
+  flags, and the residual search's prominent dips with `open` (the photometry page's parameters for their follow-up).
+  Python: `esl.survey_system`. Try: *"What does the survey have for WASP-148, and is any dip worth following up?"*
 - `measure_transit_times`: the mid-transit time of every transit in the loaded light curve, each with its
   uncertainty (the survey's method, `src/core/tesstimes.js`: the shape fitted to all windows jointly, then each
   window's own posterior of its mid-time; bad times marked with the reason). `load: true` makes the good ones the
@@ -136,7 +142,9 @@ Eight tools are the server's own, apart from the session (they read the tables a
   The rest is searched, the strongest dip is subtracted and the search repeated (`steps`). Each dip comes back with
   its SNR, its depth per season, the alias network's reading of its period and a `flag`: `threshold` (SNR 7.1 with
   SDE 7), `candidate` (SNR 4 or more: a reason to look, never a planet; compare with `noise_floor_snr`), `alias`.
-  Try: *"Is there another transiting planet in WASP-148's TESS data?"*
+  `prominent` marks a dip above the threshold, or a candidate in every season that is not an alias; each gets a fold
+  (`residual_fold_<P>d.csv`), and `residual_spectrum.csv` has `snr_anti_aliased` beside each periodogram (the aliases
+  of what was subtracted removed). Try: *"Is there another transiting planet in WASP-148's TESS data?"*
 - `system_dynamics`: do the catalogue's planets explain a planet's measured transit timing (an N-body
   integration against the published times), and could a planet at each of `candidates` stay (stability over
   2,000 orbits with a mass from its depth)? It confirms no planet. Try: *"Do WASP-148 b and c explain b's timing

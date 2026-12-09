@@ -2,7 +2,7 @@
 // simulated product of 15 transits in three sectors, fitted here by nested sampling and there by least squares with
 // the same priors. a/R★ is not sampled in either: it follows from Kepler's law with M★ and R★.
 import { readFileSync } from 'node:fs';
-import { globalFit, globalData } from '../src/core/surveyfit.js';
+import { globalFit, globalData, windowFits } from '../src/core/surveyfit.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -30,5 +30,21 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
   const noStar = globalFit(product, { mstar: [1, 0.1] });
   check('a transit with a bad time is left out; a window\'s errors grow by sqrt(χ²/dof) β; a point budget takes every k-th window; no star, no fit', g.windows === g0.windows - 1 && g.points === g0.points - n0 && Math.abs(g.data.e[0] / product.windows[1].e[0] - 3) < 1e-9 && small.windows < g0.windows && small.points <= 3000 && noStar.status === 'no star',
     `${g0.windows} windows, ${g0.points} points; with a budget of 3,000 points: ${small.windows} windows`);
+}
+// ---- 3. the latest transit's T0, and each transit fitted on its own ----
+{
+  const tl = p.t0_last, k = r.epochs_to_last, sig = (x) => 0.5 * (x.hi - x.lo);
+  const sP = sig(p.per), sT = sig(p.t0), sL = sig(tl), want = p.t0.median + k * p.per.median;
+  check('T0 at the latest transit follows from each sample: T0 + n P, its error at least that of P times n and of T0', k > 0 && Math.abs(tl.median - want) < 0.3 * sL && sL >= Math.max(k * sP, sT) * 0.9 && sL < 1.2 * Math.hypot(k * sP, sT) + 1e-9,
+    `n = ${k}; T0 last ${tl.median.toFixed(6)} ± ${(sL * 1440).toFixed(2)} min (T0 ± ${(sT * 1440).toFixed(2)} min, P ± ${(sP * 86400).toFixed(2)} s)`);
+  // the simulated windows with their true times (the timing stage's measurement stands in, ± 1 min)
+  const t = ref.true, q = JSON.parse(JSON.stringify(product)); q.windows = q.windows.slice(0, 6); q.times = q.times.slice(0, 6);
+  q.times.forEach((row) => { row.bjd_tdb = t.t0 + row.epoch * t.per; row.err = 1 / 1440; });
+  const W = windowFits(q, { mstar: ref.prior.mstar, rstar: ref.prior.rstar }, { ephemeris: { per: p.per.median, per_err: sig(p.per) }, maxSeconds: 60 }), P = W.parameters;
+  const e1 = P.rprs.single_err, dk = (P.rprs.median - t.rprs) / e1, dg = (P.rprs.median - p.rprs.median) / e1, di = (P.inc.median - t.inc) / P.inc.single_err;
+  check('each of six simulated transits fitted on its own: the medians of Rp/R★ and i within 1.5 single-fit errors of the truth and of the global fit; their scatter no larger than 3 such errors', W.status === 'ok' && W.n === 6 && Math.abs(dk) < 1.5 && Math.abs(dg) < 1.5 && Math.abs(di) < 1.5 && P.rprs.scatter < 3 * e1 && P.inc.scatter < 3 * P.inc.single_err,
+    `Rp/R★ ${P.rprs.median.toFixed(4)} (scatter ${P.rprs.scatter.toFixed(4)}, one fit ± ${e1.toFixed(4)}; global ${p.rprs.median.toFixed(4)}, true ${t.rprs}); i ${P.inc.median.toFixed(2)}° (scatter ${P.inc.scatter.toFixed(2)}°, one fit ± ${P.inc.single_err.toFixed(2)}°, true ${t.inc}°); ${W.windows.filter((w) => w.converged).length} of ${W.n} converged`);
+  const none = windowFits({ ...q, times: q.times.map((row) => ({ ...row, bad: ['x'] })) }, { mstar: [1, 0.1], rstar: [1, 0.1] });
+  check('no usable window, no individual fits', none.status === 'no windows' && none.n === 0);
 }
 process.exit(ok ? 0 : 1);
