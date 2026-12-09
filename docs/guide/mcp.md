@@ -141,6 +141,11 @@ Eight tools are the server's own, apart from the session (they read the tables a
   integration against the published times), and could a planet at each of `candidates` stay (stability over
   2,000 orbits with a mass from its depth)? It confirms no planet. Try: *"Do WASP-148 b and c explain b's timing
   variations?"*
+- `ttv_companion_estimate`: which companion could cause a planet's timing variations, in milliseconds: the times
+  reduced to a line plus two sinusoids, then looked up in a table of 66,504 three-body integrations (outer
+  companion, circular, period ratios 1.2 to 2.5). Returns the fit and the matching ranges of companion period
+  and mass: bounds for an N-body fit, not a measurement. Try: *"What companion could cause TOI-2202 b's timing
+  variations?"*
 
 The server takes the argument shapes tool-calling models send to these tools when the meaning is unambiguous
 (`mcp/normalize.mjs`):

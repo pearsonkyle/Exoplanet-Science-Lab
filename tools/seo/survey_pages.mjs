@@ -8,6 +8,7 @@
 //   node tools/seo/survey_pages.mjs [dist]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { systemFacts } from '../../src/core/surveyreport.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fin = Number.isFinite;
@@ -33,28 +34,52 @@ export function systemSummary(S) {
     + (rows.length ? `<div class="scroll xscroll"><table><thead><tr><th>Planet</th><th>Period (d)</th><th>T0 (BJD_TDB)</th><th>Transits timed</th><th>Span (d)</th><th>Flags</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '')
     + (planets.length ? `<p>The planet${planets.length > 1 ? 's' : ''} themselves (catalogue values, published transit times, the next transits from any observatory): ${planets.map((p) => `<a href="../../planet/${planetSlug(p.name)}/">${esc(p.name)}</a>`).join(', ')}.</p>` : '')
     + found + follow + `<p class="hint">Built ${esc(S.built || '')} (${esc(S.version || '')}). The figures and the full tables load with the page.</p></section>`;
+  return { title, description, html: html.replace('<p class="hint">Built', factsHtml(S) + '<p class="hint">Built') };
+}
+
+/** Every result of the page as plain lists (src/core/surveyreport.js: the same facts the report and the assistant use). */
+function factsHtml(S, only = null) {
+  const F = systemFacts(S), ul = (L) => `<ul>${L.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`, out = [];
+  if (!only && F.star.length) out.push('<h3>Host star</h3>' + ul(F.star));
+  for (const P of F.planets) if ((!only || P.name === only) && P.lines.length) out.push(`<h3>${esc(P.name)}</h3>` + ul(P.lines));
+  if (F.search.length) out.push('<h3>Transit search</h3>' + ul(F.search));
+  if (F.followup.length) out.push('<h3>Follow-up</h3>' + ul(F.followup));
+  return out.join('');
+}
+
+/** A planet's own page: { title, description, html } (the system page opens on it; the summary is the planet's). */
+export function planetSummary(S, P) {
+  const t = P.timing && P.timing.status === 'ok' ? P.timing : null, host = S.host || `TIC ${S.tic}`;
+  const title = `${P.name}: transit times, ephemeris and timing variations from TESS · ESL survey`;
+  const description = `${P.name}${P.candidate_of_tess ? ' (TESS candidate)' : ''}${t ? `: ${t.n} transits timed in TESS light curves, period ${t.ephemeris.per.toFixed(6)} d, O−C scatter ${t.rms_min.toFixed(1)} min` : ''}${t && (t.flags || []).length ? `; timing flags: ${t.flags.join(', ')}` : ''}. Results of the Exoplanet Science Lab survey for ${host}, with the data, figures and a report to download.`.slice(0, 300);
+  const html = `<section id="static-summary"><h2>${esc(P.name)}</h2><p>A planet${P.candidate_of_tess ? ' candidate' : ''} of <a href="../${systemSlug(S)}/">${esc(host)}</a>${S.tic ? ` (TIC ${S.tic})` : ''}.</p>${factsHtml(S, P.name)}<p class="hint">Built ${esc(S.built || '')} (${esc(S.version || '')}). The figures and the full tables load with the page.</p></section>`;
   return { title, description, html };
 }
+const jsonLd = (name, description, S) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Dataset', name, description, keywords: ['exoplanet', 'transit timing', 'TESS', S.host, ...(S.planets || []).map((p) => p.name)].filter(Boolean), creator: { '@type': 'Organization', name: 'Exoplanet Science Lab' }, dateModified: S.built || undefined, license: 'https://opensource.org/licenses/MIT', isAccessibleForFree: true }).replace(/</g, '\\u003c')}</script>`;
 
 /** Write the pages; returns their slugs. Nothing is written when the built survey page or its index is missing. */
 export function buildSurveyPages(dist = 'dist') {
   const shell = join(dist, 'survey/index.html'), idx = join(dist, 'survey/index.json');
   if (!existsSync(shell) || !existsSync(idx)) { console.log('survey pages: no built survey page or index, none written'); return []; }
-  const base = readFileSync(shell, 'utf8'), I = JSON.parse(readFileSync(idx, 'utf8')), slugs = [], seen = new Set();
+  const base = readFileSync(shell, 'utf8'), I = JSON.parse(readFileSync(idx, 'utf8')), slugs = [], seen = new Set(); let planets = 0;
   for (const s of I.systems) {
     const f = join(dist, 'survey/systems', `${s.tic}.json`); if (!existsSync(f)) continue;
     const S = JSON.parse(readFileSync(f, 'utf8')), slug = systemSlug(S); if (seen.has(slug) || ['systems', 'assets'].includes(slug)) continue; seen.add(slug);
-    const { title, description, html } = systemSummary(S);
-    let page = base
+    const write = (slug2, { title, description, html }, open) => {
+      let page = base
       .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
       .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(description)}">`)
-      .replace('<meta name="esl-root" content="../">', `<meta name="esl-root" content="../../">\n<meta name="esl-system" content="${esc(S.host || S.tic)}">`)
+      .replace('<meta name="esl-root" content="../">', `<meta name="esl-root" content="../../">\n<meta name="esl-system" content="${esc(open)}">\n${jsonLd(title, description, S)}`)
       .replace(/((?:src|href)=")\.\.\//g, '$1../../')
       .replace('<div id="app"></div>', `<div id="app">${html}</div>`);
-    if (!page.includes('esl-system') || !page.includes('static-summary')) throw new Error(`survey pages: the built survey page changed shape (${slug})`);
-    mkdirSync(join(dist, 'survey', slug), { recursive: true }); writeFileSync(join(dist, 'survey', slug, 'index.html'), page); slugs.push(slug);
+      if (!page.includes('esl-system') || !page.includes('static-summary')) throw new Error(`survey pages: the built survey page changed shape (${slug2})`);
+      mkdirSync(join(dist, 'survey', slug2), { recursive: true }); writeFileSync(join(dist, 'survey', slug2, 'index.html'), page); slugs.push(slug2);
+    };
+    write(slug, systemSummary(S), S.host || S.tic);
+    // a page per planet or candidate with results of its own (the system page, opened by the planet's name)
+    for (const P of S.planets || []) { const ps = systemSlug({ host: P.name }); if (seen.has(ps) || !(P.timing || P.fit)) continue; seen.add(ps); write(ps, planetSummary(S, P), P.name); planets++; }
   }
-  console.log(`survey pages: ${slugs.length} system pages in ${dist}/survey/<system>/`);
+  console.log(`survey pages: ${slugs.length - planets} system pages and ${planets} planet pages in ${dist}/survey/<name>/`);
   return slugs;
 }
 

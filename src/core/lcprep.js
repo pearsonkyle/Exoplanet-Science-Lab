@@ -186,7 +186,7 @@ export function transitMask(t, planets, pad = 1.5) {
  * unless `tmask` marks them as in transit.
  * @returns Uint8Array keep (1 = keep)
  */
-export function clipOutliers(t, f, tmask = null, sigma = 4, dtHr = 0.5) {
+export function clipOutliers(t, f, tmask = null, sigma = 4, dtHr = 0.5, side = 'both') {
   const n = t.length, keep = Uint8Array.from(f, (v) => (fin(v) ? 1 : 0));
   let ng = 0; for (const k of keep) ng += k; if (ng < 25) return keep;
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => t[a] - t[b]);
@@ -196,7 +196,8 @@ export function clipOutliers(t, f, tmask = null, sigma = 4, dtHr = 0.5) {
   if (win >= g.length) return keep;
   const sm = savgol2(Float64Array.from(g, (i) => f[i]), win), trend = interp(ts, Float64Array.from(g, (i) => t[i]), sm);
   const res = Float64Array.from(order, (i, k) => f[i] - trend[k]), std = nanStd(Float64Array.from(order.map((i, k) => (fin(f[i]) ? res[k] : NaN)).filter((v) => v === v)));
-  order.forEach((i, k) => { const ok = Math.abs(res[k]) < sigma * std; if (!(ok || (tmask && tmask[i]))) keep[i] = 0; });
+  // side 'upper': only points above the trend go (a blind search has no mask, and a dip may be a transit)
+  order.forEach((i, k) => { const ok = (side === 'upper' ? res[k] : Math.abs(res[k])) < sigma * std; if (!(ok || (tmask && tmask[i]))) keep[i] = 0; });
   return keep;
 }
 

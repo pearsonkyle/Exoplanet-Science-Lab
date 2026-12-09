@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { systemDynamics } from '../src/core/followup.js';
 import { timingAnalysis } from '../src/core/survey.js';
+import { ttvEstimate, ttvFromTable, readTtvTable } from '../src/core/ttvtable.js';
 
 export const DYNAMICS_TOOL = {
   name: 'system_dynamics', readOnly: true,
@@ -66,4 +67,58 @@ export async function systemDynamicsTool(args, { pub, publishedTimes, log = () =
   } else say.push('No stability report: no planet has both a mass and a mid-time');
   return { host: cat ? cat.host : null, tic: cat ? cat.tic : null, star, catalogue_planets: planets, timing: timingNote, ...D,
     reading: say.join('. ') + '. This says what the numbers at hand allow: it confirms no planet, and a hypothetical planet that could stay is not thereby a candidate.' };
+}
+
+// ---- ttv_companion_estimate: measured times -> the companions that could cause them, from the look-up table ----------------
+
+export const TTV_ESTIMATE_TOOL = {
+  name: 'ttv_companion_estimate', readOnly: true,
+  description: 'A fast first answer to "what companion could cause these transit timing variations?", in milliseconds and without an N-body fit. The measured mid-transit times of one transiting planet are reduced to a straight line (the ephemeris) plus two sinusoids found with a Lomb-Scargle periodogram and fitted together (terms: period in transits and days, amplitude in minutes, phase). The amplitude and period are then looked up in a table of 66,504 three-body integrations (star, the transiting planet, one outer companion on a circular coplanar orbit; period ratios 1.2 to 2.5 in steps of 0.004; companion masses from 5e-7 to 7.2e-3 of the star\'s, that is 0.25 Earth masses around a 1.5 solar-mass star to 1.5 Jupiter masses around a 0.29 solar-mass star; the table is in mass ratios and inner periods, so it serves any star and period). Returned: the fit (ephemeris, O-C in minutes, rms about the line and about the fit, chi-squared, beyond_errors), and prior: the table cells whose amplitude (within a factor amp_factor) and one of whose two periods (within period_factor) match, as connected groups ("modes") each with a range of period ratio, companion period in days and companion mass (Jupiter and Earth masses), and the overall bounds. Use the bounds as the prior of an N-body fit (session tools, or system_dynamics with grid); they are where to start, not a measurement. Limits: an eccentric companion gives the same variations with less mass; inner companions, period ratios above 2.5 and several companions are not in the table; sparse times (TESS seasons) can put the periodogram on an alias, so look at the second term and the modes; no matching cell does not rule a companion out, and matching cells do not show that one exists. With name, known_planets lists the system\'s other catalogue planets and the amplitude each would give on a circular orbit: test a known planet before an unseen one. Give name (a catalogue planet: its period, mid-time, mass, the star\'s mass, and the published times of the site\'s copy) or per, mstar and times.',
+  parameters: { type: 'object', properties: {
+    name: { type: 'string', description: 'A transiting planet of the catalogue ("WASP-148 b"): period, mid-time, mass and stellar mass from the NASA Exoplanet Archive snapshot; times from the site\'s copy of published mid-transit times unless times is given.' },
+    times: { type: 'array', items: { type: 'object', properties: { bjd_tdb: { type: 'number' }, err_days: { type: 'number' }, epoch: { type: 'integer', description: 'Transit number (optional: else from the period).' } }, required: ['bjd_tdb'] }, description: 'Measured mid-transit times (BJD_TDB) of the transiting planet, at least 8, each transit once.' },
+    per: { type: 'number', description: 'Orbital period of the transiting planet (days), for numbering the transits. Default the catalogue\'s.' },
+    tmid: { type: 'number', description: 'A mid-transit time (BJD_TDB) for numbering the transits. Default the catalogue\'s, else the first time.' },
+    mstar: { type: 'number', description: 'Stellar mass (solar). Default the catalogue\'s.' },
+    planet_mass_mjup: { type: 'number', description: 'Mass of the transiting planet (Jupiter masses): picks the table\'s layer (its mass matters little unless it is the heavier one). Default the catalogue\'s, else 3e-5 of the star.' },
+    amp_factor: { type: 'number', description: 'A cell matches when its amplitude is within this factor of the measured one. Default 2.' },
+    period_factor: { type: 'number', description: 'And one of its two periods within this factor of the strongest measured one. Default 1.3.' },
+    max_period_transits: { type: 'number', description: 'Longest O-C period searched, in transits. Default twice the span of the times.' },
+    series: { type: 'boolean', description: 'Also return the transit numbers (epochs) and the O-C of every time in minutes (oc_min). Default false.' } } },
+};
+
+let ttvTable = null;
+export async function ttvEstimateTool(args, { pub, publishedTimes, log = () => {} }) {
+  const cat = args.name ? catalogueSystem(pub, args.name) : null, p = cat ? cat.planets.find((q) => key(q.name) === key(args.name)) || cat.planets.find((q) => q.transiting) : null;
+  if (args.name && !cat && !(args.per > 0 && args.mstar > 0)) throw new Error(`${args.name} is not in the catalogue snapshot: give per, mstar and times`);
+  const per = args.per > 0 ? args.per : p ? p.per : null, mstar = args.mstar > 0 ? args.mstar : cat ? cat.star.mstar : null, tmid = Number.isFinite(args.tmid) ? args.tmid : p && p.tmid > 0 ? p.tmid : undefined;
+  if (!(per > 0)) throw new Error('give per (the transiting planet\'s period, days) or the name of a catalogue planet');
+  if (!(mstar > 0)) throw new Error(`no stellar mass${cat ? ` for ${cat.host} in the catalogue` : ''}: give mstar (solar masses)`);
+  let rows, from;
+  if (Array.isArray(args.times) && args.times.length) { rows = args.times.map((x) => ({ t: x.bjd_tdb, e: x.err_days, n: x.epoch })); from = 'given'; }
+  else { const pub0 = p && publishedTimes ? publishedTimes(p.name) : null; if (!pub0) throw new Error(`no times: give times${p ? ` (the site's copy has no published times of ${p.name})` : ''}`); rows = pub0.times; from = `published times of the site's copy (built ${pub0.built})`; }
+  rows = rows.filter((x) => Number.isFinite(x.t));
+  const withErr = rows.every((x) => x.e > 0), withEpoch = rows.every((x) => Number.isInteger(x.n));
+  ttvTable ??= readTtvTable(new Uint8Array(readFileSync(resolve(pub, 'nbody/ttv_table.eslt'))));
+  log(`ttv_companion_estimate: ${rows.length} times (${from}), P ${per} d, M★ ${mstar}`);
+  const R = ttvEstimate(ttvTable, { times: rows.map((x) => x.t), errs: withErr ? rows.map((x) => x.e) : null, epochs: withEpoch ? rows.map((x) => x.n) : null, per, tmid, mstar, mIn: args.planet_mass_mjup > 0 ? args.planet_mass_mjup : p && p.mplanet > 0 ? p.mplanet : undefined },
+    { ampFactor: args.amp_factor > 1 ? args.amp_factor : undefined, periodFactor: args.period_factor > 1 ? args.period_factor : undefined, maxPeriod: args.max_period_transits > 0 ? args.max_period_transits : undefined });
+  const r3 = (v) => +v.toPrecision(3), t = R.terms[0], say = [];
+  say.push(`${R.n} times: rms about a straight line ${r3(R.rms_line_min)} min${R.beyond_errors === null ? ' (no errors given)' : R.beyond_errors ? ', beyond the errors' : ', within about the errors (reduced χ² of the line under 2): the terms below may be noise'}`);
+  if (t) say.push(`strongest term ±${r3(t.amp_min)} min with a period of ${r3(t.period_days)} d (${r3(t.period_epochs)} transits)${R.terms[1] ? `, second ±${r3(R.terms[1].amp_min)} min at ${r3(R.terms[1].period_days)} d` : ''}; rms after both ${r3(R.rms_fit_min)} min`);
+  if (R.prior && R.prior.cells) say.push(`${R.prior.cells} table cells match, in ${R.prior.modes.length} group${R.prior.modes.length > 1 ? 's' : ''}; the largest: period ratio ${R.prior.modes[0].ratio.map((v) => v.toFixed(3)).join(' to ')} (companion at ${R.prior.modes[0].period_days.map(r3).join(' to ')} d), ${R.prior.modes[0].mass_mearth.map(r3).join(' to ')} Earth masses`);
+  else say.push(`no cell of the table matches (it covers circular outer companions at period ratios ${R.grid.ratio.join(' to ')} and ${r3(R.grid.mass_mjup[0] * 317.828)} Earth to ${r3(R.grid.mass_mjup[1])} Jupiter masses around this star)`);
+  if (!args.series) { delete R.epochs; delete R.oc_min; }
+  // the catalogue's other planets of the system: what each would give on a circular orbit (the first explanation to test)
+  const known = [];
+  for (const o of cat && p ? cat.planets.filter((q) => q.name !== p.name && q.per > 0) : []) {
+    const ratio = o.per / R.ephemeris.per, k = { name: o.name, period_days: o.per, period_ratio: r3(ratio), ...(o.mplanet > 0 ? { mass_mjup: o.mplanet } : {}), ...(o.ecc > 0 ? { ecc: o.ecc } : {}) };
+    if (ratio < 1) k.note = 'an inner planet: not in the table';
+    else if (o.mplanet > 0) { const L = ttvFromTable(ttvTable, { mstar, per: R.ephemeris.per, mOut: o.mplanet, ratio }); if (L.inside && L.stable) k.circular_half_amplitude_min = r3(L.amp * 1440); else k.note = L.inside ? 'the pair does not stay on circular orbits in the table' : 'outside the table'; }
+    else k.note = 'no mass in the catalogue';
+    known.push(k);
+  }
+  for (const k of known) if (k.circular_half_amplitude_min !== undefined) say.push(`${k.name}, a known planet at ${r3(k.period_days)} d (period ratio ${k.period_ratio}), would give ±${k.circular_half_amplitude_min} min on a circular orbit against ±${r3(R.half_amplitude_min)} min measured${k.ecc > 0.05 && k.circular_half_amplitude_min < R.half_amplitude_min / 2 ? ` (its orbit is eccentric, e = ${k.ecc}, which the table does not hold: system_dynamics integrates the catalogue's orbits)` : ''}: test the known planet before an unseen one`);
+  return { planet: p ? p.name : null, host: cat ? cat.host : null, times_from: from, per_used: per, mstar, ...R, prior: R.prior ? { ...R.prior, modes: R.prior.modes.slice(0, 12) } : null, known_planets: known,
+    reading: say.join('. ') + '. Where to start an N-body fit, not a measurement: a circular coplanar outer companion is assumed, and matching cells do not show that a companion exists.' };
 }

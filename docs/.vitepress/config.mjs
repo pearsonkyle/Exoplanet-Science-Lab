@@ -59,6 +59,8 @@ export default defineConfig({
           { text: 'Atmospheres: a walk-through', link: '/guide/atmosphere' },
           { text: 'Retrieval: an atmosphere from its spectrum', link: '/guide/retrieval' },
           { text: 'A star from its light', link: '/guide/star' },
+          { text: 'Transit search: cleaning, vetting, alias network', link: '/guide/transit-search' },
+          { text: 'A companion from timing: table, then N-body', link: '/guide/ttv-table' },
           { text: 'Observing: time, cameras, live reduction', link: '/guide/observing' },
           { text: 'Weather and climate at an observatory', link: '/guide/weather' },
           { text: 'Python package', link: '/guide/python' },

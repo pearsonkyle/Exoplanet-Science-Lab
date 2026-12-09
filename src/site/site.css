@@ -335,3 +335,12 @@ table.sortable th button.th-sort::after { content: attr(data-dir); color: var(--
 table.sortable th[aria-sort=none] button.th-sort:hover::after { content: '↕'; color: var(--dim); }
 table.sortable th.n button.th-sort { justify-content: flex-end; }
 @media (pointer: coarse) { table.sortable th button.th-sort { min-height: 40px; min-width: 40px; } }
+
+/* key, value, note tables (survey): on a phone the note goes under the value instead of a third narrow column */
+@media (max-width: 560px) {
+  table.kv tr { display: grid; grid-template-columns: minmax(7em, 42%) 1fr; column-gap: 10px; }
+  table.kv th { white-space: normal; }
+  table.kv td.hint { grid-column: 1 / -1; text-align: left; padding-top: 0; border-top: 0; }
+  table.kv td.hint:empty { display: none; }
+  table.kv th, table.kv td:not(.hint) { border-bottom: 0; }
+}

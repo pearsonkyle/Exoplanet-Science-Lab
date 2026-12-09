@@ -33,7 +33,45 @@ An API key, if your server needs one, is kept for the browser tab only unless yo
 
 ## What it can do on each page
 
-The full tool list, generated from the code, is in the [tool reference](../reference/mcp-tools). In short: Plan (site, dates, events, limits, list and open transits), Observe (site, time, target, filters, visible list), Photometry (frames, examine a star, focus map, stars, apertures and options, archive sectors, preparation, run, AAVSO report, hand-off), Spectroscopy (load, simulate, bins, fits, spectrum, export), Atmosphere (get, load a world, look up a planet, set, spectrum, fit a spectrum file: a retrieval), Retrieval (get, set what is free and its limits, load a spectrum file, simulate one, run, stop, export: see [Retrieval](./retrieval)), Star (get, look up, set, export), Search (query, planet, open), Methods (find a method with its checks, BibTeX), and the analyzer (about 57 tools, ending with `write_report`, the standard project report with its BibTeX, session and figures).
+The full tool list, generated from the code, is in the [tool reference](../reference/mcp-tools). In short: Plan (site, dates, events, limits, list and open transits), Observe (site, time, target, filters, visible list), Photometry (frames, examine a star, focus map, stars, apertures and options, archive sectors, preparation, run, AAVSO report, hand-off), Spectroscopy (load, simulate, bins, fits, spectrum, export), Atmosphere (get, load a world, look up a planet, set, spectrum, fit a spectrum file: a retrieval), Retrieval (get, set what is free and its limits, load a spectrum file, simulate one, run, stop, export: see [Retrieval](./retrieval)), Star (get, look up, set, export), Search (query, planet, open), Survey (list systems, open one, read every number of the open system, save it as a short paper: see below), Methods (find a method with its checks, BibTeX), and the analyzer (about 58 tools, ending with `write_report`, the standard project report with its BibTeX, session and figures).
+
+## What the assistant keeps track of
+
+A small local model forgets, and its context is short, so the harness keeps the record for it. Every step the model
+is sent, after the conversation, a state card that the app writes afresh:
+
+| Tracker | What it holds | Why |
+|---|---|---|
+| Page and system | the page, the system loaded, the star | the model never has to ask what is open |
+| Data | each data set with its handle, size and whether it is in the fit | data are named, never sent |
+| Parameters and sampler | what is free with its prior, what is fixed, a running fit | no stale values |
+| Fit and runs | the headline numbers of the last fit, the runs on this data with ln Z | comparisons survive long chats |
+| Found so far | one line per analysis tool: ephemeris, O−C periodogram, companion estimate, companion search, noise, stability, model comparison | results outlive the trimming of old tool output |
+| Files | attached and written files with sizes | the model can refer to them by name |
+
+Old tool results are cut to a line and old requests to a summary when the context fills; the "Found so far" lines
+are not, so a result from twenty steps ago can still be quoted exactly. The list empties when another system is
+loaded. Numbers in an answer are checked against the tool results and the card; one that is in neither is pointed
+out under the answer.
+
+## A timing analysis, start to finish
+
+Ask: *"Load TOI-2202 b with its published transit times. Is there a periodic timing variation, and what companion
+could cause it?"* The assistant calls `lookup_planet`, `find_transit_times` (or `set_timings` with your file),
+`fit_ephemeris`, `timing_periodogram`, then `companion_estimate`: the O−C fitted with two sinusoids and looked up
+in a table of 219,504 three-body simulations ([how](./ttv-table)). It passes the estimate's `search_options` to
+`companion_search` (N-body simulations against the times), and on a significant result `add_companion` and
+`run_fit` give the masses with uncertainties. The ranges from the table are starting bounds; the assistant is told
+to report them as such.
+
+## A system of the survey as a short paper
+
+On a survey system page (`survey/<system>/`), **Report (Markdown)** saves everything the page shows as a short
+paper: abstract, data, methods, tables of results, caveats, how to reproduce it, references. **Write-up by the
+assistant** has your model read the page's numbers (`survey_system`), write the abstract and save the report
+(`survey_report`). Numbers in its abstract that are not on the page are returned to it to correct and are listed
+in the file if they remain; an abstract that calls a flag or a table companion a detection is refused. Without a
+model the report still has an abstract, assembled from the facts.
 
 ## Equations, the Methods and the code
 

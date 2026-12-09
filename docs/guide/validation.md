@@ -1178,6 +1178,49 @@ radial velocity along a sky axis; transit times are interpolated linearly betwee
 hot Jupiter with an outer giant stops at t = 0; RVs from the simulation are off by up to 38 m/s at HD 80606 b's
 periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π for 4π² in Kepler's law.
 
+## A companion from timing: the look-up table
+
+`src/core/ttvtable.js`, `public/nbody/ttv_table.eslt` (219,504 three-body integrations: 201,928 with a result,
+17,576 where the pair does not stay, none failed; 75 min on 8 threads), `test/ttvtable.test.mjs`. The method is in
+[A companion from timing](ttv-table).
+
+- *Two-term fit*: two sinusoids (23.7 and 3.3 transits) on a line with a gap and noise: periods within 0.5%,
+  amplitudes within 6%, phases within 0.1 rad, the line's period to 2 × 10⁻⁶ d.
+- *Against Lithwick, Xie & Wu 2012* (cells 3 to 6% from a resonance, small masses): amplitude −0.4% at ratio 2.06
+  and +8.9% at 1.94; super-periods 34.4 against 34.4 transits.
+- *Scaling*: twice the companion mass gives 2.001 times the amplitude away from resonance; a 0.47 M☉ star with a
+  3.3 d planet integrated by `nbody()` in days and Jupiter masses gives 2.071 min against the cell's 2.071 min.
+- *Between cells*: four systems off the grid (ratios 1.731, 2.213, 2.357, 3.413), amplitude within 0.5% of a direct
+  simulation. Near ratio 1.59 the two terms have equal amplitudes and change order, so the look-up matches either.
+- *Starting phase*: a companion started half an orbit later changes the amplitude by −1.0%; the table holds one phase.
+- *File*: the 16-bit file read back equals the JSON to 0.12%, from bytes and from base64 (Python's path).
+- *Estimate on simulated times* (another phase, a third of the transits missing): a matching group holds the true
+  companion; 521 cells in 9 groups match (0.24% of the table), in 22 ms.
+- *Real systems* (survey TESS times): TOI-2202 b, ±35 min every 178 d, scatter 21.3 → 2.8 min; the largest group
+  (ratio 2.12 to 2.20, 0.29 to 1.1 M_Jup) sits beside the known c (ratio 2.07, 0.37 M_Jup), and the N-body search
+  inside it gives 25.57 d, 0.84 M_Jup (Δχ² 279). TOI-216.02: ratio 2.07 to 2.12, 0.19 to 0.86 M_Jup, against
+  TOI-216.01 at 2.02 and 0.56 M_Jup. Both known companions lie just outside the group in period ratio: a likely
+  reason is that the real orbits are eccentric and the table is circular (not tested).
+- *WASP-148 b fails, as it should*: c at ratio 3.92 gives ±0.5 min on a circular orbit, ±30 min on the catalogue's
+  eccentric orbits, ±20 min measured. The search then returns a 1.3 M⊕ companion at 3:2 (χ² 66.5 against 1692)
+  that fits and is wrong.
+- *Through the assistant* (local model gemma4-31b in LM Studio, `test/assistant_live.mjs`, browser tool set): "Load
+  TOI-2202 b with its published transit times ... what companion could cause it?" answered in 10 model steps
+  (372 s): look-up, published times, ephemeris, periodogram, estimate, search with the estimate's ranges, companion
+  added, fit; number check passed. qwen4-35b made the same first seven calls before the server unloaded it for
+  another client; its run was not completed.
+
+Not covered: eccentric or inclined companions, inner companions, ratios above 4.2, two perturbers; the Python and
+MCP paths are tested on the shipped table but `ttv_companion_estimate` by planet name needs the site's timing
+index and was run on TOI-2202 b only. The Dynamics block's "Quick estimate" was checked by hand in the browser,
+not by a scripted test.
+
+*Search preparation fix (2026-12-08)*: `tools/tess/search_tess.mjs` clipped 4σ outliers on both sides with no
+known transit protected, which removed the bottom of deep transits before the blind search (0 of 3 in-transit
+points of the test's deep transit kept). It now clips upward only (`clipSide: 'upper'`): 3 of 3 kept (`test/lcprep.test.mjs`).
+Searches run before this date on stars with dips deeper than about 4σ per point are affected, and so are the survey's search-stage results written before it (`tools/survey/search.mjs` runs
+`search_tess.mjs` per star): a deep dip there may have been weakened or missed. Those stars are to be searched again.
+
 ## Atmosphere: transmission and emission spectra
 
 `/analyze/atmosphere/` turns a planet, a temperature-pressure profile and a composition into a transmission and

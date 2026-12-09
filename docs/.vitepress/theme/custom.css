@@ -13,6 +13,7 @@
 }
 .VPDoc table { display: table; width: 100%; font-size: 13.5px; }
 .VPDoc td code, .VPDoc th code { white-space: nowrap; }
+@media (max-width: 720px) { .VPDoc table { display: block; overflow-x: auto; } }
 .try { border: 1px solid var(--vp-c-border); border-radius: 10px; padding: 12px 14px; margin: 10px 0 22px; background: var(--vp-c-bg-soft); }
 .try .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .try input, .try textarea, .try select { background: var(--vp-c-bg); color: var(--vp-c-text-1); border: 1px solid var(--vp-c-border); border-radius: 6px; padding: 6px 9px; font: 13px var(--vp-font-family-mono); }

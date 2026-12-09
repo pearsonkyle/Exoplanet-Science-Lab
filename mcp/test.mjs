@@ -60,7 +60,7 @@ const call = async (name, args = {}, opts) => { const r = await client.callTool(
 
 // tools that need a call only the web page has (figures of the page) are not offered here; the companion search is (the session api has it)
 const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((t) => !t.needs || ['companionSearch', 'addCompanion'].includes(t.needs)).map((t) => t.name);
-check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 13 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
+check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 14 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics', 'ttv_companion_estimate'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
 
@@ -362,6 +362,18 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
       sd.isError ? sd.text : dd.reading);
     const own = await call('system_dynamics', { mstar: 1, rstar: 1, planets: [{ name: 'S b', per: 10, tmid: 2459001, ecc: 0.02, mplanet: 0.1 }, { name: 'S c', per: 20.4, tmid: 2459004, ecc: 0.03, omega: 40, mplanet: 0.3, transiting: false }],
       times: Array.from({ length: 12 }, (_, e) => ({ planet: 'S b', bjd_tdb: 2459001 + 10 * e + 0.05 * Math.sin(e / 3), err_days: 0.0005 })) }, { timeout: 600000 }), od = own.data || {};
+    { // ttv_companion_estimate: times made by the N-body integrator for a known companion, then the table's answer
+      const { nbody } = await import('../src/core/nbody.js');
+      const MJ = 1047.5655, ms = 0.8, P = 5.2, ratio = 1.53, mOut = 3e-5 * ms * MJ, sim = nbody({ mstar: ms, rstar: 0.8, planets: [{ per: P, tmid: 2459000, ecc: 0, omega: 90, inc: 90, mplanet: 3e-5 * ms * MJ }, { per: P * ratio, tmid: 2459000 + 0.25 * P * ratio, ecc: 0, omega: 90, inc: 90, mplanet: mOut }] }, { tEnd: 2459000 + 150.5 * P, transits: true });
+      const tr = sim.transits[0], tt = Array.from(tr.t.subarray(0, tr.n)).filter((_, i) => i % 3 !== 1).map((t) => ({ bjd_tdb: t, err_days: 15 / 86400 }));
+      const te = (await call('ttv_companion_estimate', { per: P, mstar: ms, planet_mass_mjup: 3e-5 * ms * MJ, times: tt })).data || {};
+      const hit = te.prior && te.prior.modes.find((m) => ratio >= m.ratio[0] - 1e-9 && ratio <= m.ratio[1] + 1e-9 && mOut >= m.mass_mjup[0] && mOut <= m.mass_mjup[1]);
+      check('ttv_companion_estimate: times integrated for a 0.8 M☉ star, a 5.2 d planet and a companion of 3e-5 M★ at a period ratio of 1.53: two terms fitted, and a group of matching cells holds the true companion',
+        te.terms && te.terms.length === 2 && te.beyond_errors === true && !!hit && te.prior.cells < 0.05 * 1076 * 51 && /not a measurement/.test(te.reading), te.error || String(te.reading || JSON.stringify(te)).slice(0, 330));
+      const w = (await call('ttv_companion_estimate', { name: 'WASP-148 b', series: true })).data || {}, none = [await call('ttv_companion_estimate', {}), await call('ttv_companion_estimate', { per: 3, mstar: 1, times: tt.slice(0, 4) })];
+      check('ttv_companion_estimate by name (WASP-148 b: the catalogue\'s period and masses, the site\'s published times; its known planet c would give under 3 min on a circular orbit, and the reading says its eccentricity is not in the table); no period and too few times are refused',
+        w.planet === 'WASP-148 b' && w.n > 10 && w.rms_line_min > 5 && w.terms.length >= 1 && w.known_planets.length === 1 && w.known_planets[0].name === 'WASP-148 c' && w.known_planets[0].circular_half_amplitude_min < 3 && /eccentric/.test(w.reading) && w.oc_min.length === w.n && te.oc_min === undefined && none.every((x) => x.isError), w.error || String(w.reading || JSON.stringify(w)).slice(0, 300));
+    }
     const bad = [await call('system_dynamics', { name: 'Not A Planet 9' }), await call('system_dynamics', {}), await call('system_dynamics', { planets: [{ name: 'q b', per: 3, tmid: 1, mplanet: 1 }] })];
     check('system_dynamics with its own planets and times; an unknown name, no system and no stellar mass are refused',
       !own.isError && od.ttv.length === 1 && od.ttv[0].measured.n === 12 && od.ttv[0].measured.half_amplitude_min > 20 && od.ttv[0].measured.half_amplitude_min < 72 && od.ttv[0].simulated.half_amplitude_min > 1 && od.timing[0].from === 'given' && od.stability.candidates.length === 0 && bad.every((b) => b.isError) && /not a host or a planet/.test(bad[0].text) && /mstar/.test(bad[2].text),
@@ -389,7 +401,7 @@ try {
   const c2 = new Client({ name: 'esl-mcp-test-http', version: '0' });
   await c2.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
   const n = (await c2.listTools()).tools.length, r = await c2.callTool({ name: 'list_examples', arguments: {} });
-  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 13 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
+  check('the same tools are served over streamable HTTP on 127.0.0.1', n === want.length + 14 && /single/.test(r.content[0].text), `${n} tools on port ${port}`);
   const { request } = await import('node:http');
   const wrongHost = await new Promise((r) => { const q = request({ host: '127.0.0.1', port, path: '/mcp', method: 'POST', headers: { Host: 'evil.example', 'content-type': 'application/json' } }, (x) => { x.resume(); r(x.statusCode); }); q.on('error', () => r(0)); q.end('{}'); });
   check('a request with a foreign Host header is refused', wrongHost === 403, `HTTP ${wrongHost}`);

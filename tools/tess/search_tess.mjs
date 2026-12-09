@@ -55,7 +55,9 @@ for (const p of lcs) {
 const tDl = performance.now();
 const pmin = Number(arg('--pmin', 0.5)), pmaxArg = Number(arg('--pmax')) || 100;
 const window = Math.min(1.5, Math.max(0.5, 3 * centralDuration(Math.min(pmaxArg, 30), rho)));
-const R = prepareParts(parts, [], { window, durations: 3 });
+// no planet is masked (the search has to find them), so only points above the trend are clipped: a two-sided clip
+// against the half-hour trend removes the two or three points of a transit in 10- and 30-min light curves
+const R = prepareParts(parts, [], { window, durations: 3, clipSide: 'upper' });
 const t = R.t, f = R.flatRaw;
 const tPrep = performance.now();
 const pool = searchPool(Number(arg('--threads')) || undefined);

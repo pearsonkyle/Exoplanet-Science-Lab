@@ -29,6 +29,7 @@ export const PAGES = {
   atmosphere: { path: 'analyze/atmosphere/', about: 'a model atmosphere: temperature profile, composition and clouds to a transmission and an emission spectrum, with preset worlds (WASP-39 b, WASP-121 b, Jupiter, Titan); it also fits the model to a measured spectrum file (a retrieval)', params: [] },
   retrieval: { path: 'analyze/retrieval/', about: 'an atmospheric retrieval: a model atmosphere fitted to transit, eclipse or night-side spectra by nested sampling, with the table of results, a corner plot, the spectrum with the posterior\'s band, and ln Z to compare models; it can simulate a spectrum to try', params: [] },
   star: { path: 'analyze/star/', about: 'the host star from its magnitudes: effective temperature, angular diameter, radius and luminosity by an SED fit, with catalogue lookup', params: [] },
+  survey: { path: 'survey/', about: 'the ESL survey: our own results per star from TESS (transit times and ephemeris, a fit of all transits, the host star, a transit search, follow-up of residuals and dynamics, the companions that would give flagged timing), one page per system, with a report of the system as a short paper', params: ['system'] },
   validation: { path: 'methods/', about: 'the Methods page: how every technique is done and justified, with references, and its validation against other codes and published results', params: ['topic'] },
 };
 export const PAGE_IDS = Object.keys(PAGES);

@@ -9,10 +9,19 @@
 import { startJob } from '../site/jobs.js';
 import { buildCompanionExplorer } from './companionExplorer.js';
 import { nbody, dynamicalModel, stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
+import { ttvEstimate, ttvSearchGrid, readTtvTable } from '../core/ttvtable.js';
+import { fetchOr } from '../site/net.js';
 export { companionStart };
+
+// the look-up table of three-body integrations (public/nbody/ttv_table.eslt), fetched when first asked for
+let ttvTable = null;
+async function loadTtvTable() {
+  if (!ttvTable) { const root = new URL((document.querySelector('meta[name=esl-root]') || {}).content || './', document.baseURI); ttvTable = readTtvTable(await fetchOr(new URL('nbody/ttv_table.eslt', root).href, { what: 'The table of timing variations', as: 'arrayBuffer' })); }
+  return ttvTable;
+}
 import { renderNbodyOC, renderGridMap } from './nbodyplot.js';
 
-const cache = { key: '', grid: null, refined: null, busy: false, msg: '' };
+const cache = { key: '', grid: null, refined: null, busy: false, msg: '', est: null, estMsg: '' };
 
 function fitCanvas(cv, draw) {
   // drawn whenever the canvas gets a size: the tab may be hidden when it is built
@@ -168,11 +177,23 @@ export function buildDynamics(el, app) {
 
   // ---- search for an unseen companion of the planet on show
   const { me, rows, key } = ctx;
-  if (cache.key !== key) { cache.key = key; cache.grid = null; cache.refined = null; cache.msg = ''; }
+  if (cache.key !== key) { cache.key = key; cache.grid = null; cache.refined = null; cache.msg = ''; cache.est = null; cache.estMsg = ''; }
   if (rows.length >= 8 && (pls.length === 1 || !S.nbody || cache.grid)) {
     const msg = h('span', { class: 'note', id: 'dynmsg' }, cache.msg);
     const run = h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0) || !(st.mstar > 0), title: 'Simulate a companion of every mass and period on a grid, at eight starting phases each, and score each simulation against the listed mid-transit times (after Pearson 2019, Nbody-AI)', onclick: () => search() }, cache.grid ? 'Search again' : 'Search for an unseen companion');
-    el.append(h('div', { class: 'btnrow' }, run, msg));
+    const quick = h('button', { class: 'chip small', disabled: cache.busy || !(st.mstar > 0), title: 'Fit the O − C with two sinusoids and look their amplitude and period up in a table of 219,504 three-body simulations: which companions could cause it, in milliseconds', onclick: () => estimate() }, 'Quick estimate');
+    el.append(h('div', { class: 'btnrow' }, quick, run, msg));
+    if (cache.estMsg) el.append(h('p', { class: 'note callout warn' }, cache.estMsg));
+    if (cache.est) {
+      const E = cache.est, f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2)), rng = (a) => (f3(a[0]) === f3(a[1]) ? f3(a[0]) : `${f3(a[0])}–${f3(a[1])}`), t1 = E.terms[0];
+      el.append(h('p', { class: 'note', html: `O − C of ${E.n} times: rms <b>${f3(E.rms_line_min)} min</b> about a line${t1 ? `, strongest term <b>±${f3(t1.amp_min)} min</b> every <b>${f3(t1.period_days)} d</b>${E.terms[1] ? ` (then ±${f3(E.terms[1].amp_min)} min, ${f3(E.terms[1].period_days)} d)` : ''}; ${f3(E.rms_fit_min)} min left` : '; no periodic term'}.${E.beyond_errors === false ? ' The scatter is within about the errors: the terms may be noise.' : ''}` }));
+      if (E.prior && E.prior.cells) {
+        const grid = ttvSearchGrid(E.prior), rows = E.prior.modes.slice(0, 5).map((m) => `<tr><td>${rng(m.ratio.map((v) => +v.toFixed(3)))}</td><td>${rng(m.period_days)}</td><td>${rng(m.mass_mjup)}</td><td>${rng(m.mass_mearth)}</td></tr>`);
+        el.append(h('div', { class: 'tablewrap' }, h('table', { class: 'res cmp', html: `<thead><tr><th>Period ratio</th><th>Period (d)</th><th>Mass (M Jup)</th><th>Mass (M⊕)</th></tr></thead><tbody>${rows.join('')}</tbody>` })));
+        el.append(h('p', { class: 'note' }, `Outer companions on circular orbits that give this amplitude and period (${E.prior.cells} table cells in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}${E.prior.modes.length > 5 ? ', the five largest shown' : ''}). Where to search, not a measurement.`));
+        el.append(h('div', { class: 'btnrow' }, h('button', { class: 'chip small', disabled: cache.busy || !(me.mplanet > 0), title: 'Run the N-body search on these period ratios and masses only', onclick: () => search(grid) }, `Search these ranges (${grid.ratios.length} × ${grid.masses.length})`)));
+      } else el.append(h('p', { class: 'note' }, `No cell of the table gives this amplitude and period (it holds circular outer companions at period ratios ${E.grid.ratio[0]} to ${E.grid.ratio[1]}). The full search below also tries inner companions.`));
+    }
     if (!(me.mplanet > 0)) el.append(h('p', { class: 'note' }, 'The search needs this planet’s mass (System tab, “Mp”): the size of the timing variation it suffers depends on the companion’s mass, the one it causes on its own.'));
     if (cache.grid) {
       const g = cache.grid, rf = cache.refined, cv = h('canvas', { class: 'dyncanvas', style: 'height:300px' });
@@ -195,10 +216,16 @@ export function buildDynamics(el, app) {
     catch (err) { el.append(h('p', { class: 'note callout warn' }, 'The companion explorer could not be drawn: ' + (err.message || err))); }
   }
 
-  async function search() {
+  async function estimate() {
+    cache.estMsg = '';
+    try { const T = await loadTtvTable(), tRef = ctx.tRef; cache.est = ttvEstimate(T, { times: rows.map((r) => r.t - tRef), errs: rows.every((r) => r.e > 0) ? rows.map((r) => r.e) : null, per: me.per, tmid: me.tmid, mstar: st.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }); }
+    catch (err) { cache.est = null; cache.estMsg = 'The estimate could not be made: ' + (err.message || err); }
+    app.rebuild();
+  }
+  async function search(grid) {
     if (cache.busy) return;
     const job = startJob({ label: 'Search for an unseen companion', show: () => { const m = document.getElementById('dynmsg'); if (m) m.scrollIntoView({ block: 'center' }); } });
-    const done = companionSearch(app, { onProgress: (f) => { job.update({ fraction: f }); const m = document.getElementById('dynmsg'); if (m) m.textContent = `Simulating… ${Math.round(100 * f)}%`; } });
+    const done = companionSearch(app, { ...(grid || {}), onProgress: (f) => { job.update({ fraction: f }); const m = document.getElementById('dynmsg'); if (m) m.textContent = `Simulating… ${Math.round(100 * f)}%`; } });
     app.rebuild();   // shows "Simulating…" and disables the button while the grid runs
     try { await done; job.finish('Search finished'); } catch { job.fail('Search failed'); /* the reason is in cache.msg, shown beside the button */ }
     app.rebuild();

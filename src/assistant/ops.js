@@ -16,6 +16,7 @@ import { durationT14 } from '../core/lcprep.js';
 import { rmsVsBin } from '../core/psd.js';
 import { noiseModel } from '../core/transitsearch.js';
 import { keepPoints, clipData, binData } from '../ui/dataedit.js';   // pure functions on the core data object, no DOM: the page's own edits
+import { ttvEstimate, ttvSearchGrid } from '../core/ttvtable.js';
 import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
@@ -791,6 +792,31 @@ function lineFit(E, t, e) {
   return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
 }
 const shownIndex = (doc) => Math.max(0, planetSuffixes(doc).indexOf((doc.ui || {}).planet || ''));
+/**
+ * Which outer companion could cause the timing variations of a planet's mid-transit times? The look-up table of
+ * three-body integrations (src/core/ttvtable.js), in milliseconds: where to point companionSearchOf.
+ * table: the table (bytes of public/nbody/ttv_table.eslt, or as read). opts: { planet, amp_factor, period_factor }.
+ * Returns the two-term fit, the matching groups of cells and `search_options` (masses, ratios) for companion_search.
+ */
+export function companionEstimateOf(doc, table, opts = {}) {
+  const T = timingOf(doc, opts.planet), sys = systemOf(doc), me = sys.planets[letterIndex(doc, opts.planet)];
+  if (T.t.length < 8) throw new Error(`the estimate needs at least eight mid-transit times of planet ${T.letter}; ${T.t.length} ${T.t.length === 1 ? 'is' : 'are'} listed. Load them with set_timings, find_transit_times or measure_transit_times.`);
+  if (!(sys.mstar > 0)) throw new Error('the estimate needs the stellar mass: set_parameters {"values": {"mstar": <solar masses>}}');
+  const E = ttvEstimate(table, { times: T.t, errs: T.e.every((e) => e > 0) ? T.e : null, epochs: T.epochs, per: T.per, mstar: sys.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ampFactor: opts.amp_factor, periodFactor: opts.period_factor });
+  const modes = E.prior ? E.prior.modes.slice(0, 6).map((m) => ({ period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), mass_mearth: m.mass_mearth.map((v) => sig(v, 3)), cells: m.cells })) : [];
+  const search = ttvSearchGrid(E.prior);
+  const t1 = E.terms[0];
+  return { planet: T.letter, times: E.n, rms_about_line_min: sig(E.rms_line_min, 3), rms_after_terms_min: sig(E.rms_fit_min, 3), beyond_errors: E.beyond_errors,
+    terms: E.terms.map((t) => ({ amplitude_min: sig(t.amp_min, 3), period_days: sig(t.period_days, 4), period_transits: sig(t.period_epochs, 4) })),
+    matching_cells: E.prior ? E.prior.cells : 0, companions: modes, ...(E.prior && E.prior.cells ? { mass_bounds_mjup: E.prior.mass_mjup.map((v) => sig(v, 3)), period_bounds_days: E.prior.period_days.map((v) => sig(v, 4)) } : {}),
+    ...(search ? { search_options: search } : {}),
+    table_covers: { period_ratio: E.grid.ratio, mass_mjup: E.grid.mass_mjup.map((v) => sig(v, 3)) },
+    reading: `${E.n} times, rms ${sig(E.rms_line_min, 3)} min about a straight line${E.beyond_errors === false ? ' (within about the errors: the terms may be noise)' : ''}. ${t1 ? `Strongest term ±${sig(t1.amp_min, 3)} min every ${sig(t1.period_days, 4)} d. ` : 'No periodic term found. '}`
+      + (modes.length ? `${E.prior.cells} cells of the table match in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}; the largest: a companion at ${modes[0].period_days.join(' to ')} d (period ratio ${modes[0].period_ratio.join(' to ')}) of ${modes[0].mass_mjup.join(' to ')} Jupiter masses.` : 'No cell of the table matches: a circular outer companion within its range does not give this amplitude and period.')
+      + ' These are starting bounds for an N-body fit, not a measurement, and do not show that a companion exists (circular, coplanar, outer companions only).',
+    ...(search ? { next: 'companion_search with {"options": <search_options>} tests these companions against the times themselves by N-body integration (quick on this small grid); then add_companion and run_fit.' } : {}) };
+}
+
 /**
  * Search a planet's mid-transit times for an unseen companion, as the page's Dynamics block does (src/ui/dynamics.js):
  * one simulation per mass, period and starting phase of the companion on a grid, each scored against the times after a

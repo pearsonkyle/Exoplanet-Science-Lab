@@ -9,11 +9,14 @@ import { magnitudeToFlux } from '../core/sed.js';
 import { PASSBANDS } from '../core/passbands.js';
 import { axisLabel } from '../ui/figstyle.js';
 import { siteJson, fetchOr } from '../site/net.js';
-import { fetchTessProduct } from '../core/tessproducts.js';
+import { fetchTessProduct, TESS_DATA_REPO } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { surveyEphemeris, planningEntry } from '../core/survey.js';
 import { planetSlug } from '../site/slugs.js';
 import { toTransitParams } from '../core/model.js';
+import { systemFacts, factsText, systemReport } from '../core/surveyreport.js';
+import { checkNumbers } from '../assistant/numcheck.js';
+import clock from '../site/clock.js';
 
 const ROOT = document.querySelector('meta[name="esl-root"]').content, $ = (id) => document.getElementById(id);
 const h = (tag, attrs = {}, ...kids) => { const el = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (v === true) el.setAttribute(k, ''); else if (v !== false && v != null) el.setAttribute(k, v); } for (const c of kids.flat()) if (c != null && c !== false) el.append(c); return el; };
@@ -31,7 +34,7 @@ export function pm(p, unit = '') {
   return `${f(p.median)} ${f(up) === f(dn) ? `± ${f(up)}` : `+${f(up)} −${f(dn)}`}${unit}`;
 }
 const num = (v, d = 2) => (fin(v) ? v.toFixed(d) : '—');
-const table = (rows, id) => h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id }, h('tbody', {}, rows.filter(Boolean).map(([k, v, note]) => h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, k), h('td', {}, v), h('td', { class: 'hint' }, note || '')))))));
+const table = (rows, id) => h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id, class: 'kv' }, h('tbody', {}, rows.filter(Boolean).map(([k, v, note]) => h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, k), h('td', {}, v), h('td', { class: 'hint' }, note || '')))))));
 const saveFile = (blob, name) => { const a = h('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); };
 const stem = (s) => String(s).replace(/[^A-Za-z0-9+-]+/g, '_');
 /** A figure saved as it should stand alone: white, 1800 px wide, titled with the object; its numbers beside it. */
@@ -90,7 +93,7 @@ function planetCard(S, P, k) {
         ['T0', `${e.t0.toFixed(5)} ± ${e.t0_err.toFixed(5)} BJD_TDB`, 'at the weighted mean epoch'],
         ['χ² per degree of freedom', num(e.chi2r, 2), e.scaled ? 'above 1: the ephemeris errors are scaled by its square root' : ''],
         ['Scatter of O−C', `${num(t.rms_min, 2)} min`, `median error ${num(t.median_err_min, 2)} min`],
-        q && ['Change of period', `${num(q.dPdt_ms_yr, 1)} ± ${num(q.err_ms_yr, 1)} ms/yr`, `ΔBIC ${num(q.d_bic, 1)} against a constant period`],
+        q && ['Change of period', Math.abs(q.err_ms_yr) >= 1000 ? `${num(q.dPdt_ms_yr / 1000, 1)} ± ${num(q.err_ms_yr / 1000, 1)} s/yr` : `${num(q.dPdt_ms_yr, 1)} ± ${num(q.err_ms_yr, 1)} ms/yr`, `ΔBIC ${num(q.d_bic, 1)} against a constant period`],
         pr && ['Strongest period in O−C', `${num(pr.period_days, 1)} d, ${num(pr.amp_min, 2)} ± ${num(pr.amp_err_min, 2)} min`, `false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; near the spacing of the sectors: may be an alias' : ''}`],
       ], `timeTable${k}`));
     const x = oc.map((r) => r.t - 2457000), sel = { i: -1 };
@@ -107,9 +110,31 @@ function planetCard(S, P, k) {
     cv.addEventListener('click', (ev) => { const i = nearest(ev); if (i >= 0) choose(i); });
     kids.push(h('div', { style: 'margin-top:10px' }, h('p', { class: 'hint', style: 'margin:0 0 4px' }, 'Point at a transit (or tap it, or choose it in the list) to see the photometry its time was measured from.'), fig[0], h('div', { class: 'row', style: 'margin-top:6px;gap:8px;flex-wrap:wrap' }, h('label', { style: 'min-width:min(100%,280px)' }, 'Transit', pick), fig[1]), box));
   } else if (t) kids.push(h('p', { class: 'hint' }, `${t.n} transit time${t.n === 1 ? '' : 's'} kept: too few for an ephemeris of our own.`));
+  if (P.companion_estimate) kids.push(...companionBlock(P, k));
   if (!t && !f) kids.push(h('p', { class: 'hint' }, 'No results yet.'));
   kids.push(useLinks(P, t));
   return h('div', { class: 'card', id: `planet${k}`, style: 'padding:12px 14px;margin-top:10px' }, kids);
+}
+
+// ---- a flagged planet: which outer companion would give its O−C (the table of three-body simulations) ------------------------
+function companionBlock(P, k) {
+  const c = P.companion_estimate, f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2)), rng = (a) => (f3(a[0]) === f3(a[1]) ? f3(a[0]) : `${f3(a[0])}–${f3(a[1])}`), t1 = c.terms[0];
+  const out = [h('h3', {}, 'What companion would give this timing?'),
+    h('p', { class: 'hint', id: `comp${k}` }, `${t1 ? `The O−C is fitted by ±${f3(t1.amp_min)} min every ${f3(t1.period_days)} d${c.terms[1] ? ` and ±${f3(c.terms[1].amp_min)} min every ${f3(c.terms[1].period_days)} d` : ''} (scatter ${f3(c.rms_line_min)} → ${f3(c.rms_fit_min)} min). ` : ''}`
+      + (c.cells ? `In a table of 219,504 three-body simulations, these outer companions on circular orbits give that amplitude and period${c.groups > c.modes.length ? ` (the ${c.modes.length} largest of ${c.groups} groups)` : ''}:` : `No outer companion on a circular orbit at period ratios ${c.covers.ratio[0]} to ${c.covers.ratio[1]} gives that amplitude and period.`))];
+  if (c.cells) out.push(h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `compTable${k}` }, h('thead', {}, h('tr', {}, ['Period ratio', 'Period (d)', 'Mass (M Jup)', 'Mass (M⊕)'].map((x) => h('th', {}, x)))),
+    h('tbody', {}, c.modes.map((m) => h('tr', {}, [rng(m.ratio), rng(m.period_days), rng(m.mass_mjup), rng(m.mass_mearth)].map((x) => h('td', { style: 'white-space:nowrap' }, x)))))))),
+    c.known && c.known.length ? h('p', { class: 'hint', id: `compKnown${k}` }, knownText(c)) : null,
+    h('p', { class: 'hint' }, 'Where to start an N-body fit, not a measurement: with few transits the O−C period can be an alias, an eccentric companion needs less mass, and matching cells do not show that a companion exists.'));
+  return out;
+}
+
+/** The system's other known planets against the estimate: would each, on a circular orbit, give the timing measured? */
+function knownText(c) {
+  const f3 = (v) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
+  return 'Known planets of this system: ' + c.known.map((o) => `${o.name} (${f3(o.period_days)} d, period ratio ${f3(o.ratio)})` + (o.inner ? ', an inner planet: not in the table'
+    : o.circular_amp_min !== undefined ? `, which on a circular orbit would give ±${f3(o.circular_amp_min)} min${c.half_amplitude_min ? (o.circular_amp_min > c.half_amplitude_min / 2 && o.circular_amp_min < c.half_amplitude_min * 2 ? ': about what is measured' : o.circular_amp_min < c.half_amplitude_min ? `: less than the ±${f3(c.half_amplitude_min)} min measured${o.ecc > 0.05 ? ` (its orbit is eccentric, e = ${o.ecc}, which the table does not hold)` : ''}` : ': more than is measured') : ''}`
+      : o.outside_table ? ', outside the table' : ', mass not known')).join('; ') + '. A known planet is the first explanation to test; the ranges above assume an unseen one.';
 }
 
 // ---- where a planet's results go next: the analyzer (timing, N-body, velocities) and the planner ------------------------
@@ -244,11 +269,54 @@ function searchCard(S) {
     h('div', { style: 'margin-top:10px' }, figure('cvSearch', `Transit-search periodogram of ${S.host}`, `${stem(S.host)}_search`, `${S.host}: transit-search periodogram (ESL survey, ${R.sectors.length} TESS sectors)`, render, () => 'period_days,snr,sde,snr_without_aliases\n' + sp.periods.map((x, i) => `${x},${sp.snr[i]},${sp.sde[i]},${clean ? clean[i] : ''}`).join('\n') + '\n', 260)));
 }
 
+// ---- the system as a short paper: a Markdown file of everything on this page, and the assistant's write-up of it -----------
+const today = () => new Date(clock.now()).toISOString().slice(0, 10);
+const reportOf = (S, extra = {}) => systemReport(S, { date: today(), site: new URL(ROOT, location.href).href, ...extra });
+function reportBar(S) {
+  const msg = h('span', { class: 'hint', id: 'reportMsg', role: 'status' });
+  const save = () => { saveFile(new Blob([reportOf(S)], { type: 'text/markdown' }), `${stem(S.host)}_esl_report.md`); msg.textContent = 'Saved: every number on this page, with methods and how to reproduce it.'; };
+  const ask = async () => {
+    msg.textContent = 'Opening the assistant…';
+    try { const { openAssistant } = await import('../assistant/main.js'), p = openAssistant({ root: new URL(ROOT, location.href) }); await p.ready; msg.textContent = ''; p.send(`Write a short paper about ${S.host} from this page: read the facts with survey_system, write the abstract yourself, then save the report with survey_report.`); }
+    catch (err) { msg.textContent = `The assistant could not be opened (${err.message || err}).`; }
+  };
+  return h('div', { class: 'row', id: 'reportBar', style: 'gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px' },
+    h('button', { class: 'chip', type: 'button', id: 'reportSave', title: 'Everything on this page as a short paper in Markdown: abstract, data, methods, results, caveats, how to reproduce it', onclick: save }, 'Report (Markdown)'),
+    h('button', { class: 'chip', type: 'button', id: 'reportAsk', title: 'The assistant reads this page\'s numbers, writes the abstract and saves the report; its numbers are checked against the page (needs a model server: see the assistant\'s set-up)', onclick: ask }, 'Write-up by the assistant'), msg);
+}
+
+// What the site's assistant drives on this page (the contract is at the top of src/assistant/pages.js).
+{
+  const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false }), need = () => { if (!V.system) throw new Error('no system is open: survey_systems lists them, survey_open opens one'); return V.system; };
+  const tools = [
+    { name: 'survey_systems', readOnly: true, core: true, description: 'The systems the ESL survey has results for: host, planets and candidates, number of transit times, timing flags, unmatched search signals. "q" filters by name; "flagged" keeps systems with a timing flag. At most 40 rows.',
+      parameters: obj({ q: { type: 'string', description: 'Part of a host or planet name.' }, flagged: { type: 'boolean', description: 'Only systems with a timing flag.' } }),
+      run: async ({ q, flagged }) => { await V.ready; const all = (V.index && V.index.systems) || [], w = norm(q || ''), rows = all.filter((x) => (!w || norm(x.host).includes(w) || x.planets.some((p) => norm(p).includes(w))) && (!flagged || x.flags.length)); return { systems: rows.length, of: all.length, rows: rows.slice(0, 40).map((x) => ({ host: x.host, planets: x.planets, transit_times: x.times, global_fits: x.fits, timing_flags: x.flags, unmatched_signals: x.unknown_signals })), note: 'Flags are candidates for follow-up, not detections.' }; } },
+    { name: 'survey_open', core: true, description: 'Open a system of the survey on this page by host or planet name ("WASP-148", "TOI-2202 b").', parameters: obj({ name: { type: 'string', description: 'Host star or planet.' } }, ['name']),
+      run: async ({ name }) => { await V.ready; const e = ((V.index && V.index.systems) || []).find((x) => norm(x.host) === norm(name) || x.planets.some((p) => norm(p) === norm(name)) || String(x.tic) === String(name).replace(/^TIC\s*/i, '')); if (!e) { const S = await fromArchive(name); if (!S) throw new Error(`the survey has no results for "${name}" (survey_systems lists the systems on the site; the data repository has no entry either)`); return { navigate: { page: 'survey', params: { system: S.host || `TIC ${S.tic}` } }, opening: S.host, note: 'from the data repository: compiled by the batch, not looked at by hand' }; } return { navigate: { page: 'survey', params: { system: e.host } }, opening: e.host }; } },
+    { name: 'survey_system', readOnly: true, core: true, description: 'Every result this page shows for the open system, as text: the star, each planet (global fit, transit timing, flags, the companions that would give its timing), the transit search and the follow-up. Read it before writing about the system; quote its numbers exactly.', parameters: obj({}),
+      run: async () => { const S = need(); return { system: S.host, facts: factsText(S), note: 'Timing flags, dips under the threshold and companions from the look-up table are candidates for follow-up, never detections.' }; } },
+    { name: 'survey_report', core: true, description: 'Save the open system as a short paper in Markdown (abstract, data, methods, results tables, caveats, how to reproduce, references) to the files. Give "abstract": 120 to 180 words you wrote from survey_system, using only its numbers, copied exactly; flags and table companions are candidates, not detections. Numbers in the abstract that the page does not show are returned in "unsupported": correct the abstract and call again. Without "abstract" the report gets a plain one assembled from the facts.',
+      parameters: obj({ abstract: { type: 'string', description: 'The abstract, one paragraph.' } }),
+      run: async ({ abstract }, { files }) => {
+        const S = need(), txt = abstract && abstract.trim().length > 40 ? abstract.trim() : null, check = txt ? checkNumbers(txt, [factsText(S), reportOf(S)]) : null, bad = check ? check.unsupported : [];
+        if (txt && /\b(discover(y|ed|s)?|detect(ed|ion|s)? (a |an |the )?(new |second |third |additional |outer |inner )?(planet|companion)|confirm(ed|s|ation)?)\b/i.test(txt) && !/\bnot? (a )?(detect|discover|confirm)|\bnot detections?\b|\bno (detection|discovery)/i.test(txt)) throw new Error('the abstract calls something a detection, discovery or confirmation: the survey\'s flags and table companions are candidates for follow-up. Rewrite it and call again.');
+        const md = reportOf(S, txt ? { summary: txt, summaryBy: 'the site\'s assistant (a language model)' } : {}) + (bad.length ? `\n*Numbers in the abstract that are not on the page: ${bad.join(', ')}.*\n` : '');
+        const w = await files.write(`${stem(S.host)}_esl_report.md`, md, 'text/markdown');
+        return { written: w, words_in_abstract: txt ? txt.split(/\s+/).length : 0, ...(bad.length ? { unsupported: bad, next: 'These numbers are not on the page: correct the abstract (copy numbers from survey_system exactly) and call survey_report again.' } : { numbers_checked: txt ? 'every number in the abstract is on the page' : undefined }) };
+      } },
+  ];
+  (window.__esl = window.__esl || {}).survey = { tools, ready: () => !!(V.index || V.system),
+    state: () => { const S = V.system; if (!S) return [`Survey page: the list of ${(V.index && V.index.systems.length) || 0} systems; none is open.`]; const F = systemFacts(S); return [`Survey page, system open: ${S.host} (TIC ${S.tic}); planets ${S.planets.map((p) => p.name).join(', ')}.`, ...S.planets.filter((p) => p.timing && (p.timing.flags || []).length).map((p) => `${p.name} timing flags: ${p.timing.flags.join('; ')} (candidates).`), `${F.search.length ? 'Transit search done. ' : ''}${F.followup.length ? 'Follow-up done. ' : ''}survey_system gives every number.`]; } };
+}
+
 // ---- pages --------------------------------------------------------------------------------------------------------------
 function showSystem(S) {
+  if (!S.host) S = { ...S, host: `TIC ${S.tic}` };
   V.system = S; V.draw = []; document.title = `${S.host} · Survey · Exoplanet Science Lab`;
   $('app').replaceChildren(h('p', { class: 'hint', style: 'margin:0 0 10px' }, h('a', { href: `${ROOT}survey/` }, '← All systems'), `  ·  TIC ${S.tic}  ·  built ${S.built} (${S.version})`),
-    starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S));
+    S.unreviewed ? h('p', { class: 'note', id: 'unreviewed', role: 'status' }, 'Read from the data repository: compiled by the survey batch and not yet looked at by hand. Flags are candidates, not detections.') : null,
+    reportBar(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S));
   redraw();
 }
 function showList(I, missing = null) {
@@ -256,6 +324,8 @@ function showList(I, missing = null) {
   const rows = I.systems;
   $('app').replaceChildren(h('div', { class: 'card', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, 'Systems'),
     missing ? h('p', { class: 'note', id: 'missing', role: 'status' }, `The survey has no results for "${missing}" yet.`) : null,
+    h('form', { id: 'openForm', class: 'row', style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px', onsubmit: (ev) => { ev.preventDefault(); const v = $('openName').value.trim(); if (v) location.search = `?system=${encodeURIComponent(v)}`; } },
+      h('label', { for: 'openName', class: 'hint' }, 'Any star or planet with TESS transits'), h('input', { id: 'openName', type: 'search', placeholder: 'TOI-2202 b', autocomplete: 'off', style: 'flex:1 1 12em;min-width:0;font-size:16px' }), h('button', { type: 'submit' }, 'Open')),
     h('p', { class: 'hint' }, `${rows.length} system${rows.length === 1 ? '' : 's'}, built ${I.built} (${I.version}). A first set: the stages run on every TESS product, and the pages are filled as the batches finish.`),
     h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'systems' },
       h('thead', {}, h('tr', {}, ['Star', 'Planets and candidates', 'Transit times', 'Global fits', 'Teff (K)', 'R★ (R☉)', 'Timing flags', 'Unmatched signals'].map((x) => h('th', {}, x)))),
@@ -264,6 +334,23 @@ function showList(I, missing = null) {
 const redraw = () => { for (const d of V.draw) d(); };
 let resized = 0; addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(redraw, 150); });
 
+// Every star the survey has compiled (tools/survey/compile.mjs with no --tics) is in the data repository's survey/site/;
+// the site itself carries the systems that were looked at by hand. A system the site lacks is read from there.
+const ARCHIVE = [`https://raw.githubusercontent.com/${TESS_DATA_REPO}/main/survey/site/`, `https://cdn.jsdelivr.net/gh/${TESS_DATA_REPO}@main/survey/site/`];
+const entryOf = (I, want) => { const w = String(want).replace(/^TIC\s*/i, ''); return ((I && I.systems) || []).find((s) => String(s.tic) === w || norm(s.host) === norm(want) || s.planets.some((p) => norm(p) === norm(want))) || null; };
+async function fromArchive(want) {
+  for (const base of ARCHIVE) {
+    try {
+      if (!V.archive) { const I = await fetchOr(`${base}index.json`, { what: 'the ESL data repository (GitHub)', as: 'json', fallback: null }); if (I && I.systems) V.archive = { base, index: I }; }
+      if (!V.archive) continue;
+      const e = entryOf(V.archive.index, want); if (!e) return null;
+      const S = await fetchOr(`${V.archive.base}systems/${e.tic}.json`, { what: 'the ESL data repository (GitHub)', as: 'json', fallback: null });
+      if (S) return { ...S, unreviewed: true };
+    } catch { /* the next address */ }
+  }
+  return null;
+}
+
 async function start() {
   // the system named in the address, or the one this page was built for (tools/seo/survey_pages.mjs: survey/<system>/)
   const want = new URLSearchParams(location.search).get('system') || (document.querySelector('meta[name="esl-system"]') || {}).content || null;
@@ -271,9 +358,11 @@ async function start() {
     V.index = await siteJson(`${ROOT}survey/index.json`, 'The survey\'s list of systems');
     if (!V.index || !V.index.systems) throw new Error('no list');
     if (!want) return showList(V.index);
-    const e = V.index.systems.find((s) => String(s.tic) === want.replace(/^TIC\s*/i, '') || norm(s.host) === norm(want) || s.planets.some((p) => norm(p) === norm(want)));
-    if (!e) return showList(V.index, want);
-    showSystem(await siteJson(`${ROOT}survey/systems/${e.tic}.json`, `The survey's results for ${e.host}`));
+    const e = entryOf(V.index, want);
+    if (!e) { const S = await fromArchive(want); if (!S) return showList(V.index, want); showSystem(S); }
+    else showSystem(await siteJson(`${ROOT}survey/systems/${e.tic}.json`, `The survey's results for ${e.host}`));
+    // opened by a planet's name (its own page, survey/<planet>/): go to that planet's card
+    const k = V.system.planets.findIndex((p) => norm(p.name) === norm(want)); if (k > 0) { const c = $(`planet${k}`); if (c) c.scrollIntoView({ block: 'start' }); }
   } catch (err) { $('app').replaceChildren(h('p', { class: 'note', role: 'alert' }, `The survey's results could not be loaded (${err.message || err}).`)); }
 }
 V.ready = start();
