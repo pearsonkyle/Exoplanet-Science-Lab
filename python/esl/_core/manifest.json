@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "36def871215e2486",
+ "sourceHash": "4886ef0026731830",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1995082,
-   "sha256": "ddeedf1959b4d90bb7b6276186b11d91acbd92f536a17e291784ccd014bc9b8c"
+   "bytes": 1995241,
+   "sha256": "51faf11d0e466d42cf7ce5f3b62c84a9943b7199280accf2869aa9f8c4d38722"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,

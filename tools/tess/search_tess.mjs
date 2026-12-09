@@ -61,7 +61,8 @@ const R = prepareParts(parts, [], { window, durations: 3, clipSide: 'upper' });
 const t = R.t, f = R.flatRaw;
 const tPrep = performance.now();
 const pool = searchPool(Number(arg('--threads')) || undefined);
-const res = await transitSearchAsync(t, f, { spectrum: pool.spectrum, pmin, pmax: Number(arg('--pmax')) || Math.min(100, (t[t.length - 1] - t[0]) / 2), rho, max_planets: Number(arg('--max-planets', 5)) });
+const pmax = Number(arg('--pmax')) || Math.min(100, (t[t.length - 1] - t[0]) / 2);
+const res = await transitSearchAsync(t, f, { spectrum: pool.spectrum, pmin, pmax, rho, max_planets: Number(arg('--max-planets', 5)) });
 pool.close();
 console.log(`${t.length} points over ${res.span.toFixed(0)} d; white ${(res.noise.white * 1e6).toFixed(0)} ppm, β at 1, 2, 4, 8 h ${res.noise.betas.map((x) => x[1].toFixed(2)).join(' ')}; ` +
   `download ${((tDl - t0) / 1000).toFixed(0)} s, preparation ${((tPrep - tDl) / 1000).toFixed(1)} s (window ${(window * 24).toFixed(1)} h), search ${(res.ms / 1000).toFixed(1)} s on ${pool.n} threads, ${res.spectra.map((s) => s.periods.length).join('+')} trial periods; ${res.spectra[0].mode}`);
@@ -92,6 +93,6 @@ const L = prepareSearch(t, f), atKnown = known.filter((k) => k.transiting && k.p
 const missed = known.filter((k) => k.transiting && !found.some((p) => p.match && p.match.name === k.name && !p.match.ratio || (p.match && p.match.name === k.name && p.match.ratio === '1')));
 if (missed.length) console.log(`  not found: ${missed.map((k) => `${k.name} (P ${k.per && k.per.toFixed(3)})`).join(', ')}`);
 const out = arg('--out');
-if (out) writeFileSync(out, JSON.stringify({ host, tic, rho, sectors: lcs.map((p) => p.sector), points: t.length, span: res.span, noise: res.noise, ms: res.ms, found, known, at_known: atKnown, spectrum: { periods: Array.from(res.spectra[0].periods), snr: Array.from(res.spectra[0].snr), sde: Array.from(res.spectra[0].sde) },
+if (out) writeFileSync(out, JSON.stringify({ host, tic, rho, sectors: lcs.map((p) => p.sector), points: t.length, span: res.span, noise: res.noise, ms: res.ms, found, known, at_known: atKnown, pmax, spectrum: { periods: Array.from(res.spectra[0].periods), snr: Array.from(res.spectra[0].snr), sde: Array.from(res.spectra[0].sde), trains: res.spectra[0].trains || [] },
   // the spectrum of what is left once every signal found is taken out (the search's last pass), for the periodogram without aliases
-  spectrum_left: res.spectra.length > res.planets.length ? { periods: Array.from(res.spectra[res.planets.length].periods), snr: Array.from(res.spectra[res.planets.length].snr) } : null }));
+  spectrum_left: res.spectra.length > res.planets.length ? { periods: Array.from(res.spectra[res.planets.length].periods), snr: Array.from(res.spectra[res.planets.length].snr), trains: res.spectra[res.planets.length].trains || [] } : null }));

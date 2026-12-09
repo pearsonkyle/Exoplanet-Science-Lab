@@ -656,8 +656,12 @@ radius (±10.24% against +10.41% and −10.06%); Neptune's mass ratio from its d
 the pilot systems: WASP-148 b 8.27 to 9.33 d (q 2.0e-4 from the depth; its measured mass gives 2.8e-4 and ±0.6 d),
 HD 191939 b, c and d 8.56 to 9.20, 27.6 to 29.6 and 37.0 to 39.7 d, TOI-201 b 48.2 to 57.8 d, TOI-1408 b 4.22 to
 4.63 d, TOI-1266 b and c 10.5 to 11.3 and 18.2 to 19.4 d. The prominent dips are unchanged: WASP-148's 7.513 d alone.
-Not done: the Search card's periodogram as observed still ends at the grid's last period (the search stage was not
-rerun). The Follow-up card shows the periodogram with the known planets out and
+The Search card's periodogram as observed runs to 100 d the same way (`thinSpectrum` and `thinLike` with `pmax`, which
+the search of a light curve, `searchLightCurve`, uses too): the search stage was rerun for the nine pilot systems on
+2026-12-09, each with the same signals as before, and five of them (WASP-148, TOI-2818, TOI-270, TOI-1266, WASP-12)
+now drawn beyond their grid's end (25 to 55 d). The dynamics stage was rerun for its three systems (WASP-148 with
+`--grid`, TOI-1408, TOI-1266), so the stability verdicts are for the dips now listed: on WASP-148 the 7.513 d dip
+stays unstable beside b, as before. The Follow-up card shows the periodogram with the known planets out and
 the same without aliases (`residualClean`), and the Search card the one as observed. The O−C figure overlays the
 companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).
 

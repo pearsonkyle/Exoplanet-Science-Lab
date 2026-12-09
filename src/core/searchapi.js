@@ -99,7 +99,11 @@ export function signalSummary(s) {
 }
 
 /** A spectrum thinned to at most `n` points (the highest SNR in each bin of log period, so no peak is lost). */
-export function thinSpectrum(S, n = 1500) {
+export function thinSpectrum(S, n = 1500, pmax = null) {
+  const q = thinGrid(S, n), l = pmax ? longTrains(S, pmax) : null;
+  return l ? { periods: [...l.periods, ...q.periods], snr: [...l.snr, ...q.snr], sde: [...l.periods.map(() => null), ...q.sde], trains_above: q.periods[0] } : q;
+}
+function thinGrid(S, n) {
   const P = S.periods, m = P.length;
   if (m <= n) return { periods: Array.from(P, (x) => r(x, 6)), snr: Array.from(S.snr, (x) => r(x, 3)), sde: Array.from(S.sde, (x) => r(x, 3)) };
   const l0 = Math.log(P[0]), l1 = Math.log(P[m - 1]), out = { periods: [], snr: [], sde: [] };
@@ -243,7 +247,11 @@ export function massRatioFromDepth(depth, rho = 1, { rstar = null, mstar = null 
 
 /** The spectrum S2 (same trial periods as S) in the bins thinSpectrum(S, n) made: the highest SNR of each; null when
  * the periods differ. */
-export function thinLike(S, S2, n) {
+export function thinLike(S, S2, n, pmax = null) {
+  const th = thinLikeGrid(S, S2, n), l = th && pmax ? longTrains(S, pmax) : null; if (!l) return th;
+  const l2 = longTrains(S2, pmax); return [...(l2 && l2.snr.length === l.snr.length ? l2.snr : l.snr.map(() => null)), ...th];
+}
+function thinLikeGrid(S, S2, n) {
   const P = S.periods, m = P.length; if (!S2 || S2.periods.length !== m) return null;
   if (m <= n) return Array.from(S2.snr, (x) => r(x, 3));
   const l0 = Math.log(P[0]), l1 = Math.log(P[m - 1]), out = [];
@@ -320,7 +328,7 @@ function report(lc, L0, res, o, opts, t0ms) {
     version: SEARCH_API_VERSION, points: res.points, span_days: r(res.span, 3), window_days: L.window == null ? null : r(L.window, 3), parts: L.parts,
     noise: { white_ppm: r(res.noise.white * 1e6, 1), beta: res.noise.betas.map(([d, b]) => ({ hours: r(d * 24, 2), beta: r(b, 3) })) },
     options: o, mode: S ? S.mode : null, trial_periods: S ? S.periods.length : 0, found, known,
-    spectrum: S ? (() => { const np = opts.spectrum_points ?? 1500, sp = thinSpectrum(S, np), left = res.spectra.length > res.planets.length ? thinLike(S, res.spectra[res.planets.length], np) : null; return { ...sp, ...cleanSpectrum(sp, found, res.span, { residual: left }), peaks: namePeaks(S, L0, found, res.span, nets, o, left && { periods: sp.periods, snr: left }) }; })() : null,
+    spectrum: S ? (() => { const np = opts.spectrum_points ?? 1500, sp = thinSpectrum(S, np, o.pmax), left = res.spectra.length > res.planets.length ? thinLike(S, res.spectra[res.planets.length], np, o.pmax) : null; return { ...sp, ...cleanSpectrum(sp, found, res.span, { residual: left }), peaks: namePeaks(S, L0, found, res.span, nets, o, left && { periods: sp.periods, snr: left }) }; })() : null,
     folds: opts.folds === false ? null : res.planets.map((p) => foldSignal(L.t, L.f, p)),
     ms: Math.round((globalThis.performance || Date).now() - t0ms),
   };
@@ -574,9 +582,8 @@ export function residualSearch(lc, known = [], opts = {}) {
   let L = planets.length ? prepareSearch(L0.t, f, { rho }) : L0;
   const S = specOf(L), seas = seasons(L.t), out = [];
   // the figure's spectrum: the grid, and beyond its longest period the best train of the pair search (longTrains)
-  const LT = longTrains(S, pmax), nul = LT ? LT.periods.map(() => null) : [];
-  const thin = (Sx) => { const q = thinSpectrum(Sx, nPts), l = longTrains(Sx, pmax); return l ? { periods: [...l.periods, ...q.periods], snr: [...l.snr, ...q.snr], sde: [...l.periods.map(() => null), ...q.sde], trains_above: q.periods[0] } : q; };
-  const like = (Sx) => { const th = thinLike(S, Sx, nPts); if (!th) return null; const l = LT && longTrains(Sx, pmax); return [...(l && l.snr.length === nul.length ? l.snr : nul), ...th]; };
+  const LT = longTrains(S, pmax);
+  const thin = (Sx) => thinSpectrum(Sx, nPts, pmax), like = (Sx) => thinLike(S, Sx, nPts, pmax);
   const sp = thin(S);
   const pIn = Math.min(...planets.map((k) => k.period)), bySnr = (list) => list.slice().sort((a, b) => b.snr - a.snr);
   // a known planet whose subtraction left its transits behind (left_behind: a grazing or changing transit the mean

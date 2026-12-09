@@ -63,6 +63,12 @@ const listed = (await client.listTools()).tools, want = toolsFor('mcp').filter((
 check('the server lists the tools of the shared table, and its own atmosphere, star and archive tools', listed.length === want.length + 15 && want.every((n) => listed.some((t) => t.name === n)) && ['atmosphere_spectrum', 'atmosphere_retrieve', 'star_fit', 'star_match_spectrum', 'find_radial_velocities', 'archive_holdings', 'find_transit_times', 'tess_windows', 'survey_system', 'transit_search', 'transit_characterize', 'transit_residual_search', 'system_dynamics', 'ttv_companion_estimate'].every((n) => listed.some((t) => t.name === n)), `${listed.length} tools`);
 check('every tool has a description, an object schema and hints', listed.every((t) => t.description.length > 30 && t.inputSchema.type === 'object' && t.annotations && typeof t.annotations.readOnlyHint === 'boolean'));
 check('the server sends its instructions', /ESL session/.test(client.getInstructions() || ''));
+{ // the rules for multi-step requests (issue 60) name only tools and arguments that exist
+  const ins = client.getInstructions() || '', rules = ins.slice(ins.indexOf('Rules for every request:')), names = new Set(listed.map((t) => t.name));
+  const cited = ['run_fit', 'get_results', 'get_derived', 'search_catalog', 'lookup_planet', 'find_transit_times', 'set_timings', 'set_sampler', 'set_nbody'], prop = (tool, key) => { const t = listed.find((x) => x.name === tool); return !!(t && t.inputSchema.properties && t.inputSchema.properties[key]); };
+  check('the instructions end with the rules for multi-step requests, and every tool and argument they name exists', rules.length > 400 && cited.every((n) => rules.includes(n) && names.has(n)) && prop('set_sampler', 'max_seconds') && prop('simulate_light_curve', 'noise_ppm') && prop('transit_search', 'name') && prop('transit_search', 'tic') && prop('find_transit_times', 'load') && prop('get_derived', 'planet') && listed.some((t) => t.inputSchema.properties && t.inputSchema.properties.radius_arcsec),
+    cited.filter((n) => !names.has(n)).join(', '));
+}
 
 const files = await call('list_files');
 check('the workspace is listed with what each file holds', files.data.files.some((f) => f.name === 'toy1873_session.json' && /ESL session/.test(f.about)) && files.data.files.some((f) => f.name === 'times.csv'), files.data.files.map((f) => f.name).join(', '));
