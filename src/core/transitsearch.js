@@ -480,6 +480,34 @@ export function boxSpectrum(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 
   return finish ? finishSpectrum([part], { peaks }) : part;
 }
 
+/**
+ * How much of a period is tested by the data: the fraction of mid-transit phases at which two transits or more fall
+ * where there are data (a point within `bin` days of the mid-time; 0.02 d). A periodic search needs two transits: at
+ * a period where most phases show one or none, a planet is more likely missed than seen twice, and a dip found there
+ * rests on a lucky phase. t: times (days, rising); periods: array. Returns a Float64Array of fractions (0 ... 1).
+ * One unbroken stretch of length T gives 1 up to T/2 and (T − P)/P beyond, so 0.5 at T/1.5.
+ */
+export function twoTransitCoverage(t, periods, { phases = 48, bin = 0.02 } = {}) {
+  const out = new Float64Array(periods.length), n = t.length; if (n < 2) return out;
+  const t0 = t[0], span = t[n - 1] - t0, occ = new Uint8Array(Math.floor(span / bin) + 2);
+  for (let i = 0; i < n; i++) occ[Math.floor((t[i] - t0) / bin)] = 1;
+  for (let k = 0; k < periods.length; k++) {
+    const P = periods[k]; if (!(P > 0)) continue; let good = 0;
+    for (let j = 0; j < phases; j++) { let hits = 0; for (let x = ((j + 0.5) / phases) * P; x <= span && hits < 2; x += P) if (occ[Math.floor(x / bin)]) hits++; if (hits >= 2) good++; }
+    out[k] = good / phases;
+  }
+  return out;
+}
+/** The longest period the data test (twoTransitCoverage at `min` or more: half the phases by default) on a grid of
+ * 160 periods in log from pmin to half the span (at most `cap` days: 100, as far as the search's flattening window, sized
+ * for transits of periods up to 30 d, leaves a transit whole enough; beyond it long dips come out distorted); null when none does. */
+export function longestTestedPeriod(t, { pmin = 0.5, min = 0.5, cap = 100 } = {}) {
+  const span = t.length ? t[t.length - 1] - t[0] : 0, hi = Math.min(cap, span / 2); if (!(hi > pmin)) return null;
+  const P = Array.from({ length: 160 }, (_, i) => pmin * (hi / pmin) ** (i / 159)), c = twoTransitCoverage(t, P);
+  for (let i = P.length - 1; i >= 0; i--) if (c[i] >= min) return P[i];
+  return null;
+}
+
 /** The trial frequencies of a search cut into k ranges of about equal numbers of periods: [[fLo, fHi], ...]. */
 export function spectrumRanges(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, durFactors = [0.25, 0.35, 0.5, 0.7, 1, 1.35, 1.7], minTransits = 2, seasonGap = 100 } = {}, k = 4) {
   const span = L.span; pmax = Math.min(pmax || span / minTransits, span / Math.max(1, minTransits - 1 + 1e-9));

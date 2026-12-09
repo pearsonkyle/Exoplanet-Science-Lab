@@ -4,7 +4,7 @@
 // strongest dip fitted and subtracted, the periodogram taken again. The strongest dips are refined and vetted, with
 // their depth in each season, and the depth a planet would need to be found at a few periods.
 //
-//   node tools/survey/residual.mjs --tic 115524421 [--pmin 0.5] [--pmax 100] [--peaks 12] [--iterations 1] [--no-network]
+//   node tools/survey/residual.mjs --tic 115524421 [--pmin 0.5] [--pmax N: default the longest period the data test] [--peaks 12] [--iterations 1] [--no-network]
 //                                  [--flag-snr 4] [--mask] [--out file.json]
 //
 // The light curves are kept in data-src/tess/lc/<tic>/ (as tools/tess/search_tess.mjs --keep). A peak listed here is
@@ -26,7 +26,7 @@ const dir = join(REPO, 'data-src/tess/lc', tic), listF = join(dir, 'list.json');
 const lcs = existsSync(listF) ? JSON.parse(readFileSync(listF, 'utf8')) : await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs));
 const parts = [];
 for (const p of lcs) { const f = join(dir, p.name), buf = existsSync(f) ? readFileSync(f) : await downloadLightCurve(p); if (!existsSync(f)) writeFileSync(f, buf); try { const part = await partFromLcFits(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), `S${p.sector} ${p.author}`, { quality: 'default' }); part.sector = p.sector; parts.push(part); } catch (e) { console.log(`sector ${p.sector} left out: ${e.message}`); } }
-const pmin = +arg('--pmin', 0.5), pmax = +arg('--pmax', 100);
+const pmin = +arg('--pmin', 0.5), pmax = arg('--pmax') ? +arg('--pmax') : undefined;
 
 // the known planets with the times the timing survey measured (data-src/tess/out/<planet>.json), where there are any;
 // the masking, the spectrum, the peaks and the limits are residualSearch's (src/core/searchapi.js)
@@ -40,5 +40,5 @@ for (const it of X.iterations) console.log(`  step ${it.step} (${it.label}): str
 console.log(`spectrum: ${X.trial_periods} periods (${X.mode}); the strongest dips left (threshold of the search: SNR 7.1 and SDE 7; flagged as candidates from SNR ${X.threshold.flag_snr}):`);
 for (const p of out) console.log(`  P ${p.per.toFixed(5)} d  depth ${(p.depth * 1e6).toFixed(0)} ± ${(p.err * 1e6).toFixed(0)} ppm  D ${(p.dur * 24).toFixed(2)} h  SNR ${p.snr.toFixed(1)} (robust ${p.snr_robust.toFixed(1)})  SDE ${p.sde.toFixed(1)}  ${p.transits} transits  odd/even ${p.odd_even_sigma == null ? '-' : p.odd_even_sigma.toFixed(1)}σ  seasons ${p.seasons.map((s) => (s.depth / s.err).toFixed(1)).join(' ')}σ${p.near_ratio ? `  [${p.near_ratio}]` : ''}${p.flag ? `  ${p.flag}${p.repeats ? ', repeats' : ''}` : ''}${p.ml ? `  network: period read as ${p.ml.alias ? `${p.ml.alias.true_period} (${p.ml.alias.p})` : '-'}, transit score ${p.ml.median_score}${p.ml.scorable ? '' : ' (single transits in the noise)'}` : ''}${p.step > 1 ? `  (step ${p.step})` : ''}`);
 console.log('a transit would be found (7.1σ) if deeper than: ' + limits.map((l) => `${(l.depth_7_1 * 1e6).toFixed(0)} ppm at ${l.per} d`).join(', '));
-const rec = { format: 'esl-survey-residual', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: K.host, tic: +tic, rho, sectors: parts.map((p) => p.sector), points: X.points, span: X.span, white: X.white, masked, pmin, pmax, peaks: out, limits, spectrum: X.spectrum, iterations: X.iterations, threshold: X.threshold, trial_periods: X.trial_periods, floor_snr: X.floor_snr };
+const rec = { format: 'esl-survey-residual', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: K.host, tic: +tic, rho, sectors: parts.map((p) => p.sector), points: X.points, span: X.span, white: X.white, masked, pmin, pmax: X.pmax, peaks: out, limits, spectrum: X.spectrum, iterations: X.iterations, threshold: X.threshold, trial_periods: X.trial_periods, floor_snr: X.floor_snr };
 const outF = arg('--out', join(REPO, 'data-src/survey/residual', `${tic}.json`)); mkdirSync(join(outF, '..'), { recursive: true }); writeFileSync(outF, JSON.stringify(rec)); console.log('wrote', outF);

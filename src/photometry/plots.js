@@ -29,7 +29,7 @@ const fmt = (v, step) => { const d = Math.max(0, Math.min(8, Math.ceil(-Math.log
  * One panel.
  * @param p { x, series: [{ y, x (optional: the series' own x, e.g. a model on a fine grid; the axes follow p.x), color, kind: 'dots' | 'line' | 'err', size, err, mask (Uint8Array: 0 = draw faint), label }],
  *            xLabel, yLabel, title, xOffset (subtracted from x for the labels), yPad, xLog (a logarithmic x axis),
- *            marks: [{ x, color }] (vertical lines), bands: [{ x0, x1, color }] (shaded ranges of x: not searched, left out) }
+ *            marks: [{ x, color }] (vertical lines), bands: [{ x0, x1, color, label }] (shaded ranges of x: not searched, left out; a label is named in the legend, once) }
  */
 /** A legend entry: the series' mark before its name, so the legend does not rest on colour alone. */
 const key = (s) => (s.kind === 'line' ? '— ' : '■ ') + s.label;
@@ -88,6 +88,9 @@ export function renderPanel(ctx, W, H, p, th = PHOT_THEME) {
   // legend
   let lx = mL + pw - 6; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
   for (const s of p.series.slice().reverse()) { if (!s.label) continue; ctx.fillStyle = s.color; ctx.fillText(key(s), lx, p.title ? 4 : mT + 4); lx -= ctx.measureText(key(s)).width + 14; }
+  // the shaded ranges, named on a row of their own inside the frame (a swatch before each name)
+  lx = mL + pw - 6; const by = (p.title ? mT : mT + 14) + 5, seen = new Set();
+  for (const b of (p.bands || []).slice().reverse()) { if (!b.label || seen.has(b.label)) continue; seen.add(b.label); const w = ctx.measureText(b.label).width; ctx.fillStyle = th.text; ctx.fillText(b.label, lx, by); ctx.fillStyle = b.color || th.warn; ctx.globalAlpha = 0.14 * 2.5; ctx.fillRect(lx - w - 16, by, 11, 11); ctx.globalAlpha = 1; ctx.strokeStyle = th.frame; ctx.strokeRect(lx - w - 15.5, by + 0.5, 10, 10); lx -= w + 30; }
 }
 
 /**

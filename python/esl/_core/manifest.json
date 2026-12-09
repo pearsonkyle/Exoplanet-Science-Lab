@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "4886ef0026731830",
+ "sourceHash": "43a625002178a41c",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1995241,
-   "sha256": "51faf11d0e466d42cf7ce5f3b62c84a9943b7199280accf2869aa9f8c4d38722"
+   "bytes": 2000608,
+   "sha256": "6b6f10f658dd25343add52f89fdeaf022191d609857d2fc127acea80370f5013"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1247,11 +1247,14 @@
    "RESIDUAL_LIMIT_PERIODS",
    "RESIDUAL_RATIOS",
    "SEARCH_API_VERSION",
+   "TESTED_COVERAGE",
    "base64Bytes",
    "characterizeSignal",
    "cleanSpectrum",
    "foldSignal",
    "hillPeriodZone",
+   "hillStableZone",
+   "isIsolated",
    "isProminent",
    "knownTransits",
    "lcRank",
@@ -1429,6 +1432,7 @@
    "tailShape"
   ],
   "survey": [
+   "ISOLATED_EXCESS",
    "PLAN_LIMITS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
@@ -1436,6 +1440,7 @@
    "bandOffsets",
    "chi2Tail",
    "ephemerisLookup",
+   "isIsolated",
    "isProminent",
    "keptTimes",
    "magnitudeCheck",
@@ -1566,6 +1571,7 @@
    "characterize",
    "finishSpectrum",
    "fitAt",
+   "longestTestedPeriod",
    "maskSignal",
    "noiseModel",
    "oddEvenTest",
@@ -1579,6 +1585,7 @@
    "template",
    "transitSearch",
    "transitSearchAsync",
+   "twoTransitCoverage",
    "vet"
   ],
   "transmission": [

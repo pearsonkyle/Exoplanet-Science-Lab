@@ -390,7 +390,9 @@ class ResidualSearch(Model):
     left in its windows against outside (``rms_in``, ``rms_out``). ``iterations``: the periodogram step by step (0:
     as observed; 1: the known planets out; 2: the strongest dip out too), ``snr`` on ``spectrum["periods"]``.
     ``floor_snr``: the SNR the best box reaches at a period without a signal. Each peak also has ``flag``
-    ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", "residue": at a
+    ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", "unstable": closer to a
+    known planet than Hill stability allows, "untested": a period the data show twice for under half the phases
+    (``coverage``), "residue": at a
     known planet's period or a ratio of one its subtraction left behind, or None),
     ``repeats`` (2σ or more in every season) and, with the networks, ``ml``. ``peaks``: the strongest dips left, by
     SNR: ``per`` (days), ``t0``, ``dur`` (days), ``depth`` and ``err`` (fractions), ``snr``, ``snr_robust``, ``sde``,
@@ -424,6 +426,12 @@ class ResidualSearch(Model):
         """The dips flagged "candidate" (SNR at or above the flag level with two transits; aliases left out): reasons
         to look, not detections. ``repeats``: only those 2σ or more in every season."""
         return [p for p in self.peaks if p.get("flag") == "candidate" and (p.get("repeats") or not repeats)]
+
+    def isolated(self, excess: float = 2.0) -> List[Dict[str, Any]]:
+        """The dips that stand alone in the periodogram: SNR at ``excess`` or more above the level near their period
+        (each peak's ``isolation``). A flat periodogram holds many peaks a little above the threshold; these are the
+        ones a list shows. Says nothing about what a dip is: a residue of a known planet can be isolated."""
+        return [p for p in self.peaks if p.get("isolation") is not None and p["isolation"] >= excess]
 
     def prominent(self) -> List[Dict[str, Any]]:
         """The dips worth following up: above the search's threshold, its SNR without the strongest transit

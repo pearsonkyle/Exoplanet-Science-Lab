@@ -662,7 +662,38 @@ the search of a light curve, `searchLightCurve`, uses too): the search stage was
 now drawn beyond their grid's end (25 to 55 d). The dynamics stage was rerun for its three systems (WASP-148 with
 `--grid`, TOI-1408, TOI-1266), so the stability verdicts are for the dips now listed: on WASP-148 the 7.513 d dip
 stays unstable beside b, as before. The Follow-up card shows the periodogram with the known planets out and
-the same without aliases (`residualClean`), and the Search card the one as observed. The O−C figure overlays the
+the same without aliases (`residualClean`), and the Search card the one as observed.
+
+Two ranges of period are left out of the follow-up search and shaded on its figure, each named in the legend
+(`spectrum.excluded`; nothing is drawn there and the cleaned periodogram is empty):
+
+- *Not stable beside a known planet* (flag `unstable`). Two planets on circular orbits cannot come close when they are
+  more than 2√3 mutual Hill radii apart (Gladman 1993); closer, they are lost unless a resonance protects them. For a
+  light companion beside a planet of mass ratio q the periods between P (1 ∓ 2.40 q^(1/3))^(3/2) are left out
+  (`hillStableZone`; q from the depth as above; the Hill sphere is inside the zone and stays `residue`). Check
+  (`followup.test.mjs`, section 6): beside a Jupiter at 20 d the zone is 13.3 to 27.5 d; planets at 15.5, 17.5, 23.5
+  and 26 d are lost in the direct integration, planets at 9, 12, 31 and 36 d are stable with MEGNO 2.00. For WASP-148 b
+  the zone is 7.03 to 10.70 d, which holds the 7.513 d dip the dynamics stage had already found unstable (2.3 Hill
+  radii from b). Limits: the criterion is for circular orbits and a companion of negligible mass, so it is the least
+  that is excluded (WASP-148 b has e = 0.2); a co-orbital companion would be inside it.
+- *Not tested: under two transits* (flag `untested`). `twoTransitCoverage` gives, for each period, the share of
+  mid-transit phases at which two transits or more fall on data; under one half (`TESTED_COVERAGE`) a planet is more
+  likely missed than seen twice. Check: one stretch of 27 d gives 1.00, 1.00, 0.80, 0.50, 0.35, 0.04 at 5, 13, 15, 18,
+  20 and 26 d, equal to (T − P)/P. The search ends at the longest period that passes (`longestTestedPeriod`), at most
+  100 d: with a year of continuous data (HD 191939, TOI-201) the data would test periods to 400 d, but the flattening
+  window is sized for transits of periods up to 30 d, and a first run to 400 d returned strong long dips that are its
+  product (isolations of 17 to 72), so the cap stays.
+
+The list under the figure holds the isolated dips only: SNR 2 or more above the level of the periodogram near the
+period (`isolation`, `isIsolated`). The level is taken from the spectrum with the strongest dip out, because a strong
+signal lifts the periodogram around its own period (test: a 20.3 d planet at SNR 43.4 stood only 2.8 times above its
+own surroundings, and stands 39.7 above the level with it out). Only listed dips carry a fold, and the fold holds the
+transit binned per sector (`fold.sectors`), drawn in a colour each: in the test the three parts hold 2, 1 and 1
+transits, as counted from the injected ephemeris, at 2257, 2170 and 2282 ppm (injected 2025 ppm). On WASP-148 six of
+the eleven strongest dips are listed, all from pairs of single dips: 68.4, 75.6, 84.5 and 95.8 d are one pair of events
+(sectors 26 and 78) at four periods that fit the gap between them, 3.1 to 3.2 above their surroundings; 43.5 d (three
+transits) and 62.1 d. None is prominent: with two transits the period is not determined, and the SNR without the
+strongest transit is 6.0. A third transit at one of the four periods would decide it. The O−C figure overlays the
 companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).
 
 **Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,

@@ -3,9 +3,9 @@
 // measured timing variations; the stability of a planet added). References: the injected numbers themselves
 // (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
 // velocity amplitudes, and nbody() called directly.
-import { residualSearch, isProminent, hillPeriodZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
+import { residualSearch, isProminent, isIsolated, hillPeriodZone, hillStableZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
 import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
-import { aRstar, centralDuration } from '../src/core/transitsearch.js';
+import { aRstar, centralDuration, twoTransitCoverage, longestTestedPeriod } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
@@ -137,10 +137,17 @@ const t0ms = Date.now();
   const qn = massRatioFromDepth((3.883 / 109.2) ** 2, 1, { rstar: 1, mstar: 1 });
   check('mass ratio from a depth: Neptune\'s within a factor 1.5 (Chen & Kipping 2017); a Jupiter-sized planet is given Jupiter\'s mass', qn > 5.15e-5 / 1.5 && qn < 5.15e-5 * 1.5 && Math.abs(massRatioFromDepth(0.0121, 1, { rstar: 1, mstar: 1 }) / 9.54e-4 - 1) < 0.01, `Neptune ${qn.toExponential(2)} (5.15e-5)`);
   const L = lightCurve(0), R = residualSearch({ t: L.t, f: L.f }, known(L.times), { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per], iterations: 0 }), zb = R.masked[0].hill, sp = R.spectrum;
-  const inZ = sp.periods.map((p) => p > zb.lo && p < zb.hi), nIn = inZ.filter(Boolean).length;
-  check('the known planet\'s Hill sphere (mass from its depth) is left out of the cleaned periodogram and listed; the second planet outside it is kept',
-    zb.from === 'depth' && zb.lo < B.per && zb.hi > B.per && zb.half > 0.03 && zb.half < 0.12 && nIn > 5 && sp.snr_clean.every((v, i) => (v === null) === inZ[i]) && sp.excluded.length === 1 && sp.excluded[0].lo === zb.lo && !(C.per > zb.lo && C.per < zb.hi) && R.peaks.every((p) => !(p.per > zb.lo && p.per < zb.hi) || p.flag === 'residue' || !p.flag),
-    `q ${zb.mass_ratio} from the depth: ${zb.lo.toFixed(2)} to ${zb.hi.toFixed(2)} d (${nIn} of ${sp.periods.length} points)`);
+  const zu = zb.unstable, hz = hillStableZone(zb.mass_ratio), inZ = sp.periods.map((p) => p > zu.lo && p < zu.hi), nIn = inZ.filter(Boolean).length, ex = sp.excluded.filter((z) => z.kind === 'unstable');
+  check('beside the known planet (mass from its depth) periods closer than Hill stability allows are left out of the cleaned periodogram and listed, its Hill sphere inside them; a dip there is never a candidate; the second planet outside is kept',
+    zb.from === 'depth' && zb.lo < B.per && zb.hi > B.per && zb.half > 0.03 && zb.half < 0.12 && zu.lo < zb.lo && zu.hi > zb.hi && Math.abs(zu.lo / (B.per * hz[0]) - 1) < 1e-4 && Math.abs(zu.hi / (B.per * hz[1]) - 1) < 1e-4 && nIn > 5 && inZ.every((z, i) => !z || sp.snr_clean[i] === null) && ex.length === 1 && ex[0].lo === zu.lo && ex[0].hill[0] === zb.lo
+      && !(C.per > zu.lo && C.per < zu.hi) && R.peaks.every((p) => !(p.per > zu.lo && p.per < zu.hi) || ['residue', 'unstable', 'alias', null].includes(p.flag)) && R.peaks.some((p) => Math.abs(p.per / C.per - 1) < 2e-3 && isProminent(p, R.floor_snr)),
+    `q ${zb.mass_ratio} from the depth: Hill sphere ${zb.lo.toFixed(2)} to ${zb.hi.toFixed(2)} d, not Hill-stable ${zu.lo.toFixed(2)} to ${zu.hi.toFixed(2)} d (${nIn} of ${sp.periods.length} points)`);
+  // two transits: one unbroken stretch of T days shows two for every phase up to T/2 and for (T − P)/P of them beyond
+  const tt = Array.from({ length: 27 * 144 }, (_, i) => i / 144), Tn = tt[tt.length - 1], pp = [5, 13, 15, 18, 20, 26], cv = twoTransitCoverage(tt, pp, { phases: 200 }), an = pp.map((P) => Math.min(1, Math.max(0, (Tn - P) / P)));
+  const lt = longestTestedPeriod(tt, { cap: 400 }), lt2 = longestTestedPeriod([...tt, ...tt.map((x) => x + 400)]), cov = sp.coverage, far = sp.excluded.filter((z) => z.kind === 'untested');
+  check('two-transit coverage of one 27 d stretch equals (T − P)/P, the longest tested period (half the phases) is half the span for one stretch (the search needs two transits within it) and, with a second stretch 400 d later, a period that fits the gap, never beyond 2 T (a transit in a stretch for half the phases); the search stops there by default and every period it lists carries its coverage',
+    cv.every((v, i) => Math.abs(v - an[i]) < 0.011) && Math.abs(lt / (Tn / 2) - 1) < 1e-9 && lt2 > Tn / 1.5 && lt2 <= 2 * Tn && cov.length === sp.periods.length && cov.every((v) => v >= 0 && v <= 1) && R.peaks.every((p) => p.coverage >= 0 && p.coverage <= 1) && far.every((z) => z.hi > z.lo),
+    `coverage at ${pp.join(', ')} d: ${Array.from(cv, (v) => v.toFixed(2)).join(', ')} (${an.map((v) => v.toFixed(2)).join(', ')}); longest tested ${lt.toFixed(1)} d alone (span/2), ${lt2.toFixed(1)} d with a second stretch 400 d later (2 T = ${(2 * Tn).toFixed(1)})`);
   const T = longTrains({ periods: [10, 5, 1], trains: [[12, 5], [12.01, 7], [30, 6], [45, 9], [8, 9]] }, 40), filled = T.snr.filter((v) => v !== null);
   check('long periods of a figure: the best train per bin from the grid\'s end to pmax, empty bins null', T.periods.length === 200 && T.periods[0] < 40 && T.periods[0] > 39.5 && T.periods[199] > 10 && filled.length === 2 && filled.join() === '6,7', `${filled.length} bins filled of ${T.periods.length}`);
   // three seasons 400 d apart with a planet of 20 d (two transits in a season at most: found from pairs)
@@ -149,6 +156,16 @@ const t0ms = Date.now();
   const R3 = residualSearch({ t, f }, [], { pmin: 1, pmax: 40, rho: 1, iterations: 0 }), s3 = R3.spectrum, d = R3.peaks.find((p) => p.from_pairs && [1, 2, 3, 0.5].some((k) => Math.abs(p.per / (D.per * k) - 1) < 0.01));
   check('seasons 400 d apart: the periodogram runs to pmax, from the pair search beyond half a season, and a 20.3 d planet is found there as a dip from pairs, prominent while its SNR without the strongest transit holds 7.1',
     s3.trains_above > 12 && s3.trains_above < 14 && s3.periods[0] > 39 && s3.periods[0] <= 40 && s3.snr.length === s3.periods.length && !!d && isProminent(d, R3.floor_snr) && !isProminent({ ...d, snr_robust: 6 }, R3.floor_snr), `grid to ${s3.trains_above.toFixed(1)} d, figure to ${s3.periods[0].toFixed(1)} d; dip at ${d ? d.per.toFixed(3) : '—'} d, SNR ${d ? d.snr.toFixed(1) : '—'}, SDE ${d ? d.sde.toFixed(1) : '—'}, ${d ? d.transits : 0} transits`);
+  // the same three seasons as three parts: the dip is isolated (its SNR over the level near its period), and its fold
+  // says what each part adds (transits counted here from the injected ephemeris; the depth of each part's bins)
+  const cut = (a) => { const i = t.findIndex((x) => x >= T0 + a), j = t.findIndex((x) => x >= T0 + a + 27); return { sector: a / 400 + 1, t: t.slice(i, j < 0 ? undefined : j), f: f.slice(i, j < 0 ? undefined : j) }; };
+  const R4 = residualSearch({ parts: [cut(0), cut(400), cut(800)] }, [], { pmin: 1, pmax: 40, rho: 1, flatten: false }), d4 = R4.peaks.find((p) => Math.abs(p.per / D.per - 1) < 0.01), sec = d4 && d4.fold && d4.fold.sectors;
+  const nTr = (a) => { let n = 0; for (let e = -5; e < 60; e++) { const tc = D.t0 + e * D.per; if (tc > T0 + a && tc < T0 + a + 27 - CAD) n++; } return n; }, depthOf = (q) => 1 - q.flux[q.hours.reduce((b, h, i) => (Math.abs(h) < Math.abs(q.hours[b]) ? i : b), 0)];
+  const weak = R4.peaks.filter((p) => p !== d4 && !isIsolated(p, R4.floor_snr) && !isProminent(p, R4.floor_snr));
+  check('a dip is isolated when its SNR is 2 or more above the level near its period (taken with the strongest dip out); only listed dips carry a fold, and the fold gives each part of the light curve apart with its number of transits and the injected depth',
+    !!d4 && d4.isolation >= 2 && Math.abs(d4.isolation - (d4.snr - d4.floor_snr)) < 0.006 && isIsolated(d4, R4.floor_snr) && !isIsolated({ snr: 7.9, floor_snr: 6 }) && isIsolated({ snr: 8, floor_snr: 6 }) && isIsolated({ snr: 8 }, 6) && !isIsolated({ snr: 8 }, 6.1) && !isIsolated(null) && weak.every((p) => p.fold === null)
+      && !!sec && sec.every((q) => q.transits === nTr((q.sector - 1) * 400)) && sec.reduce((a, q) => a + q.transits, 0) === d4.transits && sec.every((q) => Math.abs(depthOf(q) / D.rprs ** 2 - 1) < 0.35),
+    d4 && sec ? `isolation ${d4.isolation} (SNR ${d4.snr.toFixed(1)} above ${d4.floor_snr ? d4.floor_snr.toFixed(1) : R4.floor_snr.toFixed(1)}); parts ${sec.map((q) => `S${q.sector}: ${q.transits} transits, ${(depthOf(q) * 1e6).toFixed(0)} ppm`).join('; ')} (injected ${(D.rprs ** 2 * 1e6).toFixed(0)} ppm); ${weak.length} weaker dips without a fold` : 'no dip');
 }
 
 const msResidual = Date.now() - t0ms;
@@ -199,6 +216,11 @@ const msResidual = Date.now() - t0ms;
   const rE = Math.sqrt(4e-4) * 109.2, mE = 2.7 * rE ** 1.3, K = 28.4329 * (mE / 317.83) * (4 / 365.25) ** (-1 / 3);
   check('its radius, assumed mass and K follow from the depth', Math.abs(b.radius_earth - rE) < 0.006 && Math.abs(b.mass_earth_assumed - mE) < 0.06 && Math.abs(b.k_ms - K) < 0.006, `${b.radius_earth} R⊕, ${b.mass_earth_assumed} M⊕, K ${b.k_ms} m/s`);
   check('a candidate without a depth is given 1 M⊕ and no radius', c.radius_earth === null && c.mass_earth_assumed === 1 && c.snr === null && c.stable !== false);
+  // Hill stability (hillStableZone, Gladman 1993) against the integration: inside the zone of a Jupiter at 20 d a planet is lost, outside it is not
+  const hz = hillStableZone(9.546e-4), inside = [15.5, 17.5, 23.5, 26], outside = [9, 12, 31, 36];
+  const Z = systemDynamics({ star, planets: giant, candidates: [...inside, ...outside].map((per) => ({ per, t0: 2459000.5, depth: 4e-4, snr: 5 })) }).stability.candidates;
+  check('Hill stability beside a Jupiter at 20 d: planets at four periods inside the zone are lost in the integration, at four outside none is', hz[0] * 20 < 15.5 && hz[1] * 20 > 26 && hz[0] * 20 > 12 && hz[1] * 20 < 31 && Z.slice(0, 4).every((z) => z.stable === false) && Z.slice(4).every((z) => z.stable !== false),
+    `zone ${(hz[0] * 20).toFixed(1)} to ${(hz[1] * 20).toFixed(1)} d; inside ${Z.slice(0, 4).map((z, i) => `${inside[i]} d ${z.stable === false ? 'unstable' : z.stable}`).join(', ')}; outside ${Z.slice(4).map((z, i) => `${outside[i]} d ${z.stable === false ? 'unstable' : z.stable === true ? 'stable' : 'undecided'}${z.megno != null ? ` (MEGNO ${z.megno.toFixed(2)})` : ''}`).join(', ')}`);
   check('a single planet has no timing comparison; no planet with a mass, no stability', D.ttv.length === 0 && systemDynamics({ star, planets: [{ name: 'x', per: 3, tmid: 1, transiting: true }] }).stability === null);
 }
 

@@ -17,6 +17,12 @@ import { fitEphemeris } from './ephemeris.js';
 import { timingPeriodogram } from './periodogram.js';
 import { gammaln } from './periodogram.js';
 
+/** How far a dip must stand above the periodogram around it to be listed: this much SNR over the level near its period. */
+export const ISOLATED_EXCESS = 2;
+/** A dip that stands alone in the periodogram: its SNR is ISOLATED_EXCESS or more above the level near its period (its
+ * `isolation`: SNR minus floor_snr; else against `floor`). A flat periodogram holds many peaks a little above the
+ * threshold; this is what a list of dips shows. Says nothing about what the dip is: a residue can be isolated. */
+export const isIsolated = (p, floor = NaN) => { if (!p) return false; const x = Number.isFinite(p.isolation) ? p.isolation : p.snr - (Number.isFinite(p.floor_snr) ? p.floor_snr : floor); return x >= ISOLATED_EXCESS; };
 /** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
  * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
  * is not an alias; with three transits or more (two events line up at many periods); and with its SNR above the noise
