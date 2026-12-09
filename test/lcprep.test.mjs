@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { biweightTrend, flatten, durationT14, transitMask, clipOutliers, trimAfterGaps, binSeries, optimizeWindow, aliasScan, savgolFlatten, cdpp, stitch, transitWindows, qualityBitmask, QUALITY_BITMASKS, cadencePerPoint } from '../src/core/lcprep.js';
 import { openFits, readTargetPixelFile } from '../src/core/fits.js';
 import { tpfLightCurve, pipelineMask } from '../src/core/photometry.js';
+import { makeTransit } from '../src/core/transit.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const R = JSON.parse(readFileSync(new URL('./lcprep_reference.json', import.meta.url)));
 const S = R.synthetic, t = Float64Array.from(S.toff, (x) => S.t0 + x), f = Float64Array.from(S.f, (x) => (x === null ? NaN : x)), n = t.length;
@@ -114,6 +115,14 @@ check("quality presets are lightkurve's bitmasks", qualityBitmask('TESS', 'defau
 {
   const tt = Float64Array.from({ length: 2000 }, (_, i) => 100 + i * 2 / 1440), pl = [{ name: 'b', per: 7, tmid: 101, t14: 0.1, rprs: 0.05, ars: 15, inc: 89.5 }, { name: 'c', per: 25, tmid: 101.03, t14: 0.15, rprs: 0.08, ars: 30, inc: 89.8 }];
   const w = transitWindows(tt, new Float64Array(2000).fill(1), pl, { divideOthers: true }), wb = w.windows.find((q) => q.planet === 'b');
-  check("another planet's transit inside a window is reported, and divided out when asked", wb && wb.overlaps.includes('c') && w.fOut.some((v) => v > 1.001), `planet b's window overlaps ${wb ? wb.overlaps.join(', ') : '—'}`);
+  check("another planet's transit inside a window is reported, and divided out of that window's own flux when asked", wb && wb.overlaps.includes('c') && wb.f.some((v) => v > 1.001) && wb.f.length === wb.idx.length, `planet b's window overlaps ${wb ? wb.overlaps.join(', ') : '—'}`);
+  // two planets near 2:1 whose windows share points (TOI-1408): each window keeps its own planet's transit and loses
+  // the other's; the shared flux keeps both (a planet is never divided out of its own window)
+  const mk = (p) => makeTransit({ rprs: p.rprs, per: p.per, tmid: p.tmid, ars: p.ars, inc: p.inc, ecc: 0, omega: 0, ldLaw: 'quadratic', ld: [0.4, 0.2] });
+  const q2 = [{ name: 'b', per: 4.4, tmid: 101.2, t14: 0.07, rprs: 0.046, ars: 12, inc: 88 }, { name: 'c', per: 2.2, tmid: 101.25, t14: 0.11, rprs: 0.03, ars: 6, inc: 88 }], mb = mk(q2[0]), mc = mk(q2[1]);
+  const f2 = Float64Array.from(tt, (x) => mb(x) * mc(x)), w2 = transitWindows(tt, f2, q2, { divideOthers: true, durations: 3 }), b2 = w2.windows.find((q) => q.planet === 'b'), c2 = w2.windows.find((q) => q.planet === 'c' && q.overlaps.includes('b'));
+  const dev = (w, m) => Math.max(...w.idx.map((i, j) => Math.abs(w.f[j] - m(tt[i])))), depth = (w) => 1 - Math.min(...w.f), shared = b2.idx.filter((i) => c2.idx.includes(i));
+  check("planets whose windows share points: b's window holds b's transit alone, c's window c's alone, and the shared flux keeps both", b2 && c2 && shared.length > 20 && dev(b2, mb) < 1e-9 && dev(c2, mc) < 1e-9 && Math.abs(depth(b2) / (1 - Math.min(...Array.from(tt, mb))) - 1) < 1e-6 && shared.every((i) => Math.abs(w2.fOut[i] - f2[i]) < 1e-12),
+    `b's window: depth ${(depth(b2) * 1e6).toFixed(0)} ppm (model ${((1 - Math.min(...Array.from(tt, mb))) * 1e6).toFixed(0)}), largest departure from b's model ${dev(b2, mb).toExponential(1)}; c's window ${dev(c2, mc).toExponential(1)}; ${shared.length} shared points`);
 }
 process.exit(ok ? 0 : 1);

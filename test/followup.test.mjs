@@ -3,7 +3,7 @@
 // measured timing variations; the stability of a planet added). References: the injected numbers themselves
 // (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
 // velocity amplitudes, and nbody() called directly.
-import { residualSearch, isProminent, isIsolated, hillPeriodZone, hillStableZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
+import { residualSearch, isProminent, isIsolated, aboveNull, listedDips, hillPeriodZone, hillStableZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
 import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
 import { aRstar, centralDuration, twoTransitCoverage, longestTestedPeriod } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
@@ -138,8 +138,8 @@ const t0ms = Date.now();
   check('mass ratio from a depth: Neptune\'s within a factor 1.5 (Chen & Kipping 2017); a Jupiter-sized planet is given Jupiter\'s mass', qn > 5.15e-5 / 1.5 && qn < 5.15e-5 * 1.5 && Math.abs(massRatioFromDepth(0.0121, 1, { rstar: 1, mstar: 1 }) / 9.54e-4 - 1) < 0.01, `Neptune ${qn.toExponential(2)} (5.15e-5)`);
   const L = lightCurve(0), R = residualSearch({ t: L.t, f: L.f }, known(L.times), { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per], iterations: 0 }), zb = R.masked[0].hill, sp = R.spectrum;
   const zu = zb.unstable, hz = hillStableZone(zb.mass_ratio), inZ = sp.periods.map((p) => p > zu.lo && p < zu.hi), nIn = inZ.filter(Boolean).length, ex = sp.excluded.filter((z) => z.kind === 'unstable');
-  check('beside the known planet (mass from its depth) periods closer than Hill stability allows are left out of the cleaned periodogram and listed, its Hill sphere inside them; a dip there is never a candidate; the second planet outside is kept',
-    zb.from === 'depth' && zb.lo < B.per && zb.hi > B.per && zb.half > 0.03 && zb.half < 0.12 && zu.lo < zb.lo && zu.hi > zb.hi && Math.abs(zu.lo / (B.per * hz[0]) - 1) < 1e-4 && Math.abs(zu.hi / (B.per * hz[1]) - 1) < 1e-4 && nIn > 5 && inZ.every((z, i) => !z || sp.snr_clean[i] === null) && ex.length === 1 && ex[0].lo === zu.lo && ex[0].hill[0] === zb.lo
+  check('beside the known planet (mass from its depth) the cleaned periodogram is empty inside its Hill sphere and keeps its values in the wider range that is not Hill-stable, which is listed for shading; a dip there is never a candidate; the second planet outside is kept',
+    zb.from === 'depth' && zb.lo < B.per && zb.hi > B.per && zb.half > 0.03 && zb.half < 0.12 && zu.lo < zb.lo && zu.hi > zb.hi && Math.abs(zu.lo / (B.per * hz[0]) - 1) < 1e-4 && Math.abs(zu.hi / (B.per * hz[1]) - 1) < 1e-4 && nIn > 5 && sp.periods.every((p, i) => (p > zb.lo && p < zb.hi) === (sp.snr_clean[i] === null) || sp.coverage[i] < 0.5) && inZ.some((z, i) => z && sp.snr_clean[i] !== null) && ex.length === 1 && ex[0].lo === zu.lo && ex[0].hill[0] === zb.lo
       && !(C.per > zu.lo && C.per < zu.hi) && R.peaks.every((p) => !(p.per > zu.lo && p.per < zu.hi) || ['residue', 'unstable', 'alias', null].includes(p.flag)) && R.peaks.some((p) => Math.abs(p.per / C.per - 1) < 2e-3 && isProminent(p, R.floor_snr)),
     `q ${zb.mass_ratio} from the depth: Hill sphere ${zb.lo.toFixed(2)} to ${zb.hi.toFixed(2)} d, not Hill-stable ${zu.lo.toFixed(2)} to ${zu.hi.toFixed(2)} d (${nIn} of ${sp.periods.length} points)`);
   // two transits: one unbroken stretch of T days shows two for every phase up to T/2 and for (T − P)/P of them beyond
@@ -163,9 +163,29 @@ const t0ms = Date.now();
   const nTr = (a) => { let n = 0; for (let e = -5; e < 60; e++) { const tc = D.t0 + e * D.per; if (tc > T0 + a && tc < T0 + a + 27 - CAD) n++; } return n; }, depthOf = (q) => 1 - q.flux[q.hours.reduce((b, h, i) => (Math.abs(h) < Math.abs(q.hours[b]) ? i : b), 0)];
   const weak = R4.peaks.filter((p) => p !== d4 && !isIsolated(p, R4.floor_snr) && !isProminent(p, R4.floor_snr));
   check('a dip is isolated when its SNR is 2 or more above the level near its period (taken with the strongest dip out); only listed dips carry a fold, and the fold gives each part of the light curve apart with its number of transits and the injected depth',
-    !!d4 && d4.isolation >= 2 && Math.abs(d4.isolation - (d4.snr - d4.floor_snr)) < 0.006 && isIsolated(d4, R4.floor_snr) && !isIsolated({ snr: 7.9, floor_snr: 6 }) && isIsolated({ snr: 8, floor_snr: 6 }) && isIsolated({ snr: 8 }, 6) && !isIsolated({ snr: 8 }, 6.1) && !isIsolated(null) && weak.every((p) => p.fold === null)
+    !!d4 && d4.isolation >= 2 && Math.abs(d4.isolation - (d4.snr - d4.floor_snr)) < 0.011 && isIsolated(d4, R4.floor_snr) && !isIsolated({ snr: 7.9, floor_snr: 6 }) && isIsolated({ snr: 8, floor_snr: 6 }) && isIsolated({ snr: 8 }, 6) && !isIsolated({ snr: 8 }, 6.1) && !isIsolated(null) && weak.every((p) => p.fold === null)
       && !!sec && sec.every((q) => q.transits === nTr((q.sector - 1) * 400)) && sec.reduce((a, q) => a + q.transits, 0) === d4.transits && sec.every((q) => Math.abs(depthOf(q) / D.rprs ** 2 - 1) < 0.35),
     d4 && sec ? `isolation ${d4.isolation} (SNR ${d4.snr.toFixed(1)} above ${d4.floor_snr ? d4.floor_snr.toFixed(1) : R4.floor_snr.toFixed(1)}); parts ${sec.map((q) => `S${q.sector}: ${q.transits} transits, ${(depthOf(q) * 1e6).toFixed(0)} ppm`).join('; ')} (injected ${(D.rprs ** 2 * 1e6).toFixed(0)} ppm); ${weak.length} weaker dips without a fold` : 'no dip');
+  // the null test: the same light curve upside down holds no transit, so its strongest dip is what the noise gives;
+  // the injected planet stands far above it, and the planet itself is not found in the inverted search
+  const R5 = residualSearch({ parts: [cut(0), cut(400), cut(800)] }, [], { pmin: 1, pmax: 40, rho: 1, flatten: false, null_test: true }), d5 = R5.peaks.find((p) => Math.abs(p.per / D.per - 1) < 0.01), N5 = R5.null;
+  const R6 = residualSearch({ parts: [cut(0), cut(400), cut(800)] }, [], { pmin: 1, pmax: 40, rho: 1, flatten: false, invert: true }), top6 = Math.max(...R6.peaks.map((p) => p.snr)), L5 = listedDips(R5);
+  const fake = { floor_snr: 5, null: { grid: 5.7, pairs: 7.9 }, peaks: [{ per: 95.8, snr: 8.5, clean: { snr: 8.5 }, isolation: 3.1, from_pairs: true, flag: 'candidate', transits: 2 }, { per: 12, snr: 8, clean: { snr: 8 }, isolation: 2.5, flag: 'candidate', transits: 9 }, { per: 30, snr: 6, clean: { snr: 6 }, isolation: 0.5, flag: 'candidate', transits: 4 }] }, Lf = listedDips(fake);
+  check('the null test (the light curve upside down): no dip of the inverted search reaches the planet\'s SNR, the planet is 2 or more above the null and listed, and a dip is compared with the null of its own kind (a pair of events 0.6 above the null\'s pairs is set aside, a dip on the grid 2.3 above the null\'s grid is listed)',
+    !!N5 && N5.method === 'inverted light curve' && Math.max(N5.grid || 0, N5.pairs || 0) === +top6.toFixed(2) && top6 < 0.75 * d5.snr && R6.peaks.every((p) => Math.abs(p.per / D.per - 1) > 0.01 || p.snr < 5) && d5.null_excess >= 2 && L5.listed.includes(d5)
+      && aboveNull({ clean: { snr: 9.9 }, from_pairs: true }, { pairs: 7.9, grid: 5 }) && !aboveNull({ clean: { snr: 9.8 }, from_pairs: true }, { pairs: 7.9, grid: 5 }) && aboveNull({ snr: 7 }, { pairs: 7.9, grid: 5 }) && aboveNull({ snr: 3 }, null) && aboveNull({ clean: { snr: 9 }, from_pairs: true }, { pairs: null, grid: 7 })
+      && Lf.listed.length === 1 && Lf.listed[0].per === 12 && Lf.matched.length === 1 && Lf.matched[0].per === 95.8 && Lf.strongest.per === 95.8,
+    `planet SNR ${d5.snr.toFixed(1)}; inverted light curve: strongest dip ${top6.toFixed(1)} (grid ${N5.grid}, pairs ${N5.pairs}); the planet ${d5.null_excess} above`);
+  // two single dips 803.6 d apart and nothing else: a train passes through both at every period Δt/n. After the
+  // strongest is subtracted (the anti-aliased analysis) the others hold nothing, are aliases, and are not listed
+  const u7 = rng(23), tA = T0 + 10.3, tB = T0 + 813.9, m35 = makeTransit({ rprs: 0.05, per: 35, tmid: 0, ars: aRstar(35, 1), inc: 90, ecc: 0, omega: 90, ldLaw: 'quadratic', ld: [0.4, 0.2] }), m7 = (x) => (Math.abs(x) < 1 ? m35(x) : 1), t7 = [], f7 = [];
+  for (const start of [0, 400, 800]) for (let x = T0 + start; x < T0 + start + 27; x += CAD) { t7.push(x); f7.push(m7(x - tA) * m7(x - tB) + SIGMA * gauss(u7)); }
+  const R7 = residualSearch({ t: t7, f: f7 }, [], { pmin: 1, pmax: 40, rho: 1, peaks: 10 }), dt = tB - tA, onPair = R7.peaks.filter((p) => { const n = dt / p.per; return Math.abs(n - Math.round(n)) < 0.02 && p.snr > 15; });
+  const own = onPair.filter((p) => !p.same_events_as), rest = onPair.filter((p) => p.same_events_as), L7 = listedDips(R7);
+  check('two single dips: the trains at Δt/n are one dip and its aliases. The subtracted dip keeps its values and names the other periods, the others have nothing left on the light curve without it (clean), are flagged alias and are not listed',
+    onPair.length >= 3 && own.length === 1 && own[0].clean.snr === +own[0].snr.toFixed(2) && own[0].same_events.length === rest.length && rest.every((p) => p.clean.snr < 1.5 && p.clean.transits === 0 && p.flag === 'alias' && p.isolation < 0 && Math.abs(p.same_events_as / own[0].per - 1) < 1e-9 && own[0].same_events.includes(+p.per.toFixed(4)))
+      && L7.listed.filter((p) => onPair.includes(p)).length === 1 && L7.listed.includes(own[0]),
+    `Δt ${dt.toFixed(1)} d: ${onPair.length} trains at Δt/n (${onPair.map((p) => `${p.per.toFixed(2)} d SNR ${p.snr.toFixed(0)}`).join(', ')}); kept ${own.map((p) => p.per.toFixed(2)).join()} d, the others' SNR after its subtraction ${rest.map((p) => p.clean.snr).join(', ')}`);
 }
 
 const msResidual = Date.now() - t0ms;

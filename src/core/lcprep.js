@@ -315,9 +315,10 @@ export function stitch(parts) {
  * |t − Tc| < halfWidth (default 2.5 T14, EXOTIC's fit_window_durations); a window is kept when it holds at least
  * max(10, round(40 · 2 / cadence_minutes)) points (EXOTIC's 40 points at 2 min, scaled for coarser data) and points on
  * both sides of Tc, and at least one inside ±T14/2 (unless keepEmpty). Another planet transiting inside the window is reported (`overlaps`), and with
- * `divideOthers` its model transit is divided out of `fOut` (EXOTIC's fix for blended windows; needs rprs, ars, inc).
+ * `divideOthers` its model transit is divided out of that window's own flux `f` (EXOTIC's fix for blended windows; needs
+ * rprs, ars, inc); `fOut`, one value per point, has it divided out only where the other planet has no window of its own.
  * planets: [{ name, per, tmid, t14, rprs?, ars?, inc?, ecc?, omega?, ld? }].
- * @returns { windows: [{ planet, epoch, tc, idx: [indices], n, overlaps: [names], coverage }], fOut }
+ * @returns { windows: [{ planet, epoch, tc, idx: [indices], f (flux at idx), n, overlaps: [names], coverage }], fOut }
  */
 export function transitWindows(t, f, planets, opts = {}) {
   const n = t.length, wins = [], fOut = Float64Array.from(f), k = opts.durations ?? 2.5, models = {};
@@ -335,10 +336,18 @@ export function transitWindows(t, f, planets, opts = {}) {
       const before = idx.filter((i) => t[i] < tc - p.t14 / 2).length, after = idx.filter((i) => t[i] > tc + p.t14 / 2).length, during = idx.filter((i) => Math.abs(t[i] - tc) <= p.t14 / 2).length;
       if (!during && !opts.keepEmpty) continue;     // a window whose transit fell in a gap carries no transit
       const overlaps = planets.filter((q) => q !== p &&q.per > 0 && q.t14 > 0 && idx.some((i) => phaseDistance(t[i], q.per, q.tmid) < q.t14 / 2)).map((q) => q.name);
-      for (const o of overlaps) if (models[o]) for (const i of idx) fOut[i] = fOut[i] / models[o](t[i]);
-      wins.push({ planet: p.name, epoch: E, tc, idx, n: idx.length, before, during, after, overlaps, coverage: during * nanMedian(dts) / p.t14 });
+      // the window's own flux: the other planets' transits divided out, its own planet's kept
+      const fw = Float64Array.from(idx, (i) => f[i]); for (const o of overlaps) if (models[o]) idx.forEach((i, j) => { fw[j] /= models[o](t[i]); });
+      wins.push({ planet: p.name, epoch: E, tc, idx, f: fw, n: idx.length, before, during, after, overlaps, coverage: during * nanMedian(dts) / p.t14 });
     }
   }
+  // the shared flux: a planet's transit is divided out of a point only where no window of that planet holds the point.
+  // (Dividing it out of every overlapping window's points removed a planet's transit from its OWN window wherever a
+  // window of another planet reached it: for TOI-1408, whose planets' periods are near 2:1, b's transits in three
+  // sectors.) Where two planets' windows share points the shared flux keeps both transits: fit a window from its `f`.
+  const own = new Map(planets.map((p) => [p.name, new Uint8Array(n)])); for (const w of wins) { const m = own.get(w.planet); for (const i of w.idx) m[i] = 1; }
+  const done = new Map(planets.map((p) => [p.name, new Uint8Array(n)]));
+  for (const w of wins) for (const o of w.overlaps) if (models[o]) { const m = own.get(o), d = done.get(o); for (const i of w.idx) if (!m[i] && !d[i]) { fOut[i] /= models[o](t[i]); d[i] = 1; } }
   wins.sort((a, b) => a.tc - b.tc);
   return { windows: wins, fOut };
 }

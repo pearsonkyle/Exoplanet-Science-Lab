@@ -116,7 +116,7 @@ export function preparedCsv(R, { windowsOnly = false, planet = null } = {}) {
   const rows = ['# prepared on the Exoplanet Science Lab photometry page: per-sector biweight flatten with known transits masked (EXOTIC toi1873_extract method)', `# sectors: ${R.perPart.filter((p) => !p.skipped).map((p) => `${p.name} (window ${p.window} d, ${p.scatterPpm.toFixed(0)} ppm)`).join('; ')}`, `# column epoch: ${windowsOnly ? 'the transit window' : 'the part (sector)'} of each point, numbered from 0`, 'BJD_TDB,flux,flux_err,epoch'];
   if (windowsOnly) {
     const ws = R.windows.filter((w) => !planet || w.planet === planet), seen = new Set();
-    ws.forEach((w, k) => { for (const i of w.idx) { if (seen.has(i)) continue; seen.add(i); rows.push(`${R.t[i].toFixed(7)},${R.f[i].toPrecision(9)},${(R.e[i] || 0).toPrecision(6)},${k}`); } });
+    ws.forEach((w, k) => { w.idx.forEach((i, j) => { if (seen.has(i)) return; seen.add(i); rows.push(`${R.t[i].toFixed(7)},${(planet && w.f ? w.f[j] : R.f[i]).toPrecision(9)},${(R.e[i] || 0).toPrecision(6)},${k}`); }); });
     rows.splice(4, rows.length - 4, ...rows.slice(4).sort((a, b) => parseFloat(a) - parseFloat(b)));
   } else for (let i = 0; i < R.t.length; i++) rows.push(`${R.t[i].toFixed(7)},${R.f[i].toPrecision(9)},${(R.e[i] || 0).toPrecision(6)},${R.segment[i]}`);
   return rows.join('\n') + '\n';
@@ -125,7 +125,7 @@ export function preparedCsv(R, { windowsOnly = false, planet = null } = {}) {
 /** One CSV per transit window: [{ name, text }] (EXOTIC writes lc_<tmid>.csv per transit). */
 export function windowCsvs(R) {
   return R.windows.map((w) => ({ name: `${String(w.planet).replace(/[^\w.\-]+/g, '_')}_E${w.epoch}_${w.tc.toFixed(4)}.csv`,
-    text: `# ${w.planet}, epoch ${w.epoch}, predicted mid-transit ${w.tc.toFixed(6)} BJD_TDB${w.overlaps.length ? `; overlaps ${w.overlaps.join(', ')}` : ''}\nBJD_TDB,flux,flux_err\n` + w.idx.map((i) => `${R.t[i].toFixed(7)},${R.f[i].toPrecision(9)},${(R.e[i] || 0).toPrecision(6)}`).join('\n') + '\n' }));
+    text: `# ${w.planet}, epoch ${w.epoch}, predicted mid-transit ${w.tc.toFixed(6)} BJD_TDB${w.overlaps.length ? `; overlaps ${w.overlaps.join(', ')}` : ''}\nBJD_TDB,flux,flux_err\n` + w.idx.map((i, j) => `${R.t[i].toFixed(7)},${(w.f ? w.f[j] : R.f[i]).toPrecision(9)},${(R.e[i] || 0).toPrecision(6)}`).join('\n') + '\n' }));
 }
 
 export { segmentScatter };

@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "43a625002178a41c",
+ "sourceHash": "f9deab3cbe7ebc59",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2000608,
-   "sha256": "6b6f10f658dd25343add52f89fdeaf022191d609857d2fc127acea80370f5013"
+   "bytes": 2006253,
+   "sha256": "7dcaf7d0f161d76e0ac9b469ab82bcb3daaf8b0963b0da05735bb2072b39dd8c"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1248,6 +1248,7 @@
    "RESIDUAL_RATIOS",
    "SEARCH_API_VERSION",
    "TESTED_COVERAGE",
+   "aboveNull",
    "base64Bytes",
    "characterizeSignal",
    "cleanSpectrum",
@@ -1258,6 +1259,7 @@
    "isProminent",
    "knownTransits",
    "lcRank",
+   "listedDips",
    "longTrains",
    "massRatioFromDepth",
    "mastRequests",
@@ -1433,16 +1435,19 @@
   ],
   "survey": [
    "ISOLATED_EXCESS",
+   "NULL_EXCESS",
    "PLAN_LIMITS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
    "SURVEY_VERSION",
+   "aboveNull",
    "bandOffsets",
    "chi2Tail",
    "ephemerisLookup",
    "isIsolated",
    "isProminent",
    "keptTimes",
+   "listedDips",
    "magnitudeCheck",
    "matchByTimes",
    "packEphemerides",

@@ -23,6 +23,25 @@ export const ISOLATED_EXCESS = 2;
  * `isolation`: SNR minus floor_snr; else against `floor`). A flat periodogram holds many peaks a little above the
  * threshold; this is what a list of dips shows. Says nothing about what the dip is: a residue can be isolated. */
 export const isIsolated = (p, floor = NaN) => { if (!p) return false; const x = Number.isFinite(p.isolation) ? p.isolation : p.snr - (Number.isFinite(p.floor_snr) ? p.floor_snr : floor); return x >= ISOLATED_EXCESS; };
+/** How far a dip must stand above the strongest dip of the null test (the same search on the light curve upside down). */
+export const NULL_EXCESS = 2;
+/** Does a dip stand above the null test? `nul`: the residual search's `null` ({ grid, pairs }: the strongest dip the
+ * inverted light curve gives on the period grid and among the trains through pairs of single events; a dip is
+ * compared with its own kind). A dip less than NULL_EXCESS above the null's strongest is what this star's noise gives.
+ * The reverse does not hold: in a first run on 31 stars the inverted light curve's strongest pair of events beat the
+ * real one by 2 or more on 4 of 21 (docs/guide/validation.md; tools/survey/nullcheck.mjs repeats it), so about one star
+ * in five passes by noise alone. Standing above the null is needed for a candidate, and is not a detection. True
+ * without a null test. */
+export const aboveNull = (p, nul) => { if (!p || !nul) return true; const lvl = p.from_pairs ? nul.pairs ?? nul.grid : nul.grid ?? nul.pairs; return !(lvl > 0) || (p.clean ? p.clean.snr : p.snr) >= lvl + NULL_EXCESS; };
+/** The dips of a residual search (R: its result or stored file) a list shows: isolated or prominent, with the values of
+ * the anti-aliased analysis (each dip's `clean`, `isolation`), and above the null test where one was run. Returns
+ * { listed, matched (isolated, but no stronger than the null: noise), residues (isolated, but what the subtraction
+ * of a known planet left: flag 'residue', never listed), strongest (by isolation, for a line when the list is empty) }. */
+export function listedDips(R) {
+  const peaks = (R && R.peaks) || [], all = peaks.filter((p) => isIsolated(p, R.floor_snr) || isProminent(p, R.floor_snr)), iso = all.filter((p) => p.flag !== 'residue');
+  // (a dip asked for by period, residualSearch's look_at, is listed whatever it is: the reader wants its numbers)
+  return { listed: [...iso.filter((p) => aboveNull(p, R.null)), ...peaks.filter((p) => p.asked && !(iso.includes(p) && aboveNull(p, R.null)))], matched: iso.filter((p) => !aboveNull(p, R.null) && !p.asked), residues: all.filter((p) => p.flag === 'residue' && !p.asked), strongest: peaks.reduce((a, p) => (Number.isFinite(p.isolation) && (!a || p.isolation > a.isolation) ? p : a), null) };
+}
 /** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
  * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
  * is not an alias; with three transits or more (two events line up at many periods); and with its SNR above the noise

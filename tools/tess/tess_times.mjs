@@ -176,7 +176,7 @@ async function oneHost(h) {
   function onePlanet(p) {
     const wins = R.windows.filter((w) => w.planet === p.name).map((w) => {
       const seg = R.segment[w.idx[0]], part = parts[seg];
-      return { t: Float64Array.from(w.idx, (i) => R.t[i]), f: Float64Array.from(w.idx, (i) => R.f[i]), e: Float64Array.from(w.idx, (i) => R.e[i]), tc: w.tc, epoch: w.epoch,
+      return { t: Float64Array.from(w.idx, (i) => R.t[i]), f: Float64Array.from(w.f), e: Float64Array.from(w.idx, (i) => R.e[i]), tc: w.tc, epoch: w.epoch,
         exptime: part.exptime / 86400, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps, sector: part.sector, author: part.authorLabel };
     });
     if (!wins.length) { console.log(`  ${p.name}: no transit in the data`); return; }

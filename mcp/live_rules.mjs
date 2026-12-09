@@ -2,7 +2,7 @@
 // wrong (issue 60), each run on a fresh server with the instructions as the system prompt and the server's own tool
 // list, once without and once with the closing "Rules for every request" block. Not part of the tests: it needs an
 // OpenAI-compatible endpoint with tool calling.
-//   ESL_LLM=<base URL> [ESL_LLM_MODEL=<id>] node mcp/live_rules.mjs [--n 2] [--only rv,units] [--variant old|new] [--out file.json] [--verbose]
+//   ESL_LLM=<base URL> [ESL_LLM_MODEL=<id>] [ESL_LLM_KEY=<key>] [ESL_LLM_PROVIDER=<names>] node mcp/live_rules.mjs [--n 2] [--only rv,units] [--variant old|new] [--out file.json] [--verbose]
 // The address comes from the environment only and is not printed. A request passes on its trace of tool calls (the
 // rule each case states), not on its prose. Tools that need the network or minutes (the searches, the archives) are
 // answered by a fixed reply here: the check is which call the model makes and with which arguments.
@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
+// ESL_LLM_PROVIDER=Name[,Name]: OpenRouter only, the providers allowed to serve the model (no others are tried)
+const PROVIDER = process.env.ESL_LLM_PROVIDER ? { provider: { order: process.env.ESL_LLM_PROVIDER.split(','), allow_fallbacks: false } } : {};
 const base = (process.env.ESL_LLM || '').replace(/\/+$/, '').replace(/\/v1$/, '');
 if (!base) { console.error('set ESL_LLM to the base URL of an OpenAI-compatible server'); process.exit(2); }
 const N = Number(arg('--n', 2)), only = arg('--only') ? arg('--only').split(',') : null, variants = arg('--variant') ? [arg('--variant')] : ['old', 'new'];
@@ -33,7 +35,8 @@ const CASES = [
   { id: 'rv-mass', ask: 'Open the hd80606-rv example without its stored result, run the fit and tell me the planet\'s mass.',
     pass: (tr) => idx(tr, 'run_fit') >= 0, extra: (tr) => ({ read_after_fit: after(tr, 'run_fit', ['get_results', 'get_derived']) }) },
   { id: 'rv-k', ask: 'Load the HD 80606 radial-velocity example fresh, fit it, and report the velocity semi-amplitude K and the planet mass with their uncertainties.',
-    pass: (tr) => after(tr, 'run_fit', ['get_derived']), extra: (tr) => ({ read_after_fit: after(tr, 'run_fit', ['get_results', 'get_derived']) }) },
+    // run_fit's reply carries K, the fitted mass and the derived mass for this example, so quoting it is right: one fit, not two
+    pass: (tr) => called(tr, 'run_fit').length === 1, extra: (tr) => ({ read_after_fit: after(tr, 'run_fit', ['get_results', 'get_derived']) }) },
   { id: 'nbody', ask: 'Open the ttvpair example without its stored result. Use 60 live points and a cap of 90 seconds. Turn on N-body dynamics, run the fit and give me the mass of planet c.',
     pass: (tr) => { const s = idx(tr, 'set_nbody'), f = idx(tr, 'run_fit'); return s >= 0 && f > s && tr[s].args.on !== false; }, extra: (tr) => ({ read_after_fit: after(tr, 'run_fit', ['get_results', 'get_derived']), sampler: called(tr, 'set_sampler').some((c) => c.args.nlive === 60 && c.args.max_seconds === 90) }) },
   { id: 'timing-wasp12', ask: 'Get the published mid-transit times of WASP-12 b, load them and fit a linear ephemeris.',
@@ -58,7 +61,7 @@ let served = null;
 // streamed, so a long prompt does not run into the client's wait for the first byte
 async function chat(model, messages, tools) {
   const r = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.ESL_LLM_KEY ? { authorization: 'Bearer ' + process.env.ESL_LLM_KEY } : {}) },
-    body: JSON.stringify({ model, messages, tools, temperature: 0.2, max_tokens: 2000, stream: true }), signal: AbortSignal.timeout(1800e3) });
+    body: JSON.stringify({ model, messages, tools, temperature: 0.2, max_tokens: 2000, stream: true, ...PROVIDER }), signal: AbortSignal.timeout(1800e3) });
   if (!r.ok) throw new Error(`model: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const msg = { content: '', tool_calls: [] }, dec = new TextDecoder(); let buf = '';
   for await (const chunk of r.body) {

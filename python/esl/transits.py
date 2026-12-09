@@ -421,6 +421,16 @@ class ResidualSearch(Model):
     threshold: Dict[str, float] = Field(default_factory=lambda: {"snr": 7.1, "sde": 7, "flag_snr": 4})
     iterations: List[Dict[str, Any]] = Field(default_factory=list, repr=False)
     floor_snr: Optional[float] = None
+    null: Optional[Dict[str, Any]] = Field(default=None, repr=False, description="with null_test: the same search on the inverted light curve ({grid, pairs: its strongest dip's SNR, dips})")
+
+    def listed(self) -> List[Dict[str, Any]]:
+        """The dips a list shows (the core's ``listedDips``): isolated or prominent on the anti-aliased values (each
+        dip's ``clean``: on the light curve with the strongest dip subtracted, so the same transits at another period
+        drop out), and, with ``null_test=True``, 2 or more in SNR above the strongest dip of the inverted light
+        curve (``null_excess``). Still not detections."""
+        r = core.invoke("searchapi.listedDips", {"peaks": self.peaks, "floor_snr": self.floor_snr, "null": self.null})
+        keep = {round(p["per"], 6) for p in r["listed"]}
+        return [p for p in self.peaks if round(p["per"], 6) in keep]
 
     def candidates(self, repeats: bool = False) -> List[Dict[str, Any]]:
         """The dips flagged "candidate" (SNR at or above the flag level with two transits; aliases left out): reasons
@@ -429,7 +439,7 @@ class ResidualSearch(Model):
 
     def isolated(self, excess: float = 2.0) -> List[Dict[str, Any]]:
         """The dips that stand alone in the periodogram: SNR at ``excess`` or more above the level near their period
-        (each peak's ``isolation``). A flat periodogram holds many peaks a little above the threshold; these are the
+        (each peak's ``isolation``, from its SNR in the anti-aliased analysis, ``clean``). A flat periodogram holds many peaks a little above the threshold; these are the
         ones a list shows. Says nothing about what a dip is: a residue of a known planet can be isolated."""
         return [p for p in self.peaks if p.get("isolation") is not None and p["isolation"] >= excess]
 
@@ -498,7 +508,7 @@ class ResidualSearch(Model):
 
 def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] = None, *, pmin: float = 0.5, pmax: Optional[float] = None, peaks: int = 8,
                     rho: Optional[float] = None, flat: bool = False, limit_periods: Optional[Sequence[float]] = None,
-                    flag_snr: float = 4, iterations: int = 1, remove: str = "subtract", network: Any = True, ttv_max_min: float = 0) -> ResidualSearch:
+                    flag_snr: float = 4, iterations: int = 1, remove: str = "subtract", network: Any = True, ttv_max_min: float = 0, null_test: bool = False) -> ResidualSearch:
     """What is left in a light curve once the star's known transiting planets are taken out, step by step. Each
     known planet's own mean transit is subtracted from every one of its transits at the mid-time MEASURED for that
     transit (one without a measured time is timed here), so its timing variations go out with it and no points are
@@ -520,7 +530,11 @@ def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] 
     the light curve is flattened already.
 
     The search's threshold is SNR 7.1 with SDE 7 (``above_threshold()``). The flag level is lower on purpose; a
-    flagged dip is a reason to look, never a planet (``floor_snr``, ``repeats``, ``table()``)."""
+    flagged dip is a reason to look, never a planet (``floor_snr``, ``repeats``, ``table()``).
+
+    ``null_test=True`` runs the whole search again on the light curve upside down (twice the time). No planet shows
+    there, so its strongest dip is what this star's noise gives (``null``); ``listed()`` then keeps only dips 2 or
+    more above it. Two single events line up at many periods, and noise gives such pairs as readily as the sky does."""
     if isinstance(lc, (tuple, list)) and len(lc) in (2, 3) and not np.isscalar(lc[0]):
         arg, tess = _lc_arg(lc[0], lc[1])
     else:
@@ -543,6 +557,6 @@ def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] 
         rho = tess.known.rho
     r = core.invoke("searchapi.residualSearch", arg, ks, {"pmin": pmin, "pmax": pmax, "rho": rho, "peaks": peaks, "flatten": False if flat else None,
                                                          "limit_periods": None if limit_periods is None else [float(x) for x in limit_periods],
-                                                         "flag_snr": flag_snr, "iterations": iterations, "remove": remove, "ttv_max_min": ttv_max_min, "classifier": _classifier(network)})
+                                                         "flag_snr": flag_snr, "iterations": iterations, "remove": remove, "ttv_max_min": ttv_max_min, "null_test": bool(null_test), "classifier": _classifier(network)})
     r.pop("window_days", None)
     return ResidualSearch(target=tess.target if tess else None, **r)

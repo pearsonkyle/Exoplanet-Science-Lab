@@ -689,11 +689,60 @@ period (`isolation`, `isIsolated`). The level is taken from the spectrum with th
 signal lifts the periodogram around its own period (test: a 20.3 d planet at SNR 43.4 stood only 2.8 times above its
 own surroundings, and stands 39.7 above the level with it out). Only listed dips carry a fold, and the fold holds the
 transit binned per sector (`fold.sectors`), drawn in a colour each: in the test the three parts hold 2, 1 and 1
-transits, as counted from the injected ephemeris, at 2257, 2170 and 2282 ppm (injected 2025 ppm). On WASP-148 six of
-the eleven strongest dips are listed, all from pairs of single dips: 68.4, 75.6, 84.5 and 95.8 d are one pair of events
-(sectors 26 and 78) at four periods that fit the gap between them, 3.1 to 3.2 above their surroundings; 43.5 d (three
-transits) and 62.1 d. None is prominent: with two transits the period is not determined, and the SNR without the
-strongest transit is 6.0. A third transit at one of the four periods would decide it. The O−C figure overlays the
+transits, as counted from the injected ephemeris, at 2257, 2170 and 2282 ppm (injected 2025 ppm).
+
+Which dips the list shows is one rule, `listedDips` (`src/core/survey.js`), shared by the page, `residual.mjs`, the
+MCP tool and Python:
+
+- *The anti-aliased values.* Every dip is fitted again on the light curve with the strongest dip subtracted (`clean`).
+  A dip that was the same transits counted at another period has nothing left (`same_events_as`, flag `alias`), and
+  its isolation is taken from that value. Test: two single dips 803.6 d apart give ten trains at Δt/n with SNR 29 to
+  36; after the subtraction of one (38.27 d) the other nine hold SNR 0 to 1.0 and are not listed. On WASP-148 the rows
+  at 68.4, 75.6, 84.5, 57.5 and 43.5 d were the transits of the 95.78 d row (two events, sectors 26 and 78, 1400 ppm).
+- *Not a known planet's leftover* (flag `residue`). Folded, such rows all show that planet's transit.
+- *The null test* (`null_test`; on in `residual.mjs`): the same search on the light curve upside down. A transit there
+  is a brightening, so what it finds is the star's noise and systematics. A dip is listed when it is `NULL_EXCESS` (2)
+  above the null's strongest dip of its kind (period grid, or pairs of single events). Test: a 20.3 d planet at SNR
+  43.4 against 6.5 in the inverted light curve. WASP-148: the 95.78 d pair has SNR 8.5; the inverted light curve gives a
+  pair at SNR 8.0 (52.8 d) and one at 7.9 (94.2 d), which the event network scores 0.99 and 0.996 against 0.995 for the
+  real pair. The pair is therefore not listed: noise explains it as well as a planet does.
+
+A first run of `tools/survey/nullcheck.mjs` (scratch copy, 31 stars with three to sixteen cached sectors; made before
+each season got its own mean transit in the subtraction, so the numbers are to be repeated with the tool and are not
+in the repository as a file): 55 isolated dips on 21 stars without the null test, 11 on 9 stars with it, among them
+the eclipses of Kepler-1661's binary (SNR 63.7) and a 28.8 d signal of TIC 137966491 (48.0). The strongest dip as
+observed minus that of the inverted light curve, per star: on the period grid +2 or more on 3 of 22 stars and −2 or
+less on 6; among pairs of events +2 or more on 6 of 21 and −2 or less on 4. The null is therefore a necessary test and
+no detection threshold: about one star in five passes it by noise alone. The event network does not separate the
+two: pairs of events scored a median 0.93 in the inverted light curves (101 dips) and 0.92 as observed (110). Its
+score on a two-transit dip is no evidence. Injections into WASP-148 (two transits at 95 d, six phases, same first
+run): listed 0 of 6 at 1000, 1500 and 2000 ppm, 4 of 6 at 2500, 5 of 6 at 3000, 6 of 6 at 4000 ppm; the list of
+refined dips was partly taken by the aliases of the star's own pair, which lowers these.
+
+*The subtraction of a known planet.* Each season (gaps over 100 d) with three full transits gets its own mean transit,
+binned for its own cadence, so a transit that changes over the years goes out too (WASP-148 b: scatter in its windows
+2300 ppm against 2473 ppm outside; with one mean transit 2551). The range beside a known planet that is not
+Hill-stable is shaded in the figure and a dip there is flagged, but only the Hill sphere is left out of the cleaned
+periodogram: the limit is an estimate for circular orbits. `look_at` describes the box at a period asked for.
+
+*TOI-1408 and a fault in the transit windows.* `transitWindows` divided another planet's transit out of the flux shared
+by all windows, so a window of planet c that reached a transit of b removed b's transit from b's own window. For
+TOI-1408 (periods 2.2222 and 4.4247 d, near 2:1) the two line up in sectors 84 to 86: b's stored windows there showed
++400 to +1000 ppm where the raw light curves show a transit of 2000 to 2700 ppm, and its times scattered from −131 to
++134 min with errors of 3 to 49 min. Each window now has its own flux (`f`: the others divided out, its own planet
+kept; `test/lcprep.test.mjs`, two planets with 303 shared points, each window equal to its planet's model). TOI-1408 b
+measured again in its 18 sectors: 92 good times, median error 1.63 min; sectors 84 to 86 at −8.9 to +5.8 min with
+errors of 1.5 to 2.9 min; Rp/R★ 0.1674 (0.187 before), i 82.46° (82.07°). With these times b subtracts cleanly
+(scatter in its windows 561 ppm against 578 ppm outside; before, a leftover of 48σ in the last season and a list
+full of its ratios). The peak near 2.38 d that the old page hid is still in the season-by-season periodogram (SNR
+12.6, SDE 10.9), but as one coherent period, 2.38185 d, it is 71 ± 16 ppm at SNR 4.4 (2.4, 1.2, 0.5, 3.9, 1.4 and
+0.7σ in the six seasons), under the periodogram's level (7.2) and under the null's strongest dip (7.6). TOI-1408 c has
+no transit that can be timed alone (173, none good) and is subtracted at a linear ephemeris; the period is within
+0.04% of 15/14 of c's. It is not a detection. Not redone at the time of writing: the timing of the other hosts with
+two planets or more (793 hosts, 1948 planets in the survey), whose windows can overlap in the same way; TOI-1408 b's
+global fit and the system's dynamics on the page still come from the old times.
+
+The O−C figure overlays the
 companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).
 
 **Requests to outside services** (`src/core/retry.js`, `test/retry.test.mjs`, 6 checks; Python `_http`,
@@ -2612,6 +2661,14 @@ examples were still running after 30 minutes in Node and are not reported here. 
 the planner date tasks, photometry (focus map, WCS, Gaia ranking, optimal apertures, reduction, hand-off),
 spectroscopy (simulation, white light, channels, spectrum), the sky view's survey image, the catalogue query and the
 two timing examples (decay: dP/dt −25.57 ± 0.84 ms/yr; the 40-time list) completed.
+
+*The MCP server's instructions against a hosted model* (`mcp/live_rules.mjs`; 11 multi-step requests, three trials
+each, graded on the tool calls, without and with the closing "Rules for every request"): DeepSeek V4.1 Flash through
+OpenRouter (default routing; no DeepSeek model there is served by Cloudflare), 2026-12-09: 32 of 33 with the old
+instructions and 32 of 33 with the new, repeated calls 5 and 1. One request ("fit and report K and the mass") was first
+graded as failed in all six runs because the model answered from `run_fit`'s reply without `get_derived`; that reply
+holds K and both masses, so the rule of the case was wrong and now asks for one fit. A local gemma4-31b run was
+stopped after three requests (old instructions: 6 of 9 by the first grading).
 
 ## Observing: time, FITS headers, the helper and live reduction
 
