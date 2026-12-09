@@ -62,6 +62,7 @@ function build({ root, launcher }) {
 
   // ---- what the tools need from the page ------------------------------------------------------------------------
   const fetchJson = (name) => siteJson(new URL('catalog/' + name, root), "The site's catalogue");
+  const siteBytes = async (path) => { const r = await fetch(new URL(path, root)); if (!r.ok) throw new Error(`${path} could not be read (${r.status})`); return new Uint8Array(await r.arrayBuffer()); };
   const FIG = { light_curve: '#lccanvas', corner: '#corner', oc: '#occanvas', periodogram: '#pgcanvas', limb_darkening: '#ldcanvas' };
   const hooks = {
     /** The rendered "Runs & model comparison" table of the Results tab: the page's own reading of the evidences. */
@@ -96,7 +97,7 @@ function build({ root, launcher }) {
     const E = window.__esl || {}, api = page === 'analyze' ? E.api || null : null, pageApi = page !== 'analyze' && page !== 'home' ? E[page] || null : null;
     const key = (api ? 'a' : '-') + (pageApi ? 'p' + (pageApi.tools || []).length : '-'), offKey = (S.disabledTools || []).join(',');
     if (site && key === toolsKey) { if (site.offKey !== offKey) { site = gate(site.raw); if (agent) agent.setTools(site); } return site; }
-    const analyzer = api ? createTools({ api, files, page: hooks, fetchJson, where: 'browser', blobFromDataUrl, planned: () => project.planned && project.planned.mid_bjd_tdb, siteProject: () => { try { return (window.__esl && window.__esl.project && window.__esl.project.get()) || null; } catch { return null; } }, reduction: () => { try { return JSON.parse(localStorage.getItem('esl.reduction.last') || 'null'); } catch { return null; } } }) : null;
+    const analyzer = api ? createTools({ api, files, page: hooks, fetchJson, siteBytes, siteJson: (path) => siteJson(new URL(path, root), 'The site\'s data'), where: 'browser', blobFromDataUrl, planned: () => project.planned && project.planned.mid_bjd_tdb, siteProject: () => { try { return (window.__esl && window.__esl.project && window.__esl.project.get()) || null; } catch { return null; } }, reduction: () => { try { return JSON.parse(localStorage.getItem('esl.reduction.last') || 'null'); } catch { return null; } } }) : null;
     site = gate(createSiteTools({ page, root: root.href, analyzer, analyzerApi: api, pageApi, files, project: () => project, pageProblem: () => pageErrors[0] || '' })); toolsKey = key; seenAction = 0;
     if (site.problems.length) console.warn('assistant: tool declarations of this page', site.problems);
     if (agent) agent.setTools(site);

@@ -19,6 +19,10 @@ import { loadIndex, searchNames, resolveName, normalizeName } from '../core/cata
 import { LD_LAWS } from '../core/limbdark.js';
 import { projectReport } from '../core/report.js';
 import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
+import { readTtvTable } from '../core/ttvtable.js';
+import { readTimingIndex, timingOf } from '../core/timesources.js';
+
+let ttvTable = null;   // the look-up table, read once
 
 export { TOOL_SPECS };
 const sig = ops.sig;
@@ -372,6 +376,11 @@ export function createTools(ctx) {
       } else out.next = 'Call again with load=true to make the good times the timing list, then fit_ephemeris and timing_periodogram.';
       return out;
     },
+    async companion_estimate(args) {
+      if (!ctx.siteBytes) throw new Error('the look-up table is not available here');
+      ttvTable ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table.eslt'));
+      return ops.companionEstimateOf(doc(false), ttvTable, args || {});
+    },
     async companion_search({ options }) {
       const r = await api.companionSearch(options || {});
       lastSearch = r; return { best_companion: slim(r, 2200), next: r && r.significant === false ? 'The search does not find a significant companion: say so; do not add one.' : 'add_companion adds it as a planet with N-body dynamics on; then run_fit, and run_experiment kind "companion" compares the fit with and without it.' };
@@ -433,6 +442,17 @@ export function createTools(ctx) {
         ...(fixedNow.length ? { now_fixed: `${fixedNow.join(', ')}: velocities alone cannot measure ${fixedNow.length > 1 ? 'them' : 'it'}, so ${fixedNow.length > 1 ? 'they were' : 'it was'} fixed.` } : {}),
         ...(onlyRV ? { suggested_free: suggest } : {}),
         next: onlyRV ? `Only velocities are in the fit, so the orbit was set up for them: free ${free.join(', ')} (the planet mass, period, e, omega, the time of transit, which sets the orbital phase, and each instrument's extra noise). Check the priors with get_state if needed, then run_fit.` : 'Velocities add the planet mass (mplanet), e and omega to the fit. Each set has a jitter (' + jit.join(', ') + ') that can be freed with set_free. run_fit when ready.' };
+    },
+    async find_transit_times({ name, include_papers }) {
+      if (!ctx.siteJson) throw new Error('the site\'s copy of published times is not available here');
+      const raw = await ctx.siteJson('timing/index.json'), ix = readTimingIndex(raw), st = api.state();
+      const e = [name, `${st.name} ${st.showing}`, st.name, `${name || st.name} b`].filter(Boolean).map((n) => ix.find(n)).find(Boolean);
+      if (!e) throw new Error(`no published mid-transit times of ${name || st.name} in the site's copy (built ${raw.built})`);
+      const all = timingOf(raw, await ctx.siteJson(`timing/s${e.shard}.json`), e.name), rows = all.filter((r) => r.unique && (include_papers || r.source !== 'nea-ps')).sort((a, b) => a.t - b.t), by = {};
+      if (!rows.length) throw new Error(`${e.name} has no individual mid-transit time in the site's copy${all.length ? ', only papers\' reference epochs: call again with include_papers=true' : ''}`);
+      for (const r of rows) by[r.source] = (by[r.source] || 0) + 1;
+      const set = await H.set_timings({ text: rows.map((r) => `${r.t}, ${r.e}`).join('\n') });
+      return { ...set, planet: e.name, by_catalogue: by, ...(e.candidate ? { candidate: 'a TESS Object of Interest, not a confirmed planet' } : {}) };
     },
     async set_timings(args) {
       const { text } = await sourceText(args, 'timings'), pv = ops.previewTimings(text);
@@ -699,8 +719,34 @@ export function createTools(ctx) {
       let data = await H[name](args, opts);
       if (ignored.length && data && typeof data === 'object' && !Array.isArray(data)) data = { ...data, ignored_arguments: `${ignored.join(', ')} (${name} does not take ${ignored.length > 1 ? 'them' : 'it'})` };
       let table = ''; try { table = ops.tableFor(name, data); } catch { table = ''; }
+      try { noteFinding(name, data); } catch { /* the log is a convenience */ }
       return { ok: true, args, data, table, text: JSON.stringify(data, (k, v) => (v === undefined || v === null ? undefined : typeof v === 'number' && !Number.isFinite(v) ? undefined : v)) };
     } catch (err) { return { ok: false, args, text: 'ERROR: ' + String((err && err.message) || err).replace(/★/g, '*') }; }
+  }
+
+  // ---- what the analysis has found so far: one line per analysis tool (the newest replaces the older one), kept in
+  // the state card so it survives the trimming of old tool results. Emptied when another system is loaded.
+  const findings = []; let findingsOf = null;
+  const FINDING = {
+    fit_ephemeris: (d) => (d.linear ? `ephemeris: P ${d.linear.period_d} d, T0 ${d.linear.t0}, O − C rms ${d.residual_rms_min} min${d.reading ? '; ' + String(d.reading).slice(0, 90) : ''}` : null),
+    timing_periodogram: (d) => `O − C periodogram: ${d.peaks && d.peaks[0] ? `peak ${d.peaks[0].period_days} d, false-alarm probability ${d.peaks[0].false_alarm_probability}` : 'no peak'}; ${d.significant ? 'periodic term significant' : 'no significant periodic term'}`,
+    companion_estimate: (d) => `companion estimate (table): ${d.matching_cells ? `period ${d.period_bounds_days.join('–')} d, mass ${d.mass_bounds_mjup.join('–')} MJ in ${d.companions.length} group(s); starting bounds only` : 'no cell matches'}`,
+    companion_search: (d) => { const c = d.best_companion || d; return c && c.mass !== undefined ? `companion search (N-body): ${c.mass} MJ at ${c.period} d (period ratio ${c.period_ratio}), Δχ² ${c.delta_chi2}, ${c.significant ? 'significant' : 'NOT significant'}` : null; },
+    add_companion: () => 'the companion was added to the system with N-body dynamics on',
+    measure_transit_times: (d) => (d.measured !== undefined || d.times !== undefined ? `transit times measured: ${d.good ?? d.measured ?? d.times}${d.loaded ? ' (loaded into the timing list)' : ''}` : null),
+    noise_report: (d) => (d.beta !== undefined ? `light-curve noise: rms ${d.rms_ppm ?? '?'} ppm, red-noise factor β ${d.beta}` : null),
+    residual_periodogram: (d) => (d.verdict ? `residual periodogram: ${String(d.verdict).slice(0, 140)}` : null),
+    stability_report: (d) => (d.stable !== undefined ? `stability: ${d.stable === true ? 'stable' : d.stable === false ? 'unstable' : 'undecided'} by the criteria applied` : null),
+    compare_runs: (d) => (d.verdict ? `model comparison: ${String(d.verdict).slice(0, 160)}` : null),
+    run_experiment: (d) => (d.comparison && d.comparison.verdict ? `experiment: ${String(d.comparison.verdict).slice(0, 160)}` : null),
+  };
+  function noteFinding(name, data) {
+    const f = FINDING[name]; if (!f || !data || typeof data !== 'object') return;
+    let sysName = null; try { sysName = api.state().name; } catch { sysName = null; }
+    if (sysName !== findingsOf) { findings.length = 0; findingsOf = sysName; }
+    const line = f(data); if (!line) return;
+    const i = findings.findIndex((x) => x.tool === name); if (i >= 0) findings.splice(i, 1);
+    findings.push({ tool: name, line: cut(line, 220) }); if (findings.length > 10) findings.shift();
   }
 
   /**
@@ -725,6 +771,7 @@ export function createTools(ctx) {
     L.push(`Fit result: ${ops.resultLine(r)}${r ? ' (for what the numbers mean: explain_results)' : ''}`);
     const key = (() => { try { return ops.dataKey(doc(false)); } catch { return null; } })(), here = runs.filter((x) => x.dataKey === key);
     if (here.length) L.push(`Runs on the data now loaded: ${here.slice(-6).map((x) => `#${x.id}${x.label ? ' ' + x.label : ''} lnZ ${x.logZ.toFixed(2)}${x.converged ? '' : ' (not converged)'}`).join('; ')}`);
+    if (findings.length && findingsOf === s.name) { L.push('Found so far in this analysis (from tool results; quote these, do not recompute):'); for (const x of findings) L.push(`  - ${x.line} [${x.tool}]`); }
     const fl = files.list();
     L.push(`Files: ${fl.length ? fl.slice(0, 12).map((f) => `${f.name} (${f.size > 2048 ? Math.round(f.size / 1024) + ' kB' : f.size + ' B'}, ${f.origin}${f.about ? ': ' + cut(f.about, 70) : ''})`).join('; ') : 'none attached'}`);
     return 'CURRENT STATE OF THE APP (live; regenerated every step)\n' + L.join('\n');
@@ -733,7 +780,7 @@ export function createTools(ctx) {
   // methods the analyzer describes (api.describe()) that no declared tool wraps: called as they are
   for (const t of specs) if (t.apiMethod && !H[t.name]) H[t.name] = async (args) => { const m = t.apiMethod, a = t.positional ? t.positional.map((k) => args[k]) : [args]; const r = await api[m](...a); return r === undefined ? { done: true } : slim(r, 3000); };
   const missing = specs.filter((t) => typeof H[t.name] !== 'function').map((t) => t.name);
-  return { specs, names: specs.map((t) => t.name), handlers: H, missing, call, confirmFor, stateCard, runs, comparison, fileNames: () => files.list().map((f) => f.name), resetRuns() { runs.length = 0; nextRun = 1; } };
+  return { specs, names: specs.map((t) => t.name), handlers: H, missing, call, confirmFor, stateCard, runs, comparison, findings: () => findings.map((x) => ({ ...x })), fileNames: () => files.list().map((f) => f.name), resetRuns() { runs.length = 0; nextRun = 1; } };
 }
 
 /**

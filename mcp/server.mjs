@@ -39,7 +39,7 @@ import { tallyTable, encyclopaediaStar } from '../src/core/archivetally.js';
 import { readTimingIndex, timingOf, timingCsv, TIMING_SOURCES, timingKey } from '../src/core/timesources.js';
 import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_PRODUCT_BASES, TESS_DATA_REPO, productOddEven } from '../src/core/tessproducts.js';
 import { SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, transitSearchTool, transitCharacterizeTool, transitResidualTool } from './transitsearch.mjs';
-import { DYNAMICS_TOOL, systemDynamicsTool } from './followup.mjs';
+import { DYNAMICS_TOOL, systemDynamicsTool, TTV_ESTIMATE_TOOL, ttvEstimateTool } from './followup.mjs';
 import { CLASSIFIER_TOOL, classifierTrainTool } from './classifier.mjs';
 
 export const SCHEMA_VERSION = '0.2.0';  // 0.2.0: arguments of the atmosphere and star tools repaired (mcp/normalize.mjs); typed schemas with ESL_MCP_SCHEMA=typed
@@ -509,10 +509,10 @@ export function createEslServer({ workspace, session } = {}) {
   const api = createDocApi({ fetchText, fetchJson, store: workspaceStore(files), session, ldTable: LD_TABLE });
   // read_source: the files of this checkout (the browser reads the published copy on GitHub)
   const readSource = async (f) => { const p = resolve(REPO, f); if (!p.startsWith(REPO + sep)) throw new Error('bad path'); return readFileSync(p, 'utf8'); };
-  const tools = createTools({ api, files, fetchJson, where: 'mcp', blankSession, readSource });
+  const tools = createTools({ api, files, fetchJson, siteBytes: async (path) => new Uint8Array(readFileSync(resolve(PUBLIC, path))), where: 'mcp', blankSession, readSource });
   const server = new Server({ name: 'exoplanet-science-lab', version: SCHEMA_VERSION + (LIST_V1 ? '' : '+typed') }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
+    tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, TTV_ESTIMATE_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
@@ -536,6 +536,10 @@ export function createEslServer({ workspace, session } = {}) {
     }
     if (name === RESIDUAL_TOOL.name) {
       try { return { content: [{ type: 'text', text: JSON.stringify(await transitResidualTool(normalizeArgs(args || {}, RESIDUAL_TOOL.parameters), { files, api, pub: PUBLIC, log, tessProduct: tessProductOf })) }] }; }
+      catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
+    }
+    if (name === TTV_ESTIMATE_TOOL.name) {
+      try { return { content: [{ type: 'text', text: JSON.stringify(await ttvEstimateTool(normalizeArgs(args || {}, TTV_ESTIMATE_TOOL.parameters), { pub: PUBLIC, publishedTimes, log })) }] }; }
       catch (err) { return { content: [{ type: 'text', text: JSON.stringify({ error: String((err && err.message) || err) }) }], isError: true }; }
     }
     if (name === DYNAMICS_TOOL.name) {

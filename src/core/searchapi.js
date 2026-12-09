@@ -31,7 +31,7 @@ export const searchWindow = (pmax = 30, rho = 1) => Math.min(1.5, Math.max(0.5, 
 
 /**
  * Light curves → one flattened light curve for the search. parts: [{ name?, t (days), f, e?, sector?, author? }] (each
- * one sector or one file; any normalisation). Per part: non-finite and non-positive flux out, 30 min after gaps trimmed
+ * one sector or one file; any normalisation). Per part: non-finite and non-positive flux out, 30 min after gaps (60 min at the start) trimmed
  * (trimMinutes), 4σ outliers clipped against a 30-min smooth (clipSigma; dips are kept: only points above the
  * smooth by 4σ are clipped, so a deep transit is not), normalised, and divided by a time-windowed biweight trend of
  * `window` days (default searchWindow(pmax, rho)); opts.signals [{ per, t0, dur }] (days) are masked from the trend
@@ -485,7 +485,7 @@ export const RESIDUAL_FLAG_SNR = 4;
  *
  * A peak listed is not a detection. `threshold` is the search's (SNR 7.1 with SDE 7). The flag level is lower on
  * purpose, to collect dips worth a look. The best box at a period that holds no signal already has an SNR of several
- * (floor_snr; about 6 for a TESS light curve of seven sectors), so SNR alone does not separate a flagged dip from
+ * (floor_snr; 5.3 for WASP-148's seven TESS sectors), so SNR alone does not separate a flagged dip from
  * noise: `repeats`, odd/even and the SDE do, and a flagged dip is a candidate to check, nothing more.
  */
 export function residualSearch(lc, known = [], opts = {}) {

@@ -201,7 +201,7 @@ function harness(script, extra = {}) {
 }
 {
   const big = 'x'.repeat(30000);
-  const h = harness([toolCall('write_file', { name: 'a.txt', content: 'hello' }), say('first answer ' + 'lorem '.repeat(300)), toolCall('read_file', { name: 'big.txt', max_chars: 20000 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 5 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 9 }), say('second answer'), say('third answer')], { contextLimit: 5000, maxTokens: 300 });
+  const h = harness([toolCall('write_file', { name: 'a.txt', content: 'hello' }), say('first answer ' + 'lorem '.repeat(300)), toolCall('read_file', { name: 'big.txt', max_chars: 20000 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 5 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 9 }), say('second answer'), say('third answer')], { contextLimit: 5100, maxTokens: 300 });
   h.files.add('big.txt', big);
   await h.agent.send('write a file ' + 'and consider this '.repeat(100)); await h.agent.send('now read the big file three times'); await h.agent.send('thanks, what now?');
   const lastReq = h.f.seen.at(-1).body, chars = JSON.stringify(lastReq.messages).length, stored = h.agent.turns[1].steps[0].results[0].text;

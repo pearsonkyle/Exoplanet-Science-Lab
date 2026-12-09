@@ -35,6 +35,7 @@ const NOTES = {
   'hd80606-rv': 'Velocities only: the period, eccentricity, argument of periastron and planet mass are free. Press Run on the Fit tab. The velocity compilation is the file distributed with EXOTIC’s sample data.',
   'hd80606-joint': 'Transit, velocities and five mid-times share one orbit (a/R★ from Kepler’s law). The bounds on P, e, ω and the mass are the velocity-only fit (the previous example) ± 5σ. The light curve and velocities are the files distributed with EXOTIC’s sample data.',
   'toy1873': 'Synthetic: the light curves and velocities simulated by EXOTIC’s examples/multi_planet, modelled on TOI-1873 (the real data are the “TOI-1873” example). The three masses, the stellar trend and the jitter are free; the ephemerides are held. Tick Rp/R★, P, i or T mid on the Fit tab to open it up.',
+  'companion-table': 'Real data. The Timing tab holds the 18 transits of TOI-2202 b that the ESL survey timed in TESS light curves (public/timing/). They scatter by 21 min about a straight line, eight times their errors. Under Dynamics, “Quick estimate” fits the O − C with two sinusoids and looks them up in a table of 219,504 three-body simulations: the companions that would cause it, in milliseconds. “Search these ranges” then tests those companions against the times by N-body integration, and “Add it as a planet and fit” samples the masses. Published (NASA Exoplanet Archive): a non-transiting planet c at 24.67 d with 0.37 M Jup, at the 2:1 resonance. The table and the search assume circular orbits and find a companion near 25.6 d of 0.84 M Jup: the right resonance, a mass 2.3 times too high. That is what a starting point is worth, and why the fit comes after it.',
   'decay-archive': 'Real data. The Timing tab holds every published mid-transit time of WASP-12 b the site keeps (public/timing/: the site’s own TESS times (esl-tess) where it has measured them, Ivshina & Winn 2022 with the times they compiled from the literature, Wang et al. 2024’s TESS times otherwise), each transit once, with the quadratic ephemeris selected. Expect dP/dt near −31 ms/yr with χ²/dof near 1; Wang et al. 2024 give −30.19 ± 0.92 ms/yr (docs/guide/validation.md). The NASA archive’s per-paper reference epochs are left out: they are fits to several transits and pull the result away.',
   'decay': 'Real data. The Timing tab holds 457 mid-transit times of WASP-12 b (Exoplanet Watch, ExoClock and the Exoplanet Transit Database, as compiled in EXOTIC’s sample data), with the quadratic ephemeris selected. χ²/dof is far above 1, so the quoted uncertainty of dP/dt is too small by about the square root of that.',
   'ephemeris': 'Simulated: 40 mid-transit times written as an exercise in EXOTIC’s sample data (they run to 2028; the observatory labels are made up). Points more than 3σ from a first fit are often clipped: remove rows with ✕ to do that.',
@@ -183,6 +184,17 @@ export const EXAMPLES = [
       const times = timingOf(raw, JSON.parse(await get(`timing/s${e.shard}.json`)), e.name).filter((r) => r.source !== 'nea-ps');
       const letter = sess.planets[0].letter;
       return { ...sess, timing: timingRows(times).map((r) => ({ t: r.t, e: r.e, kind: 'transit', planet: letter, src: r.src })), timingOrder: 2, tab: 'timing', note: NOTES['decay-archive'] };
+    },
+  },
+  {
+    id: 'companion-table', note: NOTES['companion-table'], kinds: ['ephemeris'], title: 'A hidden companion from timing: table, search, fit (TOI-2202 b)', sub: 'real data: 18 TESS transit times; a look-up table of three-body simulations says where the N-body search should look',
+    python: 'esl.ttv_companion_estimate(t, err, per=11.9127, mstar=0.84)  (python/examples/14_companion_from_timing.py)',
+    async load(get, ctx) {
+      const sess = await ctx.catalogSession('TOI-2202 b', ['ephemeris']);
+      const raw = JSON.parse(await get('timing/index.json')), e = readTimingIndex(raw).find('TOI-2202 b');
+      const times = timingOf(raw, JSON.parse(await get(`timing/s${e.shard}.json`)), e.name).filter((r) => r.source !== 'nea-ps');
+      const letter = sess.planets[0].letter;
+      return { ...sess, timing: timingRows(times).map((r) => ({ t: r.t, e: r.e, kind: 'transit', planet: letter, src: r.src })), timingOrder: 1, tab: 'timing', note: NOTES['companion-table'] };
     },
   },
   {

@@ -44,6 +44,14 @@ const tm = transitMask(t, planets, 1.5);
 // EXOTIC's clip, trim, binning
 const keep = clipOutliers(t, f, tm), dropped = []; keep.forEach((v, i) => { if (!v) dropped.push(i); });
 check("outlier clip as EXOTIC clip_outliers (4σ about a Savitzky-Golay smooth, in-transit points protected)", dropped.length === R.clip.dropped.length && dropped.every((v, i) => v === R.clip.dropped[i]), `${dropped.length} points dropped (25 outliers, a flare and a NaN were put in)`);
+{ // a blind search masks nothing: a 30-min light curve with a deep transit of three points and a flare
+  let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648), g = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+  const tt = Float64Array.from({ length: 600 }, (_, i) => i / 48), ff = Float64Array.from(tt, (v, i) => 1 + 3e-4 * g() - (Math.abs(v - 6.25) < 0.032 ? 0.004 : 0) + (i === 100 ? 0.005 : 0));
+  const inT = []; tt.forEach((v, i) => { if (Math.abs(v - 6.25) < 0.032) inT.push(i); });
+  const both = clipOutliers(tt, ff), up = clipOutliers(tt, ff, null, 4, 0.5, 'upper');
+  check('with no mask, the two-sided clip removes the points of a three-point transit at 30-min cadence; the upward clip (the blind TESS search) keeps them and still removes the flare',
+    inT.length === 3 && inT.some((i) => !both[i]) && inT.every((i) => up[i]) && !up[100] && !both[100], `transit points kept: ${inT.filter((i) => both[i]).length} of 3 two-sided, ${inT.filter((i) => up[i]).length} of 3 upward`);
+}
 const trim = trimAfterGaps(t, Uint8Array.from(f, (v) => (Number.isFinite(v) && v > 0 ? 1 : 0))), tr = []; trim.forEach((v, i) => { if (v) tr.push(i); });
 check('post-gap trim as EXOTIC (30 min after every gap > 1 h, and the first hour)', tr.length === R.trim.length && tr.every((v, i) => v === R.trim[i]), `${tr.length} cadences`);
 const good = []; for (let i = 0; i < n; i++) if (keep[i] && !trim[i]) good.push(i);

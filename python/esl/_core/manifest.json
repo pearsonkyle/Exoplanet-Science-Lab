@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "d8132641af2b4995",
+ "sourceHash": "ddb7477675db30f0",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1899743,
-   "sha256": "ed5a2c8f6901d694dd18df4d3fafcb2205ca957b9943e2ebec6a114626c6223b"
+   "bytes": 1934378,
+   "sha256": "3f006b332e8f50ab008876e42d8ee5f78a7f263244595b92fa433ee7bd954f17"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -119,6 +119,7 @@
   "src/core/stellarspec.js",
   "src/core/survey.js",
   "src/core/surveyfit.js",
+  "src/core/surveyreport.js",
   "src/core/tessproducts.js",
   "src/core/tesstimes.js",
   "src/core/timeformat.js",
@@ -127,6 +128,7 @@
   "src/core/transit.js",
   "src/core/transitsearch.js",
   "src/core/transmission.js",
+  "src/core/ttvtable.js",
   "src/core/vetnet.js",
   "src/core/vettrain.js",
   "src/core/worlds.js",
@@ -1415,6 +1417,13 @@
    "globalData",
    "globalFit"
   ],
+  "surveyreport": [
+   "factsText",
+   "pmText",
+   "summaryMessages",
+   "systemFacts",
+   "systemReport"
+  ],
   "tessproducts": [
    "BTJD",
    "TESS_DATA_REPO",
@@ -1534,6 +1543,23 @@
    "expint1",
    "isothermalRadius",
    "transmissionSpectrum"
+  ],
+  "ttvtable": [
+   "TTV_DEFAULT_GRID",
+   "TTV_TABLE_FORMAT",
+   "TTV_TABLE_VERSION",
+   "buildTtvTable",
+   "encodeTtvTable",
+   "lithwickInner",
+   "packTtvTable",
+   "readTtvTable",
+   "ttvAxes",
+   "ttvCell",
+   "ttvEstimate",
+   "ttvFromTable",
+   "ttvPrior",
+   "ttvSearchGrid",
+   "twoTermFit"
   ],
   "vetnet": [
    "EVENT_SPEC",

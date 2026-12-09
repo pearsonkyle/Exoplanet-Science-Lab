@@ -1,0 +1,284 @@
+// A look-up table of transit timing variations: what an outer companion does to the transit times of an inner
+// planet, simulated once on a grid and read back in microseconds.
+//
+// The gravitational problem has no scale of its own: with masses as fractions of the star's mass and times in units
+// of the inner planet's period, one simulation stands for every star and every period. The grid is therefore
+//   ratio  = P_out / P_in                (1.2 to 2.5: compact pairs, where the variations are largest)
+//   q_out  = m_out / M_star              (0.25 Earth masses around 1.5 Suns up to 1.5 Jupiters around 0.2 Suns)
+//   q_in   = m_in / M_star               (a few values: the inner planet's mass matters little away from resonance)
+// on circular, coplanar orbits. Each cell holds the inner planet's O - C (its transit times minus the straight line
+// through them) reduced to two sinusoids: O - C(E) ≈ P_in [a1 sin(2π E / p1 + φ1) + a2 sin(2π E / p2 + φ2)], E the
+// transit number. Two terms because that is what such a pair shows: the slow term near a resonance (the
+// super-period) and the fast "chopping" at the synodic period.
+//
+// Use: twoTermFit() reduces a measured O - C the same way; ttvPrior() finds the cells whose amplitude and period match
+// it, which bounds the companion's mass and period before an N-body fit; ttvFromTable() gives the two terms for any
+// companion on the grid (a fast stand-in for the integration while sampling). After the idea and the first grid in
+// EXOTIC's nbody branch (exotic/api/nbody.py: estimate_prior), rewritten here on our own integrator.
+//
+// What the table is not: eccentric or inclined orbits (an eccentricity of a few percent changes the resonant term by
+// factors, Lithwick, Xie & Wu 2012), an inner companion, or more than one companion. It gives where to start.
+import { nbody, lithwickTTV } from './nbody.js';
+import { lombScargle, fitSinusoids } from './periodogram.js';
+
+export const TTV_TABLE_FORMAT = 'esl-ttv-table', TTV_TABLE_VERSION = 1;
+const MSUN_MJUP = 1047.5655, MJUP_MEARTH = 317.828, fin = Number.isFinite;
+
+/** Weighted straight line y = a + b x: { a, b, res }. */
+function line(x, y, w) {
+  let s = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; const n = x.length;
+  for (let i = 0; i < n; i++) { const wi = w ? w[i] : 1; s += wi; sx += wi * x[i]; sy += wi * y[i]; sxx += wi * x[i] * x[i]; sxy += wi * x[i] * y[i]; }
+  const d = s * sxx - sx * sx, b = (s * sxy - sx * sy) / d, a = (sy - b * sx) / s;
+  return { a, b, res: Float64Array.from(y, (v, i) => v - a - b * x[i]) };
+}
+
+/**
+ * A timing series reduced to a straight line and two sinusoids.
+ * epochs: transit numbers (integers, gaps allowed); times: mid-transit times; errs: 1σ or null (equal weights).
+ * The line is removed, the Lomb-Scargle periodogram of the rest gives the first period, that sinusoid is fitted and
+ * removed, the periodogram of what is left gives the second; then line and both sinusoids are fitted together by
+ * linear least squares with the periods refined (periodogram.fitSinusoids).
+ * opt: { terms: 2 (or 1), minPeriod (epochs; default 2, the Nyquist period of one transit per orbit), maxPeriod
+ *        (default 2 × the span), oversample: 12 }
+ * Returns { n, t0, per (the line), rms0 (of O - C about the line), rms (after the terms), amplitude (half the
+ *   peak-to-peak of O - C), terms: [{ period (epochs), amp, phase (radians, at epoch 0: amp sin(2π E / period +
+ *   phase)), sin, cos, power }] (by amplitude), explained (1 - rms²/rms0²), oc: Float64Array, model(E) }.
+ * Periods under 2 epochs cannot be told from their aliases: a chopping period of 1.7 epochs appears at
+ * 1 / (1 - 1/1.7) = 2.4.
+ */
+export function twoTermFit(epochs, times, errs = null, opt = {}) {
+  const n = epochs.length, nT = opt.terms ?? 2; if (n < 2 * nT + 4) throw new Error(`twoTermFit needs at least ${2 * nT + 4} times, got ${n}`);
+  const E = Float64Array.from(epochs), T = Float64Array.from(times), w = errs ? Float64Array.from(errs, (e) => 1 / (e * e)) : null, dy = errs ? Float64Array.from(errs) : null;
+  const L = line(E, T, w), oc = L.res, span = E[n - 1] - E[0];
+  const rmsOf = (r) => { let s = 0, sw = 0; for (let i = 0; i < n; i++) { const wi = w ? w[i] : 1; s += wi * r[i] * r[i]; sw += wi; } return Math.sqrt(s / sw); };
+  const rms0 = rmsOf(oc); let lo = Infinity, hi = -Infinity; for (const v of oc) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const fLo = 1 / (opt.maxPeriod ?? 2 * span), fHi = 1 / (opt.minPeriod ?? 2), nf = Math.max(50, Math.ceil((fHi - fLo) * span * (opt.oversample ?? 12))), freqs = Float64Array.from({ length: nf }, (_, i) => fLo + ((fHi - fLo) * i) / (nf - 1));
+  const peak = (r) => { const p = lombScargle(E, r, dy, freqs); let k = 0; for (let i = 1; i < nf; i++) if (p[i] > p[k]) k = i; return { period: 1 / freqs[k], power: p[k] }; };
+  const periods = [], powers = []; let res = oc, fit = null;
+  for (let k = 0; k < nT; k++) {
+    const pk = peak(res);
+    // a second peak at the first one's period: nothing else is there
+    if (periods.some((q) => Math.abs(q / pk.period - 1) < 1 / (span / Math.min(q, pk.period)) / 2 || Math.abs(q / pk.period - 1) < 0.01)) break;
+    let f; try { f = fitSinusoids(E, T, dy, [...periods, pk.period], { order: 1 }); } catch { break; }
+    periods.push(pk.period); powers.push(pk.power); fit = f; res = Float64Array.from(T, (v, i) => v - f.model(E[i]));
+  }
+  const terms = fit ? fit.terms.map((t, i) => ({ period: t.period, amp: t.amp, phase: Math.atan2(t.cos, t.sin), sin: t.sin, cos: t.cos, power: powers[i] })).sort((a, b) => b.amp - a.amp) : [];
+  const rms = fit ? rmsOf(res) : rms0;
+  return { n, t0: fit ? fit.poly[0] : L.a, per: fit ? fit.poly[1] : L.b, rms0, rms, amplitude: 0.5 * (hi - lo), terms, explained: rms0 > 0 ? 1 - (rms * rms) / (rms0 * rms0) : 0, oc,
+    model: (e) => terms.reduce((s, t) => s + t.amp * Math.sin((2 * Math.PI * e) / t.period + t.phase), 0) };
+}
+
+/**
+ * One cell: an inner planet (mass ratio qIn, period 1) with an outer companion (qOut, period `ratio`), both circular,
+ * coplanar and edge-on, integrated over `orbits` orbits of the inner planet, its transit times reduced by twoTermFit.
+ * The outer planet starts `phase` of its orbit after the inner planet's first transit (0.25 by default).
+ * Times are in units of the inner period. Returns { status (0 ok, 1 close encounter or unbound: the pair does not
+ * stay, 2 no result), amp, rms (of O - C), p1, a1, ph1, p2, a2, ph2 (the two terms, by amplitude), explained,
+ * ratioMean (the ratio of the mean periods measured in the simulation), minSepHill, transits }.
+ */
+export function ttvCell(qIn, qOut, ratio, opt = {}) {
+  const orbits = opt.orbits ?? 400, P = 10, mstar = 1, t0 = 5, bad = (status, extra = {}) => ({ status, amp: NaN, rms: NaN, p1: NaN, a1: NaN, ph1: NaN, p2: NaN, a2: NaN, ph2: NaN, explained: NaN, ratioMean: NaN, minSepHill: NaN, transits: 0, ...extra });
+  let sim;
+  try {
+    sim = nbody({ mstar, rstar: 1, planets: [{ per: P, tmid: t0, ecc: 0, omega: 90, inc: 90, mplanet: qIn * MSUN_MJUP }, { per: P * ratio, tmid: t0 + (opt.phase ?? 0.25) * P * ratio, ecc: 0, omega: 90, inc: 90, mplanet: qOut * MSUN_MJUP }] },
+      { tEnd: t0 + (orbits + 0.5) * P, transits: true, stepsPerOrbit: opt.stepsPerOrbit ?? 20, exactSync: false });
+  } catch { return bad(2); }
+  if (!sim.ok) return bad(sim.status === 'close encounter' || sim.status === 'unbound' ? 1 : 2, { minSepHill: sim.minSepHill });
+  const tr = sim.transits[0], n = tr.n; if (n < 0.9 * orbits) return bad(1, { minSepHill: sim.minSepHill });
+  const E = Float64Array.from({ length: n }, (_, i) => i), T = Float64Array.from(tr.t.subarray(0, n), (v) => v / P);
+  // transit numbers must be consecutive: a planet thrown onto another orbit skips or doubles them
+  for (let i = 1; i < n; i++) if (Math.abs(T[i] - T[i - 1] - 1) > 0.2) return bad(1, { minSepHill: sim.minSepHill });
+  let F; try { F = twoTermFit(E, T, null, opt.fit); } catch { return bad(2); }
+  const o = sim.transits[1], perOut = o && o.n > 2 ? line(Float64Array.from({ length: o.n }, (_, i) => i), Float64Array.from(o.t.subarray(0, o.n)), null).b : NaN;
+  const a = F.terms[0] || {}, b = F.terms[1] || {};
+  return { status: 0, amp: F.amplitude, rms: F.rms0, p1: a.period ?? NaN, a1: a.amp ?? 0, ph1: a.phase ?? NaN, p2: b.period ?? NaN, a2: b.amp ?? 0, ph2: b.phase ?? NaN, explained: F.explained, ratioMean: perOut / (F.per * P), minSepHill: sim.minSepHill, transits: n };
+}
+
+const FIELDS = ['amp', 'rms', 'p1', 'a1', 'p2', 'a2', 'explained'];
+const logspace = (a, b, n) => Array.from({ length: n }, (_, i) => a * (b / a) ** (i / (n - 1)));
+const linspace = (a, b, n) => Array.from({ length: n }, (_, i) => a + ((b - a) * i) / (n - 1));
+
+/** The grid's axes from a specification: { ratio: [min, max, n] or several such segments [[1.2, 2.5, 651], [2.5,
+ * 4.2, 426]] (finer where the resonances are close together), qOut: [min, max, n] (logarithmic), qIn: [values] }. */
+export const TTV_DEFAULT_GRID = { ratio: [[1.2, 2.5, 651], [2.5, 4.2, 426]], qOut: [5e-7, 7.2e-3, 51], qIn: [3e-6, 3e-5, 3e-4, 3e-3] };
+export function ttvAxes(spec = {}) {
+  const r = spec.ratio || TTV_DEFAULT_GRID.ratio, q = spec.qOut || TTV_DEFAULT_GRID.qOut, ratio = [];
+  for (const seg of Array.isArray(r[0]) ? r : [r]) for (const v of linspace(...seg)) if (!ratio.length || v > ratio[ratio.length - 1] + 1e-9) ratio.push(v);
+  return { ratio, qOut: logspace(...q), qIn: spec.qIn || TTV_DEFAULT_GRID.qIn };
+}
+
+/**
+ * Build the table (or a part of it: rows `from` ≤ index < `to` of the ratio axis, for workers).
+ * Returns { format, version, built?, axes: { ratio, qOut, qIn }, orbits, phase, stepsPerOrbit, fields, status:
+ *   Uint8Array, data: { field: Float32Array } }, the cells in the order [qIn][ratio][qOut].
+ */
+export function buildTtvTable(spec = {}, opt = {}) {
+  const ax = ttvAxes(spec), nR = ax.ratio.length, nQ = ax.qOut.length, nI = ax.qIn.length, N = nI * nR * nQ, from = opt.from ?? 0, to = opt.to ?? nR;
+  const status = new Uint8Array(N).fill(255), data = Object.fromEntries(FIELDS.map((f) => [f, new Float32Array(N).fill(NaN)]));
+  const cellOpt = { orbits: spec.orbits ?? 400, phase: spec.phase ?? 0.25, stepsPerOrbit: spec.stepsPerOrbit ?? 20 };
+  for (let i = 0; i < nI; i++) for (let r = from; r < to; r++) for (let q = 0; q < nQ; q++) {
+    const c = ttvCell(ax.qIn[i], ax.qOut[q], ax.ratio[r], cellOpt), k = (i * nR + r) * nQ + q;
+    status[k] = c.status; for (const f of FIELDS) data[f][k] = c[f];
+    if (opt.onCell) opt.onCell(k, N);
+  }
+  return { format: TTV_TABLE_FORMAT, version: TTV_TABLE_VERSION, axes: ax, ...cellOpt, fields: FIELDS, status, data };
+}
+
+/** The table as JSON-ready (numbers to 4 significant figures, null where there is none) and back. */
+export function packTtvTable(T, meta = {}) {
+  const q = (v) => (fin(v) ? +v.toPrecision(4) : null);
+  return { format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(5)), qIn: T.axes.qIn }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, fields: T.fields,
+    status: Array.from(T.status), data: Object.fromEntries(T.fields.map((f) => [f, Array.from(T.data[f], q)])) };
+}
+export function readTtvTable(J) {
+  if (typeof J === 'string') { const bin = atob(J), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); J = u; }
+  if (J instanceof ArrayBuffer) J = new Uint8Array(J);
+  if (J instanceof Uint8Array) return decodeTtvTable(J);
+  if (!J || J.format !== TTV_TABLE_FORMAT) throw new Error('not a TTV table');
+  return { ...J, status: Uint8Array.from(J.status), data: Object.fromEntries(J.fields.map((f) => [f, Float32Array.from(J.data[f], (v) => (v == null ? NaN : v))])) };
+}
+
+// The file public/nbody/ttv_table.eslt: 'ESLT', the header's length (uint32, little-endian), the header (JSON: axes,
+// fields, how the table was made), the status bytes, then each field as int16: round(2000 log10 v) (0.12% steps;
+// -32768 where there is no value), `explained` as round(10000 v).
+const ESLT = [0x45, 0x53, 0x4c, 0x54], LOGQ = 2000, LINQ = 10000, NONE = -32768;
+export function encodeTtvTable(T, meta = {}) {
+  const head = new TextEncoder().encode(JSON.stringify({ format: T.format, version: T.version, ...meta, axes: { ratio: T.axes.ratio.map((v) => +v.toFixed(5)), qOut: T.axes.qOut.map((v) => +v.toPrecision(6)), qIn: T.axes.qIn }, orbits: T.orbits, phase: T.phase, stepsPerOrbit: T.stepsPerOrbit, fields: T.fields })), N = T.status.length;
+  const pad = (4 - ((8 + head.length + N) % 2)) % 2, out = new Uint8Array(8 + head.length + N + pad + 2 * N * T.fields.length), dv = new DataView(out.buffer);
+  out.set(ESLT, 0); dv.setUint32(4, head.length, true); out.set(head, 8); out.set(T.status, 8 + head.length);
+  let o = 8 + head.length + N + pad;
+  for (const f of T.fields) for (let i = 0; i < N; i++, o += 2) { const v = T.data[f][i]; dv.setInt16(o, !fin(v) ? NONE : f === 'explained' ? Math.max(-32767, Math.min(32767, Math.round(LINQ * v))) : v > 0 ? Math.max(-32767, Math.min(32767, Math.round(LOGQ * Math.log10(v)))) : NONE, true); }
+  return out;
+}
+function decodeTtvTable(u) {
+  if (u.length < 8 || ESLT.some((c, i) => u[i] !== c)) throw new Error('not a TTV table');
+  const dv = new DataView(u.buffer, u.byteOffset, u.byteLength), nh = dv.getUint32(4, true), H = JSON.parse(new TextDecoder().decode(u.subarray(8, 8 + nh)));
+  if (H.format !== TTV_TABLE_FORMAT) throw new Error('not a TTV table');
+  const N = H.axes.ratio.length * H.axes.qOut.length * H.axes.qIn.length, status = u.slice(8 + nh, 8 + nh + N); let o = 8 + nh + N + ((8 + nh + N) % 2);
+  if (u.length < o + 2 * N * H.fields.length) throw new Error('the TTV table is cut short');
+  const data = {};
+  for (const f of H.fields) { const a = new Float32Array(N); for (let i = 0; i < N; i++, o += 2) { const q = dv.getInt16(o, true); a[i] = q === NONE ? NaN : f === 'explained' ? q / LINQ : 10 ** (q / LOGQ); } data[f] = a; }
+  return { ...H, status, data };
+}
+
+const bracket = (ax, v, log = false) => { const n = ax.length; if (!(v >= ax[0] && v <= ax[n - 1])) return null; let a = 0, b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (ax[m] <= v) a = m; else b = m; } const u = log ? Math.log(v / ax[a]) / Math.log(ax[b] / ax[a]) : (v - ax[a]) / (ax[b] - ax[a]); return { a, b, u }; };
+
+/**
+ * The two terms an outer companion gives an inner planet, from the table.
+ * p: { mstar [M_sun], per (inner period, days), mIn, mOut [M_Jup], perOut (days) or ratio }.
+ * Amplitudes are interpolated linearly in log q_out and in the period ratio between the four nearest cells of the
+ * nearest q_in layer (in log); periods are taken from the nearest cell (they jump across a resonance, so they are not
+ * interpolated). Returns { inside (the grid holds the point), stable (none of the four cells failed), amp, rms, terms:
+ *   [{ period_epochs, period_days, amp }] (days), explained, ratio, qOut, qIn (the layer used), cell: [iIn, iRatio,
+ *   iQ] } or { inside: false }.
+ */
+export function ttvFromTable(T, p) {
+  const ratio = p.ratio ?? p.perOut / p.per, qOut = p.mOut / (p.mstar * MSUN_MJUP), qInWant = Math.max(p.mIn || 0, 1e-9) / (p.mstar * MSUN_MJUP), ax = T.axes;
+  const R = bracket(ax.ratio, ratio), Q = bracket(ax.qOut, qOut, true); if (!R || !Q) return { inside: false, ratio, qOut };
+  let iIn = 0; for (let i = 1; i < ax.qIn.length; i++) if (Math.abs(Math.log(ax.qIn[i] / qInWant)) < Math.abs(Math.log(ax.qIn[iIn] / qInWant))) iIn = i;
+  const nR = ax.ratio.length, nQ = ax.qOut.length, at = (r, q) => (iIn * nR + r) * nQ + q, ks = [at(R.a, Q.a), at(R.a, Q.b), at(R.b, Q.a), at(R.b, Q.b)], ws = [(1 - R.u) * (1 - Q.u), (1 - R.u) * Q.u, R.u * (1 - Q.u), R.u * Q.u];
+  const stable = ks.every((k) => T.status[k] === 0), near = ks[ws.indexOf(Math.max(...ws))];
+  const mix = (f) => { let s = 0, sw = 0; ks.forEach((k, i) => { const v = T.data[f][k]; if (T.status[k] === 0 && fin(v) && v > 0) { s += ws[i] * Math.log(v); sw += ws[i]; } }); return sw > 0 ? Math.exp(s / sw) : NaN; };
+  const P = p.per ?? 1, term = (pf, af) => ({ period_epochs: T.data[pf][near], period_days: T.data[pf][near] * P, amp: mix(af) * P });
+  return { inside: true, stable, amp: mix('amp') * P, rms: mix('rms') * P, terms: [term('p1', 'a1'), term('p2', 'a2')].filter((t) => fin(t.amp) && fin(t.period_epochs)), explained: T.data.explained[near], ratio, qOut, qIn: ax.qIn[iIn], cell: [iIn, R.u < 0.5 ? R.a : R.b, Q.u < 0.5 ? Q.a : Q.b] };
+}
+
+/**
+ * Which companions would give the timing variations measured? The cells whose amplitude and period match.
+ * obs: { per (the transiting planet's period, days), mstar [M_sun], amp (half the peak-to-peak of O - C, days; or
+ *   rms with useRms), period_days (the O - C's period, e.g. twoTermFit's first term) or period_epochs, mIn [M_Jup]
+ *   (default: the middle q_in layer) }.
+ * opt: { ampFactor: 2 (a cell matches when its amplitude is within this factor), periodFactor: 1.3 (and one of its
+ *   two periods within this factor), useRms: false }.
+ * Returns { cells (matching), layer (q_in used), modes: [{ ratio: [lo, hi], period_days: [lo, hi], mass_mjup: [lo,
+ *   hi], mass_mearth: [lo, hi], cells }] (connected groups on the grid, largest first), mass_mjup: [lo, hi] and
+ *   period_days: [lo, hi] over all matches (bounds for a prior), unstable (cells that matched nothing because the
+ *   pair does not stay), map: Uint8Array [ratio][qOut] (1 where it matches) }.
+ * With a grid on circular orbits this is where to start a fit, not a measurement: an eccentric companion gives the
+ * same variations with less mass.
+ */
+export function ttvPrior(T, obs, opt = {}) {
+  const ax = T.axes, nR = ax.ratio.length, nQ = ax.qOut.length, fa = opt.ampFactor ?? 2, fp = opt.periodFactor ?? 1.3, P = obs.per, M = obs.mstar * MSUN_MJUP;
+  const pe = obs.period_epochs ?? obs.period_days / P, amp = obs.amp / P, f = opt.useRms ? 'rms' : 'amp';
+  const qInWant = obs.mIn > 0 ? obs.mIn / M : ax.qIn[ax.qIn.length >> 1]; let iIn = 0; for (let i = 1; i < ax.qIn.length; i++) if (Math.abs(Math.log(ax.qIn[i] / qInWant)) < Math.abs(Math.log(ax.qIn[iIn] / qInWant))) iIn = i;
+  const map = new Uint8Array(nR * nQ), okP = (v) => fin(v) && v / pe < fp && pe / v < fp; let unstable = 0, cells = 0;
+  for (let r = 0; r < nR; r++) for (let q = 0; q < nQ; q++) {
+    const k = (iIn * nR + r) * nQ + q; if (T.status[k] !== 0) { unstable++; continue; }
+    const a = T.data[f][k]; if (a / amp < fa && amp / a < fa && (!fin(pe) || okP(T.data.p1[k]) || okP(T.data.p2[k]))) { map[r * nQ + q] = 1; cells++; }
+  }
+  // connected groups (4-neighbours)
+  const seen = new Uint8Array(nR * nQ), modes = [];
+  for (let s = 0; s < nR * nQ; s++) {
+    if (!map[s] || seen[s]) continue;
+    const stack = [s], g = { r0: Infinity, r1: -Infinity, q0: Infinity, q1: -Infinity, cells: 0 }; seen[s] = 1;
+    while (stack.length) { const c = stack.pop(), r = (c / nQ) | 0, q = c % nQ; g.cells++; g.r0 = Math.min(g.r0, r); g.r1 = Math.max(g.r1, r); g.q0 = Math.min(g.q0, q); g.q1 = Math.max(g.q1, q);
+      for (const [dr, dq] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const rr = r + dr, qq = q + dq; if (rr < 0 || rr >= nR || qq < 0 || qq >= nQ) continue; const d = rr * nQ + qq; if (map[d] && !seen[d]) { seen[d] = 1; stack.push(d); } } }
+    const m = [ax.qOut[g.q0] * M, ax.qOut[g.q1] * M];
+    modes.push({ ratio: [ax.ratio[g.r0], ax.ratio[g.r1]], period_days: [ax.ratio[g.r0] * P, ax.ratio[g.r1] * P], mass_mjup: m, mass_mearth: m.map((v) => v * MJUP_MEARTH), cells: g.cells });
+  }
+  modes.sort((a, b) => b.cells - a.cells);
+  const all = (key) => (modes.length ? [Math.min(...modes.map((m) => m[key][0])), Math.max(...modes.map((m) => m[key][1]))] : null);
+  return { cells, layer: ax.qIn[iIn], modes, mass_mjup: all('mass_mjup'), period_days: all('period_days'), unstable, map };
+}
+
+/** The analytic near-resonant amplitude of the inner planet (Lithwick, Xie & Wu 2012) in units of its period, for a
+ * circular pair: the independent check of the table (test/ttvtable.test.mjs). */
+export function lithwickInner(qIn, qOut, ratio) {
+  const L = lithwickTTV({ mstar: 1, P1: 1, P2: ratio, m1: qIn * MSUN_MJUP, m2: qOut * MSUN_MJUP });
+  return { amp: L.amp1, superPeriod: L.superPeriod, j: L.j, delta: L.delta, valid: L.valid };
+}
+
+/**
+ * From measured mid-transit times to the companions that could cause them, in one call: the two-term fit of O - C,
+ * then the table's matching cells. Milliseconds, so it comes before any N-body fit and gives that fit its bounds.
+ * T: the table (readTtvTable's result, or the JSON as packed).
+ * obs: { times (BJD), errs (days, optional), epochs (optional: else round((t - tmid) / per) with tmid = the first
+ *   time), per (days, the catalogue's: for the epochs; the fitted one is returned), tmid, mstar [M_sun], mIn [M_Jup] }.
+ * opt: ttvPrior's (ampFactor, periodFactor) and twoTermFit's (maxPeriod, minPeriod: in transits), map: false.
+ * Returns { n, ephemeris: { per, t0 }, oc_min: [..], rms_line_min, rms_fit_min, chi2_line, chi2_fit (with errs),
+ *   beyond_errors (reduced chi2 of the line above 2; null without errs), half_amplitude_min (of the fitted two terms
+ *   at the measured epochs), terms: [{ period_epochs, period_days, amp_min, phase }], explained,
+ *   prior: { cells, layer, modes, mass_mjup, mass_mearth, period_days, ratio, unstable } (ttvPrior; null when the fit
+ *   found no term), grid: { ratio: [lo, hi], mass_mjup: [lo, hi] } (what the table covers for this star) }.
+ * A circular, coplanar, outer companion is assumed: the matching cells are where to start a fit, not a measurement,
+ * and no cell matching does not rule a companion out (an eccentric, inner or more distant one is not in the table).
+ */
+export function ttvEstimate(T, obs, opt = {}) {
+  if (!(T.status instanceof Uint8Array)) T = readTtvTable(T);
+  const times = Array.from(obs.times || []), n = times.length, errs = obs.errs && obs.errs.length === n ? Array.from(obs.errs) : null;
+  if (!(obs.per > 0)) throw new Error('ttvEstimate needs the period (per, days)');
+  if (!(obs.mstar > 0)) throw new Error('ttvEstimate needs the stellar mass (mstar, solar)');
+  if (n < 8) throw new Error(`ttvEstimate needs at least 8 mid-transit times, got ${n}`);
+  if (errs && errs.some((e) => !(e > 0))) throw new Error('ttvEstimate: every error must be positive');
+  const t0 = fin(obs.tmid) ? obs.tmid : Math.min(...times), E = obs.epochs && obs.epochs.length === n ? Array.from(obs.epochs) : times.map((t) => Math.round((t - t0) / obs.per));
+  const ord = E.map((_, i) => i).sort((a, b) => E[a] - E[b]), Es = ord.map((i) => E[i]), Ts = ord.map((i) => times[i]), es = errs ? ord.map((i) => errs[i]) : null;
+  if (Es.some((e, i) => i && e === Es[i - 1])) throw new Error('ttvEstimate: two times fall on the same transit (check the period, or give epochs)');
+  const F = twoTermFit(Es, Ts, es, { maxPeriod: opt.maxPeriod, minPeriod: opt.minPeriod }), DAY = 1440;
+  const mod = Es.map((e) => F.model(e)), half = F.terms.length ? 0.5 * (Math.max(...mod) - Math.min(...mod)) : 0;
+  const chi = (r) => (es ? r.reduce((s, v, i) => s + (v / es[i]) ** 2, 0) : null), resid = Array.from(F.oc, (v, i) => Ts[i] - (F.t0 + F.per * Es[i]) - mod[i]);
+  const cLine = chi(Array.from(F.oc)), cFit = chi(resid), M = obs.mstar * MSUN_MJUP, ax = T.axes;
+  let prior = null;
+  if (F.terms.length && half > 0) {
+    const p = ttvPrior(T, { per: F.per, mstar: obs.mstar, amp: half, period_epochs: F.terms[0].period, mIn: obs.mIn }, opt);
+    prior = { cells: p.cells, layer: p.layer, modes: p.modes, mass_mjup: p.mass_mjup, mass_mearth: p.mass_mjup ? p.mass_mjup.map((v) => v * MJUP_MEARTH) : null, period_days: p.period_days, ratio: p.period_days ? p.period_days.map((v) => v / F.per) : null, unstable: p.unstable, ...(opt.map ? { map: Array.from(p.map) } : {}) };
+  }
+  return { n, epochs: Es, ephemeris: { per: F.per, t0: F.t0 }, oc_min: Array.from(F.oc, (v) => v * DAY), rms_line_min: F.rms0 * DAY, rms_fit_min: F.rms * DAY, chi2_line: cLine, chi2_fit: cFit,
+    beyond_errors: es ? cLine / (n - 2) > 2 : null, half_amplitude_min: half * DAY,
+    terms: F.terms.map((t) => ({ period_epochs: t.period, period_days: t.period * F.per, amp_min: t.amp * DAY, phase: t.phase })), explained: F.explained, prior,
+    grid: { ratio: [ax.ratio[0], ax.ratio[ax.ratio.length - 1]], mass_mjup: [ax.qOut[0] * M, ax.qOut[ax.qOut.length - 1] * M] } };
+}
+
+/**
+ * The grid an N-body search should cover, from ttvEstimate's (or ttvPrior's) matching groups: the period ratios of
+ * the `top` largest groups, each widened by `pad` (0.05: a real pair inside a resonance, or on eccentric orbits, sits
+ * a few hundredths from where the circular table puts it; see docs/guide/ttv-table.md, TOI-2202 and TOI-216) in at
+ * most `perGroup` steps, and `nMass` masses [M_Jup] across their bounds widened by 1.5.
+ * Returns { ratios, masses } (companionSearch's options) or null when nothing matched.
+ */
+export function ttvSearchGrid(prior, opt = {}) {
+  if (!prior || !prior.modes || !prior.modes.length) return null;
+  const top = prior.modes.slice(0, opt.top ?? 3), per = opt.perGroup ?? 24, nM = opt.nMass ?? 6, pad = opt.pad ?? 0.05, ratios = [], r5 = (v) => +v.toPrecision(5);
+  for (const m of top) { const lo = Math.max(1.15, m.ratio[0] - pad), hi = m.ratio[1] + pad, n = Math.max(3, Math.min(per, Math.round((hi - lo) / 0.006) + 1)); for (let i = 0; i < n; i++) ratios.push(r5(lo + ((hi - lo) * i) / (n - 1))); }
+  const lo = Math.min(...top.map((m) => m.mass_mjup[0])) / 1.5, hi = Math.max(...top.map((m) => m.mass_mjup[1])) * 1.5;
+  return { ratios: [...new Set(ratios)].sort((a, b) => a - b), masses: Array.from({ length: nM }, (_, k) => +(lo * (hi / lo) ** (k / (nM - 1))).toPrecision(3)) };
+}

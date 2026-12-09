@@ -103,6 +103,13 @@ export const EXPLAIN = {
     physics: ['The anomaly is the velocity of the light the planet hides, weighted by limb darkening.', 'Highly eccentric planets like this one are thought to have been pushed onto tilted orbits by a distant companion.'],
     more: 'rm',
   },
+  'companion-table': {
+    see: 'Eighteen transits of TOI-2202 b timed in TESS light curves. They arrive up to 45 minutes early and late: something is pulling on the planet.',
+    try: [{ label: 'Quick estimate', does: 'Under Dynamics: the O − C fitted with two sinusoids, then looked up in a table of three-body simulations. The companions that would cause it, as ranges of period and mass.', run: (api) => { tab(api, 'timing'); requestAnimationFrame(() => { const c = typeof document !== 'undefined' && document.getElementById('dynmsg'); if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); } }],
+    read: 'The largest group sits just outside the 2:1 resonance with a mass of a few tenths of Jupiter’s. “Search these ranges” runs N-body simulations there and finds a companion near 25.6 d; the published planet c is at 24.7 d with 0.37 M Jup. The table assumes circular orbits, so it gives the neighbourhood, not the answer.',
+    physics: ['Two planets near a resonance meet at nearly the same place every few orbits, so their pulls add up instead of averaging out: the inner planet runs early for months, then late.', 'Timing alone leaves families of solutions: a heavier companion further from the resonance and a lighter one closer to it give nearly the same curve. Velocities or more transits tell them apart.'],
+    more: 'timing',
+  },
   'decay-archive': {
     see: 'Every published mid-transit time of WASP-12 b, from TESS and thirteen years of papers, each transit counted once. A constant period would put them on a straight line; they curve.',
     try: [{ label: 'The O − C diagram', does: 'Each time minus the linear prediction, coloured by catalogue: the curvature is the orbit shrinking.', run: (api) => { tab(api, 'timing'); requestAnimationFrame(() => { const c = typeof document !== 'undefined' && document.getElementById('occanvas'); if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }); } }],

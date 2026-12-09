@@ -135,6 +135,17 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   observed after the survey's last one (the allowance is calibrated on an N-body simulation only), `papers` with a
   second table. `residualSearch` prepares the light curve as the survey does (`prepareParts`), not as
   `searchLightCurve` does: the two work on slightly different light curves.
+- TTV look-up table (2026-12-08; `src/core/ttvtable.js`, `public/nbody/ttv_table.eslt`, docs/guide/ttv-table.md):
+  circular, coplanar outer companions only. Run on TOI-2202 b, TOI-216.02, TOI-1136 d and WASP-148 b; it misleads
+  on WASP-148 (the signal comes from c's eccentricity). Next: an eccentricity axis; inner companions. Never run:
+  the Dynamics block's "Quick estimate" under a scripted browser test; the assistant's survey write-up
+  (`survey_report`) on a model's abstract with wrong numbers in a browser; qwen4 to the end of a run (LM Studio
+  unloaded it for another client; gemma4-31b completed the analysis).
+- Survey in the data repository (2026-12-08): `survey/site/` holds 5,010 compiled stars (a snapshot; the star, fit,
+  search and follow-up batches were still running). The survey page opens any of them by name, with a notice that
+  the result is unreviewed. Static pages (SEO) exist only for the nine systems in `public/survey/`: to index more,
+  review a system, compile it with `--tics ... --to public/survey`, rebuild. 111 of 195 search results predate the
+  clipping fix (`data-src/survey/search_redo.txt`): delete those files and resume `tools/survey/search.mjs`.
 - ESL TESS timing survey (`tools/tess/`, `src/core/tesstimes.js`, 2026-12-06): run on four planets only (WASP-12 b,
   HAT-P-7 b, TrES-2 b, TOI-519 b; docs/guide/validation.md "Our own TESS times"). Never run: the full batch (`--all`,
   about 5 hours; plan and sizes in docs/ARCHIVE.md), a QLP light curve, a host whose planets' windows overlap, 20-s

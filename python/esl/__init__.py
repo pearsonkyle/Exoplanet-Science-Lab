@@ -32,7 +32,7 @@ from .functions import (CatalogSystem, EphemerisFit, LimbDarkeningCoefficients, 
                         ArchiveVelocities, TransitTimes, archive_holdings, find_radial_velocities, find_transit_times, site_location, TessProduct, tess_product)
 from .transits import (ClassifierTraining, KnownTransits, TessLightCurves, TransitSearch, TransitSignal, TransitVetting, characterize_transit, known_transits, tess_light_curves,
                        train_classifier, transit_search, ResidualSearch, residual_search)
-from .followup import SystemDynamics, system_dynamics
+from .followup import SystemDynamics, system_dynamics, TtvEstimate, ttv_companion_estimate
 from .models import (FORMAT, FORMAT_VERSION, Chi2Parts, Data, Detrend, FitSettings, FreeParameter, LightCurve, LightCurveEpoch, LightCurveModel, Likelihood, LimbDarkening,
                      ModelEvaluation, ParameterSummary, Planet, PlanetParameters, Prior, Progress, Quantity, RadialVelocity, Result, RVModel, RVZeroPoint, Sampler,
                      Samples, Session, Software, Star, TimingModel, TimingPoint, Use)
@@ -44,6 +44,6 @@ __all__ = [
     "transit", "radial_velocity", "semi_amplitude", "mass_from_k", "limb_darkening", "bands", "fit_ephemeris", "periodogram", "derive", "events",
     "read_light_curve", "read_rv", "lookup", "search", "catalog_location", "core", "atmosphere", "atmosphere_worlds", "retrieve_atmosphere", "star_fit", "star_bands", "gaia_xp", "find_radial_velocities", "archive_holdings", "find_transit_times", "tess_product", "TessProduct", "transit_search", "train_classifier", "ClassifierTraining", "characterize_transit", "tess_light_curves", "known_transits", "residual_search", "ResidualSearch", "system_dynamics", "SystemDynamics",
     "TransitSearch", "TransitSignal", "TransitVetting", "TessLightCurves", "KnownTransits", "TransitTimes", "ArchiveVelocities", "site_location",
-    "EphemerisFit", "TimingPeriodogram", "Periodogram", "LimbDarkeningCoefficients", "CatalogSystem",
+    "TtvEstimate", "ttv_companion_estimate", "EphemerisFit", "TimingPeriodogram", "Periodogram", "LimbDarkeningCoefficients", "CatalogSystem",
     "set_runtime", "available_runtimes", "runtime_info", "CoreError", "RuntimeUnavailable",
 ]

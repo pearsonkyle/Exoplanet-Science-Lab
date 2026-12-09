@@ -71,6 +71,8 @@ export function planetsForMask(list) {
 /**
  * Prepare parts (each one sector) for transit fitting.
  * @param opts { window: days or 'auto' (injection test, grid [0.5 ... 8]), pad = 1.5 (mask ±pad·T14/2), clipSigma = 4,
+ *               clipSide = 'both' ('upper' for a blind search: with no planet to protect, a two-sided clip removes the
+ *               points of a short or coarsely sampled transit),
  *               trimMinutes = 30 (0: off), gapHours = 1, binTo: seconds (0: native), durations = 2.5 (window half-width
  *               in T14), divideOthers = true, step: biweight step in days for the injection scan (default 10 min) }
  * @returns { t, f, e, trend, raw, segment, inTransit, names, perPart: [...], windows, planets, cdppBefore, cdppAfter, dropped }
@@ -82,7 +84,7 @@ export function prepareParts(parts, planetList, opts = {}, onProgress = () => {}
     onProgress({ stage: 'part', done: k, total: parts.length, name: P.name });
     const n = P.t.length; let good = Uint8Array.from({ length: n }, (_, i) => (Number.isFinite(P.t[i]) && Number.isFinite(P.f[i]) && P.f[i] > 0 ? 1 : 0));
     const trim = opts.trimMinutes === 0 ? new Uint8Array(n) : trimAfterGaps(P.t, good, opts.trimMinutes ?? 30, (opts.gapHours ?? 1) / 24);
-    const tmask = transitMask(P.t, planets, pad), clip = clipOutliers(P.t, P.f, tmask, opts.clipSigma ?? 4);
+    const tmask = transitMask(P.t, planets, pad), clip = clipOutliers(P.t, P.f, tmask, opts.clipSigma ?? 4, 0.5, opts.clipSide === 'upper' ? 'upper' : 'both');
     let nTrim = 0, nClip = 0; for (let i = 0; i < n; i++) { if (good[i] && trim[i]) nTrim++; else if (good[i] && !clip[i]) nClip++; good[i] = good[i] && !trim[i] && clip[i] ? 1 : 0; }
     const idx = []; for (let i = 0; i < n; i++) if (good[i]) idx.push(i);
     if (idx.length < 30) { perPart.push({ name: P.name, skipped: `only ${idx.length} usable cadences` }); return; }

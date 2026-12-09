@@ -105,3 +105,90 @@ def system_dynamics(star: Mapping[str, float], planets: Sequence[Mapping[str, An
     cs = [{k: (float(v) if k != "name" and v is not None else v) for k, v in dict(c).items()} for c in (candidates or [])]
     r = core.invoke("followup.systemDynamics", {"star": {"mstar": star.get("mstar"), "rstar": star.get("rstar")}, "planets": ps, "timing": tm, "candidates": cs, "grid": bool(grid), "integrate": int(integrate)})
     return SystemDynamics(ttv=r["ttv"], stability=r["stability"], timing=tm)
+
+
+class TtvEstimate(Model):
+    """What :func:`ttv_companion_estimate` returns. ``ephemeris`` (``per``, ``t0``: the straight line), ``epochs`` and
+    ``oc_min`` (O − C in minutes, in order of epoch), ``rms_line_min`` and ``rms_fit_min`` (about the line; after the
+    two terms), ``chi2_line`` / ``chi2_fit`` and ``beyond_errors`` (with errors), ``half_amplitude_min`` (of the fitted
+    terms at the measured epochs), ``terms`` (``period_epochs``, ``period_days``, ``amp_min``, ``phase``; strongest
+    first), ``prior`` (the table's matching cells: ``cells``, ``modes`` (connected groups with ``ratio``,
+    ``period_days``, ``mass_mjup``, ``mass_mearth``), and the overall ``mass_mjup``, ``mass_mearth``, ``period_days``,
+    ``ratio`` bounds; None when no term was found) and ``grid`` (what the table covers for this star). The bounds
+    are where to start an N-body fit, not a measurement."""
+
+    n: int
+    epochs: List[int] = Field(default_factory=list, repr=False)
+    ephemeris: Dict[str, float]
+    oc_min: List[float] = Field(default_factory=list, repr=False)
+    rms_line_min: float
+    rms_fit_min: float
+    chi2_line: Optional[float] = None
+    chi2_fit: Optional[float] = None
+    beyond_errors: Optional[bool] = None
+    half_amplitude_min: float
+    terms: List[Dict[str, float]] = Field(default_factory=list)
+    explained: float = 0.0
+    prior: Optional[Dict[str, Any]] = Field(default=None, repr=False)
+    grid: Dict[str, Any] = Field(default_factory=dict, repr=False)
+
+    def model(self, epochs: Any) -> np.ndarray:
+        """The two fitted terms at the given transit numbers, in minutes (add to the straight line)."""
+        e = np.asarray(epochs, dtype=float)
+        return sum((t["amp_min"] * np.sin(2 * np.pi * e / t["period_epochs"] + t["phase"]) for t in self.terms), np.zeros_like(e))
+
+    def table(self) -> str:
+        """The fit and the matching companions in lines."""
+        out = [f"{self.n} times: rms {self.rms_line_min:.2f} min about a line, {self.rms_fit_min:.2f} min after the terms"]
+        out += [f"  term: ±{t['amp_min']:.2f} min, period {t['period_days']:.1f} d ({t['period_epochs']:.1f} transits)" for t in self.terms]
+        if self.prior and self.prior["cells"]:
+            out += [f"  companion: period ratio {m['ratio'][0]:.3f}–{m['ratio'][1]:.3f} ({m['period_days'][0]:.2f}–{m['period_days'][1]:.2f} d), "
+                    f"{m['mass_mearth'][0]:.2f}–{m['mass_mearth'][1]:.2f} M⊕ ({m['cells']} cells)" for m in self.prior["modes"][:8]]
+        else:
+            out.append("  no cell of the table matches")
+        return "\n".join(out)
+
+
+def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float]] = None, *, per: float, mstar: float, tmid: Optional[float] = None,
+                           epochs: Optional[Sequence[int]] = None, planet_mass_mjup: Optional[float] = None, amp_factor: float = 2.0,
+                           period_factor: float = 1.3, max_period_transits: Optional[float] = None, site: Optional[str] = None) -> TtvEstimate:
+    """Which companion could cause these transit timing variations? A first answer in milliseconds, before any N-body fit.
+
+    ``times``: mid-transit times of one transiting planet (BJD_TDB, at least 8, each transit once), ``errs`` their
+    errors (days); ``per`` its period (days; with ``tmid`` it numbers the transits, unless ``epochs`` is given);
+    ``mstar`` the star's mass (solar); ``planet_mass_mjup`` the transiting planet's mass (picks the table's layer).
+
+    The times are reduced to a straight line plus two sinusoids (a Lomb-Scargle peak, a fit, the next peak, then both
+    fitted with the line: the core's ``twoTermFit``). Amplitude and period are then looked up in a table of 66,504
+    three-body integrations (``nbody/ttv_table.eslt`` of the site: star, the transiting planet, an outer companion on
+    a circular coplanar orbit; period ratios 1.2 to 2.5; companion mass 5e-7 to 7.2e-3 of the star's, i.e. 0.25 M⊕
+    around 1.5 M☉ to 1.5 M_Jup around 0.29 M☉; in mass ratios and inner periods, so one table serves every star). A
+    cell matches when its amplitude is within ``amp_factor`` and one of its two periods within ``period_factor`` of the
+    measured ones; connected matching cells form the ``modes`` of ``prior``.
+
+    The bounds are where to start a fit (``Session`` with the N-body model, :func:`system_dynamics` with ``grid``), not
+    a measurement: an eccentric companion gives the same variations with less mass; inner companions, wider pairs and
+    several companions are not in the table; sparse times can put the periodogram on an alias. The MCP tool
+    ``ttv_companion_estimate`` gives the same numbers.
+
+    >>> e = esl.ttv_companion_estimate(t, err, per=8.8038, mstar=1.0, planet_mass_mjup=0.29)
+    >>> print(e.table()); e.prior["mass_mjup"], e.prior["period_days"]
+    """
+    from .functions import _site_bytes, site_location
+    t = [float(x) for x in times]
+    obs: Dict[str, Any] = {"times": t, "per": float(per), "mstar": float(mstar)}
+    if errs is not None:
+        obs["errs"] = [float(x) for x in errs]
+    if tmid is not None:
+        obs["tmid"] = float(tmid)
+    if epochs is not None:
+        obs["epochs"] = [int(x) for x in epochs]
+    if planet_mass_mjup:
+        obs["mIn"] = float(planet_mass_mjup)
+    opt: Dict[str, Any] = {"ampFactor": float(amp_factor), "periodFactor": float(period_factor)}
+    if max_period_transits:
+        opt["maxPeriod"] = float(max_period_transits)
+    import base64
+    table = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table.eslt", 120)).decode("ascii")
+    r = core.invoke("ttvtable.ttvEstimate", table, obs, opt)
+    return TtvEstimate(**r)

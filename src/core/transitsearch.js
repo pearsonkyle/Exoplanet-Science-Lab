@@ -35,7 +35,7 @@
 //     secondary eclipse, a binary when over 20% of the transit's depth (no planet's dayside is that bright). Both
 //     statistics are unit normal on simulated planets (test 7). Equal eclipses exactly half an orbit apart escape both.
 //  6. Aliases. P/2 and P/3 are taken when the transits they add are there (the depth at the new phases is significant
-//     at 3σ and agrees with the old within 3σ) and the SNR rises; 2P (and 3P) when the odd and even transits differ, the
+//     at 3σ and agrees with the old within 3σ) and the SNR rises; 2P when the odd and even transits differ, the
 //     weaker set consistent with no transit: a train of every other dip is the true period, an eclipsing binary with a
 //     secondary is flagged rather than halved. The chosen period is refined again. Across seasons years apart, the
 //     periods a cycle or two over the baseline away (P ± kP²/span) that fit within Δχ² = 9 are reported as alternatives.

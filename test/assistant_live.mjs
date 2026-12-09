@@ -1,6 +1,6 @@
 // Live check of the assistant's harness against a real OpenAI-compatible endpoint, without a browser: the
 // same tools on a session document (src/assistant/docApi.js). Not part of `npm test`.
-//   ESL_LLM=<base URL of your server> node test/assistant_live.mjs ["a request" ...]      (ESL_LLM_MODEL, ESL_LLM_KEY, ESL_STEPS optional)
+//   ESL_LLM=<base URL of your server> node test/assistant_live.mjs ["a request" ...]      (ESL_LLM_MODEL, ESL_LLM_KEY, ESL_STEPS optional; ESL_WHERE=browser adds the page's tools that need no page, such as find_transit_times)
 // The address comes from the environment only: it is not written in this repository and not printed.
 // Prints every tool call with its result, the final answer and the verdict of the number check, then steps and seconds per request.
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ const base = normalizeBase(process.env.ESL_LLM || '');
 if (!base) { console.error('set ESL_LLM to the base URL of an OpenAI-compatible server'); process.exit(2); }
 const pub = (p) => new URL('../public/' + p, import.meta.url);
 const api = createDocApi({ fetchText: async (p) => readFileSync(pub(p), 'utf8'), fetchJson: async (n) => JSON.parse(readFileSync(pub('catalog/' + n), 'utf8')) });
-const files = memoryFiles(), tools = createTools({ api, files, fetchJson: async (n) => JSON.parse(readFileSync(pub('catalog/' + n), 'utf8')), where: 'mcp' });
+const files = memoryFiles(), tools = createTools({ api, files, fetchJson: async (n) => JSON.parse(readFileSync(pub('catalog/' + n), 'utf8')), where: process.env.ESL_WHERE || 'mcp', siteBytes: async (p) => new Uint8Array(readFileSync(pub(p))), siteJson: async (p) => JSON.parse(readFileSync(pub(p), 'utf8')) });
 for (const a of (process.env.ESL_ATTACH || '').split(',').filter(Boolean)) files.add(a.split('/').pop(), readFileSync(a, 'utf8'));
 const models = await listModels(base, { apiKey: process.env.ESL_LLM_KEY }), model = models.find((m) => m.id === process.env.ESL_LLM_MODEL) || models[0];
 // LM Studio gives the context of a loaded model only on its own list (the chat panel reads it the same way, in presets.js)

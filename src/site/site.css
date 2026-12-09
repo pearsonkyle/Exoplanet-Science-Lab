@@ -328,3 +328,12 @@ input[type=file]::file-selector-button:hover { border-color: var(--model); }
 .sitebar.compact .siteai .sl-hint { display: block; font-size: 12px; color: var(--dim); line-height: 1.3; }
 /* a page without the site bar */
 .siteai.floating { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 44px; height: 44px; background: color-mix(in srgb, var(--pop) 90%, transparent); box-shadow: 0 4px 18px var(--shadow); }
+
+/* key, value, note tables (survey): on a phone the note goes under the value instead of a third narrow column */
+@media (max-width: 560px) {
+  table.kv tr { display: grid; grid-template-columns: minmax(7em, 42%) 1fr; column-gap: 10px; }
+  table.kv th { white-space: normal; }
+  table.kv td.hint { grid-column: 1 / -1; text-align: left; padding-top: 0; border-top: 0; }
+  table.kv td.hint:empty { display: none; }
+  table.kv th, table.kv td:not(.hint) { border-bottom: 0; }
+}
