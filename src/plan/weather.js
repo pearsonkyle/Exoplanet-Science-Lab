@@ -4,14 +4,19 @@
 //               satellite that sees it best: GOES-West, GOES-East and Himawari through NASA GIBS (the GOES imagery
 //               the NHC satellite page shows, as a WMS for any area), Meteosat (MTG 0°, MSG Indian Ocean) through
 //               EUMETSAT's EUMETView WMS (fees and access constraints "none" in its capabilities). Coastlines from GIBS.
+//               The page loops the last frames itself (satelliteLoop); longer loops link to NOAA's GOES viewer or
+//               CIRA's RAMMB SLIDER (Meteosat, Himawari), easier than EUMETView.
 //   forecast    Open-Meteo's hourly forecast (cloud cover low, mid, high and total, humidity, dew point, wind, chance of
 //               rain), free for non-commercial use under CC BY 4.0, under 10,000 calls a day per address.
 //   seeing      7Timer!'s ASTRO chart (cloud, seeing, transparency, 3 days), as its own PNG.
-//   links       Clear Sky Charts near the site (North America; cleardarksky.com's own finder: its charts may be shown
-//               on non-commercial pages only through its own snippet, so they are linked), the NWS point forecast (USA),
-//               and the satellite services' own viewers.
+//   charts      the Clear Sky Chart of the site (North America: public/observatories/csc.json, matched within 15 km
+//               by tools/weather/build_csc.mjs), shown as its own snippet gives it (image linked to its page), the
+//               only way cleardarksky.com allows on non-commercial pages.
+//   links       Clear Sky Charts near any point (its finder), the NWS point forecast (USA), the satellite viewers.
 // No DOM here (src/plan/weatherpanel.js draws it); test/weather.test.mjs. Times are UTC Julian dates, as in
 // src/core/observability.js. A site typed by hand is rounded to 0.01° (1 km) before it is sent anywhere.
+
+import { SUMMIT, midHigh } from '../core/skyclimate.js';
 
 const fin = Number.isFinite;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -22,9 +27,9 @@ export function satelliteFor(lon) {
   const gibs = 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi', eum = 'https://view.eumetsat.int/geoserver/wms';
   if (L < -105 && L >= -170) return { id: 'goes-west', name: 'GOES-West (GOES-18), ABI band 13, 10.3 µm', credit: 'NOAA GOES-West via NASA GIBS', wms: gibs, lag: 60, layer: 'GOES-West_ABI_Band13_Clean_Infrared', viewer: 'https://www.star.nesdis.noaa.gov/GOES/index.php' };
   if (L >= -105 && L < -30) return { id: 'goes-east', name: 'GOES-East (GOES-19), ABI band 13, 10.3 µm', credit: 'NOAA GOES-East via NASA GIBS', wms: gibs, lag: 60, layer: 'GOES-East_ABI_Band13_Clean_Infrared', viewer: 'https://www.star.nesdis.noaa.gov/GOES/index.php' };
-  if (L >= -30 && L < 45) return { id: 'mtg', name: 'Meteosat Third Generation (0°), FCI 10.5 µm', credit: '© EUMETSAT (EUMETView)', wms: eum, lag: 30, layer: 'mtg_fd:ir105_hrfi', viewer: 'https://view.eumetsat.int/' };
-  if (L >= 45 && L < 95) return { id: 'msg-iodc', name: 'Meteosat (Indian Ocean, 45.5° E), SEVIRI 10.8 µm', credit: '© EUMETSAT (EUMETView)', wms: eum, lag: 30, layer: 'msg_iodc:ir108', viewer: 'https://view.eumetsat.int/' };
-  return { id: 'himawari', name: 'Himawari-9, AHI band 13, 10.4 µm', credit: 'JMA Himawari via NASA GIBS', wms: gibs, lag: 60, layer: 'Himawari_AHI_Band13_Clean_Infrared', viewer: 'https://rammb-slider.cira.colostate.edu/' };
+  if (L >= -30 && L < 45) return { id: 'mtg', name: 'Meteosat Third Generation (0°), FCI 10.5 µm', credit: '© EUMETSAT (EUMETView)', wms: eum, lag: 30, layer: 'mtg_fd:ir105_hrfi', viewer: 'https://slider.cira.colostate.edu/?sat=meteosat-0deg&sec=full_disk' };
+  if (L >= 45 && L < 95) return { id: 'msg-iodc', name: 'Meteosat (Indian Ocean, 45.5° E), SEVIRI 10.8 µm', credit: '© EUMETSAT (EUMETView)', wms: eum, lag: 30, layer: 'msg_iodc:ir108', viewer: 'https://slider.cira.colostate.edu/?sat=meteosat-9&sec=full_disk' };
+  return { id: 'himawari', name: 'Himawari-9, AHI band 13, 10.4 µm', credit: 'JMA Himawari via NASA GIBS', wms: gibs, lag: 60, layer: 'Himawari_AHI_Band13_Clean_Infrared', viewer: 'https://slider.cira.colostate.edu/?sat=himawari&sec=full_disk' };
 }
 
 /** The box of an image `half` degrees of latitude either side of the site, as wide on the ground as it is tall: [south, west, north, east]. */
@@ -54,10 +59,20 @@ export function satelliteImage(site, { size = 480, half = 6, now = Date.now() / 
   return { sat, box, time, image: getMap(sat.wms, sat.layer, box, size, false, time), coast: getMap('https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi', 'Coastlines_15m', box, size, true) };
 }
 
+/** A loop of `frames` images `step` minutes apart, oldest first, ending at the latest: [{ time, image }] (same box and size as satelliteImage). */
+export function satelliteLoop(site, { frames = 8, step = 20, size = 480, half = 6, now = Date.now() / 86400000 + 2440587.5 } = {}) {
+  const sat = satelliteFor(site.lon), box = boxAround(site, half), out = [];
+  for (let k = frames - 1; k >= 0; k--) { const time = imageTime(now - k * step / 1440, sat); if (!out.some((f) => f.time === time)) out.push({ time, image: getMap(sat.wms, sat.layer, box, size, false, time) }); }
+  return out;
+}
+
 /** Open-Meteo's hourly forecast for a site, 8 days, UTC. */
 export const FORECAST_FIELDS = ['cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'relative_humidity_2m', 'dew_point_2m', 'temperature_2m', 'wind_speed_10m', 'wind_gusts_10m', 'precipitation_probability'];
-export function forecastUrl(site) {
-  return `https://api.open-meteo.com/v1/forecast?latitude=${r2(site.lat)}&longitude=${r2(site.lon)}${fin(site.elev) ? `&elevation=${Math.round(site.elev)}` : ''}&hourly=${FORECAST_FIELDS.join(',')}&forecast_days=8&timezone=GMT&timeformat=unixtime&wind_speed_unit=ms`;
+/** The conditions now (Open-Meteo's `current`, its model's latest 15-minute values). */
+export const CURRENT_FIELDS = ['temperature_2m', 'relative_humidity_2m', 'dew_point_2m', 'cloud_cover', 'cloud_cover_mid', 'cloud_cover_high', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'surface_pressure', 'precipitation'];
+/** past: days before today included (for the recent nights beside the climate), 0 to 92. */
+export function forecastUrl(site, { past = 0 } = {}) {
+  return `https://api.open-meteo.com/v1/forecast?latitude=${r2(site.lat)}&longitude=${r2(site.lon)}${fin(site.elev) ? `&elevation=${Math.round(site.elev)}` : ''}&current=${CURRENT_FIELDS.join(',')}&hourly=${FORECAST_FIELDS.join(',')}${past > 0 ? `&past_days=${Math.min(92, Math.round(past))}` : ''}&forecast_days=8&timezone=GMT&timeformat=unixtime&wind_speed_unit=ms`;
 }
 
 /** The forecast as series on UTC Julian dates: { t: [jd], cloud, low, mid, high, rh, dew, temp, wind, gust, pop, elevation, model } (null where missing). */
@@ -67,7 +82,24 @@ export function readForecast(json) {
   const col = (k) => h[k] || h.time.map(() => null);
   return { t: h.time.map((s) => s / 86400 + 2440587.5), cloud: col('cloud_cover'), low: col('cloud_cover_low'), mid: col('cloud_cover_mid'), high: col('cloud_cover_high'),
     rh: col('relative_humidity_2m'), dew: col('dew_point_2m'), temp: col('temperature_2m'), wind: col('wind_speed_10m'), gust: col('wind_gusts_10m'), pop: col('precipitation_probability'),
-    elevation: json.elevation, units: json.hourly_units || {} };
+    elevation: json.elevation, units: json.hourly_units || {}, current: readCurrent(json.current) };
+}
+/** The current conditions: { t (JD), temp, rh, dew, cloud, wind, gust, dir, pressure, rain } or null. */
+function readCurrent(c) {
+  if (!c || !fin(c.time)) return null;
+  const v = (k) => (fin(c[k]) ? c[k] : null);
+  return { t: c.time / 86400 + 2440587.5, temp: v('temperature_2m'), rh: v('relative_humidity_2m'), dew: v('dew_point_2m'), cloud: v('cloud_cover'), mid: v('cloud_cover_mid'), high: v('cloud_cover_high'), wind: v('wind_speed_10m'), gust: v('wind_gusts_10m'), dir: v('wind_direction_10m'), pressure: v('surface_pressure'), rain: v('precipitation') };
+}
+
+/**
+ * The forecast as a summit sees it: at a site at or above SUMMIT m (src/core/skyclimate.js) the cloud is that of the
+ * mid and high layers (midHigh), since the low layer, the sea of clouds, lies mostly below the telescope; the total
+ * is kept as `total`. The same rule as the site's climate, so that the two compare. Other sites: F unchanged.
+ */
+export function summitView(F, site) {
+  if (!F || !site || !(site.elev >= SUMMIT)) return F;
+  const cur = F.current ? { ...F.current, total: F.current.cloud, cloud: midHigh(F.current.mid, F.current.high) ?? F.current.cloud } : null;
+  return { ...F, total: F.cloud, cloud: F.mid.map((m, i) => midHigh(m, F.high[i])), current: cur, summit: true };
 }
 
 /** A series' value at time jd, linearly between the hours; null outside the forecast or next to a missing hour. */
@@ -123,7 +155,7 @@ export function weatherLinks(site) {
   if (lat > 17 && lat < 72 && lon > -180 && lon < -64) out.push({ label: 'NWS point forecast', url: `https://forecast.weather.gov/MapClick.php?lat=${lat}&lon=${lon}`, note: 'USA only' });
   out.push({ label: '7Timer! ASTRO', url: `https://www.7timer.info/bin/astro.php?lon=${lon}&lat=${lat}&lang=en&ac=0&unit=metric&output=internal&tzshift=0`, note: 'seeing and transparency, 3 days' });
   const sat = satelliteFor(site.lon);
-  out.push({ label: sat.id.startsWith('goes') ? 'NOAA GOES image viewer' : sat.id === 'himawari' ? 'RAMMB SLIDER (Himawari)' : 'EUMETView', url: sat.viewer, note: 'loops and other bands' });
+  out.push({ label: sat.id.startsWith('goes') ? 'NOAA GOES image viewer' : `RAMMB SLIDER (${sat.id === 'himawari' ? 'Himawari' : 'Meteosat'})`, url: sat.viewer, note: 'longer loops and other bands' });
   if (sat.id.startsWith('goes')) out.push({ label: 'NHC satellite imagery', url: 'https://www.nhc.noaa.gov/satellite.php', note: 'GOES sectors of the tropics' });
   return out;
 }

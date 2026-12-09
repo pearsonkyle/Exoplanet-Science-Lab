@@ -328,3 +328,9 @@ input[type=file]::file-selector-button:hover { border-color: var(--model); }
 .sitebar.compact .siteai .sl-hint { display: block; font-size: 12px; color: var(--dim); line-height: 1.3; }
 /* a page without the site bar */
 .siteai.floating { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 44px; height: 44px; background: color-mix(in srgb, var(--pop) 90%, transparent); box-shadow: 0 4px 18px var(--shadow); }
+/* sortable tables (src/site/sortable.js): the header is a button */
+table.sortable th button.th-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; color: inherit; font: inherit; }
+table.sortable th button.th-sort:focus-visible { outline: 2px solid var(--model); outline-offset: 2px; border-radius: 3px; }
+table.sortable th button.th-sort::after { content: attr(data-dir); color: var(--model); font-size: 11px; }
+table.sortable th[aria-sort=none] button.th-sort:hover::after { content: '↕'; color: var(--dim); }
+table.sortable th.n button.th-sort { justify-content: flex-end; }

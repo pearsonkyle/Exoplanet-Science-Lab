@@ -157,6 +157,18 @@
       "redistribute": "yes, with the paper cited",
       "credit": "Hébrard et al. 2020, A&A 640, A32 (WASP-148); VizieR (Ochsenbein et al. 2000)",
       "used_by": "tools/rv/build_papers.mjs -> public/rv/papers/ (source `papers` of the radial-velocity search; the example wasp148)"
+    },
+    {
+      "id": "climate",
+      "path": "data-src/climate",
+      "match": "*",
+      "pack": "tar",
+      "what": "Hourly cloud, humidity and rain at the planner's 97 observatories, 2016-2025: ERA5 (total, low, mid, high cloud; humidity; precipitation) and NASA POWER CERES SYN1deg cloud amount and humidity, one JSON file per source, site and year",
+      "origin": "https://archive-api.open-meteo.com/v1/archive and https://power.larc.nasa.gov/api/temporal/hourly/point (requests in tools/weather/fetch_climate.mjs)",
+      "licence": "ERA5 via Open-Meteo: CC BY 4.0; NASA POWER: public domain",
+      "redistribute": "yes",
+      "credit": "Hersbach et al. 2020, QJRMS 146, 1999 (ERA5; Copernicus Climate Change Service) via Open-Meteo.com; NASA Langley Research Center POWER Project, CERES SYN1deg (Doelling et al. 2013, JTECH 30, 1072)",
+      "used_by": "tools/weather/build_climate.mjs -> public/climate/*.json"
     }
   ]
 }

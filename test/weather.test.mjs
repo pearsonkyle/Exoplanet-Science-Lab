@@ -31,15 +31,27 @@ check('satellites by longitude: Hawaii GOES-West, Chile GOES-East, La Palma and 
   const g = W.satelliteFor(-111.6), h = W.satelliteFor(140), at = (iso) => Date.parse(iso) / 86400000 + 2440587.5;
   check('image time: lag before now on the 10-minute grid; Himawari skips 14:40', W.imageTime(at('2026-12-08T21:17:30Z'), g) === '2026-12-08T20:10:00Z' && W.imageTime(at('2026-12-08T15:45:00Z'), h) === '2026-12-08T14:30:00Z' && W.imageTime(at('2026-12-08T15:55:00Z'), h) === '2026-12-08T14:50:00Z');
 }
+{
+  const at = Date.parse('2026-12-08T21:17:30Z') / 86400000 + 2440587.5, L = W.satelliteLoop({ lat: 31.96, lon: -111.6 }, { now: at, frames: 8, step: 20 });
+  check('satellite loop: 8 frames 20 min apart, oldest first, the last the same as the single image', L.length === 8 && L.every((f, i) => !i || Date.parse(f.time) - Date.parse(L[i - 1].time) === 20 * 60000) && L[7].time === W.imageTime(at, W.satelliteFor(-111.6)) && /TIME=2026-12-08T17:50:00Z/.test(L[0].image), `${L[0].time} … ${L[7].time}`);
+  check('viewers: NOAA for GOES, RAMMB SLIDER for Meteosat and Himawari (no EUMETView link)', /star\.nesdis/.test(W.satelliteFor(-111).viewer) && /sat=meteosat-0deg/.test(W.satelliteFor(0).viewer) && /sat=meteosat-9/.test(W.satelliteFor(78).viewer) && /sat=himawari/.test(W.satelliteFor(140).viewer) && !sites.some((x) => W.weatherLinks(x).some((l) => /EUMETView/.test(l.label))));
+}
+check('forecast request: the current conditions; past days only when asked, at most 92', /current=temperature_2m,.*cloud_cover/.test(W.forecastUrl({ lat: 0, lon: 0 })) && !/past_days/.test(W.forecastUrl({ lat: 0, lon: 0 })) && /past_days=31&/.test(W.forecastUrl({ lat: 0, lon: 0 }, { past: 31 })) && /past_days=92&/.test(W.forecastUrl({ lat: 0, lon: 0 }, { past: 400 })));
 check('forecast request: position to 0.01°, the elevation, UTC unix times', /latitude=31\.96&longitude=-111\.6&elevation=2120/.test(W.forecastUrl({ lat: 31.963331, lon: -111.599, elev: 2120.4 })) && /timezone=GMT&timeformat=unixtime/.test(W.forecastUrl({ lat: 0, lon: 0 })));
 
 // ---- the arithmetic, on a series with an analytic answer
 const t0 = Date.UTC(2026, 11, 8, 0) / 1000, hours = 72;
-const json = (f) => ({ elevation: 100, hourly: { time: Array.from({ length: hours }, (_, k) => t0 + 3600 * k), ...Object.fromEntries(W.FORECAST_FIELDS.map((k) => [k, Array.from({ length: hours }, (_, i) => f(i, k))])) } });
+const json = (f) => ({ elevation: 100, current: { time: t0 + 1800, temperature_2m: 5, relative_humidity_2m: 40, cloud_cover: 12, wind_direction_10m: 270 }, hourly: { time: Array.from({ length: hours }, (_, k) => t0 + 3600 * k), ...Object.fromEntries(W.FORECAST_FIELDS.map((k) => [k, Array.from({ length: hours }, (_, i) => f(i, k))])) } });
 const ramp = W.readForecast(json((i) => i));                              // value = hours since t0
 const jd0 = t0 / 86400 + 2440587.5;
+check('current conditions read: time, values, missing ones null', Math.abs(ramp.current.t - (jd0 + 1 / 48)) < 1e-9 && ramp.current.temp === 5 && ramp.current.cloud === 12 && ramp.current.gust === null && W.readForecast({ hourly: { time: [] } }).current === null);
 check('value between the hours: linear', Math.abs(W.valueAt(ramp, 'cloud', jd0 + 5.25 / 24) - 5.25) < 1e-6 && W.valueAt(ramp, 'cloud', jd0 - 0.01) === null && W.valueAt(ramp, 'cloud', jd0 + 72 / 24) === null);
 check('mean over an interval of a ramp = its midpoint; max = its end', Math.abs(W.over(ramp, 'cloud', jd0 + 2 / 24, jd0 + 10 / 24) - 6) < 1e-9 && Math.abs(W.over(ramp, 'rh', jd0 + 2 / 24, jd0 + 10 / 24, 'max') - 10) < 1e-9);
+{
+  const F = W.readForecast(json((i, k) => ({ cloud_cover: 90, cloud_cover_low: 90, cloud_cover_mid: 30, cloud_cover_high: 40 }[k] ?? 50)));
+  const S = W.summitView(F, { elev: 2396 }), L = W.summitView(F, { elev: 1500 });
+  check('a summit (2000 m or more) sees the mid and high layers: 1 − 0.7 × 0.6 = 58%, the total kept; a lower site unchanged', Math.abs(S.cloud[5] - 58) < 1e-9 && S.total[5] === 90 && S.summit && L === F && L.cloud[5] === 90);
+}
 const gap = W.readForecast(json((i) => (i === 30 ? null : 50)));
 check('an interval over a missing hour has no value; one beside it does', W.over(gap, 'cloud', jd0 + 29.5 / 24, jd0 + 30.5 / 24) === null && W.over(gap, 'cloud', jd0 + 20 / 24, jd0 + 25 / 24) === 50);
 {

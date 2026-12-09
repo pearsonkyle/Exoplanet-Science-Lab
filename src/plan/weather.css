@@ -21,3 +21,43 @@ table.wx-nights .hint { display: block; color: var(--dim); font-size: 11px; }
 :root[data-theme=night] .wx-img img, :root[data-theme=night] .wx-7t { filter: grayscale(1) sepia(1) hue-rotate(-35deg) saturate(3) brightness(.75); }
 .wx-side { min-width: 0; } .wx-side .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
 .p-wx { min-width: 0; max-width: 100%; }
+.wx-left { min-width: 0; }
+.wx-stamp { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
+.wx-play { display: flex; gap: 10px; align-items: center; margin-top: 6px; max-width: 480px; }
+.wx-play .wx-pos { flex: 1; min-width: 0; min-height: 40px; }
+.wx-play .btn { min-height: 40px; white-space: nowrap; }
+dl.wx-now { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin: 0 0 6px; }
+dl.wx-now > div { border: 1px solid var(--line2); border-radius: 8px; padding: 6px 8px; }
+dl.wx-now dt { color: var(--lab); font-size: 12px; } dl.wx-now dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+dl.wx-now .hint { display: block; color: var(--dim); font-size: 11px; font-weight: 400; }
+.wx-csc img { max-width: 100%; height: auto; display: block; background: #fff; border-radius: 4px; }
+.wx-csc { display: block; overflow-x: auto; }
+.wx-cam { margin: 0; } .wx-cam img { width: 100%; max-width: 480px; height: auto; display: block; border-radius: 8px; background: #000; }
+.wx-cam figcaption { color: var(--lab); font-size: 12px; margin-top: 6px; }
+.wx-left h3 { font-size: 14px; margin: 16px 0 6px; }
+:root[data-theme=night] .wx-cam img, :root[data-theme=night] .wx-csc img { filter: grayscale(1) sepia(1) hue-rotate(-35deg) saturate(3) brightness(.75); }
+/* the climate chart of an observatory page (src/observatory/climate.js) */
+.clim-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text); margin: 4px 0 8px; }
+.clim-key { display: inline-flex; align-items: center; gap: 6px; }
+.clim-key i { display: inline-block; width: 18px; height: 10px; }
+.clim-key .k-line { height: 2px; background: var(--model); }
+.clim-key .k-band { background: color-mix(in srgb, var(--model) 16%, transparent); }
+.clim-key .k-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--faint); }
+.clim-key .k-dash { height: 0; border-top: 2px dashed var(--star); }
+.clim-key .k-recent { width: 9px; height: 9px; border-radius: 50%; background: var(--text); }
+.clim-key .k-fc { width: 9px; height: 9px; background: var(--post); transform: rotate(45deg); }
+.clim-plot { position: relative; }
+.clim-svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.clim-tip { position: absolute; top: 4px; max-width: 300px; padding: 6px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line2); font-size: 12px; pointer-events: none; box-shadow: var(--shadow, none); }
+ul.wx-links { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 14px; }
+ul.wx-links a { display: flex; flex-direction: column; justify-content: center; min-height: 40px; padding: 3px 8px; margin: 0 -8px; border-radius: 6px; text-decoration: none; color: var(--model); font-size: 13px; }
+ul.wx-links a:hover { background: var(--panel2); }
+ul.wx-links small { color: var(--lab); font-size: 11px; }
+/* the meteogram and the calendar of nights (src/observatory/meteogram.js, climate.js) */
+.mg, .cal { position: relative; margin-top: 16px; }
+.mg h3, .cal h3 { font-size: 14px; margin: 0 0 6px; }
+.mg-svg, .cal-svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.mg-tip, .cal-tip { position: absolute; top: 28px; max-width: 320px; padding: 6px 8px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line2); font-size: 12px; pointer-events: none; z-index: 2; }
+.mg-key, .cal-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin: 4px 0 6px; align-items: center; }
+.mg-key i, .cal-key i { display: inline-block; width: 18px; height: 10px; margin-right: 6px; vertical-align: middle; }
+.cal-ramp { display: inline-block; width: 120px; height: 10px; border-radius: 2px; background: linear-gradient(90deg, var(--model), var(--dim)); vertical-align: middle; margin: 0 6px; }

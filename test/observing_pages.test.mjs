@@ -90,6 +90,15 @@ for (const name of ['WASP-12 b', 'HD 189733 b', 'HD 80606 b', 'TOI-270 d', 'KELT
   check('observatory page: title, site, plan link, live note', /<title>Exoplanet Transits Tonight from Maunakea Observatories, Hawaii · Exoplanet Science Lab<\/title>/.test(h) && /plan\/\?site=keck/.test(h) && /Pacific\/Honolulu/.test(h) && /computed in your browser/.test(h) && /<meta name="esl-root" content="..\/..\/">/.test(h));
   const rows = (h.match(/<tbody>\n([\s\S]*?)\n<\/tbody>/) || ['', ''])[1].split('\n').filter(Boolean);
   check('observatory page: the best planets from its latitude, by the stated limits', rows.length === BEST.count && rows.every((r) => /href="..\/..\/planet\/[a-z0-9+-]+\/"/.test(r)), `${rows.length}: ${rows.slice(0, 3).map((r) => r.match(/">([^<]+)<\/a>/)[1]).join(', ')}, …`);
+  const at = (id) => h.indexOf(`id="${id}"`);
+  check('observatory page: the weather and the climate above tonight\'s transits, the best planets below; no "checked" note', at('weather') > 0 && at('weather') < at('tonight') && (at('climate') === -1 || (at('weather') < at('climate') && at('climate') < at('tonight'))) && h.indexOf('The best transiting planets') > at('tonight') && !/Checked \d{4}/.test(h) && /class="hub sortable"/.test(h));
+  const kp = OS.page(siteSlug(OD.sites.find((s) => s.id === 'kpno'))), site = JSON.parse(kp.match(/<script type="application\/json" id="esl-site">([\s\S]*?)<\/script>/)[1]);
+  check('Kitt Peak: its Clear Sky Chart and its all-sky camera (terms allow it) handed to the page; Maunakea: neither', site.csc && site.csc.key === 'KittAZ' && /cleardarksky\.com\/c\/KittAZcsk\.gif/.test(site.csc.image) && site.cam && /kpasca/.test(site.cam.url)
+    && (() => { const k = JSON.parse(h.match(/id="esl-site">([\s\S]*?)<\/script>/)[1]); return !k.csc && !k.cam; })());
+  if (OD.climate('kpno')) {
+    const C = OD.climate('kpno'), months = (kp.match(/<table class="hub sortable clim-months">[\s\S]*?<\/table>/) || [''])[0].match(/<tr><td data-sort/g) || [];
+    check('Kitt Peak\'s climate: words naming the clearest month, a row per month, the file named for the page', months.length === 12 && kp.includes(`The clearest months are ${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][C.clearest[0]]}`) && site.climate === 'climate/kpno.json');
+  }
   const hub = OS.hub();
   check('the list links every observatory page', OS.entries.every((e) => hub.includes(`href="${e.slug}/"`)));
 }

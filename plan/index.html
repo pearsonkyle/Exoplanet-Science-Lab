@@ -77,7 +77,7 @@
       <p class="hint">Saved in this browser. Everything is computed here; nothing is sent.</p>
     </form>
     <section class="p-results">
-      <details class="p-sitebox" id="p-sitebox" open><summary><span class="sb-t">Site and globe</span><span class="sb-n" id="p-sbname"></span></summary>
+      <details class="p-sitebox" id="p-sitebox" open><summary><span class="sb-t">Site and globe</span><span class="sb-n" id="p-sbname"></span><a class="sb-page" id="p-sbpage" hidden>Weather, climate, tonight →</a></summary>
       <div class="s-form" id="p-siteform">
         <!-- the site's controls (moved here from the Plan panel: one place for the site); changes go through the same handler -->
 
@@ -92,7 +92,7 @@
           <button type="button" class="btn" id="p-geo" title="Use this device's position (it stays in this browser)">My location</button>
         </div>
         <span class="hint" id="p-geo-msg" role="status"></span>
-        <div class="p-now"><label>Now in<select id="p-scale" title="Time scale of the clock"></select></label><output id="p-now" aria-live="off"></output><button type="button" class="eslclock" id="p-clock"></button></div>
+        <div class="p-now"><span class="p-now-l">Now</span><output id="p-now" aria-live="off"></output><select id="p-scale" title="Time scale of the clock" aria-label="Time scale of the clock"></select><button type="button" class="eslclock" id="p-clock"></button></div>
         <span class="sum" id="p-site-sum" hidden></span>
       </div>
       <div class="p-site" id="p-site">
@@ -104,7 +104,7 @@
         <div class="s-info" id="p-sinfo"></div>
         <div class="s-side" id="p-sside"></div>
       </div>
-      <details class="p-wx" id="p-wx"><summary>Weather and satellite <span class="hint inline">infrared image, cloud forecast for each night, seeing; opening it sends the site's position to NASA, EUMETSAT, Open-Meteo and 7Timer!</span></summary><div class="wx-body" id="p-wx-body"></div></details>
+      <details class="p-wx" id="p-wx"><summary>Weather and satellite <span class="hint inline">conditions now, satellite loop, cloud forecast for each night, seeing; opening it sends the site's position to NASA, EUMETSAT, Open-Meteo and 7Timer!</span></summary><div class="wx-body" id="p-wx-body"></div></details>
       </details>
       <div class="p-bar">
         <span id="p-count" role="status" aria-live="polite"></span>

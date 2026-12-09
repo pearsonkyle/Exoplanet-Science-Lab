@@ -60,6 +60,7 @@ export default defineConfig({
           { text: 'Retrieval: an atmosphere from its spectrum', link: '/guide/retrieval' },
           { text: 'A star from its light', link: '/guide/star' },
           { text: 'Observing: time, cameras, live reduction', link: '/guide/observing' },
+          { text: 'Weather and climate at an observatory', link: '/guide/weather' },
           { text: 'Python package', link: '/guide/python' },
           { text: 'MCP server', link: '/guide/mcp' },
           { text: 'Assistant and your own LLM', link: '/guide/assistant' },
