@@ -35,13 +35,13 @@ for (const f of ls('search')) { const t = read(join(src, 'search', f)); if (!t |
 
 // a planet whose timing is flagged: which outer companion would give that O − C (the look-up table of three-body
 // integrations, src/core/ttvtable.js). Starting bounds for a fit, shown as such on the page.
-const ttvFile = 'public/nbody/ttv_table.eslt', ttvTable = existsSync(ttvFile) ? readTtvTable(new Uint8Array(readFileSync(ttvFile))) : null; let estimated = 0;
+const ttvFile = 'public/nbody/ttv_table.eslt', ttvTable = existsSync(ttvFile) ? readTtvTable(new Uint8Array(readFileSync(ttvFile))) : null, eccFile = 'public/nbody/ttv_table_ecc.eslt', ttvEcc = existsSync(eccFile) ? readTtvTable(new Uint8Array(readFileSync(eccFile))) : null; let estimated = 0;
 function companionOf(s, P) {
   const t = P.timing, f = P.fit && P.fit.status === 'ok' ? P.fit : null, sp = s.star && s.star.parameters, mstar = f && f.star && f.star.mstar ? f.star.mstar[0] : sp && sp.mstar ? sp.mstar.median : null;
   if (!ttvTable || !t || t.status !== 'ok' || !(t.flags || []).length || !(mstar > 0)) return null;
   const oc = t.oc.filter((r) => !(r.bad && r.bad.length)); if (oc.length < 8) return null;
   try {
-    const E = ttvEstimate(ttvTable, { times: oc.map((r) => r.t), errs: oc.map((r) => r.err_min / 1440), epochs: oc.map((r) => r.epoch), per: t.ephemeris.per, mstar }), r3 = (v) => +v.toPrecision(3), r4 = (v) => +v.toPrecision(4);
+    const E = ttvEstimate(ttvTable, { times: oc.map((r) => r.t), errs: oc.map((r) => r.err_min / 1440), epochs: oc.map((r) => r.epoch), per: t.ephemeris.per, mstar }, ttvEcc ? { eccentric: ttvEcc } : {}), r3 = (v) => +v.toPrecision(3), r4 = (v) => +v.toPrecision(4);
     estimated++;
     // the system's other known planets against the estimate: what each would give on a circular orbit (outer ones in the table's range)
     const cat = (s.followup && s.followup.dynamics && s.followup.dynamics.catalogue_planets) || [], seen = new Set(), known = [];
@@ -49,11 +49,16 @@ function companionOf(s, P) {
       if (!o || o.name === P.name || seen.has(o.name) || !(o.per > 0)) continue; seen.add(o.name);
       const ratio = o.per / t.ephemeris.per, k = { name: o.name, period_days: r4(o.per), ratio: r4(ratio), ...(o.mplanet > 0 ? { mass_mjup: r3(o.mplanet) } : {}), ...(o.ecc > 0 ? { ecc: o.ecc } : {}) };
       if (ratio < 1) k.inner = true;
-      else if (o.mplanet > 0) { const L = ttvFromTable(ttvTable, { mstar, per: t.ephemeris.per, mOut: o.mplanet, ratio }); if (L.inside && L.stable) k.circular_amp_min = r3(L.amp * 1440); else if (!L.inside) k.outside_table = true; }
+      else if (o.mplanet > 0) { const L = ttvFromTable(ttvTable, { mstar, per: t.ephemeris.per, mOut: o.mplanet, ratio }); if (L.inside && L.stable) k.circular_amp_min = r3(L.amp * 1440); else if (!L.inside) k.outside_table = true;
+        // with its catalogued eccentricity, from the table of eccentric companions (one orientation of the orbit)
+        if (ttvEcc && o.ecc > 0.05) { const X = ttvFromTable(ttvEcc, { mstar, per: t.ephemeris.per, mOut: o.mplanet, ratio, ecc: o.ecc }); if (X.inside && X.stable) k.eccentric_amp_min = r3(X.amp * 1440); } }
       known.push(k);
     }
     return { mstar: r3(mstar), n: E.n, rms_line_min: r3(E.rms_line_min), rms_fit_min: r3(E.rms_fit_min), beyond_errors: E.beyond_errors, terms: E.terms.map((x) => ({ amp_min: r3(x.amp_min), period_days: r4(x.period_days), period_epochs: r4(x.period_epochs) })),
       cells: E.prior ? E.prior.cells : 0, groups: E.prior ? E.prior.modes.length : 0, modes: E.prior ? E.prior.modes.slice(0, 5).map((m) => ({ ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), mass_mearth: m.mass_mearth.map(r3), cells: m.cells })) : [],
+      ...(E.prior_ecc ? { ecc_modes: (() => {   // the three largest eccentric groups, and any group that holds a known planet of the system (named)
+        const em = E.prior_ecc.modes.filter((m) => m.ecc > 0), holds = (m) => (known.find((k) => !k.inner && k.mass_mjup > 0 && k.ratio >= m.ratio[0] - 0.01 && k.ratio <= m.ratio[1] + 0.01 && k.mass_mjup >= m.mass_mjup[0] && k.mass_mjup <= m.mass_mjup[1]) || {}).name;
+        return em.map((m, i) => ({ m, i, holds: holds(m) })).filter((x) => x.i < 3 || x.holds).slice(0, 6).map(({ m, holds: hn }) => ({ ecc: m.ecc, ratio: m.ratio.map(r4), period_days: m.period_days.map(r4), mass_mjup: m.mass_mjup.map(r3), cells: m.cells, ...(hn ? { holds: hn } : {}) })); })() } : {}),
       half_amplitude_min: r3(E.half_amplitude_min), known, covers: { ratio: E.grid.ratio, mass_mjup: E.grid.mass_mjup.map(r3) } };
   } catch { return null; }
 }

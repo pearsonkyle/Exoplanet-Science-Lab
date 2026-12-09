@@ -18,6 +18,24 @@ def _times(ms=0.8, per=5.2, ratio=1.53, q_out=3e-5, n=150):
     return np.asarray(tr["t"], dtype=float)[: tr["n"]]
 
 
+def test_eccentric_table():
+    """The second table (the companion at e = 0 to 0.4): groups tagged with their eccentricity; the circular layer
+    still holds a circular companion."""
+    import os
+    import pytest
+    from esl.functions import site_location
+    here = site_location()
+    if not (isinstance(here, str) and os.path.exists(os.path.join(here, "nbody", "ttv_table_ecc.eslt"))):
+        pytest.skip("nbody/ttv_table_ecc.eslt is not in this copy of the site")
+    ms, per, ratio, q = 0.8, 5.2, 1.53, 3e-5
+    t = _times(ms, per, ratio, q)[::2]
+    e = esl.ttv_companion_estimate(t, np.full(t.size, 15 / 86400), per=per, mstar=ms, planet_mass_mjup=3e-5 * ms * MJ, eccentric=True)
+    pe, m_true = e.prior_ecc, q * ms * MJ
+    assert [b["ecc"] for b in pe["by_ecc"]] == [0, 0.1, 0.2, 0.3, 0.4]
+    assert any(m["ecc"] > 0 for m in pe["modes"])
+    assert any(m["ecc"] == 0 and m["ratio"][0] - 1e-9 <= ratio <= m["ratio"][1] + 1e-9 and m["mass_mjup"][0] <= m_true <= m["mass_mjup"][1] for m in pe["modes"])
+
+
 def test_companion_recovered():
     ms, per, ratio, q = 0.8, 5.2, 1.53, 3e-5
     t = _times(ms, per, ratio, q)[::2]

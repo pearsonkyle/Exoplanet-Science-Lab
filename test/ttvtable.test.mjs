@@ -2,8 +2,9 @@
 // near-resonant formula of Lithwick, Xie & Wu 2012 (amplitude and super-period of the inner planet), nbody() called
 // directly with physical units (the table is in mass ratios and inner periods), and a cell simulated directly against
 // the table's interpolation.
+// Eccentric companions: REBOUND (IAS15) transit times of the same three bodies, test/make_ttvecc_reference.py.
 import { existsSync, readFileSync } from 'node:fs';
-import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, lithwickInner } from '../src/core/ttvtable.js';
+import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, lithwickInner, stackTtvTables, ttvLayer, ttvSubTable } from '../src/core/ttvtable.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
 
@@ -110,6 +111,65 @@ const MJ = 1047.5655, t0ms = Date.now();
     console.log(`info  WASP-148 c on a circular orbit (period ratio ${L.ratio.toFixed(2)}): the table gives ±${(L.amp * 1440).toFixed(1)} min; measured ±20 min, and ±30 min from the catalogue's eccentric orbits (docs/guide/validation.md)`);
     check('the table read for WASP-148 c on a circular orbit is small (under 3 min): the measured ±20 min needs its eccentricity, which the table does not hold', L.inside && L.amp * 1440 < 3);
   }
+}
+// ---- 8. an eccentric companion: cells against REBOUND, the eccentricity axis, the look-up and the prior ----------------------
+{
+  const R = JSON.parse(readFileSync(new URL('./ttvecc_reference.json', import.meta.url), 'utf8')), rows = [];
+  for (const c of R.cases) {
+    const T = c.times.map((t) => t / R.P), F = twoTermFit(T.map((_, i) => i), T, null), cell = ttvCell(c.q_in, c.q_out, c.ratio, { eOut: c.ecc });
+    const near = (p) => F.terms.some((t) => Math.abs(t.period / p - 1) < 0.03);
+    rows.push({ c, da: cell.amp / F.amplitude - 1, per: near(cell.p1), n: cell.transits === c.times.length });
+  }
+  check('cells with an eccentric companion (e 0.1 to 0.36, period ratios 1.7 to 3.92) against REBOUND IAS15 from the same elements: half range of O − C within 3%, the strongest period among REBOUND\'s two within 3%, the same number of transits',
+    rows.every((x) => Math.abs(x.da) < 0.03 && x.per && x.n), rows.map((x) => `ratio ${x.c.ratio} e ${x.c.ecc}: ${(100 * x.da).toFixed(2)}%`).join('; ') + ` (REBOUND ${R.rebound})`);
+  const w = R.cases[0], circ = ttvCell(w.q_in, w.q_out, w.ratio), ecc = ttvCell(w.q_in, w.q_out, w.ratio, { eOut: w.ecc });
+  check('a giant near 4:1 (WASP-148 c\'s place): its eccentricity of 0.36 raises the inner planet\'s timing variation more than fifty-fold over a circular orbit', ecc.amp > 50 * circ.amp, `±${(circ.amp * 8.8038 * 1440).toFixed(1)} min circular, ±${(ecc.amp * 8.8038 * 1440).toFixed(0)} min at e = 0.36, for an 8.8 d planet`);
+  // the orientation of the companion's orbit: the table holds periastron at 90°. Twelve companions, three other orientations each
+  { let sd = 12345; const rnd = () => (sd = (sd * 1664525 + 1013904223) >>> 0) / 4294967296, rat = [];
+    for (let i = 0; i < 12; i++) { const ratio = 1.3 + 2.8 * rnd(), e = [0.1, 0.2, 0.3, 0.4][i % 4], qo = 10 ** (-5 + 2 * rnd()), ref = ttvCell(3e-4, qo, ratio, { eOut: e, omegaOut: 90 }); if (ref.status !== 0) continue;
+      for (const o of [0, 180, 270]) { const c = ttvCell(3e-4, qo, ratio, { eOut: e, omegaOut: o }); if (c.status === 0) rat.push(c.amp / ref.amp); } }
+    const inside = (f) => rat.filter((v) => v < f && 1 / v < f).length / rat.length;
+    check('another orientation of the companion\'s orbit changes the amplitude: within the factor 3 an eccentric cell is matched by for at least 3 in 4 of the orientations tried (12 companions at e 0.1 to 0.4, periastron at 0°, 180° and 270° against the table\'s 90°)', inside(3) >= 0.75 && rat.length >= 24,
+      `${rat.length} cases: ${(100 * inside(2)).toFixed(0)}% within a factor 2, ${(100 * inside(3)).toFixed(0)}% within 3; from ${Math.min(...rat).toFixed(2)} to ${Math.max(...rat).toFixed(2)} times the tabulated amplitude (50 companions, 7 orientations: 78% and 89%)`); }
+
+  // a small table with the axis: three eccentricities on one grid
+  const spec = { ratio: [2.6, 2.8, 6], qOut: [3e-5, 3e-4, 4], qIn: [3e-5], orbits: 150 }, layers = [0, 0.2, 0.4].map((e) => buildTtvTable({ ...spec, eOut: e })), T = stackTtvTables(layers);
+  const back = readTtvTable(encodeTtvTable(T)), n = layers[0].status.length, L1 = ttvLayer(back, 1);
+  check('three eccentricities stacked along an axis survive the file: the axis, every status, every amplitude to 0.12%; a layer taken out is the table it was built as',
+    back.axes.eOut.join() === '0,0.2,0.4' && back.status.length === 3 * n && back.status.every((v, i) => v === T.status[i]) && Array.from(T.data.amp).every((v, i) => !(v > 0) || Math.abs(back.data.amp[i] / v - 1) < 1.3e-3)
+    && L1.eOut === 0.2 && L1.status.length === n && Array.from(layers[1].data.amp).every((v, i) => !(v > 0) || Math.abs(L1.data.amp[i] / v - 1) < 1.3e-3), `${back.status.length} cells`);
+  const sub = ttvSubTable(layers[0], { ratio: [2.6, 2.72], qOut: [layers[0].axes.qOut[1]] }); let threw = false; try { ttvSubTable(layers[0], { ratio: [2.61] }); } catch { threw = true; }
+  check('a table thinned to given axis values keeps those cells; a value off the axis is refused', sub.status.length === 2 && sub.data.amp[1] === layers[0].data.amp[3 * 4 + 1] && threw);
+  const qT = layers[0].axes.qOut[1], p = { mstar: 1, per: 10, mIn: 3e-5 * MJ, mOut: qT * MJ, ratio: 2.68 }, at = (e) => ttvFromTable(T, { ...p, ecc: e }), d02 = ttvCell(3e-5, qT, 2.68, { eOut: 0.2, orbits: 150 });
+  check('the look-up at a layer\'s eccentricity is that layer (a direct simulation of the cell, within 1%); between two layers the amplitude lies between theirs; beyond the last it says so',
+    Math.abs(at(0.2).amp / (d02.amp * 10) - 1) < 0.01 && at(0.3).amp > Math.min(at(0.2).amp, at(0.4).amp) && at(0.3).amp < Math.max(at(0.2).amp, at(0.4).amp) && at(0.5).inside === false && at(0).amp < at(0.2).amp,
+    `e 0, 0.2, 0.3, 0.4: ±${[0, 0.2, 0.3, 0.4].map((e) => (at(e).amp * 1440).toFixed(2)).join(', ')} min; direct at 0.2: ±${(d02.amp * 14400).toFixed(2)} min`);
+  // times of a system with an eccentric companion: the circular layer cannot hold it, the eccentric one does
+  const k = (2 * 6 + 3) * 4 + 2, obs = { per: 10, mstar: 1, amp: layers[1].data.amp[(3) * 4 + 2] * 10, period_epochs: layers[1].data.p1[3 * 4 + 2], mIn: 3e-5 * MJ }, pr = ttvPrior(T, obs), rT = layers[0].axes.ratio[3], mT = layers[0].axes.qOut[2] * MJ;
+  const holds = (m) => rT >= m.ratio[0] - 1e-9 && rT <= m.ratio[1] + 1e-9 && mT >= m.mass_mjup[0] * 0.999 && mT <= m.mass_mjup[1] * 1.001, G = ttvSearchGrid({ ...pr, modes: pr.modes.filter((m) => m.ecc > 0) });
+  check('the amplitude and period of a cell at e = 0.2: no group of the circular layer holds that companion, a group at e = 0.2 does; the groups carry their eccentricity and the search grid takes the largest group\'s',
+    !pr.modes.some((m) => m.ecc === 0 && holds(m)) && pr.modes.some((m) => m.ecc === 0.2 && holds(m)) && pr.by_ecc.length === 3 && pr.by_ecc.reduce((a, b) => a + b.cells, 0) === pr.cells && G && G.ecc > 0 && G.omega === 90,
+    pr.by_ecc.map((b) => `e ${b.ecc}: ${b.cells} cells`).join(', ') + `; search at e = ${G ? G.ecc : '?'}`);
+  void k;
+}
+// ---- 9. the shipped table of eccentric companions ------------------------------------------------------------------------------
+{
+  const f = new URL('../public/nbody/ttv_table_ecc.eslt', import.meta.url), fc = new URL('../public/nbody/ttv_table.eslt', import.meta.url);
+  if (existsSync(f) && existsSync(fc)) {
+    const T = readTtvTable(new Uint8Array(readFileSync(f))), C = readTtvTable(new Uint8Array(readFileSync(fc))), n = T.status.length / T.axes.eOut.length, cnt = T.axes.eOut.map((_, k) => T.status.subarray(k * n, (k + 1) * n).reduce((a, v) => a + (v === 0), 0));
+    check('the shipped table of eccentric companions: e = 0, 0.1, 0.2, 0.3, 0.4 on period ratios 1.2 to 4.196, no cell failed, fewer pairs stay as the eccentricity grows, and its circular layer is the circular table\'s cells',
+      T.axes.eOut.join() === '0,0.1,0.2,0.3,0.4' && T.axes.ratio[0] === 1.2 && Math.abs(T.axes.ratio.at(-1) - 4.196) < 1e-6 && !T.status.some((v) => v > 1) && cnt.every((v, i) => !i || v < cnt[i - 1])
+      && [[0, 10, 3], [1, 300, 20], [2, 537, 25]].every(([i, r, q]) => { const a = ttvLayer(T, 0).data.amp[(i * T.axes.ratio.length + r) * T.axes.qOut.length + q], L = ttvFromTable(C, { mstar: 1, per: 1, mIn: T.axes.qIn[i] * MJ, mOut: T.axes.qOut[q] * MJ, ratio: T.axes.ratio[r] }); return !(a > 0) || Math.abs(L.amp / a - 1) < 2e-3; }),
+      `${T.status.length} cells; with a result: ${cnt.map((v, i) => `e ${T.axes.eOut[i]}: ${v}`).join(', ')}`);
+    // WASP-148: b (8.8038 d, 0.29 MJ) and c (34.52 d, 0.39 MJ, e = 0.36) around 0.954 M☉; b's measured timing is ±20 min
+    const p = { mstar: 0.954, per: 8.8038, mIn: 0.29, mOut: 0.39, perOut: 34.52 }, a0 = ttvFromTable(T, { ...p, ecc: 0 }), a36 = ttvFromTable(T, { ...p, ecc: 0.36 });
+    const q148 = (m) => m / (0.954 * MJ), d36 = ttvCell(q148(0.29), q148(0.39), 34.52 / 8.8038, { eOut: 0.36 }).amp * 8.8038 * 1440;
+    check('WASP-148 c from the table: under 3 min on a circular orbit; at its catalogued eccentricity of 0.36, read between the layers at 0.3 and 0.4, within 15% of a direct simulation of that companion at the table\'s orientation, and within a factor 4 of the ±20 min measured (c\'s own orientation is another)', a0.inside && a0.amp * 1440 < 3 && a36.inside && a36.stable && Math.abs(a36.amp * 1440 / d36 - 1) < 0.15 && a36.amp * 1440 > 20 / 4 && a36.amp * 1440 < 80,
+      `±${(a0.amp * 1440).toFixed(1)} min at e = 0, ±${(a36.amp * 1440).toFixed(0)} min at e = 0.36 from the table, ±${d36.toFixed(0)} min simulated directly (measured ±20; the catalogue's orbits integrated ±30)`);
+    const pr = ttvPrior(T, { per: 8.8038, mstar: 0.954, amp: 20 / 1440, period_days: 460, mIn: 0.29 }), hit = pr.modes.filter((m) => m.ecc > 0 && 3.921 >= m.ratio[0] - 0.01 && 3.921 <= m.ratio[1] + 0.01 && 0.39 >= m.mass_mjup[0] && 0.39 <= m.mass_mjup[1]);
+    check('WASP-148 b\'s measured timing (±20 min every 460 d) looked up: a group at e ≥ 0.2 holds c (period ratio 3.92, 0.39 MJ), and no circular group does', hit.length > 0 && !pr.modes.some((m) => m.ecc === 0 && 3.921 >= m.ratio[0] - 0.01 && 3.921 <= m.ratio[1] + 0.01 && 0.39 >= m.mass_mjup[0] && 0.39 <= m.mass_mjup[1]),
+      hit.map((m) => `e ${m.ecc}: ratio ${m.ratio.map((v) => v.toFixed(2)).join('–')}, ${m.mass_mjup.map((v) => v.toFixed(2)).join('–')} MJ`).join('; ') || 'none');
+  } else console.log('info  public/nbody/ttv_table_ecc.eslt is not built: node tools/nbody/build_ttv_table.mjs (see its header)');
 }
 console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s)`);
 process.exit(ok ? 0 : 1);

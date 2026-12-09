@@ -301,7 +301,7 @@ export function markdownReportFor(session, opts = {}) {
   if (fixed.length) out.push('Held fixed besides the system values above: ' + fixed.map(([k, v]) => `\`${k}\` = ${num(v)}`).join(', ') + '.', '');
   if (fit.timing_noise > 0) out.push(`Timing noise added in quadrature: ${num(fit.timing_noise)} d.`, '');
   const sm = { nlive: 400, fracRemain: 0.01, seed: 42, maxCalls: 1e6, ...(fit.sampler || {}) };
-  out.push(`Sampler: nested sampling (MLFriends regions with a slice-sampling fallback), ${sm.nlive} live points, stop when the live points hold less than ${num(sm.fracRemain)} of the evidence, seed ${sm.seed}, budget ${num(sm.maxCalls)} likelihood calls${sm.maxSeconds ? ` or ${num(sm.maxSeconds)} s` : ''}.`,
+  out.push(sm.method === 'importance' ? `Sampler: adaptive importance sampling from the session's values (a Student-t proposal fitted by weighted moments, then sampled; src/core/adaptis.js), seed ${sm.seed}, budget ${num(sm.maxCalls)} likelihood calls${sm.maxSeconds ? ` or ${num(sm.maxSeconds)} s` : ''}. It refines one solution and does not search the prior.` : `Sampler: nested sampling (MLFriends regions with a slice-sampling fallback), ${sm.nlive} live points, stop when the live points hold less than ${num(sm.fracRemain)} of the evidence, seed ${sm.seed}, budget ${num(sm.maxCalls)} likelihood calls${sm.maxSeconds ? ` or ${num(sm.maxSeconds)} s` : ''}.`,
     'The light-curve normalisation of each epoch and the zero point of each velocity dataset are integrated out analytically; the likelihood includes the ln σ terms, so ln Z is a normalised evidence.', '');
 
   out.push('## Result', '');

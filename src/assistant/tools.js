@@ -22,7 +22,7 @@ import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
 import { readTtvTable } from '../core/ttvtable.js';
 import { readTimingIndex, timingOf } from '../core/timesources.js';
 
-let ttvTable = null;   // the look-up table, read once
+let ttvTable = null, ttvEcc = null;   // the look-up table, read once
 
 export { TOOL_SPECS };
 const sig = ops.sig;
@@ -379,7 +379,8 @@ export function createTools(ctx) {
     async companion_estimate(args) {
       if (!ctx.siteBytes) throw new Error('the look-up table is not available here');
       ttvTable ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table.eslt'));
-      return ops.companionEstimateOf(doc(false), ttvTable, args || {});
+      if (args && args.eccentric) ttvEcc ??= readTtvTable(await ctx.siteBytes('nbody/ttv_table_ecc.eslt'));
+      return ops.companionEstimateOf(doc(false), ttvTable, { ...(args || {}), eccentric: args && args.eccentric ? ttvEcc : undefined });
     },
     async companion_search({ options }) {
       const r = await api.companionSearch(options || {});
@@ -520,7 +521,8 @@ export function createTools(ctx) {
     },
     set_sampler(args) {
       const o = {}; if (args.nlive !== undefined) o.nlive = args.nlive; if (args.frac_remain !== undefined) o.fracRemain = args.frac_remain; if (args.max_calls !== undefined) o.maxCalls = args.max_calls; if (args.max_seconds !== undefined) o.maxSeconds = args.max_seconds; if (args.seed !== undefined) o.seed = args.seed;
-      if (!Object.keys(o).length) throw new Error('give at least one of nlive, frac_remain, max_calls, max_seconds, seed');
+      if (args.method !== undefined) o.method = args.method === 'importance' ? 'importance' : 'auto';
+      if (!Object.keys(o).length) throw new Error('give at least one of method, nlive, frac_remain, max_calls, max_seconds, seed');
       api.setSampler(o); return { sampler: api.state().sampler };
     },
     async run_fit({ label }, { onProgress, signal } = {}) {

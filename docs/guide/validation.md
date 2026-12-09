@@ -1251,7 +1251,53 @@ periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π 
   added, fit; number check passed. qwen4-35b made the same first seven calls before the server unloaded it for
   another client; its run was not completed.
 
-Not covered: eccentric or inclined companions, inner companions, ratios above 4.2, two perturbers; the Python and
+### Eccentric companions (`test/ttvtable.test.mjs` sections 8 and 9)
+
+- *Against REBOUND.* Five cells with an eccentric companion (e 0.1 to 0.36, period ratios 1.7 to 3.92) integrated
+  with REBOUND 5.2.2 (IAS15) from the same elements (`test/make_ttvecc_reference.py`, `.venv-nbody`): half range
+  of O − C equal within 0.02%, the same strongest period, the same number of transits.
+- *What the eccentricity does.* A giant at WASP-148 c's place (ratio 3.92): ±0.5 min on a circular orbit, ±67 min
+  at e = 0.36, for an 8.8 d planet.
+- *Orientation.* The table holds the companion's periastron at 90°. Shifting a cell along the epochs, or refitting
+  only the phases of its two terms, does not give another orientation: residuals of 20 to 130% and 9 to 100% of
+  the signal, and the strongest period changes in about a third of the cases (scratch experiment, not a test).
+  In amplitude, 50 companions at seven other orientations: 78% within a factor 2 of the tabulated value, 89%
+  within a factor 3 (e 0.1: 95%; 0.2: 93%; 0.3: 88%; 0.4: 76%); extremes 0.01 and 57 times, beside resonances.
+  The test repeats this on 12 companions at three orientations (33 cases: 82% within a factor 3) and requires at
+  least 75%. Eccentric cells therefore match within a factor 3, and about one orientation in ten is missed.
+- *Stacking and reading.* Layers joined, split and cut again equal the originals; a look-up at a layer and between
+  two; a companion at e = 0.2 is held by a group of the e = 0.2 layer only.
+- *The shipped table* (209,820 cells; built 2026-12-08, 76 min per layer on two workers of a loaded laptop): cells
+  with a result 37,978 (e = 0), 36,011, 32,457, 26,157, 18,432 (e = 0.4), none failed; its circular layer equals
+  the circular table's cells to 0.2%.
+- *WASP-148.* c read from the table at e = 0.36 (between the layers at 0.3 and 0.4): ±64 min, a direct simulation
+  ±66 min; measured ±20 min, the catalogue's orbits integrated ±30 min: the factor 3 is the orientation. Looking up
+  the measured ±20 min every 460 d, groups at e = 0.2 (ratio 3.91 to 3.94, 0.16 to 1.55 M_Jup) and e = 0.3 (3.91
+  to 3.95, 0.05 to 0.49 M_Jup) hold c (3.92, 0.39 M_Jup); no circular group does.
+- *TOI-2202 b in the page* (by hand, once): largest eccentric group e = 0.1, ratio 2.12 to 2.20, 0.064 to 0.64 M_Jup;
+  the search with e = 0.1 held gives 24.61 d and 0.197 M_Jup (χ² 32.1 for 18 times, 317.2 with no companion)
+  against the published 24.67 d and 0.37 M_Jup; the circular search gave 25.57 d and 0.84 M_Jup.
+- *MCP and Python*: `eccentric` returns the five layers' counts and the tagged groups (`mcp/test.mjs`,
+  `python/tests/test_ttv_estimate.py`).
+
+### Importance sampling (`test/adaptis.test.mjs`, 26 s)
+
+| Case | Result |
+|---|---|
+| Correlated Gaussian in 5 dimensions, exact ln Z −29.270 | −29.252 ± 0.016 in 2,308 calls (nested: 31,894) |
+| No starting point; a half-Gaussian against a prior edge | evidence and widths recovered |
+| Two separated peaks | one start: one peak, as documented; two starts: both, with the right weights |
+| A banana (y = x² ± 0.15) | refused: effective sample 162 of 1,200, Pareto shape 0.85 (its ln Z is off by 0.5) |
+| N-body, two planets near 2:1 (`ttvpair`), 4 free | 1,895 calls against 17,777; medians within 0.09σ, widths within 4%; ln Z 551.98 ± 0.01 against 551.81 ± 0.19; both injected masses within 2σ |
+
+In the page on real data (TOI-2202 b, the companion from the search, same start for both): 1,819 calls against
+12,134, mass 0.0732 ± 0.0054 against 0.0733 ± 0.0054 M_Jup, ln Z 54.67 ± 0.01 against 54.53 ± 0.14; run by hand
+through the scripting API, not a scripted test. Kepler-88 (8 free; stored nested run 943,766 calls): 4,649 calls,
+medians within 0.4σ but widths 0.57 to 0.9 of the nested ones, and reported as not converged (effective sample
+101 of 1,200, shape 0.71). The method is local: it was not tested as a way to find a solution, only to describe
+one. The stored result of the WASP-148 example was not rerun with it.
+
+Not covered: an eccentric transiting planet, inclined companions, inner companions, ratios above 4.2, two perturbers; the Python and
 MCP paths are tested on the shipped table but `ttv_companion_estimate` by planet name needs the site's timing
 index and was run on TOI-2202 b only. The Dynamics block's "Quick estimate" was checked by hand in the browser,
 not by a scripted test.
@@ -1563,6 +1609,7 @@ where the problem is linear and the exact answer is cheaper than sampling.
 | White-light and per-channel spectroscopic light curves (`fitWhiteLight`, `fitChannel`) | nested sampling through `buildProblem`; a channel with only its depth free is integrated exactly on a grid | same likelihood; the one-dimensional case is exact and deterministic |
 | Star from magnitudes (`fitSed`), from a spectrum (`matchSpectrum`) | nested sampling | physical parameters with uncertainties; fits compared by ln Z |
 | Atmosphere from spectra (`runRetrieval`) | nested sampling, priors of `priors.js` | as above; with and without a gas or a cloud compared by ln Z |
+| N-body and other fits started at a known solution, when chosen (`sampler.method: 'importance'`, `src/core/adaptis.js`) | adaptive importance sampling with a coverage test | several times fewer likelihood calls where the posterior is one compact peak; refused, with the reason, where it is not |
 | Linear and quadratic ephemerides (`fitEphemeris`) | weighted linear least squares, models compared by BIC | linear in its parameters: the least-squares answer and covariance are the exact Gaussian posterior |
 | Baselines and regressors inside a light-curve fit | solved analytically at every sample | linear nuisance parameters, marginalised exactly |
 | Limb-darkening laws from model intensities (`fitLaw`) | linear least squares | fitting a formula to a computed curve: no noise, no posterior |

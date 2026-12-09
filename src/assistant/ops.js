@@ -795,14 +795,16 @@ const shownIndex = (doc) => Math.max(0, planetSuffixes(doc).indexOf((doc.ui || {
 /**
  * Which outer companion could cause the timing variations of a planet's mid-transit times? The look-up table of
  * three-body integrations (src/core/ttvtable.js), in milliseconds: where to point companionSearchOf.
- * table: the table (bytes of public/nbody/ttv_table.eslt, or as read). opts: { planet, amp_factor, period_factor }.
+ * table: the table (bytes of public/nbody/ttv_table.eslt, or as read). opts: { planet, amp_factor, period_factor,
+ * eccentric: the table of eccentric companions (ttv_table_ecc.eslt), for the same look-up at e = 0.1 to 0.4 }.
  * Returns the two-term fit, the matching groups of cells and `search_options` (masses, ratios) for companion_search.
  */
 export function companionEstimateOf(doc, table, opts = {}) {
   const T = timingOf(doc, opts.planet), sys = systemOf(doc), me = sys.planets[letterIndex(doc, opts.planet)];
   if (T.t.length < 8) throw new Error(`the estimate needs at least eight mid-transit times of planet ${T.letter}; ${T.t.length} ${T.t.length === 1 ? 'is' : 'are'} listed. Load them with set_timings, find_transit_times or measure_transit_times.`);
   if (!(sys.mstar > 0)) throw new Error('the estimate needs the stellar mass: set_parameters {"values": {"mstar": <solar masses>}}');
-  const E = ttvEstimate(table, { times: T.t, errs: T.e.every((e) => e > 0) ? T.e : null, epochs: T.epochs, per: T.per, mstar: sys.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ampFactor: opts.amp_factor, periodFactor: opts.period_factor });
+  const E = ttvEstimate(table, { times: T.t, errs: T.e.every((e) => e > 0) ? T.e : null, epochs: T.epochs, per: T.per, mstar: sys.mstar, mIn: me.mplanet > 0 ? me.mplanet : undefined }, { ampFactor: opts.amp_factor, periodFactor: opts.period_factor, ...(opts.eccentric ? { eccentric: opts.eccentric } : {}) });
+  const eccModes = E.prior_ecc ? E.prior_ecc.modes.filter((m) => m.ecc > 0) : [], eccSearch = eccModes.length ? ttvSearchGrid({ ...E.prior_ecc, modes: eccModes }) : null;
   const modes = E.prior ? E.prior.modes.slice(0, 6).map((m) => ({ period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), mass_mearth: m.mass_mearth.map((v) => sig(v, 3)), cells: m.cells })) : [];
   const search = ttvSearchGrid(E.prior);
   const t1 = E.terms[0];
@@ -810,6 +812,8 @@ export function companionEstimateOf(doc, table, opts = {}) {
     terms: E.terms.map((t) => ({ amplitude_min: sig(t.amp_min, 3), period_days: sig(t.period_days, 4), period_transits: sig(t.period_epochs, 4) })),
     matching_cells: E.prior ? E.prior.cells : 0, companions: modes, ...(E.prior && E.prior.cells ? { mass_bounds_mjup: E.prior.mass_mjup.map((v) => sig(v, 3)), period_bounds_days: E.prior.period_days.map((v) => sig(v, 4)) } : {}),
     ...(search ? { search_options: search } : {}),
+    ...(E.prior_ecc ? { eccentric_companions: eccModes.slice(0, 6).map((m) => ({ ecc: m.ecc, period_ratio: m.ratio.map((v) => sig(v, 4)), period_days: m.period_days.map((v) => sig(v, 4)), mass_mjup: m.mass_mjup.map((v) => sig(v, 3)), cells: m.cells })), ...(eccSearch ? { search_options_eccentric: eccSearch } : {}),
+      eccentric_note: eccModes.length ? 'Companions on eccentric orbits (one orientation, matched within a factor 3: other orientations stay inside that in about 9 cases of 10) that give the same amplitude and period: less mass, or further out, than a circular one. companion_search with search_options_eccentric tests them at that eccentricity.' : 'No eccentric companion of the table (e 0.1 to 0.4) matches either.' } : {}),
     table_covers: { period_ratio: E.grid.ratio, mass_mjup: E.grid.mass_mjup.map((v) => sig(v, 3)) },
     reading: `${E.n} times, rms ${sig(E.rms_line_min, 3)} min about a straight line${E.beyond_errors === false ? ' (within about the errors: the terms may be noise)' : ''}. ${t1 ? `Strongest term ±${sig(t1.amp_min, 3)} min every ${sig(t1.period_days, 4)} d. ` : 'No periodic term found. '}`
       + (modes.length ? `${E.prior.cells} cells of the table match in ${E.prior.modes.length} group${E.prior.modes.length > 1 ? 's' : ''}; the largest: a companion at ${modes[0].period_days.join(' to ')} d (period ratio ${modes[0].period_ratio.join(' to ')}) of ${modes[0].mass_mjup.join(' to ')} Jupiter masses.` : 'No cell of the table matches: a circular outer companion within its range does not give this amplitude and period.')
@@ -821,7 +825,7 @@ export function companionEstimateOf(doc, table, opts = {}) {
  * Search a planet's mid-transit times for an unseen companion, as the page's Dynamics block does (src/ui/dynamics.js):
  * one simulation per mass, period and starting phase of the companion on a grid, each scored against the times after a
  * straight line in epoch; the best cells that are not neighbours are then polished. On one thread.
- * opts: { planet (letter; default the one on show), phases = 8, masses: [M Jup], ratios: [companion period / planet period],
+ * opts: { planet (letter; default the one on show), phases = 8, masses: [M Jup], ratios: [companion period / planet period], ecc and omega (the companion's, held fixed; default circular),
  *         refine = true, maxSim = 300 }.
  * Returns the companion in the form addCompanionInto takes (dates in the session's time system) with the statistics.
  */
@@ -833,7 +837,7 @@ export function companionSearchOf(doc, opts = {}) {
   if (!(sys.mstar > 0)) throw new Error('the search needs the stellar mass: set_parameters {"values": {"mstar": <solar masses>}}');
   const obs = { t: rows.map((r) => r.time - tRef), e: rows.map((r) => r.err) };
   const E = obs.t.map((x) => Math.round((x - me.tmid) / me.per)), ln = lineFit(E, obs.t, obs.e);
-  const base = { mstar: sys.mstar, rstar: sys.rstar, planet: { per: ln.b || me.per, tmid: ln.a, ecc: me.ecc || 0, omega: me.omega || 0, inc: me.inc, mplanet: me.mplanet }, perturber: { inc: me.inc } };
+  const base = { mstar: sys.mstar, rstar: sys.rstar, planet: { per: ln.b || me.per, tmid: ln.a, ecc: me.ecc || 0, omega: me.omega || 0, inc: me.inc, mplanet: me.mplanet }, perturber: { inc: me.inc, ...(opts.ecc > 0 && opts.ecc < 1 ? { ecc: Number(opts.ecc), omega: Number.isFinite(Number(opts.omega)) ? Number(opts.omega) : 90 } : {}) } };
   const P = base.planet.per, opt = { phases: opts.phases > 0 ? Math.min(64, Math.round(opts.phases)) : 8 };
   // outside companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; masses from 5 Earth masses to 3 Jupiters
   let ratio = opts.ratios;
@@ -856,7 +860,7 @@ export function companionSearchOf(doc, opts = {}) {
   let cs = null; if (rf) { try { cs = companionStart(obs, base, rf); } catch { cs = null; } }
   if (!cs) throw new Error('no companion on the grid could be simulated against these times (every cell was unstable or lost the transits)');
   const c2 = best ? best.chi2 : g.best.chi2, r9 = (x) => Number(Number(x).toPrecision(10)), day = (x) => Number((x + tRef).toFixed(7));   // dates to 0.01 s
-  return { planet: me.letter, mass: sig(rf.mass, 5), period: r9(cs.comp.per), tmid: day(cs.comp.tmid), inc: me.inc, epoch: day(cs.epoch), host: { per: r9(cs.host.per), tmid: day(cs.host.tmid) },
+  return { planet: me.letter, mass: sig(rf.mass, 5), period: r9(cs.comp.per), tmid: day(cs.comp.tmid), inc: me.inc, ...(base.perturber.ecc > 0 ? { ecc: base.perturber.ecc, omega: base.perturber.omega } : {}), epoch: day(cs.epoch), host: { per: r9(cs.host.per), tmid: day(cs.host.tmid) },
     chi2: sig(c2, 6), chi2_no_companion: sig(g.chi2Linear, 6), delta_chi2: sig(g.chi2Linear - c2, 5), n_times: g.ndata, significant: g.chi2Linear - c2 >= 12,
     period_ratio: sig((best ? best.periodMean : g.best.period) / P, 6), refined: !!best, simulations: prep.nSim + (best ? best.nSim || 0 : 0), seconds: sig((Date.now() - t0) / 1000, 3),
     units: 'mass in Jupiter masses, period in days, tmid and epoch in the dates of the timing list; significant means the companion lowers chi-squared by 12 or more (three parameters)' };
@@ -880,7 +884,8 @@ export function addCompanionInto(doc, cell) {
   host.parameters = { ...me, per: Number(Number(cell.host.per).toPrecision(10)), tmid: day(cell.host.tmid) };
   d.fit.priors[HK('per')] = U(cell.host.per - 2e-4, cell.host.per + 2e-4); d.fit.priors[HK('tmid')] = UT(cell.host.tmid - 0.002, cell.host.tmid + 0.002);
   const pr = { [K('per')]: U(P * 0.999, P * 1.001), [K('tmid')]: UT(T - 0.04 * P, T + 0.04 * P), [K('mplanet')]: { type: 'uniform', a: 0, b: Number((3 * M).toPrecision(3)) } };   // narrow in period: the neighbouring aliases fit almost as well
-  const q = { rprs: 0.03, inc, per: Number(P.toPrecision(10)), tmid: day(T), ecc: 0, omega: 0, mplanet: Number(M.toPrecision(4)) };
+  const eC = Number(cell.ecc) > 0 && Number(cell.ecc) < 1 ? Number(cell.ecc) : 0;
+  const q = { rprs: 0.03, inc, per: Number(P.toPrecision(10)), tmid: day(T), ecc: eC, omega: eC ? Number(cell.omega) || 0 : 0, mplanet: Number(M.toPrecision(4)) };
   if (Number.isFinite(me.ars)) q.ars = Number((me.ars * Math.pow(P / me.per, 2 / 3)).toPrecision(6));
   d.planets.push({ letter, parameters: q });
   Object.assign(d.fit.priors, pr);

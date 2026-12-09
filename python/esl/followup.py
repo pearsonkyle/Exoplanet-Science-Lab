@@ -114,7 +114,8 @@ class TtvEstimate(Model):
     terms at the measured epochs), ``terms`` (``period_epochs``, ``period_days``, ``amp_min``, ``phase``; strongest
     first), ``prior`` (the table's matching cells: ``cells``, ``modes`` (connected groups with ``ratio``,
     ``period_days``, ``mass_mjup``, ``mass_mearth``), and the overall ``mass_mjup``, ``mass_mearth``, ``period_days``,
-    ``ratio`` bounds; None when no term was found) and ``grid`` (what the table covers for this star). The bounds
+    ``ratio`` bounds; None when no term was found), ``prior_ecc`` (the same among eccentric companions, with
+    ``eccentric=True``: its ``modes`` carry ``ecc``, ``by_ecc`` counts the matches of each eccentricity) and ``grid`` (what the table covers for this star). The bounds
     are where to start an N-body fit, not a measurement."""
 
     n: int
@@ -130,6 +131,7 @@ class TtvEstimate(Model):
     terms: List[Dict[str, float]] = Field(default_factory=list)
     explained: float = 0.0
     prior: Optional[Dict[str, Any]] = Field(default=None, repr=False)
+    prior_ecc: Optional[Dict[str, Any]] = Field(default=None, repr=False)
     grid: Dict[str, Any] = Field(default_factory=dict, repr=False)
 
     def model(self, epochs: Any) -> np.ndarray:
@@ -151,7 +153,8 @@ class TtvEstimate(Model):
 
 def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float]] = None, *, per: float, mstar: float, tmid: Optional[float] = None,
                            epochs: Optional[Sequence[int]] = None, planet_mass_mjup: Optional[float] = None, amp_factor: float = 2.0,
-                           period_factor: float = 1.3, max_period_transits: Optional[float] = None, site: Optional[str] = None) -> TtvEstimate:
+                           period_factor: float = 1.3, max_period_transits: Optional[float] = None, eccentric: bool = False,
+                           site: Optional[str] = None) -> TtvEstimate:
     """Which companion could cause these transit timing variations? A first answer in milliseconds, before any N-body fit.
 
     ``times``: mid-transit times of one transiting planet (BJD_TDB, at least 8, each transit once), ``errs`` their
@@ -159,12 +162,17 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
     ``mstar`` the star's mass (solar); ``planet_mass_mjup`` the transiting planet's mass (picks the table's layer).
 
     The times are reduced to a straight line plus two sinusoids (a Lomb-Scargle peak, a fit, the next peak, then both
-    fitted with the line: the core's ``twoTermFit``). Amplitude and period are then looked up in a table of 66,504
+    fitted with the line: the core's ``twoTermFit``). Amplitude and period are then looked up in a table of 219,504
     three-body integrations (``nbody/ttv_table.eslt`` of the site: star, the transiting planet, an outer companion on
-    a circular coplanar orbit; period ratios 1.2 to 2.5; companion mass 5e-7 to 7.2e-3 of the star's, i.e. 0.25 M⊕
+    a circular coplanar orbit; period ratios 1.2 to 4.2; companion mass 5e-7 to 7.2e-3 of the star's, i.e. 0.25 M⊕
     around 1.5 M☉ to 1.5 M_Jup around 0.29 M☉; in mass ratios and inner periods, so one table serves every star). A
     cell matches when its amplitude is within ``amp_factor`` and one of its two periods within ``period_factor`` of the
     measured ones; connected matching cells form the ``modes`` of ``prior``.
+
+    ``eccentric=True`` makes the same look-up in a second table (``nbody/ttv_table_ecc.eslt``: the companion at
+    e = 0.1, 0.2, 0.3 and 0.4, one orientation of its orbit, a coarser grid) and returns it as ``prior_ecc``, whose
+    ``modes`` carry ``ecc``. Cells there match within a factor 3 in amplitude, because the
+    amplitude changes with the orientation: within a factor 3 for 89% of the orientations tried (76% at e = 0.4).
 
     The bounds are where to start a fit (``Session`` with the N-body model, :func:`system_dynamics` with ``grid``), not
     a measurement: an eccentric companion gives the same variations with less mass; inner companions, wider pairs and
@@ -190,5 +198,7 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
         opt["maxPeriod"] = float(max_period_transits)
     import base64
     table = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table.eslt", 120)).decode("ascii")
+    if eccentric:
+        opt["eccentric"] = base64.b64encode(_site_bytes(site or site_location(), "nbody/ttv_table_ecc.eslt", 120)).decode("ascii")
     r = core.invoke("ttvtable.ttvEstimate", table, obs, opt)
     return TtvEstimate(**r)

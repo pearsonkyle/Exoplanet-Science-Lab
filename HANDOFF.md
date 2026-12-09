@@ -137,10 +137,20 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   `searchLightCurve` does: the two work on slightly different light curves.
 - TTV look-up table (2026-12-08; `src/core/ttvtable.js`, `public/nbody/ttv_table.eslt`, docs/guide/ttv-table.md):
   circular, coplanar outer companions only. Run on TOI-2202 b, TOI-216.02, TOI-1136 d and WASP-148 b; it misleads
-  on WASP-148 (the signal comes from c's eccentricity). Next: an eccentricity axis; inner companions. Never run:
+  on WASP-148 (the signal comes from c's eccentricity). A second table, `public/nbody/ttv_table_ecc.eslt`, holds
+  the companion at e = 0 to 0.4 on a coarser grid, at one orientation (periastron toward the observer). The
+  orientation is not a shift along the epochs (measured: docs/guide/ttv-table.md), so eccentric cells match within
+  a factor 3 and about one orientation in ten is missed. Next: inner companions; an orientation axis only if the
+  misses matter in practice. Never run:
   the Dynamics block's "Quick estimate" under a scripted browser test; the assistant's survey write-up
   (`survey_report`) on a model's abstract with wrong numbers in a browser; qwen4 to the end of a run (LM Studio
   unloaded it for another client; gemma4-31b completed the analysis).
+- Importance sampling (2026-12-08; `src/core/adaptis.js`, `sampler.method: 'importance'`, the Sampler block's
+  method): adaptive importance sampling from the current values with a coverage test; 7 to 9 times fewer likelihood
+  calls than the nested sampler on two N-body timing fits with the same posterior, refused on Kepler-88 (curved
+  posterior, 8 free). Local: it describes the peak it starts on. Never run: on the WASP-148 example; with
+  `sampler.starts` from several search solutions (the code path exists and is tested on two Gaussians only);
+  through the MCP session tools or Python (the session field is the same, no test calls it there).
 - Survey in the data repository (2026-12-08): `survey/site/` holds 5,010 compiled stars (a snapshot; the star, fit,
   search and follow-up batches were still running). The survey page opens any of them by name, with a notice that
   the result is unreviewed. Static pages (SEO) exist only for the nine systems in `public/survey/`: to index more,
