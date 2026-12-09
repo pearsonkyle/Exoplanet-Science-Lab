@@ -19,10 +19,12 @@ import { gammaln } from './periodogram.js';
 
 /** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
  * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
- * is not an alias; and with floor (the search's floor_snr) its SNR above the noise floor. A peak flagged 'alias' or
- * 'residue' (what a known planet's subtraction left) never is. Still not a detection. Pass floor explicitly: as a
- * filter callback the second argument would be the index. */
-export const isProminent = (p, floor = NaN) => !!p && !(p.snr <= floor)
+ * is not an alias; with three transits or more (two events line up at many periods); and with its SNR above the noise
+ * level of the periodogram: the dip's own floor_snr (near its period) where it has one, else `floor` (the search's
+ * floor_snr over all periods); and, for a dip found from pairs of single events (from_pairs: a long period, the best of
+ * thousands of pairs), with its SNR without the strongest transit at 7.1. A peak flagged 'alias' or 'residue' (what a known planet's subtraction left) never is.
+ * Still not a detection. Pass floor explicitly: as a filter callback the second argument would be the index. */
+export const isProminent = (p, floor = NaN) => !!p && !(p.snr <= (Number.isFinite(p.floor_snr) ? p.floor_snr : floor)) && !(p.transits < 3) && !(p.from_pairs && p.snr_robust < 7.1)
   && ((p.flag === 'threshold' && !(p.snr_robust < 7.1)) || (p.flag === 'candidate' && !!p.repeats));
 
 const fin = Number.isFinite;

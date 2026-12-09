@@ -169,11 +169,13 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
   const R = { span: 300, rho: 1, masked: [{ name: 'b', period: 5 }], spectrum: { periods, snr: s1 }, iterations: [{ step: 0, snr: s0 }, { step: 1, snr: s1 }, { step: 2, snr: s2, removed: { per: 7, dur: 0.1 } }],
     floor_snr: 6,
     peaks: [{ per: 7, flag: 'candidate', repeats: true, snr: 9 }, { per: 14, flag: 'alias', repeats: true, snr: 7 }, { per: 3.3, flag: 'candidate', repeats: false, snr: 8 }, { per: 1.1, flag: 'threshold', snr: 12, snr_robust: 11 },
-      { per: 5, flag: 'residue', snr: 30, snr_robust: 29 }, { per: 2.2, flag: 'threshold', snr: 20, snr_robust: 2 }, { per: 0.8, flag: 'threshold', snr: 5.5 }] };
+      { per: 5, flag: 'residue', snr: 30, snr_robust: 29 }, { per: 2.2, flag: 'threshold', snr: 20, snr_robust: 2 }, { per: 0.8, flag: 'threshold', snr: 5.5 },
+      { per: 60, flag: 'candidate', repeats: true, snr: 9, transits: 2 }, { per: 40, flag: 'threshold', snr: 9, snr_robust: 8, transits: 5, floor_snr: 9.5 }, { per: 41, flag: 'threshold', snr: 5, snr_robust: 8, transits: 5, floor_snr: 4 }] };
   const V = residualViews(R), o = V.observed.snr_clean, c = V.residual.snr_clean;
   const one = residualViews({ ...R, iterations: R.iterations.slice(0, 2) });
-  check('anti-aliased periodograms: as observed, the known planet\'s 2P and P/2 go and its own peak stays; with it out, the strongest dip\'s 2P goes and the dip stays; with no dip taken out the two are equal; prominent: above the threshold also without its strongest transit, or a candidate in every season that is not an alias, and above the noise floor; never a residue of a known planet',
-    o[at(5)] === 40 && o[at(10)] === 4 && o[at(2.5)] === 4 && c[at(7)] === 9 && c[at(14)] === 4 && one.residual.snr_clean.every((v, i) => v === s1[i]) && V.prominent.map((p) => p.per).join() === '7,1.1' && !isProminent(null) && isProminent(R.peaks[6]) && !isProminent(R.peaks[6], 6),
+  check('anti-aliased periodograms: as observed, the known planet\'s 2P and P/2 go and its own peak stays; with it out, the strongest dip\'s 2P goes and the dip stays; with no dip taken out the two are equal; prominent: above the threshold also without its strongest transit, or a candidate in every season that is not an alias, with three transits or more and above the noise near its period (its own floor where it has one, else that of the whole search); never a residue of a known planet; a dip from pairs of single events only with its SNR without the strongest transit at 7.1',
+    o[at(5)] === 40 && o[at(10)] === 4 && o[at(2.5)] === 4 && c[at(7)] === 9 && c[at(14)] === 4 && one.residual.snr_clean.every((v, i) => v === s1[i]) && V.prominent.map((p) => p.per).join() === '7,1.1,41' && !isProminent(null) && isProminent(R.peaks[6]) && !isProminent(R.peaks[6], 6)
+      && !isProminent({ flag: 'candidate', repeats: true, snr: 9, snr_robust: 5, transits: 3, from_pairs: true }, 6) && isProminent({ flag: 'candidate', repeats: true, snr: 9, snr_robust: 8, transits: 3, from_pairs: true }, 6),
     `observed at P, 2P, P/2: ${o[at(5)]}, ${o[at(10)]}, ${o[at(2.5)]}; residual at the dip and its 2P: ${c[at(7)]}, ${c[at(14)]}`);
 }
 

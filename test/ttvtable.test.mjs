@@ -4,7 +4,7 @@
 // the table's interpolation.
 // Eccentric companions: REBOUND (IAS15) transit times of the same three bodies, test/make_ttvecc_reference.py.
 import { existsSync, readFileSync } from 'node:fs';
-import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, lithwickInner, stackTtvTables, ttvLayer, ttvSubTable } from '../src/core/ttvtable.js';
+import { twoTermFit, ttvCell, buildTtvTable, packTtvTable, encodeTtvTable, readTtvTable, ttvFromTable, ttvPrior, ttvEstimate, ttvSearchGrid, ttvModeCurve, ttvCurveAt, lithwickInner, stackTtvTables, ttvLayer, ttvSubTable } from '../src/core/ttvtable.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
 
@@ -192,6 +192,28 @@ const MJ = 1047.5655, t0ms = Date.now();
     check('WASP-148 b\'s measured timing (±20 min every 460 d) looked up: a group at e ≥ 0.2 holds c (period ratio 3.92, 0.39 MJ), and no circular group does', hit.length > 0 && !pr.modes.some((m) => m.ecc === 0 && 3.921 >= m.ratio[0] - 0.01 && 3.921 <= m.ratio[1] + 0.01 && 0.39 >= m.mass_mjup[0] && 0.39 <= m.mass_mjup[1]),
       hit.map((m) => `e ${m.ecc}: ratio ${m.ratio.map((v) => v.toFixed(2)).join('–')}, ${m.mass_mjup.map((v) => v.toFixed(2)).join('–')} MJ`).join('; ') || 'none');
   } else console.log('info  public/nbody/ttv_table_ecc.eslt is not built: node tools/nbody/build_ttv_table.mjs (see its header)');
+}
+// ---- 10. a table companion's curve over measured times -------------------------------------------------------------------------
+{
+  const fc = new URL('../public/nbody/ttv_table.eslt', import.meta.url);
+  if (existsSync(fc)) {
+    // reference: nbody() transit times of a 30 M⊕ companion at period ratio 1.9 (away from 3:2 and 2:1, where a cell's
+    // terms change from one cell to the next), started at an arbitrary place on its
+    // orbit (0.61), seen as TESS would: three seasons of 6 transits, 0.5 min noise. The table's group that holds it, with
+    // the two phases fitted, follows those times; a group elsewhere (another O − C period) does not.
+    const C = readTtvTable(new Uint8Array(readFileSync(fc))), ms = 1, P = 8, ratio = 1.9, mOut = 30 / 317.828, mIn = 0.3;
+    const sim = nbody({ mstar: ms, rstar: 1, planets: [{ per: P, tmid: 4, ecc: 0, omega: 90, inc: 90, mplanet: mIn }, { per: P * ratio, tmid: 4 + 0.61 * P * ratio, ecc: 0, omega: 90, inc: 90, mplanet: mOut }] }, { tEnd: 4 + 200.5 * P, transits: true, stepsPerOrbit: 20, exactSync: false });
+    const tr = sim.transits[0], u = rng(11), gauss = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+    const ep = [...Array(6).keys(), ...Array(6).keys()].map((k, i) => k + (i < 6 ? 0 : 90)).concat([...Array(6).keys()].map((k) => k + 180)), times = ep.map((e) => tr.t[e] + 0.5 * gauss() / 1440);
+    const F = twoTermFit(ep, times, null, { terms: 1 }), lineOc = ep.map((e, i) => (times[i] - (F.t0 + F.per * e)) * 1440), all = twoTermFit(Array.from({ length: tr.n }, (_, i) => i), Array.from(tr.t.subarray(0, tr.n)), null);
+    const here = { ratio: [ratio - 0.01, ratio + 0.01], mass_mjup: [mOut / 1.2, mOut * 1.2] }, off = { ratio: [1.69, 1.71], mass_mjup: [mOut / 1.2, mOut * 1.2] };
+    const sys = { mstar: ms, per: P, mIn }, c = ttvModeCurve(C, sys, here, ep, lineOc, ep.map(() => 1)), d = ttvModeCurve(C, sys, off, ep, lineOc, ep.map(() => 1));
+    const dense = Array.from({ length: tr.n }, (_, i) => ttvCurveAt(c, i)), simOc = Array.from({ length: tr.n }, (_, i) => (tr.t[i] - (all.t0 + all.per * i)) * 1440);
+    const ampSim = 0.5 * (Math.max(...simOc) - Math.min(...simOc)), ampCurve = 0.5 * (Math.max(...dense.map((v, i) => v - c.offset_min - c.slope_min * i)) - Math.min(...dense.map((v, i) => v - c.offset_min - c.slope_min * i)));
+    check('a table companion drawn over measured times: the group that holds the simulated companion follows 18 noisy transits in three seasons (scatter under a third of that about a line) with the simulation\'s amplitude within 30%; a group at another period ratio does not; the curve is the sum of its stored terms',
+      c && d && c.rms_min < 0.33 * c.rms_line_min && d.rms_min > 2 * c.rms_min && Math.abs(ampCurve / ampSim - 1) < 0.3 && Math.abs(ttvCurveAt(c, 3) - (c.offset_min + 3 * c.slope_min + c.terms.reduce((s, t) => s + t.amp_min * Math.sin((6 * Math.PI) / t.period_epochs + t.phase), 0))) < 1e-9 && ttvModeCurve(C, sys, { ratio: [9, 9.1], mass_mjup: [1, 2] }, ep, lineOc) === null,
+      `scatter about a line ${c.rms_line_min} min, about the group's curve ${c.rms_min} min, about the other group's ${d.rms_min} min; amplitude ±${ampCurve.toFixed(1)} min against ±${ampSim.toFixed(1)} simulated; terms ${c.terms.map((t) => `±${t.amp_min} min every ${t.period_epochs} transits`).join(', ')}`);
+  }
 }
 console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s)`);
 process.exit(ok ? 0 : 1);

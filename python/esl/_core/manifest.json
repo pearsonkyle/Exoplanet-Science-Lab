@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "2b5a6899ed7178ef",
+ "sourceHash": "36def871215e2486",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1988169,
-   "sha256": "4ddc6bfd46e59fa26c5e9ba031ee6456b29f1665ed5ddc98346176af7aaa3659"
+   "bytes": 1995082,
+   "sha256": "ddeedf1959b4d90bb7b6276186b11d91acbd92f536a17e291784ccd014bc9b8c"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -661,6 +661,7 @@
    "orbitElements",
    "orbitPath",
    "orbitPosition",
+   "phaseClock",
    "separation",
    "solveKepler",
    "trueAnomaly"
@@ -1250,9 +1251,12 @@
    "characterizeSignal",
    "cleanSpectrum",
    "foldSignal",
+   "hillPeriodZone",
    "isProminent",
    "knownTransits",
    "lcRank",
+   "longTrains",
+   "massRatioFromDepth",
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
@@ -1596,9 +1600,11 @@
    "stackTtvTables",
    "ttvAxes",
    "ttvCell",
+   "ttvCurveAt",
    "ttvEstimate",
    "ttvFromTable",
    "ttvLayer",
+   "ttvModeCurve",
    "ttvPrior",
    "ttvSearchGrid",
    "ttvSubTable",

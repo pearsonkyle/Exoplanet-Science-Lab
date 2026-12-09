@@ -427,13 +427,19 @@ class ResidualSearch(Model):
 
     def prominent(self) -> List[Dict[str, Any]]:
         """The dips worth following up: above the search's threshold, its SNR without the strongest transit
-        (``snr_robust``) at 7.1 too, or flagged "candidate" with ``repeats`` (not an alias); and SNR above the noise
-        floor (``floor_snr``). "alias" and "residue" (what a known planet's subtraction left) never are. Each has
+        (``snr_robust``) at 7.1 too, or flagged "candidate" with ``repeats`` (not an alias); three transits or more;
+        and SNR above the noise level near its period (the dip's ``floor_snr``, else the search's); a dip from pairs of single dips
+        (``from_pairs``, long periods) also needs ``snr_robust`` at 7.1. "alias" and "residue" (what a known planet's subtraction left) never are. Each has
         ``fold`` ({"transit": {"hours", "flux", "err", "n", "model"}, ...}). Still not detections."""
         floor = getattr(self, "floor_snr", None)
 
         def ok(p):
-            if floor is not None and p.get("snr") is not None and p["snr"] <= floor:
+            near = p.get("floor_snr") if p.get("floor_snr") is not None else floor   # the noise level near its period
+            if near is not None and p.get("snr") is not None and p["snr"] <= near:
+                return False
+            if p.get("transits") is not None and p["transits"] < 3:
+                return False
+            if p.get("from_pairs") and p.get("snr_robust") is not None and p["snr_robust"] < 7.1:   # the best of thousands of pairs
                 return False
             if p.get("flag") == "threshold":
                 return not (p.get("snr_robust") is not None and p["snr_robust"] < 7.1)
@@ -482,7 +488,7 @@ class ResidualSearch(Model):
         return "\n".join(out)
 
 
-def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] = None, *, pmin: float = 0.5, pmax: float = 30, peaks: int = 8,
+def residual_search(lc: Any, known: Union[bool, None, Sequence[Dict[str, Any]]] = None, *, pmin: float = 0.5, pmax: Optional[float] = None, peaks: int = 8,
                     rho: Optional[float] = None, flat: bool = False, limit_periods: Optional[Sequence[float]] = None,
                     flag_snr: float = 4, iterations: int = 1, remove: str = "subtract", network: Any = True, ttv_max_min: float = 0) -> ResidualSearch:
     """What is left in a light curve once the star's known transiting planets are taken out, step by step. Each

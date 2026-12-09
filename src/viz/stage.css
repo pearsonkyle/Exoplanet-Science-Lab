@@ -1,0 +1,23 @@
+/* The 3D stage's controls, shared by the analyzer (analyze/, src/style.css) and the orbit figure of other pages
+   (src/viz/orbitcard.js): labels in the scene, the bars over it (camera, transport), the clock, the Earth inset. */
+.lbl { position: absolute; transform: translate(-50%, -50%); font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #cfe6ffcc; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }
+.lbl.planet { color: #fff; transform: translate(12px, -160%); }
+.hud { position: absolute; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.hud-tl { left: 12px; top: 12px; }
+.hud-tr { right: 12px; top: 12px; flex-direction: column; align-items: flex-end; gap: 2px; font: 11px var(--mono); color: #b9c6e0; text-shadow: 0 0 6px #000; pointer-events: none; }
+.hud-tr b { color: #fff; font-weight: 500; }
+.hud-b { left: 12px; right: 12px; bottom: 10px; justify-content: flex-end; }
+.seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden; background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(6px); }
+.seg button { border: 0; background: transparent; padding: 5px 10px; cursor: pointer; color: var(--dim); }
+.seg button + button { border-left: 1px solid var(--line2); }
+.seg button.on { background: color-mix(in srgb, var(--model) 13.3%, transparent); color: var(--on); }
+.chip { border: 1px solid var(--line2); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(6px); border-radius: 6px; padding: 5px 10px; cursor: pointer; color: var(--text); }
+.chip:hover, .seg button:hover { color: var(--strong); }
+#clock, .stage-clock { background: color-mix(in srgb, var(--panel) 80%, transparent); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 9px; color: var(--text); min-width: 150px; text-align: center; }
+.inset-frame { position: absolute; left: 12px; bottom: 12px; width: 200px; height: 200px; border: 1px solid #5fd4ff55; border-radius: 4px; pointer-events: none; box-shadow: 0 0 0 1px #000; }
+.inset-frame span { position: absolute; left: 0; top: -17px; font: 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9fdcff; text-shadow: 0 0 5px #000; white-space: nowrap; }
+.inset-frame[hidden] { display: none; }
+/* the Earth inset needs room under the camera buttons: a phone-width 3D view has none (From Earth shows the same) */
+@media (max-width: 520px) { .inset-frame { display: none; } }
+/* fingers: 40 px targets */
+@media (pointer: coarse), (max-width: 900px) { .chip, .seg button { min-height: 40px; } }

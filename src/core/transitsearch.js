@@ -415,6 +415,7 @@ function pairSearch(L, { pLo, pHi, rho, keep, durFactors, minTransits, evMin = 3
  * free in phase); the strongest peaks are then searched coherently over the whole baseline at the fine step, within
  * one coarse step of each. Longer periods (a few transits each, the fine grid's most numerous periods) come from pairs
  * of single events (pairSearch): the spectrum has no points there, the candidates go straight to the refinement.
+ * `trains` lists every train of boxes scored there, [period, SNR] (what a page draws beyond the spectrum's last period).
  */
 export function boxSpectrum(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, keep = null, durFactors = [0.25, 0.35, 0.5, 0.7, 1, 1.35, 1.7], minTransits = 2, peaks = 40, seasonGap = 100, fLo = 0, fHi = Infinity, pairs: doPairs = true, finish = true } = {}) {
   const span = L.span; pmax = Math.min(pmax || span / minTransits, span / Math.max(1, minTransits - 1 + 1e-9));
@@ -475,7 +476,7 @@ export function boxSpectrum(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 
       return { ...best, coarse: c.snr };
     }));
   }
-  const part = { P, SNR, DEP, T0, DUR, refined, seasonal, pSplit, seasons: sea.length, events: pairs ? pairs.events : 0, levels: [...new Set([...cache.keys()].map((k) => Math.round(Number(k.split(':')[2]) * 1440)))] };
+  const part = { P, SNR, DEP, T0, DUR, refined, seasonal, pSplit, seasons: sea.length, events: pairs ? pairs.events : 0, trains: pairs ? pairs.candidates.map((x) => [x.per, x.snr]) : [], levels: [...new Set([...cache.keys()].map((k) => Math.round(Number(k.split(':')[2]) * 1440)))] };
   return finish ? finishSpectrum([part], { peaks }) : part;
 }
 
@@ -513,7 +514,7 @@ export function finishSpectrum(parts, { peaks = 40 } = {}) {
   // by SDE (the SNR's rise with period and the pair trains' look-elsewhere taken out), as BLS peaks are ranked
   cand.sort((a, b) => b.sde - a.sde);
   const top = []; for (const c of cand) { if (top.length >= peaks) break; if (top.every((d) => Math.abs(c.per / d.per - 1) > 0.01)) top.push(c); }
-  return { periods: Ps, snr: Ss, depth: DEPs, t0: T0s, dur: Ds, sde, peaks: top, mode: seasonal ? `seasonal (${parts[0].seasons} seasons; above ${pSplit.toFixed(1)} d from pairs of ${events} single events)` : 'coherent', levels };
+  return { periods: Ps, snr: Ss, depth: DEPs, t0: T0s, dur: Ds, sde, peaks: top, trains: parts.flatMap((q) => q.trains || []), mode: seasonal ? `seasonal (${parts[0].seasons} seasons; above ${pSplit.toFixed(1)} d from pairs of ${events} single events)` : 'coherent', levels };
 }
 
 /** Refine (P, T0, D) with the template on a fine grid around a peak. */

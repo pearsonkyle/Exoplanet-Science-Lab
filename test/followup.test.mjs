@@ -3,7 +3,7 @@
 // measured timing variations; the stability of a planet added). References: the injected numbers themselves
 // (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
 // velocity amplitudes, and nbody() called directly.
-import { residualSearch, isProminent } from '../src/core/searchapi.js';
+import { residualSearch, isProminent, hillPeriodZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
 import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
 import { aRstar, centralDuration } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
@@ -124,6 +124,31 @@ const t0ms = Date.now();
   check('a known transit that changes depth by ±15% between seasons is left behind by the subtraction; the peak at its period is its residue (1/1), and no residue counts as prominent; the weaker planet stays prominent',
     m.left_behind === true && atB.length === 1 && atB[0].flag === 'residue' && /^1\/1 of Test b/.test(atB[0].near_ratio) && res.every((q) => !isProminent(q, R.floor_snr)) && !!c && isProminent(c, R.floor_snr),
     `scatter in the windows ${(m.rms_in * 1e6).toFixed(0)} ppm against ${(m.rms_out * 1e6).toFixed(0)} ppm; ${res.length} residue peaks (${res.map((q) => `${q.per.toFixed(3)} d ${q.near_ratio.split(',')[0]}, SNR ${q.snr.toFixed(1)}`).join('; ')}); weaker planet SNR ${c ? c.snr.toFixed(1) : '—'}, ${c ? c.flag : ''}`);
+}
+
+// ---- 3d. the Hill sphere of a known planet (no second planet stays there: not searched), and the long periods of a
+// search over seasons years apart (drawn from the pair search's trains)
+{
+  // Jupiter: Hill radius 0.355 au at 5.203 au (q = 1/1047.3); the zone against Kepler's third law at a (1 ± R_H/a)
+  const q = 1 / 1047.3, h = Math.cbrt(q / 3), z = hillPeriodZone(q), out = (1 + h) ** 1.5 - 1, inn = 1 - (1 - h) ** 1.5;
+  check('Hill sphere: Jupiter\'s radius of 0.355 au, and the zone in period equal to Kepler\'s law at one Hill radius inside and outside within 6%',
+    Math.abs(h * 5.203 - 0.355) < 0.002 && Math.abs(z / out - 1) < 0.06 && Math.abs(z / inn - 1) < 0.06, `R_H ${(h * 5.203).toFixed(3)} au; zone ±${(100 * z).toFixed(2)}% of the period (Kepler: +${(100 * out).toFixed(2)}%, −${(100 * inn).toFixed(2)}%)`);
+  // Neptune in front of the Sun: 3.88 R⊕, depth 1263 ppm; its mass ratio 5.15e-5 (Chen & Kipping's mean planet of that radius is lighter)
+  const qn = massRatioFromDepth((3.883 / 109.2) ** 2, 1, { rstar: 1, mstar: 1 });
+  check('mass ratio from a depth: Neptune\'s within a factor 1.5 (Chen & Kipping 2017); a Jupiter-sized planet is given Jupiter\'s mass', qn > 5.15e-5 / 1.5 && qn < 5.15e-5 * 1.5 && Math.abs(massRatioFromDepth(0.0121, 1, { rstar: 1, mstar: 1 }) / 9.54e-4 - 1) < 0.01, `Neptune ${qn.toExponential(2)} (5.15e-5)`);
+  const L = lightCurve(0), R = residualSearch({ t: L.t, f: L.f }, known(L.times), { pmin: 1, pmax: 12, rho: 1, limit_periods: [C.per], iterations: 0 }), zb = R.masked[0].hill, sp = R.spectrum;
+  const inZ = sp.periods.map((p) => p > zb.lo && p < zb.hi), nIn = inZ.filter(Boolean).length;
+  check('the known planet\'s Hill sphere (mass from its depth) is left out of the cleaned periodogram and listed; the second planet outside it is kept',
+    zb.from === 'depth' && zb.lo < B.per && zb.hi > B.per && zb.half > 0.03 && zb.half < 0.12 && nIn > 5 && sp.snr_clean.every((v, i) => (v === null) === inZ[i]) && sp.excluded.length === 1 && sp.excluded[0].lo === zb.lo && !(C.per > zb.lo && C.per < zb.hi) && R.peaks.every((p) => !(p.per > zb.lo && p.per < zb.hi) || p.flag === 'residue' || !p.flag),
+    `q ${zb.mass_ratio} from the depth: ${zb.lo.toFixed(2)} to ${zb.hi.toFixed(2)} d (${nIn} of ${sp.periods.length} points)`);
+  const T = longTrains({ periods: [10, 5, 1], trains: [[12, 5], [12.01, 7], [30, 6], [45, 9], [8, 9]] }, 40), filled = T.snr.filter((v) => v !== null);
+  check('long periods of a figure: the best train per bin from the grid\'s end to pmax, empty bins null', T.periods.length === 200 && T.periods[0] < 40 && T.periods[0] > 39.5 && T.periods[199] > 10 && filled.length === 2 && filled.join() === '6,7', `${filled.length} bins filled of ${T.periods.length}`);
+  // three seasons 400 d apart with a planet of 20 d (two transits in a season at most: found from pairs)
+  const u = rng(11), D = { per: 20.3, t0: T0 + 4.2, rprs: 0.045 }, md = model(D), t = [], f = [];
+  for (const start of [0, 400, 800]) for (let x = T0 + start; x < T0 + start + 27; x += CAD) { const e = Math.round((x - D.t0) / D.per); t.push(x); f.push(md(x - (D.t0 + e * D.per)) + SIGMA * gauss(u)); }
+  const R3 = residualSearch({ t, f }, [], { pmin: 1, pmax: 40, rho: 1, iterations: 0 }), s3 = R3.spectrum, d = R3.peaks.find((p) => p.from_pairs && [1, 2, 3, 0.5].some((k) => Math.abs(p.per / (D.per * k) - 1) < 0.01));
+  check('seasons 400 d apart: the periodogram runs to pmax, from the pair search beyond half a season, and a 20.3 d planet is found there as a dip from pairs, prominent while its SNR without the strongest transit holds 7.1',
+    s3.trains_above > 12 && s3.trains_above < 14 && s3.periods[0] > 39 && s3.periods[0] <= 40 && s3.snr.length === s3.periods.length && !!d && isProminent(d, R3.floor_snr) && !isProminent({ ...d, snr_robust: 6 }, R3.floor_snr), `grid to ${s3.trains_above.toFixed(1)} d, figure to ${s3.periods[0].toFixed(1)} d; dip at ${d ? d.per.toFixed(3) : '—'} d, SNR ${d ? d.snr.toFixed(1) : '—'}, SDE ${d ? d.sde.toFixed(1) : '—'}, ${d ? d.transits : 0} transits`);
 }
 
 const msResidual = Date.now() - t0ms;

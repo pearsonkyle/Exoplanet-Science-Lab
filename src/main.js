@@ -10,7 +10,7 @@ import { renderMoonLightCurve, renderMoonSearch } from './ui/moonplot.js';
 import { makePhaseCurve, PHASE_FIELDS, PHASE_BY_KEY, BANDS, phaseSummary } from './core/phasecurve.js';
 import { renderPhaseCurve, renderPlanetMap, renderTemperaturePhase, phasePlotData, mapPlotData, temperaturePlotData, mapRGBA } from './ui/phaseplot.js';
 import { LD_LAWS, toClaret, checkProfile, intensity, kippingToQuadratic, quadraticToKipping } from './core/limbdark.js';
-import { orbitElements, eventTimes } from './core/kepler.js';
+import { orbitElements, eventTimes, phaseClock } from './core/kepler.js';
 import { makeTransit } from './core/transit.js';
 import { PRIOR_TYPES, validatePrior } from './core/priors.js';
 import { applyDetrend, errorScaleFactors } from './core/data.js';
@@ -2687,8 +2687,7 @@ function syncDefaultRate(values) {
   } catch { /* impossible geometry: keep the rate */ }
 }
 let lastT = performance.now(), recording = false;
-function clockText(t) { const v = cur(), dth = (t - v.tmid - v.per * Math.round((t - v.tmid) / v.per)) * 24,   // from the nearest mid-transit
-   ph = (((t - v.tmid) / v.per) % 1 + 1.5) % 1 - 0.5; return `${dth >= 0 ? '+' : '−'}${Math.abs(dth) < 100 ? Math.abs(dth).toFixed(2) + ' h' : (Math.abs(dth) / 24).toFixed(2) + ' d'}  ·  phase ${ph.toFixed(4)}`; }
+function clockText(t) { const v = cur(); return phaseClock(t, v.tmid, v.per); }
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;

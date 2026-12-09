@@ -4,7 +4,7 @@
 // strongest dip fitted and subtracted, the periodogram taken again. The strongest dips are refined and vetted, with
 // their depth in each season, and the depth a planet would need to be found at a few periods.
 //
-//   node tools/survey/residual.mjs --tic 115524421 [--pmin 0.5] [--pmax 30] [--peaks 12] [--iterations 1] [--no-network]
+//   node tools/survey/residual.mjs --tic 115524421 [--pmin 0.5] [--pmax 100] [--peaks 12] [--iterations 1] [--no-network]
 //                                  [--flag-snr 4] [--mask] [--out file.json]
 //
 // The light curves are kept in data-src/tess/lc/<tic>/ (as tools/tess/search_tess.mjs --keep). A peak listed here is
@@ -26,7 +26,7 @@ const dir = join(REPO, 'data-src/tess/lc', tic), listF = join(dir, 'list.json');
 const lcs = existsSync(listF) ? JSON.parse(readFileSync(listF, 'utf8')) : await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs));
 const parts = [];
 for (const p of lcs) { const f = join(dir, p.name), buf = existsSync(f) ? readFileSync(f) : await downloadLightCurve(p); if (!existsSync(f)) writeFileSync(f, buf); try { const part = await partFromLcFits(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), `S${p.sector} ${p.author}`, { quality: 'default' }); part.sector = p.sector; parts.push(part); } catch (e) { console.log(`sector ${p.sector} left out: ${e.message}`); } }
-const pmin = +arg('--pmin', 0.5), pmax = +arg('--pmax', 30);
+const pmin = +arg('--pmin', 0.5), pmax = +arg('--pmax', 100);
 
 // the known planets with the times the timing survey measured (data-src/tess/out/<planet>.json), where there are any;
 // the masking, the spectrum, the peaks and the limits are residualSearch's (src/core/searchapi.js)
