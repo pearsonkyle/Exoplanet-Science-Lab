@@ -742,13 +742,26 @@ kept; `test/lcprep.test.mjs`, two planets with 303 shared points, each window eq
 measured again in its 18 sectors: 92 good times, median error 1.63 min; sectors 84 to 86 at −8.9 to +5.8 min with
 errors of 1.5 to 2.9 min; Rp/R★ 0.1674 (0.187 before), i 82.46° (82.07°). With these times b subtracts cleanly
 (scatter in its windows 561 ppm against 578 ppm outside; before, a leftover of 48σ in the last season and a list
-full of its ratios). The peak near 2.38 d that the old page hid is still in the season-by-season periodogram (SNR
-12.6, SDE 10.9), but as one coherent period, 2.38185 d, it is 71 ± 16 ppm at SNR 4.4 (2.4, 1.2, 0.5, 3.9, 1.4 and
-0.7σ in the six seasons), under the periodogram's level (7.2) and under the null's strongest dip (7.6). TOI-1408 c has
-no transit that can be timed alone (173, none good) and is subtracted at a linear ephemeris; the period is within
-0.04% of 15/14 of c's. It is not a detection. Not redone at the time of writing: the timing of the other hosts with
-two planets or more (793 hosts, 1948 planets in the survey), whose windows can overlap in the same way; TOI-1408 b's
-global fit and the system's dynamics on the page still come from the old times.
+full of its ratios). The system's dynamics agree with the new times: the catalogue's two planets give b timing
+variations of ±8.5 min with a strongest period of 138.5 d; measured, ±11.0 min (rms 5.5) with 138.6 d.
+
+*The dip at 2.381 d.* The follow-up tool passed every time of a product to the search, also the ones the timing
+stage had left out. TOI-1408 c has 173 such times and none good (errors of half a day), so c was "subtracted" at
+noise: a mean transit of 129 ppm built from the deepest noise near each transit. `loadStar` (`tools/survey/starlc.mjs`)
+now passes only the times kept; c is subtracted at its ephemeris with each transit's time fitted inside the search,
+and its mean transit is 52 ppm against the archive's 87 ppm, which is what a linear ephemeris gives when the transits
+do not keep to it. A known planet's Hill sphere and stability zone now use the catalogue's mass where the archive has one
+(`knownTransits`: `mass_ratio`), not the depth of that mean transit. After both changes the dip is 2.38132 d, 73 ± 8
+ppm, 2.09 h, SNR 9.6 (robust 9.3), SDE 10.5, 169 transits, odd/even −1.1σ, 2.1, 2.2, 5.8, 6.2, 2.7 and 5.9σ in the
+six seasons (before: 2.38185 d, 71 ± 16 ppm, 0.42 h, SNR 4.4). It is above the periodogram's level (7.3) and above
+the strongest dip of the inverted light curve (6.6 on the grid, 7.0 from pairs). It is flagged `unstable`: 2.381 d is
+inside the range around c that is not Hill-stable (2.02 to 2.43 d with c's catalogued 7.6 M⊕), and the three-body
+integration with the catalogued orbits fails for a 3 M⊕ planet there. The period is within 0.02% of 15/14 of c's.
+It is not a detection and not a candidate of ours: what has to be ruled out first is that it is c itself, or what the
+subtraction leaves of c, whose transits (timing variations of hours, an osculating period of 2.1664 d against a mean
+of 2.2222 d in the archive) no linear ephemeris follows. That needs a photodynamical model of b and c, which has not
+been run. The other four systems of the page were searched again with the same two changes; none lists a dip
+(WASP-148's 95.78 d pair is 0.5 above its null, HD 191939, TOI-201 and TOI-1266 have nothing isolated).
 
 The O−C figure overlays the
 companions of the look-up table (`ttvModeCurve`, see [the table's guide](ttv-table#step-2-which-companions)).

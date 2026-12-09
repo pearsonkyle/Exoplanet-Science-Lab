@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "d4df3cf6078b4966",
+ "sourceHash": "8a98a71cc6448978",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2006253,
-   "sha256": "9b2b3da20ec4d4c21495e0b6fa745aa8a3d7e6760ec3069eaf95fcc9a3591346"
+   "bytes": 2006418,
+   "sha256": "b26311144b1fbfc25725bf3c98d16090a6b8954df6bd36c5e8d00a0a3d83ceaf"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1452,6 +1452,7 @@
    "matchByTimes",
    "packEphemerides",
    "planningEntry",
+   "prominentDips",
    "robustStats",
    "surveyEphemeris",
    "surveyHeading",

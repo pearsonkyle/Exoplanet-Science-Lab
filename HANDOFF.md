@@ -126,7 +126,9 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   stages and the system page ran on a pilot only (158 stars, 8 planets, 9 stars; nine systems in `public/survey/`).
   Never run: those stages on the whole list (about 1, 2 and 6 days; `docs/ARCHIVE.md` has the table), a TOI host
   through the star stage, the survey's results in the data repository (the page reads `survey/` of the site), the
-  survey as a catalogue on the Search page. The one unmatched signal of the pilot (TOI-1408, 2.381 d) is unvetted.
+  survey as a catalogue on the Search page. The one unmatched signal of the pilot (TOI-1408, 2.381 d; SNR 9.6 in the
+  follow-up search since 2026-12-09, flagged not Hill-stable beside c) is unvetted: it needs a photodynamical model
+  of b and c before anything is said about it.
   docs/guide/validation.md, "The survey".
 - Survey follow-up and planning (2026-12-08; `tools/survey/residual.mjs`, `dynamics.mjs`, `src/core/followup.js`,
   `residualSearch`, `planningEntry`): written for WASP-148; the residual search for every host of a known planet

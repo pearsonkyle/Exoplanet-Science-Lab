@@ -5,7 +5,7 @@
 // ephemeris with T0 at the latest transit (epoch 0: earlier transits have negative epochs), the follow-up's prominent
 // dips with what opens their follow-up, and the facts as text (surveyreport.js), the same the page's assistant reads.
 import { factsText } from './surveyreport.js';
-import { isProminent } from './survey.js';
+import { prominentDips } from './survey.js';
 import { TESS_DATA_REPO } from './tessproducts.js';
 
 export const SURVEY_ARCHIVE_BASES = [`https://raw.githubusercontent.com/${TESS_DATA_REPO}/main/survey/site/`, `https://cdn.jsdelivr.net/gh/${TESS_DATA_REPO}@main/survey/site/`];
@@ -48,7 +48,7 @@ export function surveySummary(S, { oc = true } = {}) {
       flags: t ? t.flags || [] : [] };
   });
   const R = S.followup && S.followup.residual;
-  const followup = R ? { floor_snr: r(R.floor_snr, 3), known_subtracted: (R.masked || []).map((m) => m.name), prominent: (R.peaks || []).filter((p) => isProminent(p, R.floor_snr)).map((p) => ({
+  const followup = R ? { floor_snr: r(R.floor_snr, 3), known_subtracted: (R.masked || []).map((m) => m.name), prominent: prominentDips(R).map((p) => ({
     period_days: r(p.per, 8), t0_bjd_tdb: r(p.t0, 12), duration_hours: r(p.dur * 24, 4), depth_ppm: Math.round(p.depth * 1e6), depth_err_ppm: Math.round(p.err * 1e6), snr: r(p.snr, 3), snr_robust: r(p.snr_robust, 3), transits: p.transits, flag: p.flag,
     open: { page: 'photometry', params: { tic: String(S.tic), signal: [p.per.toFixed(6), p.t0.toFixed(6), (p.dur * 24).toFixed(3), `${S.host} candidate ${p.per.toFixed(3)} d`].join(','), depth: Math.round(p.depth * 1e6) } } })),
     note: 'Prominent: above the search\'s threshold also without its strongest transit, or a candidate seen in every season that is not an alias; and above the noise floor. Candidates, never detections.' } : null;

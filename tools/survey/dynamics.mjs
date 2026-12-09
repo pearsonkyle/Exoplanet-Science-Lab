@@ -4,6 +4,7 @@
 //
 //   node tools/survey/dynamics.mjs --tic 115524421 [--no-rv] [--grid] [--out file.json]
 //
+// Reads the survey's stages from data-src/survey (or --survey DIR, where its files then go too).
 // Writes data-src/survey/dynamics/<tic>.json (or --out) and, when velocities are found, data-src/survey/rv/<tic>.csv.
 //   rv:        every set of the public archives at the star (src/core/rvarchive.js), counted once, with its span in
 //              orbits of each planet and candidate (a mass needs the orbit sampled; a period, several of them)
@@ -23,7 +24,7 @@ import { SURVEY_VERSION } from '../../src/core/survey.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const tic = arg('--tic'); if (!tic) { console.error('--tic N'); process.exit(2); }
-const out = join(REPO, 'data-src/survey'), read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+const out = arg('--survey', join(REPO, 'data-src/survey')), read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 const nea = JSON.parse(readFileSync(join(REPO, 'public/catalog-table/nea.json'), 'utf8')), C = nea.columns.map((c) => c[0]), cell = (x) => (Array.isArray(x) ? x[0] : x), col = (r, k) => cell(r[C.indexOf(k)]), num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const rows = nea.rows.filter((r) => String(col(r, 'tic_id') || '').replace(/\D/g, '') === String(tic));
 if (!rows.length) { console.error(`TIC ${tic} is not a host in the archive's table`); process.exit(1); }

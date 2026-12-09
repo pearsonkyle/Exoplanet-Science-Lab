@@ -42,6 +42,9 @@ export function listedDips(R) {
   // (a dip asked for by period, residualSearch's look_at, is listed whatever it is: the reader wants its numbers)
   return { listed: [...iso.filter((p) => aboveNull(p, R.null)), ...peaks.filter((p) => p.asked && !(iso.includes(p) && aboveNull(p, R.null)))], matched: iso.filter((p) => !aboveNull(p, R.null) && !p.asked), residues: all.filter((p) => p.flag === 'residue' && !p.asked), strongest: peaks.reduce((a, p) => (Number.isFinite(p.isolation) && (!a || p.isolation > a.isolation) ? p : a), null) };
 }
+/** The dips of a residual search (its result or stored file) offered for a closer look: prominent (isProminent) and,
+ * where the null test was run, above it (aboveNull): the summaries' rule, the same as the list's. */
+export const prominentDips = (R) => ((R && R.peaks) || []).filter((p) => isProminent(p, R.floor_snr) && aboveNull(p, R.null));
 /** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
  * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
  * is not an alias; with three transits or more (two events line up at many periods); and with its SNR above the noise

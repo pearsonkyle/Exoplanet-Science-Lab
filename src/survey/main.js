@@ -12,7 +12,7 @@ import { siteJson, fetchOr } from '../site/net.js';
 import { fetchTessProduct, TESS_DATA_REPO } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { ttvCurveAt } from '../core/ttvtable.js';
-import { surveyEphemeris, planningEntry, surveyHeading, isProminent, listedDips, ISOLATED_EXCESS, NULL_EXCESS } from '../core/survey.js';
+import { surveyEphemeris, planningEntry, surveyHeading, isProminent, prominentDips, listedDips, aboveNull, ISOLATED_EXCESS, NULL_EXCESS } from '../core/survey.js';
 import { mountOrbitView } from '../viz/orbitcard.js';
 import { planetSlug } from '../site/slugs.js';
 import { toTransitParams } from '../core/model.js';
@@ -85,7 +85,7 @@ const zoneBands = (sp, th, nar) => (sp.excluded || []).map((z) => (z.kind === 'u
 /** The same in words, for the hint under the heading. */
 function zoneNote(sp) {
   const ex = sp.excluded || [], st = ex.filter((z) => z.kind !== 'untested'), un = ex.filter((z) => z.kind === 'untested'), rng = (z) => `${z.lo.toFixed(2)} to ${z.hi.toFixed(2)} d`;
-  return (st.length ? ` Shaded grey, not searched: ${st.map((z) => `${rng(z)} beside ${z.name || 'a known planet'}${z.hill ? ` (its Hill sphere ${z.hill[0].toFixed(2)} to ${z.hill[1].toFixed(2)} d)` : ''}`).join('; ')}, where an orbit is closer than Hill stability allows (2√3 Hill radii, Gladman 1993; the planet's mass from its transit depth) and what is left is the residue of the subtraction.` : '')
+  return (st.length ? ` Shaded grey, not searched: ${st.map((z) => `${rng(z)} beside ${z.name || 'a known planet'}${z.hill ? ` (its Hill sphere ${z.hill[0].toFixed(2)} to ${z.hill[1].toFixed(2)} d)` : ''}`).join('; ')}, where an orbit is closer than Hill stability allows (2√3 Hill radii, Gladman 1993; the planet's mass from the catalogue, else from its transit depth) and what is left is the residue of the subtraction.` : '')
     + (un.length ? ` Shaded red, not tested: ${un.length > 3 ? `${un.length} ranges between ${un[un.length - 1].lo.toFixed(1)} and ${un[0].hi.toFixed(1)} d` : un.map(rng).join('; ')}, where the data would show two transits for fewer than half of the possible mid-transit times.` : '')
     + (sp.coverage ? ` The search ends at ${sp.periods[0].toFixed(0)} d, the longest period the data would show twice.` : '');
 }
@@ -226,7 +226,7 @@ function followCard(S) {
   if (R) {
     const thr = 7.1, flagSnr = (R.threshold && R.threshold.flag_snr) || 4, ppm = (x) => (x * 1e6).toFixed(0);
     const flagOf = (p) => p.flag !== undefined ? p.flag : p.snr >= thr && p.sde >= 7 ? 'threshold' : p.snr >= flagSnr && p.transits >= 2 ? 'candidate' : null;
-    const net = R.peaks.some((p) => p.ml), top = R.peaks.filter((p) => isProminent(p, R.floor_snr)).slice(0, 2);
+    const net = R.peaks.some((p) => p.ml), prom = R.peaks.filter((p) => isProminent(p, R.floor_snr)), top = prom.filter((p) => aboveNull(p, R.null)).slice(0, 2), nulled = prom.length - prom.filter((p) => aboveNull(p, R.null)).length; // (a dip no stronger than the null test's is noise: the same rule as the table's, listedDips)
     // the periodogram of what is left, with its version without aliases (residualClean; the Search card has the one as observed)
     const names = R.masked.map((m) => m.name).join(', '), rsp = R.spectrum;
     // nothing is drawn where nothing is searched for (residualClean's `excluded`: the cleaned spectrum is empty there)
@@ -238,10 +238,11 @@ function followCard(S) {
       h('div', { style: 'margin-top:6px' }, figure('cvFollow', `Transit-search periodogram of ${S.host} with the known planets subtracted, and the same without aliases`, `${stem(S.host)}_residual_search`, `${S.host}: periodogram with the known planets subtracted (ESL survey)`, render, csv, 250)),
       h('p', { class: top.length ? 'note' : 'hint', id: 'followSummary' }, top.length
         ? `${top.length === 1 ? 'One dip stands out' : `${top.length} dips stand out`} in what is left: ${top.map((p) => `P = ${p.per.toFixed(4)} d, ${ppm(p.depth)} ± ${ppm(p.err)} ppm, SNR ${p.snr.toFixed(1)}`).join('; ')}. A candidate, not a detection${fin(top[0].floor_snr) ? ` (noise alone reaches SNR ${top[0].floor_snr.toFixed(1)} near that period)` : fin(fl) ? ` (noise alone reaches SNR ${fl.toFixed(1)} here)` : ''}.`
-        : `Nothing stands out in what is left: ${(() => { const res = R.peaks.filter((p) => p.flag === 'residue'), one = R.peaks.filter((p) => p.flag === 'threshold' && p.snr_robust < thr).length, low = R.peaks.filter((p) => p.flag === 'threshold' && !(p.snr_robust < thr) && p.snr <= (fin(p.floor_snr) ? p.floor_snr : fl)).length, two = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && p.transits < 3).length, prs = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && !(p.transits < 3) && p.from_pairs && p.snr_robust < 7.1).length;
+        : `${R.peaks.some((p) => p.flag === 'unstable' && p.level === 'threshold' && p.snr > (fin(p.floor_snr) ? p.floor_snr : fl)) ? 'No dip is offered for follow-up' : 'Nothing stands out in what is left'}: ${(() => { const res = R.peaks.filter((p) => p.flag === 'residue'), one = R.peaks.filter((p) => p.flag === 'threshold' && p.snr_robust < thr).length, low = R.peaks.filter((p) => p.flag === 'threshold' && !(p.snr_robust < thr) && p.snr <= (fin(p.floor_snr) ? p.floor_snr : fl)).length, two = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && p.transits < 3).length, prs = R.peaks.filter((p) => (p.flag === 'threshold' || (p.flag === 'candidate' && p.repeats)) && !(p.transits < 3) && p.from_pairs && p.snr_robust < 7.1).length;
           const who = [...new Set(res.map((p) => ((p.near_ratio || '').match(/(?:^1\/1 of |^inside the Hill sphere of |fall on )(.+?)(?:'s|,|$)/) || [])[1]).filter(Boolean))].join(', ') || 'a known planet';
           const uns = R.peaks.filter((p) => p.flag === 'unstable').length, unt = R.peaks.filter((p) => p.flag === 'untested').length;
-          const why = [uns && `${uns} ${uns === 1 ? 'is' : 'are'} closer to a known planet than a stable orbit can be`, unt && `${unt} ${unt === 1 ? 'is' : 'are'} at a period the data do not show twice`, res.length && `${res.length} ${res.length === 1 ? 'is' : 'are'} what the subtraction of ${who} left (inside its Hill sphere, or on its transits)`, one && `${one} ${one === 1 ? 'comes' : 'come'} from a single transit`, low && `${low} ${low === 1 ? 'is' : 'are'} inside the noise at ${low === 1 ? 'its' : 'their'} period`, two && `${two} ${two === 1 ? 'has' : 'have'} two transits only`, prs && `${prs} at long periods ${prs === 1 ? 'is' : 'are'} the best of many pairs of single dips and under the threshold without ${prs === 1 ? 'its' : 'their'} strongest transit`].filter(Boolean);
+          const strong = R.peaks.filter((p) => p.flag === 'unstable' && p.level === 'threshold' && p.snr > (fin(p.floor_snr) ? p.floor_snr : fl));
+          const why = [uns && `${uns} ${uns === 1 ? 'is' : 'are'} closer to a known planet than a stable orbit can be${strong.length ? ` (${strong.map((p) => `P = ${p.per.toFixed(4)} d, ${ppm(p.depth)} ± ${ppm(p.err)} ppm, SNR ${p.snr.toFixed(1)}`).join('; ')}: above the noise here, in the table below, and not a detection)` : ''}`, unt && `${unt} ${unt === 1 ? 'is' : 'are'} at a period the data do not show twice`, nulled && `${nulled} ${nulled === 1 ? 'is' : 'are'} no stronger than what the light curve upside down gives (the null test)`, res.length && `${res.length} ${res.length === 1 ? 'is' : 'are'} what the subtraction of ${who} left (inside its Hill sphere, or on its transits)`, one && `${one} ${one === 1 ? 'comes' : 'come'} from a single transit`, low && `${low} ${low === 1 ? 'is' : 'are'} inside the noise at ${low === 1 ? 'its' : 'their'} period`, two && `${two} ${two === 1 ? 'has' : 'have'} two transits only`, prs && `${prs} at long periods ${prs === 1 ? 'is' : 'are'} the best of many pairs of single dips and under the threshold without ${prs === 1 ? 'its' : 'their'} strongest transit`].filter(Boolean);
           return why.length ? `of the strongest dips, ${why.join('; ')}` : `no dip above SNR ${thr}`; })()}, and none of the dips from SNR ${flagSnr} repeats in every season without being an alias${fin(fl) ? ` (noise alone reaches SNR ${fl.toFixed(1)} here)` : ''}.`));
     // ---- a prominent dip: its fold, and the way to follow it up ----
     top.forEach((p, n) => {
@@ -403,7 +404,7 @@ function reportBar(S) {
     { name: 'survey_follow_up', description: 'Follow up a prominent dip of the open system\'s residual search (the Follow-up card: above the threshold, or a candidate seen in every season that is not an alias): opens the photometry page with the star\'s TESS light curves, its known planets and this candidate, and prepares their transits; then photometry_send_to_analyze, and on the analyze page the ephemeris (fit_ephemeris), a global fit (run_fit) and an N-body analysis. "period" picks the dip (default the strongest). A candidate, never a detection.',
       parameters: obj({ period: { type: 'number', description: 'The dip\'s period (days), as the Follow-up card lists it.' } }),
       run: async ({ period } = {}) => {
-        const S = need(), R = S.followup && S.followup.residual, top = R ? R.peaks.filter((p) => isProminent(p, R.floor_snr)) : [];
+        const S = need(), R = S.followup && S.followup.residual, top = R ? prominentDips(R) : [];
         if (!top.length) throw new Error(`${S.host}: no dip of the residual search stands out (none above the threshold, none seen in every season that is not an alias); nothing to follow up`);
         const p = period > 0 ? top.reduce((a, b) => (Math.abs(b.per - period) < Math.abs(a.per - period) ? b : a)) : top[0];
         if (period > 0 && Math.abs(p.per / period - 1) > 0.01) throw new Error(`no prominent dip near ${period} d; the prominent ones: ${top.map((q) => q.per.toFixed(4)).join(', ')} d`);

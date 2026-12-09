@@ -5,7 +5,7 @@
 // Nothing is computed here: every number is one the survey's stages wrote. Flags and matching table cells are
 // candidates for follow-up and are written as such.
 
-import { isProminent } from './survey.js';
+import { prominentDips } from './survey.js';
 const fin = Number.isFinite;
 const sg = (v, n = 3) => (fin(v) ? String(+Number(v).toPrecision(n)) : '?');
 /** "0.0850 +0.0012 −0.0011" from { median, lo, hi } (two significant figures of the smaller error). */
@@ -61,7 +61,7 @@ export function systemFacts(S) {
   if (r) {
     const flagged = (r.peaks || []).filter((p) => p.flag === 'candidate'), thr = (r.peaks || []).filter((p) => p.flag === 'threshold'), rep = flagged.filter((p) => p.repeats);
     followup.push(`Residual search with ${(r.masked || []).map((m) => m.name).join(', ') || 'no planet'} subtracted at each transit's own mid-time: ${thr.length} dip${thr.length === 1 ? '' : 's'} at the threshold, ${flagged.length} flagged from SNR ${r.threshold ? r.threshold.flag_snr : 4} (the periodogram's noise floor is SNR ${sg(r.floor_snr)}), ${rep.length} of them seen in two seasons or more`);
-    for (const p of (r.peaks || []).filter((p) => isProminent(p, r.floor_snr)).slice(0, 2)) followup.push(`Prominent dip at ${sg(p.per, 5)} d (mid-transit ${sg(p.t0, 10)} BJD_TDB, duration ${sg(p.dur * 24)} h): to follow up with its transits, an ephemeris, a global fit and an N-body analysis (a candidate, not a detection)`);
+    for (const p of prominentDips(r).slice(0, 2)) followup.push(`Prominent dip at ${sg(p.per, 5)} d (mid-transit ${sg(p.t0, 10)} BJD_TDB, duration ${sg(p.dur * 24)} h): to follow up with its transits, an ephemeris, a global fit and an N-body analysis (a candidate, not a detection)`);
     for (const p of [...thr, ...rep].slice(0, 4)) followup.push(`Dip at ${sg(p.per, 5)} d: depth ${sg(p.depth * 1e6)} ppm, SNR ${sg(p.snr)}, ${p.flag === 'threshold' ? 'at the threshold' : 'flagged, inside the noise floor'} (not a detection)`);
   }
   if (d) {

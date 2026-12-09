@@ -17,7 +17,7 @@
 import { transitSearch, transitSearchAsync, characterize, centralDuration, template, prepareSearch, refine, boxSpectrum, fitAt, twoTransitCoverage, longestTestedPeriod, vet, oddEvenTest, secondaryEclipse, seasons } from './transitsearch.js';
 import { loadVetModel, aliasResolver, scoreTransits, aliasProbabilities } from './vetnet.js';
 import { ALIAS } from './mlsets.js';
-import { isProminent, isIsolated, aboveNull, listedDips } from './survey.js';
+import { isProminent, prominentDips, isIsolated, aboveNull, listedDips } from './survey.js';
 import { massFromRadiusCK17 } from './relations.js';
 import { flatten, clipOutliers, trimAfterGaps, stitch, nanMedian, nanStd } from './lcprep.js';
 import { lightCurveFromFits } from './lcfits.js';
@@ -520,7 +520,7 @@ export function residualViews(R) {
   const known = (R.masked || []).filter((m) => m.period > 0).map((m) => ({ period: m.period, duration_hours: 24 * centralDuration(m.period, R.rho || 1) }));
   const s1 = at(1) || { step: 1, snr: R.spectrum.snr }, s2 = at(2), dip = s2 && s2.removed ? [{ period: s2.removed.per, duration_hours: 24 * s2.removed.dur }] : [];
   const rc = residualClean(R), rv = view(s1, s2, dip);
-  return { observed: at(0) ? view(at(0), s1, known) : null, residual: rc && rv ? { ...rv, snr_clean: rc.snr_clean, clean_method: rc.clean_method } : rv, prominent: (R.peaks || []).filter((p) => isProminent(p, R.floor_snr)) };
+  return { observed: at(0) ? view(at(0), s1, known) : null, residual: rc && rv ? { ...rv, snr_clean: rc.snr_clean, clean_method: rc.clean_method } : rv, prominent: prominentDips(R) };
 }
 
 /**
@@ -841,7 +841,8 @@ const ticOf = (x) => { const m = String(x ?? '').match(/(\d+)/); return m ? m[1]
  * The transiting planets and TESS Objects of Interest of a star, from the site's catalogue tables (the NASA archive's
  * default parameter set and ExoFOP's TOI table, as the site keeps them), by TIC id or host name: { host, tic, rho
  * (stellar density, solar; from the archive's mass and radius, else the TOI table's log g and radius), known: [{ name,
- * kind ('planet' | the TOI's TFOPWG disposition), period, t0 (BJD_TDB), duration_hours }] }. A TOI that is an archive
+ * kind ('planet' | the TOI's TFOPWG disposition), period, t0 (BJD_TDB), duration_hours, mass_ratio (planet to star, where
+ * the archive has both masses; residualSearch's Hill sphere) }] }. A TOI that is an archive
  * planet (the same period within 0.1%) is left out. A host named for its TOI ("TOI-2302") is found through the TOI table.
  * tables: { nea, toi } (either may be null).
  */
@@ -859,7 +860,10 @@ export function knownTransits(tables, { tic = null, host = null } = {}) {
       const m = get(r, 'st_mass'), rad = get(r, 'st_rad'); if (rho == null && m > 0 && rad > 0) rho = m / rad ** 3;
       if (!get(r, 'tran_flag')) continue;
       const per = get(r, 'eph_per') || get(r, 'pl_orbper'), t0 = get(r, 'eph_tmid') || get(r, 'pl_tranmid');
-      if (per > 0 && t0 > 2e6) out.push({ name: get(r, 'pl_name'), kind: 'planet', period: per, t0, duration_hours: get(r, 'pl_trandur') > 0 ? get(r, 'pl_trandur') : null });
+      // the catalogue's mass where it has one: the planet's Hill sphere in residualSearch then does not hang on a depth
+      // that timing variations smear (TOI-1408 c: 52 ppm in the mean transit, 87 ppm in the archive)
+      const mj = get(r, 'pl_bmassj'), q = mj > 0 && m > 0 ? mj * 9.5458e-4 / m : null;
+      if (per > 0 && t0 > 2e6) out.push({ name: get(r, 'pl_name'), kind: 'planet', period: per, t0, duration_hours: get(r, 'pl_trandur') > 0 ? get(r, 'pl_trandur') : null, ...(q ? { mass_ratio: +q.toPrecision(4) } : {}) });
     }
   }
   const toi = tables.toi, toiN = String(host || '').match(/^\s*TOI[\s-]*(\d+)/i);

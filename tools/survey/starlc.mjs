@@ -12,10 +12,12 @@ import { knownTransits } from '../../src/core/searchapi.js';
 export const REPO = fileURLToPath(new URL('../../', import.meta.url));
 let tables = null;
 /** { K (knownTransits), rho, parts (one per sector, with `sector`), known ([{ ...planet, times }]), skipped (messages) }.
- * `fetch` false: only what is on disk (a star without a file list is read from its FITS files). */
-export async function loadStar(tic, { fetch = true } = {}) {
+ * `fetch` false: only what is on disk (a star without a file list is read from its FITS files). `lc` (or the
+ * environment's ESL_LC_DIR): another folder of light curves. Times the timing survey left out (`bad`) are not passed on: a transit too faint to time has a
+ * time that is noise, and the search then subtracts it at the ephemeris and fits the time itself. */
+export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR || null } = {}) {
   tables = tables || { nea: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/nea.json'), 'utf8')), toi: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/toi.json'), 'utf8')) };
-  const K = knownTransits(tables, { tic }), rho = K.rho || 1, dir = join(REPO, 'data-src/tess/lc', String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
+  const K = knownTransits(tables, { tic }), rho = K.rho || 1, dir = join(lc || join(REPO, 'data-src/tess/lc'), String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
   let lcs;
   if (existsSync(listF)) lcs = JSON.parse(readFileSync(listF, 'utf8'));
   else if (fetch) { mkdirSync(dir, { recursive: true }); lcs = await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs)); }
@@ -26,6 +28,6 @@ export async function loadStar(tic, { fetch = true } = {}) {
     try { const part = await partFromLcFits(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), `S${p.sector} ${p.author}`, { quality: 'default' }); part.sector = p.sector; parts.push(part); } catch (e) { skipped.push(`sector ${p.sector} left out: ${e.message}`); }
   }
   const dirP = join(REPO, 'data-src/tess/out');
-  const known = K.known.map((k) => { const f = join(dirP, k.name.replace(/[^A-Za-z0-9+-]+/g, '_') + '.json'), prod = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; return { ...k, times: prod ? prod.times.map((x) => x.bjd_tdb) : [] }; });
+  const known = K.known.map((k) => { const f = join(dirP, k.name.replace(/[^A-Za-z0-9+-]+/g, '_') + '.json'), prod = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; return { ...k, times: prod ? prod.times.filter((x) => !(x.bad && x.bad.length)).map((x) => x.bjd_tdb) : [] }; });
   return { K, rho, parts, known, skipped };
 }
