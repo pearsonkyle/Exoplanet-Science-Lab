@@ -130,8 +130,10 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   docs/guide/validation.md, "The survey".
 - Survey follow-up and planning (2026-12-08; `tools/survey/residual.mjs`, `dynamics.mjs`, `src/core/followup.js`,
   `residualSearch`, `planningEntry`): written for WASP-148; the residual search for every host of a known planet
-  (`followup.mjs --all --planets-only --threads 3 --drop-lc`, resumable, about 5 min a star) was at 38 of 1,209 on
-  2026-12-08: let it finish, then `compile.mjs` and publish `data-src/survey/site`. Never run: the MAST download inside the MCP tool
+  (`followup.mjs --all --planets-only --threads 3 --drop-lc`, resumable, about 5 min a star) ran over all 1,209 on
+  2026-12-08/09 and is compiled and published. 238 hosts have a residual dip above the threshold, about half of
+  them plainly systematics (SNR in the hundreds at 13 to 30 d: single deep events and sector edges folded into a
+  period): next is a vetting rule for those, before anyone reads the list (docs/guide/validation.md). Never run: the MAST download inside the MCP tool
   `transit_residual_search` and a product fetched from the published data repository (the tests use a local
   folder), `system_dynamics` with `grid` through MCP or Python, the planner's survey ephemerides against a transit
   observed after the survey's last one (the allowance is calibrated on an N-body simulation only), `papers` with a
