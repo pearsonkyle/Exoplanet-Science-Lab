@@ -53,6 +53,8 @@ check('every page: title, description, paths, links, Dataset', !bad.size, bad.si
 for (const { S: Sy, P } of surveyPlanets) {
   const h = S.page(planetSlug(P.name)).html, t = P.timing && P.timing.status === 'ok' ? P.timing : null, why = [];
   if (!/Our TESS results \(ESL survey\)/.test(h)) why.push('no survey card');
+  if (Sy.search && Sy.search.spectrum && !/<svg class="oc pg"[^>]*as observed/.test(h)) why.push('no periodogram of the search');
+  if (Sy.followup && Sy.followup.residual && Sy.followup.residual.spectrum && !/known planets subtracted"/.test(h)) why.push('no periodogram with the known planets subtracted');
   if (t && !h.slice(h.indexOf("Our TESS results (ESL")).includes(String(t.ephemeris.per).slice(0, 5))) why.push('our period not shown');
   if (!new RegExp(`href="\\.\\./\\.\\./survey/${Sy.host.toLowerCase().replace(/[^a-z0-9+]+/g, '-')}/"`).test(h)) why.push('no link to survey/<system>/');
   check(`survey planet ${P.name}`, !why.length, why.join(', ') || (t ? `${t.n} times on the survey page` : 'no ephemeris'));

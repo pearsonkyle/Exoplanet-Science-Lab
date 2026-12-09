@@ -129,6 +129,34 @@ export function headOf(F) {
   return { title, desc: parts.join(' ') };
 }
 
+// The transit-search periodograms of the host as an inline figure: as observed and, where the survey has subtracted the
+// known planets' transits at their own mid-times (tools/survey/residual.mjs), what is left; in each the grey line is
+// the spectrum and the green one the same without aliases (cleanSpectrum, residualClean). Drawn here so the page shows
+// it without a script; the survey's page of the system has the figure with its numbers.
+function periodogramFigure(S) {
+  const A = S.search && S.search.spectrum, R = S.followup && S.followup.residual, B = R && R.spectrum && R.spectrum.periods ? R.spectrum : null;
+  if (!A || !A.periods) return '';
+  const pw = 460, H = 210, m = { l: 40, r: 8, t: 22, b: 34 };   // one panel per drawing, one under the other: the card is half a page wide, a phone narrower
+  const panel = (sp, clean, x0, title, marks, thr) => {
+    const P = sp.periods, lo = Math.log10(Math.min(P[0], P[P.length - 1])), hi = Math.log10(Math.max(P[0], P[P.length - 1])), ys = sp.snr.filter(fin), top = Math.max(8, ...ys) * 1.05;
+    const X = (p) => x0 + m.l + ((Math.log10(p) - lo) / (hi - lo)) * (pw - m.l - m.r), Y = (v) => m.t + (1 - Math.max(0, Math.min(v, top)) / top) * (H - m.t - m.b);
+    const step = Math.max(1, Math.floor(P.length / 500)), path = (y) => { let d = '', pen = false; for (let i = 0; i < P.length; i += step) { let v = -Infinity; for (let j = i; j < Math.min(P.length, i + step); j++) if (fin(y[j]) && y[j] > v) v = y[j]; if (!fin(v)) { pen = false; continue; } d += `${pen ? 'L' : 'M'}${X(P[i]).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; } return d; };
+    const ticks = [0.5, 1, 2, 5, 10, 20, 30].filter((p) => Math.log10(p) >= lo - 1e-9 && Math.log10(p) <= hi + 1e-9), yt = [0, top / 2 / 1.05, top / 1.05].map((v) => Math.round(v));
+    return `<text x="${(x0 + m.l).toFixed(0)}" y="13" font-weight="600">${esc(title)}</text><rect class="ax" x="${(x0 + m.l).toFixed(1)}" y="${m.t}" width="${(pw - m.l - m.r).toFixed(1)}" height="${H - m.t - m.b}"/>`
+      + marks.filter((p) => p > 0 && Math.log10(p) >= lo && Math.log10(p) <= hi).map((p) => `<line class="mk" x1="${X(p).toFixed(1)}" x2="${X(p).toFixed(1)}" y1="${m.t}" y2="${H - m.b}"/>`).join('')
+      + (thr && thr < top ? `<line class="thr" x1="${(x0 + m.l).toFixed(1)}" x2="${(x0 + pw - m.r).toFixed(1)}" y1="${Y(thr).toFixed(1)}" y2="${Y(thr).toFixed(1)}"/>` : '')
+      + `<path class="raw" d="${path(sp.snr)}"/>` + (clean ? `<path class="cln" d="${path(clean)}"/>` : '')
+      + ticks.map((p) => `<text x="${X(p).toFixed(1)}" y="${H - m.b + 14}" text-anchor="middle">${p}</text>`).join('') + yt.map((v) => `<text x="${(x0 + m.l - 5).toFixed(1)}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`).join('')
+      + `<text x="${(x0 + m.l + (pw - m.l - m.r) / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">Period (d)</text><text transform="translate(${(x0 + 11).toFixed(0)} ${((m.t + H - m.b) / 2).toFixed(0)}) rotate(-90)" text-anchor="middle">SNR</text>`;
+  };
+  const cleanA = A.snr_clean && A.clean_method ? A.snr_clean : null, known = B ? R.masked.map((k) => k.period) : (S.search.found || []).map((f) => f.per);
+  const svg = (inner, label) => `<svg class="oc pg" viewBox="0 0 ${pw} ${H}" role="img" aria-label="${label}">${inner}</svg>`;
+  const body = svg(panel(A, cleanA, 0, 'As observed', (S.search.found || []).map((f) => f.per), 0), `Transit-search periodogram of ${esc(S.host)} as observed`) + (B ? svg(panel(B, B.snr_clean || null, 0, 'Known planets subtracted', known, 7.1), `Transit-search periodogram of ${esc(S.host)} with the known planets subtracted`) : '');
+  const what = B ? `Top: the periodogram of the TESS light curve of ${esc(S.host)} as observed. Bottom: the same after the transits of ${esc(R.masked.map((k) => k.name || `P ${k.period} d`).join(', ') || 'the known planets')} were subtracted, each at its own measured mid-time; the horizontal line is the search's threshold (SNR 7.1).`
+    : `The periodogram of the TESS light curve of ${esc(S.host)} as observed. The known planets' transits have not been subtracted for this star yet.`;
+  return `<figure>${body}<figcaption>${what} Grey: the spectrum (signal-to-noise of the best box at each trial period); green: the same without aliases of the signals found; vertical lines: the known periods. What is left after the planets are gone is a list of candidates, not detections.</figcaption></figure>`;
+}
+
 // ---- the survey's card: a summary and the way to its system's page ------------------------------------------------------
 function surveyCard(P, S, root) {
   const t = timed(P) ? P.timing : null, f = P.fit && P.fit.status === 'ok' ? P.fit.parameters : null;
@@ -138,7 +166,7 @@ function surveyCard(P, S, root) {
     t && ['Mid-transit T0', `${t.ephemeris.t0.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} ± ${t.ephemeris.t0_err.toFixed(Math.max(5, digits(t.ephemeris.t0_err)))} BJD_TDB`],
     f && ['Rp/R★', pm(f.rprs), 'all transits in one fit'],
     t && t.flags && t.flags.length && ['Timing flags', t.flags.join('; '), 'a reason to look, not a detection'],
-  ]) + `<p><a class="btn" href="${page}">All our results for ${esc(S.host)}</a></p>`);
+  ]) + periodogramFigure(S) + `<p><a class="btn" href="${page}">All our results for ${esc(S.host)}</a></p>`);
 }
 
 // ---- observing: what does not go stale on the page, the rest computed in the browser (src/planet/live.js) ------------------

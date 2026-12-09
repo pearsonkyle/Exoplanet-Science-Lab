@@ -170,9 +170,12 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
     measured ones; connected matching cells form the ``modes`` of ``prior``.
 
     ``eccentric=True`` makes the same look-up in a second table (``nbody/ttv_table_ecc.eslt``: the companion at
-    e = 0.1, 0.2, 0.3 and 0.4, one orientation of its orbit, a coarser grid) and returns it as ``prior_ecc``, whose
-    ``modes`` carry ``ecc``. Cells there match within a factor 3 in amplitude, because the
-    amplitude changes with the orientation: within a factor 3 for 89% of the orientations tried (76% at e = 0.4).
+    e = 0.1, 0.2, 0.3 and 0.4, a coarser grid) and returns it as ``prior_ecc``, whose ``modes`` carry ``ecc`` and,
+    where the table holds several orientations of the companion's orbit (``prior_ecc["omegas"]``, degrees; 90 is
+    periastron toward the observer), ``omega``. The amplitude changes with the orientation: a table of one
+    orientation matches within a factor 3 (89% of the orientations tried, 76% at e = 0.4), one of four within a
+    factor 2. The transiting planet is on a circular orbit in every cell: its own eccentricity changes the
+    amplitude as much (WASP-148 b: 9 min without, 30 min with), which only the N-body fit accounts for.
 
     The bounds are where to start a fit (``Session`` with the N-body model, :func:`system_dynamics` with ``grid``), not
     a measurement: an eccentric companion gives the same variations with less mass; inner companions, wider pairs and

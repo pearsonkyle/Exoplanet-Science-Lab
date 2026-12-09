@@ -3,7 +3,7 @@
 // the depth measured again with the transits masked from the trend, the JSON it returns, the verdicts, the choice of
 // TESS light curves on MAST and a FITS file read from base64 (as Python hands it over).
 import { readFileSync } from 'node:fs';
-import { prepareForSearch, searchLightCurve, characterizeSignal, signalSummary, thinSpectrum, pickLightCurves, mastRequests, base64Bytes, tessPartFromFits, searchWindow, cleanSpectrum } from '../src/core/searchapi.js';
+import { prepareForSearch, searchLightCurve, characterizeSignal, signalSummary, thinSpectrum, pickLightCurves, mastRequests, base64Bytes, tessPartFromFits, searchWindow, cleanSpectrum, residualClean } from '../src/core/searchapi.js';
 import { centralDuration, characterize } from '../src/core/transitsearch.js';
 import { synth } from './transitsearch_data.mjs';
 
@@ -76,5 +76,21 @@ const S = [[0, 27], [27.5, 54]], P1 = { per: 4.31, t0: 1.9, depth: 1200e-6, dur:
   check('base64 decoded as Node decodes it; a TESS light-curve FITS read from base64 (as Python hands it over): BJD_TDB times, flux, the sector', eq && part.t.length > 100 && part.t[0] > 2458000 && part.sector === 14 && part.author === 'SPOC',
     `${part.t.length} points from ${part.t[0].toFixed(3)}, sector ${part.sector} ${part.author}`);
   check('searchWindow: three times the longest transit searched for, 0.5 to 1.5 d', searchWindow(30, 1) <= 1.5 && searchWindow(1, 1) === 0.5 && Math.abs(searchWindow(30, 1) - 3 * centralDuration(30)) < 1e-12 && searchWindow(100, 1) === searchWindow(30, 1), `${searchWindow(30, 1).toFixed(3)} d at 30 d (and beyond), 0.5 d at 1 d`);
+}
+// ---- the residual periodogram without aliases (residualClean) ---------------------------------------------------------------
+{
+  // a made spectrum: a flat floor, what is left of a known planet at 5 d with its aliases at 2.5, 7.5 and 10 d, a dip at
+  // 3.3 d with its alias at 6.6 d, and an unrelated peak at 4.1 d; after the dip is subtracted (step 2) its alias is gone
+  const n = 1500, periods = Array.from({ length: n }, (_, i) => 0.5 * (30 / 0.5) ** (i / (n - 1))), bump = (p, h) => (x) => h * Math.exp(-0.5 * ((x / p - 1) / 0.003) ** 2);
+  const mk = (list) => periods.map((x) => 3 + list.reduce((s, f) => s + f(x), 0)), at = (snr, p) => { let b = 0; periods.forEach((x, i) => { if (Math.abs(x / p - 1) < Math.abs(periods[b] / p - 1)) b = i; }); return snr[b]; };
+  const kn = [bump(5, 5), bump(2.5, 4), bump(7.5, 4), bump(10, 4)], step1 = mk([...kn, bump(3.3, 6), bump(6.6, 4), bump(4.1, 5)]), step2 = mk([...kn, bump(4.1, 5)]);
+  const R = { rho: 1, span: 400, masked: [{ name: 'b', period: 5 }], spectrum: { periods, snr: step1 }, iterations: [{ step: 1, label: 'b removed', removed: null, snr: step1 }, { step: 2, label: 'P 3.300 d removed', removed: { per: 3.3, t0: 1, dur: 0.1, depth: 1e-3, snr: 6 }, snr: step2 }] };
+  const c = residualClean(R), s = c.snr_clean, kinds = new Set(c.aliases.map((a) => a.kind));
+  check('residualClean: the aliases of what is left of a known planet (2.5, 7.5, 10 d of a 5 d planet) and of a subtracted dip (6.6 d of 3.3 d) fall to the floor, the dip\'s own peak, the planet\'s own period and an unrelated peak stay, and the list names both kinds',
+    [2.5, 7.5, 10, 6.6].every((p) => at(s, p) < 3.6) && at(s, 3.3) > 8.5 && at(s, 4.1) > 7.5 && at(s, 5) > 7.5 && c.clean_method === 'residual+comb' && kinds.has('known planet') && kinds.has('dip') && c.aliases.some((a) => a.of === 3.3 && a.ratio === '2/1'),
+    `at 2.5, 7.5, 10, 6.6 d: ${[2.5, 7.5, 10, 6.6].map((p) => at(s, p).toFixed(1)).join(', ')} (were ${[2.5, 7.5, 10, 6.6].map((p) => at(step1, p).toFixed(1)).join(', ')}); kept 3.3, 4.1, 5 d: ${[3.3, 4.1, 5].map((p) => at(s, p).toFixed(1)).join(', ')}; ${c.clean_method}`);
+  const only = residualClean({ ...R, iterations: [R.iterations[0]] });
+  check('with no dip subtracted only the comb of the known planets is applied (the dip\'s alias stays); without a spectrum, or with nothing known and nothing subtracted, there is nothing to clean',
+    only.clean_method === 'comb' && at(only.snr_clean, 6.6) > 6.5 && at(only.snr_clean, 2.5) < 3.6 && residualClean({}) === null && residualClean({ spectrum: { periods, snr: step1 }, masked: [], iterations: [] }) === null);
 }
 process.exit(ok ? 0 : 1);

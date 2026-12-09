@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "a073d178e4a63a78",
+ "sourceHash": "2c53a455683fbcec",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 1964521,
-   "sha256": "5607d71d42719c2f31afc4c6e8d2fbdaecc8ee8f65f6c4d7ec521e23349d454b"
+   "bytes": 1974481,
+   "sha256": "80cb5775d5c226c3535581be8fa4af542f142811fc36e5fbc4be86463d1ad073"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -103,6 +103,7 @@
   "src/core/sequence.js",
   "src/core/session.js",
   "src/core/simsky.js",
+  "src/core/skyclimate.js",
   "src/core/skyfield.js",
   "src/core/sources/eu.js",
   "src/core/sources/fields.js",
@@ -1253,6 +1254,7 @@
    "mastRequests",
    "pickLightCurves",
    "prepareForSearch",
+   "residualClean",
    "residualSearch",
    "searchLightCurve",
    "searchLightCurveAsync",
@@ -1305,6 +1307,24 @@
    "TRACKING_PRESETS",
    "createSimSky",
    "trackingModel"
+  ],
+  "skyclimate": [
+   "CLEAR",
+   "MIN_HOURS",
+   "RAIN_MM",
+   "SUMMIT",
+   "SUN_LIMIT",
+   "USABLE",
+   "agreement",
+   "calendarDay",
+   "dailyCloud",
+   "fold",
+   "joinRecords",
+   "midHigh",
+   "nightsOf",
+   "stats",
+   "weekOf",
+   "weekStats"
   ],
   "skyfield": [
    "angleText",

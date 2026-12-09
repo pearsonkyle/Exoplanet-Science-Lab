@@ -25,6 +25,11 @@
 .planetpage svg.oc .pt { fill: var(--model); }
 .planetpage svg.oc .eb { stroke: var(--model); opacity: .55; }
 .planetpage svg.oc text { fill: var(--lab); }
+.planetpage svg.pg .raw { stroke: var(--dim); fill: none; stroke-width: 1; }
+.planetpage svg.pg .cln { stroke: var(--ok); fill: none; stroke-width: 1.3; }
+.planetpage svg.pg .mk { stroke: var(--model); stroke-dasharray: 3 3; opacity: .7; }
+.planetpage svg.pg .thr { stroke: var(--warn); }
+.planetpage figure + p { margin-top: 10px; }
 .planetpage .note { font-size: 12px; }
 .planetpage table.hub { min-width: 640px; }
 .planetpage table.hub td:first-child, .planetpage table.hub td:nth-child(2) { white-space: nowrap; }

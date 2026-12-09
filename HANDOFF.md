@@ -129,7 +129,9 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   survey as a catalogue on the Search page. The one unmatched signal of the pilot (TOI-1408, 2.381 d) is unvetted.
   docs/guide/validation.md, "The survey".
 - Survey follow-up and planning (2026-12-08; `tools/survey/residual.mjs`, `dynamics.mjs`, `src/core/followup.js`,
-  `residualSearch`, `planningEntry`): run on WASP-148 only. Never run: the MAST download inside the MCP tool
+  `residualSearch`, `planningEntry`): written for WASP-148; the residual search for every host of a known planet
+  (`followup.mjs --all --planets-only --threads 3 --drop-lc`, resumable, about 5 min a star) was at 38 of 1,209 on
+  2026-12-08: let it finish, then `compile.mjs` and publish `data-src/survey/site`. Never run: the MAST download inside the MCP tool
   `transit_residual_search` and a product fetched from the published data repository (the tests use a local
   folder), `system_dynamics` with `grid` through MCP or Python, the planner's survey ephemerides against a transit
   observed after the survey's last one (the allowance is calibrated on an N-body simulation only), `papers` with a
@@ -140,8 +142,14 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   on WASP-148 (the signal comes from c's eccentricity). A second table, `public/nbody/ttv_table_ecc.eslt`, holds
   the companion at e = 0 to 0.4 on a coarser grid, at one orientation (periastron toward the observer). The
   orientation is not a shift along the epochs (measured: docs/guide/ttv-table.md), so eccentric cells match within
-  a factor 3 and about one orientation in ten is missed. Next: inner companions; an orientation axis only if the
-  misses matter in practice. Never run:
+  a factor 3 and about one orientation in ten is missed. The orientation axis is in the code (`axes.omegaOut`,
+  tested on a small table); the layers at 0°, 180° and 270° (`--ecc E --omega O`, into `/tmp/ttvom/`, an hour of
+  processor time each) were building on 2026-12-08: stack all sixteen with `--stack ... --circular
+  public/nbody/ttv_table.eslt`, then section 9 of `test/ttvtable.test.mjs` and the counts in the docs need the new
+  numbers. Six known systems through it: `tools/examples/ttv_companions.mjs`; the orientation changes the period
+  found by up to 9% and the mass tenfold while χ² barely tells them apart, and the transiting planet's own
+  eccentricity (not in any cell) matters as much: e and ω of both planets belong to the N-body fit. Next: inner
+  companions. Never run:
   the Dynamics block's "Quick estimate" under a scripted browser test; the assistant's survey write-up
   (`survey_report`) on a model's abstract with wrong numbers in a browser; qwen4 to the end of a run (LM Studio
   unloaded it for another client; gemma4-31b completed the analysis).

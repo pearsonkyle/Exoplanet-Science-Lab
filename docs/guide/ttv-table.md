@@ -75,6 +75,56 @@ mostly cells beside a resonance, where the amplitude changed by up to a factor 5
 holds the eccentricity of the group and frees the orientation only in the fit: a companion whose orientation puts
 it outside the factor 3 is missed by the table, and the search of the circular groups is still the fallback.
 
+### The orientation as an axis
+
+The table format takes a second axis, `axes.omegaOut` (degrees; 90° is periastron toward the observer), outside the
+eccentricity: one build per layer (`--ecc 0.2 --omega 270`), joined by `--stack`. With it `ttvPrior` tags every
+group with its eccentricity and orientation and matches within a factor 2 again, `ttvFromTable` takes `omega` (and
+returns the range over the orientations), and the search grid carries both. How finely to sample it was measured on
+40 companions at eight orientations: with four orientations (0°, 90°, 180°, 270°) a case half-way between two of
+them is within a factor 2 of the nearer one 93% of the time (100% at e = 0.1, 81% at e = 0.4). The amplitude is not
+smooth in between, though: the mean of the two neighbours is within a factor 2 in 88%, and the strongest period
+changes across a 45° step in 29%. Between orientations the table is a guide, not a value.
+
+**State on 2026-12-08:** the shipped file holds ω = 90° only. The layers at 0°, 180° and 270° (12 builds, an hour
+of processor time each) were started and had not finished; until they are stacked in, eccentric cells match within
+a factor 3 as above. The code and its tests (a small table at four orientations) are in place.
+
+### Is the orientation needed for a full solution? What the search shows
+
+`node tools/examples/ttv_companions.mjs` takes six planets whose companion is known, looks their timing up, and runs
+the N-body search on a circular group and on the eccentric group nearest the known companion with its periastron
+held at 0°, 90°, 180° and 270° in turn (the same grid each time). Period (d), mass (M_Jup) and χ² of the best
+solution; "none" is the χ² of a straight line:
+
+| Planet (times) | Known companion | Circular | ω = 0° | ω = 90° | ω = 180° | ω = 270° | None |
+|---|---|---|---|---|---|---|---|
+| WASP-148 b (12) | c: 34.52 d, 0.39 | 11.57, 0.0075, χ² 10.0 | 34.39, 0.17, 12.6 | 33.51, 0.10, 7.9 | 34.39, 0.14, 6.4 | 33.52, 0.12, 9.1 | 420 |
+| TOI-2202 b (18) | c: 24.67 d, 0.37 | 24.60, 0.46, 51.5 | 24.67, 0.21, 34.5 | 24.64, 0.27, 42.6 | 24.68, 0.15, 25.3 | 24.67, 0.13, 26.4 | 317 |
+| TOI-216.02 (12) | .01: 34.53 d, 0.56 | 37.17, 0.35, 0.69 | 34.52, 0.64, 0.60 | 31.61, 0.067, 0.37 | 34.52, 0.72, 1.17 | 34.69, 0.62, 0.48 | 10.4 |
+| TOI-270 c (31) | d: 11.38 d, 0.013 | 6.75, 0.00036, 45.7 | 11.79, 0.0044, 31.2 | 12.02, 0.0011, 21.4 | 12.03, 0.0041, 25.0 | 12.03, 0.0035, 24.5 | 789 |
+| HD 191939 c (20) | d: 38.35 d, 0.0088; e: 101.1 d, 0.35 | 58.25, 0.019, 28.2 | 99.13, 0.060, 25.4 | 101.0, 0.066, 33.2 | 101.0, 0.064, 29.2 | 101.0, 0.059, 26.9 | 247 |
+| TOI-1266 b (19) | c: 18.80 d; d: 32.51 d | 21.67, 0.0035, 6.0 | 31.74, 0.0006, 6.3 | 30.85, 0.0002, 6.1 | 31.77, 0.0010, 4.4 | 31.76, 0.0009, 6.1 | 87 |
+
+What it shows:
+
+- In the first five systems an eccentric solution lands within 4% of a known companion's period (within 0.4% in
+  four), where the circular search does so only for TOI-2202. Masses are right to a factor of about 3, not better.
+- The orientation changes the answer: the period by up to 9% (TOI-216: 31.6 d at 90°, 34.5 d at 0° and 180°) and
+  the mass by up to a factor 10. The one orientation the first table holds (90°) is the wrong one for TOI-216.
+- The times alone rarely choose between orientations: the χ² values differ by less than 10 in most rows, with 12
+  to 31 times. TOI-1266's O−C term is longer than the data span and every solution fits: there is no information.
+- The eccentric group was picked knowing where the companion is. A blind analysis has to try every large group.
+
+And one thing no orientation axis covers. WASP-148 c simulated directly on its catalogued orbit (e = 0.18) moves b
+by ±4.0 to ±9.5 min depending on its orientation (±9.0 at the catalogued 26°). With b's own catalogued eccentricity
+(0.21) it is ±29.9 min; ±20 min is measured. The transiting planet is circular in every cell of the table, and its
+eccentricity matters as much as the companion's orientation.
+
+So: the orientation is worth searching over (the Dynamics block's **Search at four orientations** runs the grid at
+the four and lists them), and it is not worth reading off the table. A full orbital solution of the companion needs
+the N-body fit with the eccentricity and ω of both planets free, and radial velocities where there are any.
+
 ## Step 1: two terms
 
 Near a resonance the O−C of the inner planet is close to a sinusoid at the super-period (Lithwick, Xie & Wu 2012);
@@ -141,7 +191,8 @@ say when they cannot.
 ## Run it
 
 **On the site.** Analyze → Timing → load times (your own, "Published times", or the survey's) → Dynamics →
-**Quick estimate**, then **Search these ranges**, then **Add it as a planet and fit**. The example
+**Quick estimate**, then **Search these ranges** (or **Allow an eccentric companion** and **Search at four
+orientations**), then **Add it as a planet and fit**. The example
 "A hidden companion from timing: table, search, fit" does this on real data. A survey system page shows the
 estimate for every planet with flagged timing.
 

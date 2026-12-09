@@ -1,0 +1,724 @@
+{
+ "built": "2026-12-09",
+ "note": "solutions that fit the times, not measurements",
+ "systems": [
+  {
+   "planet": "WASP-148 b",
+   "host": "WASP-148",
+   "n": 12,
+   "span_days": 1514,
+   "mstar": 0.954,
+   "mass_mjup": 0.287,
+   "period": 8.803809,
+   "measured": {
+    "half_amplitude_min": 20.02,
+    "rms_line_min": 13.11,
+    "terms": [
+     {
+      "amp_min": 20.01,
+      "period_days": 275.6
+     },
+     {
+      "amp_min": 2.153,
+      "period_days": 18.87
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "WASP-148 c",
+     "period": 34.524,
+     "ratio": 3.921,
+     "mass": 0.392,
+     "ecc": 0.1809,
+     "omega": 26.1,
+     "table": {
+      "circular_min": 0.4754,
+      "eccentric_min": 9.004,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 11.57,
+     "ratio": 1.34,
+     "mass": 0.007483,
+     "chi2": 9.969,
+     "chi2_line": 420.4,
+     "seconds": 18.6
+    },
+    {
+     "label": "e = 0.4, ω = 0°",
+     "ecc": 0.4,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 34.39,
+     "ratio": 3.911,
+     "mass": 0.17,
+     "chi2": 12.6,
+     "chi2_line": 420.4,
+     "seconds": 15.2
+    },
+    {
+     "label": "e = 0.4, ω = 90°",
+     "ecc": 0.4,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 33.51,
+     "ratio": 3.8,
+     "mass": 0.1029,
+     "chi2": 7.874,
+     "chi2_line": 420.4,
+     "seconds": 12.5
+    },
+    {
+     "label": "e = 0.4, ω = 180°",
+     "ecc": 0.4,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 34.39,
+     "ratio": 3.912,
+     "mass": 0.1361,
+     "chi2": 6.409,
+     "chi2_line": 420.4,
+     "seconds": 10
+    },
+    {
+     "label": "e = 0.4, ω = 270°",
+     "ecc": 0.4,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 33.52,
+     "ratio": 3.8,
+     "mass": 0.1189,
+     "chi2": 9.129,
+     "chi2_line": 420.4,
+     "seconds": 11.5
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.4,
+    "omega": 90,
+    "ratio": [
+     3.852,
+     3.916
+    ],
+    "mass_mjup": [
+     0.0107,
+     0.336
+    ],
+    "holds_known": true
+   }
+  },
+  {
+   "planet": "TOI-2202 b",
+   "host": "TOI-2202",
+   "n": 18,
+   "span_days": 1727,
+   "mstar": 0.841,
+   "mass_mjup": 0.904,
+   "period": 11.9126075,
+   "measured": {
+    "half_amplitude_min": 45.21,
+    "rms_line_min": 21.33,
+    "terms": [
+     {
+      "amp_min": 35.38,
+      "period_days": 177.8
+     },
+     {
+      "amp_min": 12.34,
+      "period_days": 134.6
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "TOI-2202 c",
+     "period": 24.6744,
+     "ratio": 2.071,
+     "mass": 0.369,
+     "ecc": 0.0622,
+     "omega": 320.8,
+     "table": {
+      "circular_min": 86.15,
+      "eccentric_min": 130.7,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 24.6,
+     "ratio": 2.065,
+     "mass": 0.4633,
+     "chi2": 51.54,
+     "chi2_line": 317.2,
+     "seconds": 11.7
+    },
+    {
+     "label": "e = 0.1, ω = 0°",
+     "ecc": 0.1,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 24.67,
+     "ratio": 2.067,
+     "mass": 0.2057,
+     "chi2": 34.48,
+     "chi2_line": 317.2,
+     "seconds": 7.56
+    },
+    {
+     "label": "e = 0.1, ω = 90°",
+     "ecc": 0.1,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 24.64,
+     "ratio": 2.066,
+     "mass": 0.2677,
+     "chi2": 42.55,
+     "chi2_line": 317.2,
+     "seconds": 6.97
+    },
+    {
+     "label": "e = 0.1, ω = 180°",
+     "ecc": 0.1,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 24.68,
+     "ratio": 2.067,
+     "mass": 0.1506,
+     "chi2": 25.34,
+     "chi2_line": 317.2,
+     "seconds": 7.42
+    },
+    {
+     "label": "e = 0.1, ω = 270°",
+     "ecc": 0.1,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 24.67,
+     "ratio": 2.066,
+     "mass": 0.127,
+     "chi2": 26.41,
+     "chi2_line": 317.2,
+     "seconds": 7.2
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.1,
+    "omega": 90,
+    "ratio": [
+     2.12,
+     2.196
+    ],
+    "mass_mjup": [
+     0.06402,
+     0.6372
+    ],
+    "holds_known": true
+   }
+  },
+  {
+   "planet": "TOI-216.02",
+   "host": "TOI-216",
+   "n": 12,
+   "span_days": 226,
+   "mstar": 0.77,
+   "mass_mjup": 0.059,
+   "period": 17.16073,
+   "measured": {
+    "half_amplitude_min": 80.51,
+    "rms_line_min": 10.18,
+    "terms": [
+     {
+      "amp_min": 80.56,
+      "period_days": 407.9
+     },
+     {
+      "amp_min": 1.433,
+      "period_days": 30.47
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "TOI-216.01",
+     "period": 34.525528,
+     "ratio": 2.012,
+     "mass": 0.56,
+     "ecc": 0.0046,
+     "omega": 190,
+     "table": {
+      "circular_min": 2101,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 37.17,
+     "ratio": 2.138,
+     "mass": 0.3532,
+     "chi2": 0.6883,
+     "chi2_line": 10.42,
+     "seconds": 0.982
+    },
+    {
+     "label": "e = 0.1, ω = 0°",
+     "ecc": 0.1,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 34.52,
+     "ratio": 1.987,
+     "mass": 0.6389,
+     "chi2": 0.5963,
+     "chi2_line": 10.42,
+     "seconds": 0.765
+    },
+    {
+     "label": "e = 0.1, ω = 90°",
+     "ecc": 0.1,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 31.61,
+     "ratio": 1.818,
+     "mass": 0.06721,
+     "chi2": 0.3736,
+     "chi2_line": 10.42,
+     "seconds": 0.721
+    },
+    {
+     "label": "e = 0.1, ω = 180°",
+     "ecc": 0.1,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 34.52,
+     "ratio": 1.986,
+     "mass": 0.7156,
+     "chi2": 1.166,
+     "chi2_line": 10.42,
+     "seconds": 0.687
+    },
+    {
+     "label": "e = 0.1, ω = 270°",
+     "ecc": 0.1,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 34.69,
+     "ratio": 1.999,
+     "mass": 0.622,
+     "chi2": 0.4828,
+     "chi2_line": 10.42,
+     "seconds": 0.729
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.1,
+    "omega": 90,
+    "ratio": [
+     1.896,
+     1.936
+    ],
+    "mass_mjup": [
+     0.03996,
+     0.3978
+    ],
+    "holds_known": true
+   }
+  },
+  {
+   "planet": "TOI-270 c",
+   "host": "TOI-270",
+   "n": 31,
+   "span_days": 2632,
+   "mstar": 0.386,
+   "mass_mjup": 0.01950738,
+   "period": 5.66051,
+   "measured": {
+    "half_amplitude_min": 11.98,
+    "rms_line_min": 7.26,
+    "terms": [
+     {
+      "amp_min": 12.28,
+      "period_days": 2069
+     },
+     {
+      "amp_min": 1.208,
+      "period_days": 15.73
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "TOI-270 d",
+     "period": 11.38194,
+     "ratio": 2.011,
+     "mass": 0.01321468,
+     "ecc": 0.0066,
+     "omega": -6,
+     "table": {
+      "circular_min": 28.18,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 6.748,
+     "ratio": 1.199,
+     "mass": 0.0003562,
+     "chi2": 45.71,
+     "chi2_line": 789.2,
+     "seconds": 35.3
+    },
+    {
+     "label": "e = 0.2, ω = 0°",
+     "ecc": 0.2,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 11.79,
+     "ratio": 2.083,
+     "mass": 0.004424,
+     "chi2": 31.21,
+     "chi2_line": 789.2,
+     "seconds": 11.7
+    },
+    {
+     "label": "e = 0.2, ω = 90°",
+     "ecc": 0.2,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 12.02,
+     "ratio": 2.125,
+     "mass": 0.001131,
+     "chi2": 21.39,
+     "chi2_line": 789.2,
+     "seconds": 10.1
+    },
+    {
+     "label": "e = 0.2, ω = 180°",
+     "ecc": 0.2,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 12.03,
+     "ratio": 2.124,
+     "mass": 0.004074,
+     "chi2": 24.99,
+     "chi2_line": 789.2,
+     "seconds": 9.77
+    },
+    {
+     "label": "e = 0.2, ω = 270°",
+     "ecc": 0.2,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 12.03,
+     "ratio": 2.126,
+     "mass": 0.00351,
+     "chi2": 24.47,
+     "chi2_line": 789.2,
+     "seconds": 11.2
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.2,
+    "omega": 90,
+    "ratio": [
+     2.072,
+     2.072
+    ],
+    "mass_mjup": [
+     0.004329,
+     0.02938
+    ],
+    "holds_known": true
+   }
+  },
+  {
+   "planet": "HD 191939 c",
+   "host": "HD 191939",
+   "n": 20,
+   "span_days": 1915,
+   "mstar": 0.81,
+   "mass_mjup": 0.02517081,
+   "period": 28.579743,
+   "measured": {
+    "half_amplitude_min": 11.27,
+    "rms_line_min": 8.732,
+    "terms": [
+     {
+      "amp_min": 10.86,
+      "period_days": 1627
+     },
+     {
+      "amp_min": 3.642,
+      "period_days": 62.64
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "HD 191939 d",
+     "period": 38.353037,
+     "ratio": 1.342,
+     "mass": 0.00880979,
+     "ecc": 0.031,
+     "omega": 15,
+     "table": {
+      "circular_min": 20.68,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    },
+    {
+     "name": "HD 191939 e",
+     "period": 101.12,
+     "ratio": 3.538,
+     "mass": 0.35302068,
+     "ecc": 0.031,
+     "omega": -130,
+     "table": {
+      "circular_min": 2.289,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    },
+    {
+     "name": "HD 191939 f",
+     "period": 2898,
+     "ratio": 101.4,
+     "mass": 2.88,
+     "ecc": 0,
+     "omega": 90,
+     "table": {
+      "circular_min": null,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    },
+    {
+     "name": "HD 191939 g",
+     "period": 284,
+     "ratio": 9.937,
+     "mass": 0.04247575,
+     "ecc": 0.03,
+     "omega": 18,
+     "table": {
+      "circular_min": null,
+      "eccentric_min": null,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 58.25,
+     "ratio": 2.038,
+     "mass": 0.01909,
+     "chi2": 28.17,
+     "chi2_line": 246.6,
+     "seconds": 2.23
+    },
+    {
+     "label": "e = 0.2, ω = 0°",
+     "ecc": 0.2,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 99.13,
+     "ratio": 3.468,
+     "mass": 0.0604,
+     "chi2": 25.41,
+     "chi2_line": 246.6,
+     "seconds": 1.16
+    },
+    {
+     "label": "e = 0.2, ω = 90°",
+     "ecc": 0.2,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 101,
+     "ratio": 3.532,
+     "mass": 0.06648,
+     "chi2": 33.16,
+     "chi2_line": 246.6,
+     "seconds": 1.35
+    },
+    {
+     "label": "e = 0.2, ω = 180°",
+     "ecc": 0.2,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 101,
+     "ratio": 3.533,
+     "mass": 0.06427,
+     "chi2": 29.19,
+     "chi2_line": 246.6,
+     "seconds": 1.23
+    },
+    {
+     "label": "e = 0.2, ω = 270°",
+     "ecc": 0.2,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 101,
+     "ratio": 3.533,
+     "mass": 0.05939,
+     "chi2": 26.89,
+     "chi2_line": 246.6,
+     "seconds": 1.29
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.2,
+    "omega": 90,
+    "ratio": [
+     3.524,
+     3.54
+    ],
+    "mass_mjup": [
+     0.01332,
+     0.1945
+    ],
+    "holds_known": true
+   }
+  },
+  {
+   "planet": "TOI-1266 b",
+   "host": "TOI-1266",
+   "n": 19,
+   "span_days": 1700,
+   "mstar": 0.437,
+   "mass_mjup": 0.01403273,
+   "period": 10.8945,
+   "measured": {
+    "half_amplitude_min": 8.377,
+    "rms_line_min": 5.191,
+    "terms": [
+     {
+      "amp_min": 7.298,
+      "period_days": 1933
+     },
+     {
+      "amp_min": 1.745,
+      "period_days": 75.71
+     }
+    ]
+   },
+   "known": [
+    {
+     "name": "TOI-1266 c",
+     "period": 18.8027,
+     "ratio": 1.726,
+     "mass": 0.00997394,
+     "ecc": 0.071,
+     "omega": 0,
+     "table": {
+      "circular_min": 1.231,
+      "eccentric_min": 4.132,
+      "range_min": null
+     }
+    },
+    {
+     "name": "TOI-1266 d",
+     "period": 32.509,
+     "ratio": 2.984,
+     "mass": 0.01157857,
+     "ecc": 0.087,
+     "omega": 90,
+     "table": {
+      "circular_min": 0.1013,
+      "eccentric_min": 8.719,
+      "range_min": null
+     }
+    }
+   ],
+   "searches": [
+    {
+     "label": "circular",
+     "grid": "32 × 5",
+     "period": 21.67,
+     "ratio": 1.989,
+     "mass": 0.003459,
+     "chi2": 6.027,
+     "chi2_line": 87.05,
+     "seconds": 4.36
+    },
+    {
+     "label": "e = 0.4, ω = 0°",
+     "ecc": 0.4,
+     "omega": 0,
+     "grid": "16 × 5",
+     "period": 31.74,
+     "ratio": 2.917,
+     "mass": 0.0005974,
+     "chi2": 6.289,
+     "chi2_line": 87.05,
+     "seconds": 3.29
+    },
+    {
+     "label": "e = 0.4, ω = 90°",
+     "ecc": 0.4,
+     "omega": 90,
+     "grid": "16 × 5",
+     "period": 30.85,
+     "ratio": 2.833,
+     "mass": 0.0001578,
+     "chi2": 6.067,
+     "chi2_line": 87.05,
+     "seconds": 5.84
+    },
+    {
+     "label": "e = 0.4, ω = 180°",
+     "ecc": 0.4,
+     "omega": 180,
+     "grid": "16 × 5",
+     "period": 31.77,
+     "ratio": 2.918,
+     "mass": 0.001032,
+     "chi2": 4.372,
+     "chi2_line": 87.05,
+     "seconds": 4.7
+    },
+    {
+     "label": "e = 0.4, ω = 270°",
+     "ecc": 0.4,
+     "omega": 270,
+     "grid": "16 × 5",
+     "period": 31.76,
+     "ratio": 2.917,
+     "mass": 0.0008885,
+     "chi2": 6.073,
+     "chi2_line": 87.05,
+     "seconds": 4.42
+    }
+   ],
+   "eccentric_group": {
+    "ecc": 0.4,
+    "omega": 90,
+    "ratio": [
+     2.876,
+     2.924
+    ],
+    "mass_mjup": [
+     0.0002289,
+     0.001059
+    ],
+    "holds_known": true
+   }
+  }
+ ]
+}

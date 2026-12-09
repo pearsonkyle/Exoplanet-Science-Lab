@@ -547,6 +547,18 @@ and 100% within 2σ of the prediction (σ 51 min at the end); with the line fit'
 real WASP-148 b the planner gives ±53 min for May 2027. Not checked: a planet whose cycle is shorter than a season
 (the widening is then conservative), and planets with one season only (they get no survey ephemeris).
 
+**The residual periodogram on the pages, without aliases** (`residualClean` in `src/core/searchapi.js`). The
+system page draws two panels, the periodogram as observed and the one with every known planet's mean transit
+subtracted, each with its alias-free curve; the planet pages carry the same pair as a static figure, and the CSV
+holds both. Check (`test/searchapi.test.mjs`, a constructed spectrum): a peak left at half a known planet's
+period is replaced by the level beside it and listed as an alias of that planet, and a dip's own peak stays.
+On the pilot's five systems that have a residual search the cleaning sets aside 0 to 58 points as aliases and
+lowers the strongest residual peak in two (SNR 9.3 to 8.8 and 74.8 to 69.2); it never raises one. The batch over
+all 1,209 hosts of a known planet with a survey product (`followup.mjs --all`) was started on 2026-12-08 and had
+38 done when this was written, at about 5 min a star; the pages of the other hosts show the observed
+periodogram only until it ends. **Not done:** no injection test of the cleaned residual curve on real light
+curves (the comb and the last-step spectrum are each tested, their combination only on the constructed case).
+
 **Follow-up of one star: WASP-148** (`tools/survey/residual.mjs`, `dynamics.mjs`; the card "Follow-up" of
 `survey/?system=WASP-148`). The survey flags WASP-148 b's timing (12 TESS times, χ² per degree of freedom 42, rms
 14.4 min). The search for another planet works step by step (`residualSearch`): b's own mean transit (8,022 ppm
@@ -1238,6 +1250,25 @@ periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π 
   against the published 24.67 d and 0.37 M_Jup; the circular search gave 25.57 d and 0.84 M_Jup.
 - *MCP and Python*: `eccentric` returns the five layers' counts and the tagged groups (`mcp/test.mjs`,
   `python/tests/test_ttv_estimate.py`).
+- *The orientation as an axis* (section 8b of the test, a small table at e = 0.3 and ω = 0, 90, 180, 270°): the
+  file keeps both axes and every layer; a look-up at a tabulated orientation is that layer; a companion at
+  ω = 270° is held by a group tagged e = 0.3, ω = 270°, and the search grid carries both. In that table one cell
+  gives ±905, 95, 778 and 889 min at the four orientations, and at 315° the table says ±897 min where a direct
+  simulation gives ±250: between orientations it is a guide. Sampling (scratch experiment, 40 companions at
+  eight orientations, 30 that stay at all eight): spread over the orientations a median factor 2.5; with four
+  orientations a half-way case is within a factor 2 of the nearer one in 93% (e 0.1: 100%; 0.2: 98%; 0.3: 83%;
+  0.4: 81%); the strongest period changes across a 45° step in 29%. **Not done:** the shipped table holds ω = 90°
+  only; the twelve layers at 0°, 180° and 270° were building on 2026-12-08 and are not stacked in.
+- *Known systems through the tables and the search* (`node tools/examples/ttv_companions.mjs`, results in
+  `tools/examples/ttv_companions.json`; the table of docs/guide/ttv-table.md): for WASP-148 b, TOI-2202 b,
+  TOI-216.02, TOI-270 c and HD 191939 c an eccentric solution is within 4% of a known companion's period; the
+  orientation held changes the period returned by up to 9% and the mass by up to a factor 10, with χ² differences
+  mostly under 10; TOI-1266 b carries no information (every solution fits). The eccentric group was chosen
+  knowing the companion: this is not a blind test.
+- *The transiting planet's own eccentricity* (direct simulations, not a test): WASP-148 c at e = 0.18 gives b
+  ±4.0 to ±9.5 min over eight orientations, ±29.9 min with b at its catalogued e = 0.21; measured ±20 min.
+- *Search at four orientations in the page* (by hand, once, TOI-2202 b at e = 0.1): 33.51 d (χ² 47.6), 24.61 d
+  (32.1), 24.63 d (27.5), 24.62 d and 0.151 M_Jup (19.4) at ω = 0, 90, 180, 270°.
 
 ### Importance sampling (`test/adaptis.test.mjs`, 26 s)
 

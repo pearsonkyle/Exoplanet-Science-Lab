@@ -191,6 +191,18 @@ place, so the network's gain is in the cases the rules have no rule for. `docs/M
 3. **Steps.** Step 0 is the periodogram as observed, step 1 with the known planets out, step 2 with the strongest
    remaining dip also subtracted. `iterations` (default 1) sets how many dips are subtracted in turn.
 4. **Dips.** The 8 strongest peaks, and 8 more inside the innermost known planet's orbit, are refined and vetted.
+5. **Without aliases** (`residualClean`): the step-1 periodogram still holds two kinds of alias. What is left of a
+   known planet (its transits never subtract exactly) stands at simple ratios of its period: those points are
+   replaced by the level beside them (the comb of `cleanSpectrum`). The aliases of each dip subtracted afterwards
+   are taken from the periodogram after the last subtraction, with the dips' own peaks kept, so nothing is assumed
+   about where they fall. The result is `spectrum.snr_clean` with `clean_method` (`comb`, `residual`,
+   `residual+comb`) and the list `aliases` (which period each belongs to).
+
+**On the pages.** A system's page (`survey/<system>/`, "Search for other signals") draws the periodogram as
+observed and, beside it (below it on a phone), the one with the known planets subtracted; in each the green line
+is the same without aliases. Each planet's page (`planet/<planet>/`) carries the two as a static figure. The
+survey runs this for every host of a known planet (`node tools/survey/followup.mjs --all --planets-only`), not
+only for stars with flagged timing; a star it has not reached yet shows the first periodogram alone and says so.
 
 | Field | Meaning |
 |---|---|
@@ -201,6 +213,7 @@ place, so the network's gain is in the cases the rules have no rule for. `docs/M
 | `masked[].left_behind` | scatter in a planet's windows over 1.15 × the scatter outside: give `times` or raise `ttv_max_min` |
 | `limits` | the depth a transit needs for SNR 7.1 and for the flag level at 0.7 to 20 d |
 | `floor_snr` | the median SNR of the step-1 periodogram |
+| `spectrum.snr_clean` | the step-1 periodogram without aliases of the known planets and of the dips subtracted (step 5) |
 
 **WASP-148** (validation, "The survey", follow-up of one star): b's mean transit (8,022 ppm, 15 transits up to
 54 min from the catalogue's ephemeris) is subtracted; the scatter left in its windows is 2,387 ppm against 2,473
