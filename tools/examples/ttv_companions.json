@@ -34,8 +34,11 @@
      "omega": 26.1,
      "table": {
       "circular_min": 0.4754,
-      "eccentric_min": 9.004,
-      "range_min": null
+      "eccentric_min": 8.236,
+      "range_min": [
+       4.056,
+       9.004
+      ]
      }
     }
    ],
@@ -48,67 +51,67 @@
      "mass": 0.007483,
      "chi2": 9.969,
      "chi2_line": 420.4,
-     "seconds": 18.6
+     "seconds": 4.45
     },
     {
-     "label": "e = 0.4, ω = 0°",
-     "ecc": 0.4,
+     "label": "e = 0.3, ω = 0°",
+     "ecc": 0.3,
      "omega": 0,
      "grid": "16 × 5",
-     "period": 34.39,
-     "ratio": 3.911,
-     "mass": 0.17,
-     "chi2": 12.6,
+     "period": 34.81,
+     "ratio": 3.956,
+     "mass": 0.2593,
+     "chi2": 5.967,
      "chi2_line": 420.4,
-     "seconds": 15.2
+     "seconds": 2.71
     },
     {
-     "label": "e = 0.4, ω = 90°",
-     "ecc": 0.4,
+     "label": "e = 0.3, ω = 90°",
+     "ecc": 0.3,
      "omega": 90,
      "grid": "16 × 5",
-     "period": 33.51,
-     "ratio": 3.8,
-     "mass": 0.1029,
-     "chi2": 7.874,
+     "period": 34.46,
+     "ratio": 3.914,
+     "mass": 0.386,
+     "chi2": 7.514,
      "chi2_line": 420.4,
-     "seconds": 12.5
+     "seconds": 2.52
     },
     {
-     "label": "e = 0.4, ω = 180°",
-     "ecc": 0.4,
+     "label": "e = 0.3, ω = 180°",
+     "ecc": 0.3,
      "omega": 180,
      "grid": "16 × 5",
-     "period": 34.39,
-     "ratio": 3.912,
-     "mass": 0.1361,
-     "chi2": 6.409,
+     "period": 34.83,
+     "ratio": 3.957,
+     "mass": 0.2149,
+     "chi2": 6.483,
      "chi2_line": 420.4,
-     "seconds": 10
+     "seconds": 2.07
     },
     {
-     "label": "e = 0.4, ω = 270°",
-     "ecc": 0.4,
+     "label": "e = 0.3, ω = 270°",
+     "ecc": 0.3,
      "omega": 270,
      "grid": "16 × 5",
-     "period": 33.52,
-     "ratio": 3.8,
-     "mass": 0.1189,
-     "chi2": 9.129,
+     "period": 34.18,
+     "ratio": 3.883,
+     "mass": 0.9737,
+     "chi2": 20.58,
      "chi2_line": 420.4,
-     "seconds": 11.5
+     "seconds": 2.27
     }
    ],
    "eccentric_group": {
-    "ecc": 0.4,
+    "ecc": 0.3,
     "omega": 90,
     "ratio": [
-     3.852,
-     3.916
+     3.844,
+     3.908
     ],
     "mass_mjup": [
-     0.0107,
-     0.336
+     0.1562,
+     1.06
     ],
     "holds_known": true
    }
@@ -145,8 +148,11 @@
      "omega": 320.8,
      "table": {
       "circular_min": 86.15,
-      "eccentric_min": 130.7,
-      "range_min": null
+      "eccentric_min": 134,
+      "range_min": [
+       127.6,
+       137.9
+      ]
      }
     }
    ],
@@ -159,7 +165,7 @@
      "mass": 0.4633,
      "chi2": 51.54,
      "chi2_line": 317.2,
-     "seconds": 11.7
+     "seconds": 2.73
     },
     {
      "label": "e = 0.1, ω = 0°",
@@ -168,10 +174,10 @@
      "grid": "16 × 5",
      "period": 24.67,
      "ratio": 2.067,
-     "mass": 0.2057,
+     "mass": 0.2055,
      "chi2": 34.48,
      "chi2_line": 317.2,
-     "seconds": 7.56
+     "seconds": 1.65
     },
     {
      "label": "e = 0.1, ω = 90°",
@@ -180,22 +186,22 @@
      "grid": "16 × 5",
      "period": 24.64,
      "ratio": 2.066,
-     "mass": 0.2677,
+     "mass": 0.2678,
      "chi2": 42.55,
      "chi2_line": 317.2,
-     "seconds": 6.97
+     "seconds": 1.75
     },
     {
      "label": "e = 0.1, ω = 180°",
      "ecc": 0.1,
      "omega": 180,
      "grid": "16 × 5",
-     "period": 24.68,
-     "ratio": 2.067,
-     "mass": 0.1506,
-     "chi2": 25.34,
+     "period": 24.62,
+     "ratio": 2.066,
+     "mass": 0.141,
+     "chi2": 37.26,
      "chi2_line": 317.2,
-     "seconds": 7.42
+     "seconds": 1.66
     },
     {
      "label": "e = 0.1, ω = 270°",
@@ -204,22 +210,22 @@
      "grid": "16 × 5",
      "period": 24.67,
      "ratio": 2.066,
-     "mass": 0.127,
+     "mass": 0.1272,
      "chi2": 26.41,
      "chi2_line": 317.2,
-     "seconds": 7.2
+     "seconds": 1.57
     }
    ],
    "eccentric_group": {
     "ecc": 0.1,
-    "omega": 90,
+    "omega": 270,
     "ratio": [
-     2.12,
-     2.196
+     2.08,
+     2.18
     ],
     "mass_mjup": [
      0.06402,
-     0.6372
+     0.4345
     ],
     "holds_known": true
    }
@@ -270,67 +276,67 @@
      "mass": 0.3532,
      "chi2": 0.6883,
      "chi2_line": 10.42,
-     "seconds": 0.982
+     "seconds": 0.23
     },
     {
      "label": "e = 0.1, ω = 0°",
      "ecc": 0.1,
      "omega": 0,
      "grid": "16 × 5",
-     "period": 34.52,
-     "ratio": 1.987,
-     "mass": 0.6389,
-     "chi2": 0.5963,
+     "period": 35.32,
+     "ratio": 2.031,
+     "mass": 0.111,
+     "chi2": 0.6109,
      "chi2_line": 10.42,
-     "seconds": 0.765
+     "seconds": 0.157
     },
     {
      "label": "e = 0.1, ω = 90°",
      "ecc": 0.1,
      "omega": 90,
      "grid": "16 × 5",
-     "period": 31.61,
-     "ratio": 1.818,
-     "mass": 0.06721,
-     "chi2": 0.3736,
+     "period": 34.71,
+     "ratio": 1.998,
+     "mass": 0.4559,
+     "chi2": 0.2743,
      "chi2_line": 10.42,
-     "seconds": 0.721
+     "seconds": 0.199
     },
     {
      "label": "e = 0.1, ω = 180°",
      "ecc": 0.1,
      "omega": 180,
      "grid": "16 × 5",
-     "period": 34.52,
-     "ratio": 1.986,
-     "mass": 0.7156,
-     "chi2": 1.166,
+     "period": 35.2,
+     "ratio": 2.026,
+     "mass": 0.7407,
+     "chi2": 0.4914,
      "chi2_line": 10.42,
-     "seconds": 0.687
+     "seconds": 0.18
     },
     {
      "label": "e = 0.1, ω = 270°",
      "ecc": 0.1,
      "omega": 270,
      "grid": "16 × 5",
-     "period": 34.69,
-     "ratio": 1.999,
-     "mass": 0.622,
-     "chi2": 0.4828,
+     "period": 35.52,
+     "ratio": 2.043,
+     "mass": 0.08483,
+     "chi2": 0.493,
      "chi2_line": 10.42,
-     "seconds": 0.729
+     "seconds": 0.153
     }
    ],
    "eccentric_group": {
     "ecc": 0.1,
-    "omega": 90,
+    "omega": 0,
     "ratio": [
-     1.896,
-     1.936
+     2.072,
+     2.116
     ],
     "mass_mjup": [
-     0.03996,
-     0.3978
+     0.1261,
+     0.5834
     ],
     "holds_known": true
    }
@@ -381,67 +387,67 @@
      "mass": 0.0003562,
      "chi2": 45.71,
      "chi2_line": 789.2,
-     "seconds": 35.3
+     "seconds": 11.4
     },
     {
-     "label": "e = 0.2, ω = 0°",
-     "ecc": 0.2,
+     "label": "e = 0.1, ω = 0°",
+     "ecc": 0.1,
      "omega": 0,
      "grid": "16 × 5",
-     "period": 11.79,
-     "ratio": 2.083,
-     "mass": 0.004424,
-     "chi2": 31.21,
+     "period": 11.29,
+     "ratio": 2.001,
+     "mass": 0.0001683,
+     "chi2": 23.13,
      "chi2_line": 789.2,
-     "seconds": 11.7
+     "seconds": 5.76
     },
     {
-     "label": "e = 0.2, ω = 90°",
-     "ecc": 0.2,
+     "label": "e = 0.1, ω = 90°",
+     "ecc": 0.1,
      "omega": 90,
      "grid": "16 × 5",
-     "period": 12.02,
-     "ratio": 2.125,
-     "mass": 0.001131,
-     "chi2": 21.39,
+     "period": 11.28,
+     "ratio": 1.99,
+     "mass": 0.0004496,
+     "chi2": 21.48,
      "chi2_line": 789.2,
-     "seconds": 10.1
+     "seconds": 5.53
     },
     {
-     "label": "e = 0.2, ω = 180°",
-     "ecc": 0.2,
+     "label": "e = 0.1, ω = 180°",
+     "ecc": 0.1,
      "omega": 180,
      "grid": "16 × 5",
-     "period": 12.03,
-     "ratio": 2.124,
-     "mass": 0.004074,
-     "chi2": 24.99,
+     "period": 11.29,
+     "ratio": 2.001,
+     "mass": 0.0001715,
+     "chi2": 22.82,
      "chi2_line": 789.2,
-     "seconds": 9.77
+     "seconds": 5.51
     },
     {
-     "label": "e = 0.2, ω = 270°",
-     "ecc": 0.2,
+     "label": "e = 0.1, ω = 270°",
+     "ecc": 0.1,
      "omega": 270,
      "grid": "16 × 5",
-     "period": 12.03,
-     "ratio": 2.126,
-     "mass": 0.00351,
-     "chi2": 24.47,
+     "period": 11.28,
+     "ratio": 1.99,
+     "mass": 0.0005052,
+     "chi2": 21.64,
      "chi2_line": 789.2,
-     "seconds": 11.2
+     "seconds": 6.6
     }
    ],
    "eccentric_group": {
-    "ecc": 0.2,
-    "omega": 90,
+    "ecc": 0.1,
+    "omega": 0,
     "ratio": [
-     2.072,
-     2.072
+     1.996,
+     2
     ],
     "mass_mjup": [
-     0.004329,
-     0.02938
+     0.0002022,
+     0.001372
     ],
     "holds_known": true
    }
@@ -531,67 +537,67 @@
      "mass": 0.01909,
      "chi2": 28.17,
      "chi2_line": 246.6,
-     "seconds": 2.23
+     "seconds": 1.38
     },
     {
-     "label": "e = 0.2, ω = 0°",
-     "ecc": 0.2,
+     "label": "e = 0.3, ω = 0°",
+     "ecc": 0.3,
      "omega": 0,
      "grid": "16 × 5",
-     "period": 99.13,
+     "period": 99.11,
      "ratio": 3.468,
-     "mass": 0.0604,
-     "chi2": 25.41,
+     "mass": 0.009321,
+     "chi2": 27.78,
      "chi2_line": 246.6,
-     "seconds": 1.16
+     "seconds": 0.77
     },
     {
-     "label": "e = 0.2, ω = 90°",
-     "ecc": 0.2,
+     "label": "e = 0.3, ω = 90°",
+     "ecc": 0.3,
      "omega": 90,
      "grid": "16 × 5",
-     "period": 101,
-     "ratio": 3.532,
-     "mass": 0.06648,
-     "chi2": 33.16,
+     "period": 99.09,
+     "ratio": 3.468,
+     "mass": 0.009069,
+     "chi2": 30.36,
      "chi2_line": 246.6,
-     "seconds": 1.35
+     "seconds": 0.876
     },
     {
-     "label": "e = 0.2, ω = 180°",
-     "ecc": 0.2,
+     "label": "e = 0.3, ω = 180°",
+     "ecc": 0.3,
      "omega": 180,
      "grid": "16 × 5",
-     "period": 101,
-     "ratio": 3.533,
-     "mass": 0.06427,
-     "chi2": 29.19,
+     "period": 99.09,
+     "ratio": 3.468,
+     "mass": 0.00945,
+     "chi2": 27.88,
      "chi2_line": 246.6,
-     "seconds": 1.23
+     "seconds": 0.781
     },
     {
-     "label": "e = 0.2, ω = 270°",
-     "ecc": 0.2,
+     "label": "e = 0.3, ω = 270°",
+     "ecc": 0.3,
      "omega": 270,
      "grid": "16 × 5",
-     "period": 101,
-     "ratio": 3.533,
-     "mass": 0.05939,
-     "chi2": 26.89,
+     "period": 99.1,
+     "ratio": 3.468,
+     "mass": 0.009731,
+     "chi2": 29.99,
      "chi2_line": 246.6,
-     "seconds": 1.29
+     "seconds": 0.877
     }
    ],
    "eccentric_group": {
-    "ecc": 0.2,
-    "omega": 90,
+    "ecc": 0.3,
+    "omega": 0,
     "ratio": [
-     3.524,
+     3.516,
      3.54
     ],
     "mass_mjup": [
-     0.01332,
-     0.1945
+     0.001339,
+     0.01954
     ],
     "holds_known": true
    }
@@ -628,8 +634,11 @@
      "omega": 0,
      "table": {
       "circular_min": 1.231,
-      "eccentric_min": 4.132,
-      "range_min": null
+      "eccentric_min": 4.144,
+      "range_min": [
+       4.132,
+       6.939
+      ]
      }
     },
     {
@@ -642,7 +651,10 @@
      "table": {
       "circular_min": 0.1013,
       "eccentric_min": 8.719,
-      "range_min": null
+      "range_min": [
+       6.045,
+       8.719
+      ]
      }
     }
    ],
@@ -655,31 +667,31 @@
      "mass": 0.003459,
      "chi2": 6.027,
      "chi2_line": 87.05,
-     "seconds": 4.36
+     "seconds": 2.87
     },
     {
      "label": "e = 0.4, ω = 0°",
      "ecc": 0.4,
      "omega": 0,
      "grid": "16 × 5",
-     "period": 31.74,
-     "ratio": 2.917,
-     "mass": 0.0005974,
-     "chi2": 6.289,
+     "period": 30.97,
+     "ratio": 2.847,
+     "mass": 0.001286,
+     "chi2": 4.923,
      "chi2_line": 87.05,
-     "seconds": 3.29
+     "seconds": 1.82
     },
     {
      "label": "e = 0.4, ω = 90°",
      "ecc": 0.4,
      "omega": 90,
      "grid": "16 × 5",
-     "period": 30.85,
-     "ratio": 2.833,
-     "mass": 0.0001578,
-     "chi2": 6.067,
+     "period": 31.44,
+     "ratio": 2.889,
+     "mass": 0.0002854,
+     "chi2": 6.001,
      "chi2_line": 87.05,
-     "seconds": 5.84
+     "seconds": 2.63
     },
     {
      "label": "e = 0.4, ω = 180°",
@@ -687,35 +699,35 @@
      "omega": 180,
      "grid": "16 × 5",
      "period": 31.77,
-     "ratio": 2.918,
-     "mass": 0.001032,
-     "chi2": 4.372,
+     "ratio": 2.911,
+     "mass": 0.001374,
+     "chi2": 6.173,
      "chi2_line": 87.05,
-     "seconds": 4.7
+     "seconds": 1.94
     },
     {
      "label": "e = 0.4, ω = 270°",
      "ecc": 0.4,
      "omega": 270,
      "grid": "16 × 5",
-     "period": 31.76,
-     "ratio": 2.917,
-     "mass": 0.0008885,
-     "chi2": 6.073,
+     "period": 31.26,
+     "ratio": 2.875,
+     "mass": 0.0002458,
+     "chi2": 6.105,
      "chi2_line": 87.05,
-     "seconds": 4.42
+     "seconds": 1.97
     }
    ],
    "eccentric_group": {
     "ecc": 0.4,
-    "omega": 90,
+    "omega": 180,
     "ratio": [
-     2.876,
-     2.924
+     2.884,
+     2.908
     ],
     "mass_mjup": [
      0.0002289,
-     0.001059
+     0.001553
     ],
     "holds_known": true
    }

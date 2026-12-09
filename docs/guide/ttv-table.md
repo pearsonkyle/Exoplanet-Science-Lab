@@ -43,7 +43,7 @@ interpolation between cells. Rebuild it with `node tools/nbody/build_ttv_table.m
 
 An eccentric companion gives the same variations with less mass, or from further out: WASP-148 c at a period ratio
 of 3.92 moves its neighbour by ±0.5 min on a circular orbit and by ±66 min at e = 0.36. `public/nbody/ttv_table_ecc.eslt`
-(3.2 MB, 209,820 cells) adds that axis on a coarser grid, as a separate file fetched only when asked for ("Allow an eccentric companion",
+(12.6 MB, 839,280 cells: five eccentricities at four orientations of the companion's orbit) adds those axes on a coarser grid, as a separate file fetched only when asked for ("Allow an eccentric companion",
 `eccentric: true`).
 
 | Axis | Values |
@@ -68,8 +68,8 @@ phase-refitted one 9 to 100%, and the strongest period itself changes in about a
 started from osculating elements with the transiting planet circular at the epoch, so two orientations are not
 the same system seen at different times.
 
-What the table does instead is match more loosely: an eccentric cell matches within a factor 3 in amplitude (2 for
-circular cells). Over 50 companions at seven other orientations each, the amplitude stayed within a factor 2 of
+What a table of one orientation has to do instead is match more loosely: within a factor 3 in amplitude (2 for
+circular cells, and 2 again now that the shipped table holds four orientations, below). Over 50 companions at seven other orientations each, the amplitude stayed within a factor 2 of
 the tabulated one in 78% of cases and within a factor 3 in 89% (95% at e = 0.1, 76% at e = 0.4); the rest are
 mostly cells beside a resonance, where the amplitude changed by up to a factor 50. The N-body search that follows
 holds the eccentricity of the group and frees the orientation only in the fit: a companion whose orientation puts
@@ -86,9 +86,10 @@ them is within a factor 2 of the nearer one 93% of the time (100% at e = 0.1, 81
 smooth in between, though: the mean of the two neighbours is within a factor 2 in 88%, and the strongest period
 changes across a 45° step in 29%. Between orientations the table is a guide, not a value.
 
-**State on 2026-12-08:** the shipped file holds ω = 90° only. The layers at 0°, 180° and 270° (12 builds, an hour
-of processor time each) were started and had not finished; until they are stacked in, eccentric cells match within
-a factor 3 as above. The code and its tests (a small table at four orientations) are in place.
+**State on 2026-12-08:** the shipped file holds ω = 0°, 90°, 180° and 270° at each of e = 0.1 to 0.4 (sixteen
+layers of 41,964 cells and the circular layer, about an hour of processor time each). Pairs that stay, from
+e = 0.1 to 0.4: 37,343, 32,851, 26,120, 18,402 at 0°; 36,011, 32,457, 26,157, 18,432 at 90°; 36,006, 32,253,
+26,457, 19,461 at 180°; 36,724, 32,357, 26,169, 17,773 at 270°.
 
 ### Is the orientation needed for a full solution? What the search shows
 
@@ -99,21 +100,27 @@ solution; "none" is the χ² of a straight line:
 
 | Planet (times) | Known companion | Circular | ω = 0° | ω = 90° | ω = 180° | ω = 270° | None |
 |---|---|---|---|---|---|---|---|
-| WASP-148 b (12) | c: 34.52 d, 0.39 | 11.57, 0.0075, χ² 10.0 | 34.39, 0.17, 12.6 | 33.51, 0.10, 7.9 | 34.39, 0.14, 6.4 | 33.52, 0.12, 9.1 | 420 |
-| TOI-2202 b (18) | c: 24.67 d, 0.37 | 24.60, 0.46, 51.5 | 24.67, 0.21, 34.5 | 24.64, 0.27, 42.6 | 24.68, 0.15, 25.3 | 24.67, 0.13, 26.4 | 317 |
-| TOI-216.02 (12) | .01: 34.53 d, 0.56 | 37.17, 0.35, 0.69 | 34.52, 0.64, 0.60 | 31.61, 0.067, 0.37 | 34.52, 0.72, 1.17 | 34.69, 0.62, 0.48 | 10.4 |
-| TOI-270 c (31) | d: 11.38 d, 0.013 | 6.75, 0.00036, 45.7 | 11.79, 0.0044, 31.2 | 12.02, 0.0011, 21.4 | 12.03, 0.0041, 25.0 | 12.03, 0.0035, 24.5 | 789 |
-| HD 191939 c (20) | d: 38.35 d, 0.0088; e: 101.1 d, 0.35 | 58.25, 0.019, 28.2 | 99.13, 0.060, 25.4 | 101.0, 0.066, 33.2 | 101.0, 0.064, 29.2 | 101.0, 0.059, 26.9 | 247 |
-| TOI-1266 b (19) | c: 18.80 d; d: 32.51 d | 21.67, 0.0035, 6.0 | 31.74, 0.0006, 6.3 | 30.85, 0.0002, 6.1 | 31.77, 0.0010, 4.4 | 31.76, 0.0009, 6.1 | 87 |
+| WASP-148 b (12) | c: 34.52 d, 0.39 | 11.57, 0.0075, χ² 10.0 | 34.81, 0.26, 6.0 | 34.46, 0.39, 7.5 | 34.83, 0.21, 6.5 | 34.18, 0.97, 20.6 | 420 |
+| TOI-2202 b (18) | c: 24.67 d, 0.37 | 24.60, 0.46, 51.5 | 24.67, 0.21, 34.5 | 24.64, 0.27, 42.6 | 24.62, 0.14, 37.3 | 24.67, 0.13, 26.4 | 317 |
+| TOI-216.02 (12) | .01: 34.53 d, 0.56 | 37.17, 0.35, 0.69 | 35.32, 0.11, 0.61 | 34.71, 0.46, 0.27 | 35.20, 0.74, 0.49 | 35.52, 0.085, 0.49 | 10.4 |
+| TOI-270 c (31) | d: 11.38 d, 0.013 | 6.75, 0.00036, 45.7 | 11.29, 0.00017, 23.1 | 11.28, 0.00045, 21.5 | 11.29, 0.00017, 22.8 | 11.28, 0.00051, 21.6 | 789 |
+| HD 191939 c (20) | d: 38.35 d, 0.0088; e: 101.1 d, 0.35 | 58.25, 0.019, 28.2 | 99.11, 0.0093, 27.8 | 99.09, 0.0091, 30.4 | 99.09, 0.0095, 27.9 | 99.10, 0.0097, 30.0 | 247 |
+| TOI-1266 b (19) | c: 18.80 d; d: 32.51 d | 21.67, 0.0035, 6.0 | 30.97, 0.0013, 4.9 | 31.44, 0.0003, 6.0 | 31.77, 0.0014, 6.2 | 31.26, 0.0002, 6.1 | 87 |
+
+The eccentricity held is the group's: 0.3 for WASP-148 and HD 191939, 0.1 for TOI-2202, TOI-216 and TOI-270, 0.4
+for TOI-1266 (catalogue: 0.18, 0.03, 0.06, 0.005, 0.007 and 0.07 to 0.09).
 
 What it shows:
 
-- In the first five systems an eccentric solution lands within 4% of a known companion's period (within 0.4% in
-  four), where the circular search does so only for TOI-2202. Masses are right to a factor of about 3, not better.
-- The orientation changes the answer: the period by up to 9% (TOI-216: 31.6 d at 90°, 34.5 d at 0° and 180°) and
-  the mass by up to a factor 10. The one orientation the first table holds (90°) is the wrong one for TOI-216.
-- The times alone rarely choose between orientations: the χ² values differ by less than 10 in most rows, with 12
-  to 31 times. TOI-1266's O−C term is longer than the data span and every solution fits: there is no information.
+- In the first five systems every eccentric solution lands within 3% of a known companion's period, where the
+  circular search does so only for TOI-2202. The mass is another matter: within a factor 4 for WASP-148, TOI-2202
+  and TOI-216, and 25 to 80 times too small for TOI-270 d and HD 191939 e, where the eccentricity held (0.1 and
+  0.3) is far above the true one and does the work the mass should.
+- The orientation changes the answer: the period by up to 2% and the mass by up to a factor 9 (TOI-216: 0.085 to
+  0.74 M_Jup; WASP-148: 0.21 to 0.97).
+- The times alone rarely choose between orientations: χ² differs by less than 10 in most rows, with 12 to 31
+  times, and the lowest χ² is not the orientation nearest the truth (WASP-148: 34.46 d and 0.39 M_Jup at 90° with
+  χ² 7.5, against 6.0 at 0°). TOI-1266's O−C term is longer than the data span and every solution fits.
 - The eccentric group was picked knowing where the companion is. A blind analysis has to try every large group.
 
 And one thing no orientation axis covers. WASP-148 c simulated directly on its catalogued orbit (e = 0.18) moves b
@@ -252,7 +259,7 @@ such a case.
 
 ## Limits
 
-- One outer companion, coplanar, at one starting phase; circular in the main table, at one orientation and four
+- One outer companion, coplanar, at one starting phase; circular in the main table, at four orientations and four
   eccentricities in the second. An eccentric transiting planet, inner companions, period ratios above 4.2 and
   systems with two perturbers are not in either table.
 - TESS seasons are years apart. With a few transits per season the periodogram can land on an alias, and the

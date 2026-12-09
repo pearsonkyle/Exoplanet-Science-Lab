@@ -1238,17 +1238,20 @@ periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π 
   least 75%. Eccentric cells therefore match within a factor 3, and about one orientation in ten is missed.
 - *Stacking and reading.* Layers joined, split and cut again equal the originals; a look-up at a layer and between
   two; a companion at e = 0.2 is held by a group of the e = 0.2 layer only.
-- *The shipped table* (209,820 cells; built 2026-12-08, 76 min per layer on two workers of a loaded laptop): cells
-  with a result 37,978 (e = 0), 36,011, 32,457, 26,157, 18,432 (e = 0.4), none failed; its circular layer equals
-  the circular table's cells to 0.2%.
+- *The shipped table* (839,280 cells: e = 0 to 0.4 at ω = 0, 90, 180, 270°, 41,964 cells a layer; built
+  2026-12-08, about an hour of processor time per layer): cells with a result 37,978 at e = 0 and, from e = 0.1 to
+  0.4, 37,343, 32,851, 26,120, 18,402 (0°); 36,011, 32,457, 26,157, 18,432 (90°); 36,006, 32,253, 26,457, 19,461
+  (180°); 36,724, 32,357, 26,169, 17,773 (270°); none failed; its circular layer equals the circular table's cells
+  to 0.2%.
 - *WASP-148.* c read from the table at e = 0.36 (between the layers at 0.3 and 0.4): ±64 min, a direct simulation
   ±66 min; measured ±20 min, the catalogue's orbits integrated ±30 min: the factor 3 is the orientation. Looking up
-  the measured ±20 min every 460 d, groups at e = 0.2 (ratio 3.91 to 3.94, 0.16 to 1.55 M_Jup) and e = 0.3 (3.91
-  to 3.95, 0.05 to 0.49 M_Jup) hold c (3.92, 0.39 M_Jup); no circular group does.
+  the measured ±20 min every 460 d (cells within a factor 2, four orientations), groups at e = 0.2 (ratio 3.91
+  to 3.94, 0.23 to 1.55 M_Jup) and e = 0.3 (3.91 to 3.94, 0.11 to 0.49 M_Jup) hold c (3.92, 0.39 M_Jup); no
+  circular group does.
 - *TOI-2202 b in the page* (by hand, once): largest eccentric group e = 0.1, ratio 2.12 to 2.20, 0.064 to 0.64 M_Jup;
   the search with e = 0.1 held gives 24.61 d and 0.197 M_Jup (χ² 32.1 for 18 times, 317.2 with no companion)
   against the published 24.67 d and 0.37 M_Jup; the circular search gave 25.57 d and 0.84 M_Jup.
-- *MCP and Python*: `eccentric` returns the five layers' counts and the tagged groups (`mcp/test.mjs`,
+- *MCP and Python*: `eccentric` returns the layers' counts and the tagged groups (`mcp/test.mjs`,
   `python/tests/test_ttv_estimate.py`).
 - *The orientation as an axis* (section 8b of the test, a small table at e = 0.3 and ω = 0, 90, 180, 270°): the
   file keeps both axes and every layer; a look-up at a tabulated orientation is that layer; a companion at
@@ -1257,14 +1260,17 @@ periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π 
   simulation gives ±250: between orientations it is a guide. Sampling (scratch experiment, 40 companions at
   eight orientations, 30 that stay at all eight): spread over the orientations a median factor 2.5; with four
   orientations a half-way case is within a factor 2 of the nearer one in 93% (e 0.1: 100%; 0.2: 98%; 0.3: 83%;
-  0.4: 81%); the strongest period changes across a 45° step in 29%. **Not done:** the shipped table holds ω = 90°
-  only; the twelve layers at 0°, 180° and 270° were building on 2026-12-08 and are not stacked in.
+  0.4: 81%); the strongest period changes across a 45° step in 29%. The shipped table holds those four
+  orientations. **Not done:** no test of the shipped table at an orientation between its four against direct
+  simulations (the small table's cell above is the only such comparison).
 - *Known systems through the tables and the search* (`node tools/examples/ttv_companions.mjs`, results in
   `tools/examples/ttv_companions.json`; the table of docs/guide/ttv-table.md): for WASP-148 b, TOI-2202 b,
-  TOI-216.02, TOI-270 c and HD 191939 c an eccentric solution is within 4% of a known companion's period; the
-  orientation held changes the period returned by up to 9% and the mass by up to a factor 10, with χ² differences
-  mostly under 10; TOI-1266 b carries no information (every solution fits). The eccentric group was chosen
-  knowing the companion: this is not a blind test.
+  TOI-216.02, TOI-270 c and HD 191939 c every eccentric solution is within 3% of a known companion's period;
+  the mass is within a factor 4 in the first three and 25 to 80 times too small in the last two (the eccentricity
+  held is far above the true one); the orientation held changes the mass by up to a factor 9, with χ²
+  differences mostly under 10 and the lowest χ² not at the orientation nearest the truth; TOI-1266 b carries no
+  information (every solution fits). The eccentric group was chosen knowing the companion: this is not a blind
+  test.
 - *The transiting planet's own eccentricity* (direct simulations, not a test): WASP-148 c at e = 0.18 gives b
   ±4.0 to ±9.5 min over eight orientations, ±29.9 min with b at its catalogued e = 0.21; measured ±20 min.
 - *Search at four orientations in the page* (by hand, once, TOI-2202 b at e = 0.1): 33.51 d (χ² 47.6), 24.61 d

@@ -139,14 +139,11 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   `searchLightCurve` does: the two work on slightly different light curves.
 - TTV look-up table (2026-12-08; `src/core/ttvtable.js`, `public/nbody/ttv_table.eslt`, docs/guide/ttv-table.md):
   circular, coplanar outer companions only. Run on TOI-2202 b, TOI-216.02, TOI-1136 d and WASP-148 b; it misleads
-  on WASP-148 (the signal comes from c's eccentricity). A second table, `public/nbody/ttv_table_ecc.eslt`, holds
-  the companion at e = 0 to 0.4 on a coarser grid, at one orientation (periastron toward the observer). The
-  orientation is not a shift along the epochs (measured: docs/guide/ttv-table.md), so eccentric cells match within
-  a factor 3 and about one orientation in ten is missed. The orientation axis is in the code (`axes.omegaOut`,
-  tested on a small table); the layers at 0°, 180° and 270° (`--ecc E --omega O`, into `/tmp/ttvom/`, an hour of
-  processor time each) were building on 2026-12-08: stack all sixteen with `--stack ... --circular
-  public/nbody/ttv_table.eslt`, then section 9 of `test/ttvtable.test.mjs` and the counts in the docs need the new
-  numbers. Six known systems through it: `tools/examples/ttv_companions.mjs`; the orientation changes the period
+  on WASP-148 (the signal comes from c's eccentricity). A second table, `public/nbody/ttv_table_ecc.eslt` (12.6 MB), holds
+  the companion at e = 0 to 0.4 on a coarser grid at four orientations (ω = 0, 90, 180, 270°; `axes.omegaOut`);
+  cells match within a factor 2. The orientation is not a shift along the epochs, and between two tabulated
+  orientations the table is a guide only (docs/guide/ttv-table.md). The layers are no longer on disk (`/tmp`): a
+  rebuild is one `--ecc E --omega O` run per layer, then `--stack`. Six known systems through it: `tools/examples/ttv_companions.mjs`; the orientation changes the period
   found by up to 9% and the mass tenfold while χ² barely tells them apart, and the transiting planet's own
   eccentricity (not in any cell) matters as much: e and ω of both planets belong to the N-body fit. Next: inner
   companions. Never run:

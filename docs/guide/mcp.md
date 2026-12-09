@@ -145,7 +145,8 @@ Eight tools are the server's own, apart from the session (they read the tables a
   reduced to a line plus two sinusoids, then looked up in a table of 219,504 three-body integrations (outer
   companion, circular, period ratios 1.2 to 4.2). Returns the fit and the matching ranges of companion period
   and mass: bounds for an N-body fit, not a measurement. `eccentric: true` adds `prior_ecc` from a second table
-  (the companion at e = 0.1 to 0.4, one orientation, a coarser grid), whose groups carry their eccentricity. In a
+  (the companion at e = 0.1 to 0.4 and four orientations of its orbit, a coarser grid), whose groups carry their
+  eccentricity and orientation. In a
   session, `set_sampler {"method": "importance"}` then fits from the search's solution in a fraction of the
   likelihood calls and says when its proposal does not cover the posterior ([how](./ttv-table)). Try: *"What companion could cause TOI-2202 b's timing
   variations?"*

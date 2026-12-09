@@ -170,7 +170,7 @@ def ttv_companion_estimate(times: Sequence[float], errs: Optional[Sequence[float
     measured ones; connected matching cells form the ``modes`` of ``prior``.
 
     ``eccentric=True`` makes the same look-up in a second table (``nbody/ttv_table_ecc.eslt``: the companion at
-    e = 0.1, 0.2, 0.3 and 0.4, a coarser grid) and returns it as ``prior_ecc``, whose ``modes`` carry ``ecc`` and,
+    e = 0.1, 0.2, 0.3 and 0.4 at ω = 0, 90, 180 and 270°, a coarser grid) and returns it as ``prior_ecc``, whose ``modes`` carry ``ecc`` and,
     where the table holds several orientations of the companion's orbit (``prior_ecc["omegas"]``, degrees; 90 is
     periastron toward the observer), ``omega``. The amplitude changes with the orientation: a table of one
     orientation matches within a factor 3 (89% of the orientations tried, 76% at e = 0.4), one of four within a
