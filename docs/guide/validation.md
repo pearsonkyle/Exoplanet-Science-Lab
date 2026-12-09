@@ -520,8 +520,10 @@ stage flagged are shifted by their measured O−C first.
 
 Four more of the pilot's planets were fitted on 2026-12-09 (not yet compared with the archive): TOI-270 b (Rp/R★
 0.0358 ± 0.0016, i 88.88°, 5 windows), TOI-270 d (0.0522 ± 0.0010, 89.49°, 16), TOI-1266 c (0.0435 ± 0.0013, 89.20°, 8)
-and TOI-1408 b (79 windows). TOI-1408 b is grazing (b = 1.04 +0.38 −0.03): Rp/R★ 0.114 +0.36 −0.02 is a lower limit,
-degenerate with the inclination, and the page says so. TOI-201 c (one transit, its period only a prior) is left out,
+and TOI-1408 b (79 windows; fitted again after its re-timing, 92 windows, 26,689 points). TOI-1408 b is grazing
+(b = 1.03 +0.24 −0.03): Rp/R★ 0.106 +0.22 −0.02 is a lower limit, degenerate with the inclination (82.87° +0.41 −1.95),
+and the page says so; a/R★ 8.33 ± 0.30, P 4.42470816 ± 0.00000082 d (the timing stage alone: 4.42470808). Before
+the re-timing the same fit gave b = 1.04 +0.38 −0.03 and Rp/R★ 0.114 +0.36 −0.02. TOI-201 c (one transit, its period only a prior) is left out,
 as the batch leaves out planets with fewer than three times.
 
 **Single-transit fits and T0 at the latest transit** (`windowFits` and `t0_last` of `globalFit`, `src/core/surveyfit.js`;
