@@ -6,11 +6,14 @@
 import { esc } from '../search/format.js';
 import { cloudColour } from '../plan/weatherpanel.js';
 
-const G = { w: 900, l: 46, r: 14, t: 22, panel: [110, 70, 70], gap: 32, strip: 9 };
+const BASE = { w: 900, l: 46, r: 14, t: 22, panel: [110, 70, 70], gap: 32, strip: 12 };
+// drawn at the width of its box (w, 340 to 1200 px), so its text keeps its size on a phone; the tooltip reads w back
+const geom = (w) => ({ ...BASE, w: Math.round(Math.max(340, Math.min(1200, w || 900))) });
 const fin = Number.isFinite;
 
-/** SVG text. F: the forecast series; dark: [[start, end]]; now: JD; fmt: { hm, day } in the site's zone. */
-export function meteogramSvg(F, { dark = [], now = null, fmt }) {
+/** SVG text. F: the forecast series; dark: [[start, end]]; now: JD; fmt: { hm, day } in the site's zone; w: the width in px. */
+export function meteogramSvg(F, { dark = [], now = null, fmt, w = 900 }) {
+  const G = geom(w);
   const t0 = F.t[0], t1 = F.t[F.t.length - 1], W = G.w - G.l - G.r;
   const X = (t) => G.l + (t - t0) / (t1 - t0) * W;
   const tops = []; let y = G.t; for (const h of G.panel) { tops.push(y); y += h + G.gap; }
@@ -20,7 +23,8 @@ export function meteogramSvg(F, { dark = [], now = null, fmt }) {
   for (const [s, e] of dark) { const a = Math.max(s, t0), b = Math.min(e, t1); if (b > a) out.push(`<rect x="${X(a).toFixed(1)}" y="${G.t}" width="${(X(b) - X(a)).toFixed(1)}" height="${(y - G.gap - G.t).toFixed(1)}" fill="var(--panel2)"/>`); }
   // day ticks at local midnight (from fmt), labelled with the day
   const days = []; for (let t = Math.ceil(t0 * 24) / 24; t <= t1; t += 1 / 24) if (fmt.hm(t) === '00:00') days.push(t);
-  for (const t of days) out.push(`<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${G.t}" y2="${y - G.gap}" stroke="var(--line2)" stroke-width="1"/><text x="${(X(t) + 4).toFixed(1)}" y="${(y - G.gap + 14).toFixed(1)}" fill="var(--lab, var(--dim))">${esc(fmt.day(t).replace(/ \d{4}$/, ''))}</text>`);
+  const perDay = (t1 - t0) > 0 ? (G.w - G.l - G.r) / (t1 - t0) : 999, short = perDay < 80, every = perDay < 50 ? 2 : 1;   // narrow: "Wed 9", every other day
+  days.forEach((t, k) => out.push(`<line x1="${X(t).toFixed(1)}" x2="${X(t).toFixed(1)}" y1="${G.t}" y2="${y - G.gap}" stroke="var(--line2)" stroke-width="1"/>${k % every ? '' : `<text x="${(X(t) + 4).toFixed(1)}" y="${(y - G.gap + 14).toFixed(1)}" fill="var(--lab, var(--dim))">${esc(short ? fmt.day(t).replace(/^(\w+),? (\d+).*/, '$1 $2') : fmt.day(t).replace(/ \d{4}$/, ''))}</text>`}`));
   const line = (key, top, h, max, colour, width = 2, dash = '') => {
     let d = '', on = false;
     F.t.forEach((t, i) => { const v = F[key][i]; if (fin(v)) { d += `${on ? 'L' : 'M'}${X(t).toFixed(1)},${(top + h - Math.max(0, Math.min(max, v)) / max * h).toFixed(1)}`; on = true; } else on = false; });
@@ -34,7 +38,7 @@ export function meteogramSvg(F, { dark = [], now = null, fmt }) {
     out.push(axis(top, ch, [[0, 100], [50, 100], [100, 100]], '%', F.summit ? 'Cloud above the summit (mid and high layers)' : 'Cloud cover'));
     ['high', 'mid', 'low'].forEach((k, j) => {
       const yy = top + ch + 4 + j * sh;
-      out.push(`<text x="${G.l - 5}" y="${yy + sh - 1}" text-anchor="end" fill="var(--lab, var(--dim))" font-size="9">${k}</text>`);
+      out.push(`<text x="${G.l - 5}" y="${yy + sh - 2}" text-anchor="end" fill="var(--lab, var(--dim))" font-size="11">${k}</text>`);
       F.t.forEach((t, i) => { if (i < F.t.length - 1) out.push(`<rect x="${X(t).toFixed(1)}" y="${yy}" width="${(X(F.t[i + 1]) - X(t) + 0.3).toFixed(1)}" height="${sh - 1}" fill="${cloudColour(F[k][i])}"/>`); });
     });
     out.push(line('cloud', top, ch, 100, 'var(--model)'));
@@ -44,7 +48,7 @@ export function meteogramSvg(F, { dark = [], now = null, fmt }) {
   // 3. wind and gusts (m/s), the scale from the forecast's highest gust
   { const top = tops[2], h = G.panel[2], max = Math.max(10, Math.ceil(Math.max(...F.gust.filter(fin), ...F.wind.filter(fin)) / 5) * 5);
     out.push(axis(top, h, [[0, max], [max / 2, max], [max, max]], '', 'Wind and gusts (m/s)')); out.push(line('gust', top, h, max, 'var(--star)', 1.5, '4 3')); out.push(line('wind', top, h, max, 'var(--star)')); }
-  if (now && now > t0 && now < t1) out.push(`<line x1="${X(now).toFixed(1)}" x2="${X(now).toFixed(1)}" y1="${G.t}" y2="${y - G.gap}" stroke="var(--text)" stroke-width="1.5"/><text x="${(X(now) + 4).toFixed(1)}" y="${G.t + 10}" fill="var(--text)" font-size="10">now</text>`);
+  if (now && now > t0 && now < t1) out.push(`<line x1="${X(now).toFixed(1)}" x2="${X(now).toFixed(1)}" y1="${G.t}" y2="${y - G.gap}" stroke="var(--text)" stroke-width="1.5"/><text x="${(X(now) + 4).toFixed(1)}" y="${G.t + 10}" fill="var(--text)" font-size="11">now</text>`);
   out.push(`<line class="mg-x" x1="0" x2="0" y1="${G.t}" y2="${y - G.gap}" stroke="var(--text)" stroke-width="1" visibility="hidden"/>`);
   out.push('</svg>');
   return out.join('');
@@ -54,6 +58,7 @@ export function meteogramSvg(F, { dark = [], now = null, fmt }) {
 export function wireMeteogram(box, F, fmt) {
   const svg = box.querySelector('svg'), tip = box.querySelector('.mg-tip'), cross = svg && svg.querySelector('.mg-x');
   if (!svg || !tip) return;
+  const G = geom(svg.viewBox.baseVal.width);
   const t0 = F.t[0], t1 = F.t[F.t.length - 1], W = G.w - G.l - G.r, v = (x, d = 0, u = '') => (fin(x) ? `${x.toFixed(d)}${u}` : '—');
   const show = (ev) => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * G.w;

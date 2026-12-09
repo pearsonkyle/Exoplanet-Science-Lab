@@ -99,11 +99,12 @@ export function camHtml(img, name) {
  */
 export async function drawWeather(el, site, { name = 'the site', dark = [], fmt, forecast = true, csc = null, cam = null, clim = null, past = 0 } = {}) {
   const links = W.weatherLinks(site);
-  el.innerHTML = `<div class="wx-grid"><div class="wx-left">${satelliteHtml(site, name, fmt)}${camHtml(cam, name)}</div><div class="wx-side"><h3>Now</h3><div class="wx-cur"><p class="note">Loading…</p></div><h3>Forecast for the dark hours</h3><div class="wx-fc"><p class="note">Loading the forecast…</p></div>`
+  el.innerHTML = `<div class="wx-grid"><div class="wx-left">${satelliteHtml(site, name, fmt)}${camHtml(cam, name)}</div><div class="wx-side"><h3>Now</h3><div class="wx-cur"><p class="note">Loading…</p></div>`
     + cscHtml(csc)
     + `<h3>Seeing and transparency (7Timer!)</h3><a href="${esc(W.sevenTimerImage(site))}" target="_blank" rel="noopener noreferrer"><img class="wx-7t" src="${esc(W.sevenTimerImage(site))}" alt="7Timer! ASTRO forecast for ${esc(name)}: cloud cover, seeing, transparency, humidity and wind for three days" width="580" height="230" loading="lazy" onerror="this.closest('a').replaceWith('7Timer! did not answer.')"></a>`
     + `<p class="note">7Timer!'s ASTRO product (NOAA GFS), times in UTC from the run named on the chart.</p>`
-    + `<h3>More</h3><ul class="wx-links">${links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(l.label)} ↗</span><small>${esc(l.note)}</small></a></li>`).join('')}</ul></div></div>`;
+    + `<h3>More</h3><ul class="wx-links">${links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer"><span>${esc(l.label)} ↗</span><small>${esc(l.note)}</small></a></li>`).join('')}</ul></div></div>`
+    + '<div class="wx-night"><h3>Forecast for the dark hours</h3><div class="wx-fc"><p class="note">Loading the forecast…</p></div></div>';   // the full width: nine columns
   wireLoop(el.querySelector('.wx-sat'), fmt);
   const box = el.querySelector('.wx-fc'), cur = el.querySelector('.wx-cur');
   if (!forecast) { box.innerHTML = ''; cur.innerHTML = ''; return null; }

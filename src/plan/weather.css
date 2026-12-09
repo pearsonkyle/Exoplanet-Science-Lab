@@ -7,6 +7,7 @@
 .wx-img .wx-coast { opacity: .8; }
 .wx-mark { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid var(--warn); border-radius: 50%; box-shadow: 0 0 0 1px #000; }
 .wx-sat figcaption { color: var(--lab); font-size: 12px; margin-top: 6px; }
+@media (pointer: coarse) { .wx-sat figcaption a, .wx-cam figcaption a { display: inline-block; padding: 12px 0; } }
 .wx-fail-note { display: none; } .wx-failed .wx-fail-note { display: inline; color: var(--warn); }
 .wx-side h3 { font-size: 14px; margin: 0 0 6px; } .wx-side h3:not(:first-child) { margin-top: 16px; }
 .wx-7t { width: 100%; max-width: 580px; height: auto; display: block; border-radius: 6px; background: #fff; }
@@ -19,7 +20,8 @@ table.wx-nights .hint { display: block; color: var(--dim); font-size: 11px; }
 .p-wx > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .p-wx .wx-body { padding: 8px 0 4px; }
 :root[data-theme=night] .wx-img img, :root[data-theme=night] .wx-7t { filter: grayscale(1) sepia(1) hue-rotate(-35deg) saturate(3) brightness(.75); }
-.wx-side { min-width: 0; } .wx-side .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.wx-night { margin-top: 18px; min-width: 0; } .wx-night h3 { font-size: 14px; margin: 0 0 6px; }
+.wx-side, .wx-night { min-width: 0; } .wx-side .tbl, .wx-night .tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
 .p-wx { min-width: 0; max-width: 100%; }
 .wx-left { min-width: 0; }
 .wx-stamp { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }

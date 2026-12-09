@@ -41,7 +41,17 @@ async function start({ site, csc, cam, climate }) {
   draw(); setInterval(draw, 10 * 60 * 1000);
   forecast = await wx;
   if (forecast) { draw(); drawMeteogram(site, forecast, F); if (clim) drawClimate(site, clim, forecast, F); }
+  // the charts are drawn at their box's width: draw them again when it changes (a phone turned, a window resized)
+  let wide = chartWidth($('clim-chart')), timer = 0;
+  addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(() => {
+    const w = chartWidth($('clim-chart')); if (w === wide) return; wide = w;
+    if (forecast) drawMeteogram(site, forecast, F);
+    if (clim) drawClimate(site, clim, forecast, F);
+  }, 200); });
 }
+
+/** The width to draw a chart at: its box's, 340 to 900 px. */
+function chartWidth(el) { return Math.round(Math.max(340, Math.min(1200, (el && el.clientWidth) || 900))); }
 
 /** The climate chart, with this year's last nights and the forecast's next nights (Open-Meteo, the same night definition as the climate: Sun below −12°). */
 function drawClimate(site, clim, Fc, fmt) {
@@ -54,12 +64,12 @@ function drawClimate(site, clim, Fc, fmt) {
     recent = N.filter((n) => n.end < now).map((n) => ({ jd: O.noonBefore(n.start, site.lon), cloud: n.cloud, label: lab(n) }));
     next = N.filter((n) => n.end >= now).map((n) => ({ jd: O.noonBefore(n.start, site.lon), cloud: n.cloud, label: lab(n) }));
   }
-  box.innerHTML = legendHtml(clim, { recent: recent.length, forecast: next.length }) + `<div class="clim-plot">${climateSvg(clim, { recent, forecast: next, today: O.noonBefore(now, site.lon) })}<div class="clim-tip" hidden></div></div>`;
+  box.innerHTML = legendHtml(clim, { recent: recent.length, forecast: next.length }) + `<div class="clim-plot">${climateSvg(clim, { recent, forecast: next, today: O.noonBefore(now, site.lon), w: chartWidth(box) })}<div class="clim-tip" hidden></div></div>`;
   wireTooltip(box.querySelector('.clim-plot'), clim);
   const cal = $('clim-cal');
-  if (cal && !cal.dataset.drawn) {
-    cal.dataset.drawn = '1';
-    cal.innerHTML = `<h3>Every night since ${clim.sources[clim.primary].years[0]}</h3><div class="cal-key">clear<span class="cal-ramp"></span>overcast · a row per year, a cell per night (${esc(clim.sources[clim.primary].short)})</div>${calendarSvg(clim, cloudColour)}<div class="cal-tip" hidden></div>`;
+  if (cal && cal.dataset.w !== String(chartWidth(cal))) {
+    cal.dataset.w = String(chartWidth(cal));
+    cal.innerHTML = `<h3>Every night since ${clim.sources[clim.primary].years[0]}</h3><div class="cal-key">clear<span class="cal-ramp"></span>overcast · a row per year, a cell per night (${esc(clim.sources[clim.primary].short)})</div>${calendarSvg(clim, cloudColour, chartWidth(cal))}<div class="cal-tip" hidden></div>`;
     wireCalendar(cal, clim);
   }
   $('clim-week').textContent = weekText(clim, O.noonBefore(now, site.lon)) + (Fc ? ` The dots are this year's last ${PAST} nights and the diamonds the forecast (Open-Meteo, the same model family as ERA5).` : '');
@@ -72,7 +82,7 @@ function drawMeteogram(site, Fc, fmt) {
   const cut = (a) => (Array.isArray(a) ? a.slice(i0) : a), G = Object.fromEntries(Object.entries(Fc).map(([k, v]) => [k, cut(v)]));
   const dark = O.darkIntervals(G.t[0] - 0.5, G.t[G.t.length - 1] + 0.5, site, E.PLAN_DEFAULTS.sun);
   box.innerHTML = `<h3>Hour by hour, the next ${Math.round(G.t[G.t.length - 1] - G.t[0])} days</h3><div class="mg-key"><span><i style="height:2px;background:var(--model)"></i>${G.summit ? 'cloud above the summit' : 'total cloud'}</span><span><i class="cal-ramp" style="width:40px;margin:0 6px 0 0"></i>layers: clear to overcast</span><span><i style="height:2px;background:var(--post)"></i>humidity</span><span><i style="height:2px;background:var(--star)"></i>wind</span><span><i style="height:0;border-top:2px dashed var(--star)"></i>gusts</span><span><i style="background:var(--panel2);border:1px solid var(--line2)"></i>dark hours</span></div>`
-    + `${meteogramSvg(G, { dark, now, fmt })}<div class="mg-tip" hidden></div>`;
+    + `${meteogramSvg(G, { dark, now, fmt, w: chartWidth(box) })}<div class="mg-tip" hidden></div>`;
   wireMeteogram(box, G, fmt);
 }
 

@@ -334,3 +334,4 @@ table.sortable th button.th-sort:focus-visible { outline: 2px solid var(--model)
 table.sortable th button.th-sort::after { content: attr(data-dir); color: var(--model); font-size: 11px; }
 table.sortable th[aria-sort=none] button.th-sort:hover::after { content: '↕'; color: var(--dim); }
 table.sortable th.n button.th-sort { justify-content: flex-end; }
+@media (pointer: coarse) { table.sortable th button.th-sort { min-height: 40px; min-width: 40px; } }

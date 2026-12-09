@@ -9,8 +9,13 @@ import { esc } from '../search/format.js';
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MDAY = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 export const THEME = { line: 'var(--model)', band: 'var(--model)', other: 'var(--star)', dots: 'var(--faint)', recent: 'var(--text)', forecast: 'var(--post)', today: 'var(--dim)', grid: 'var(--line)', axis: 'var(--lab, var(--dim))', surface: 'var(--panel)' };
-const G = { w: 900, h: 300, l: 46, r: 12, t: 14, b: 34 };
-const X = (doy) => G.l + (doy - 1) / 365 * (G.w - G.l - G.r), Y = (c) => G.t + (1 - c / 100) * (G.h - G.t - G.b);
+// drawn at the width of its box (w, 340 to 1200 px) so that its text keeps its size on a phone; the tooltips read w back
+const clampW = (w) => Math.round(Math.max(340, Math.min(1200, w || 900)));
+const geom = (w) => {
+  const G = { w: clampW(w), h: w < 600 ? 240 : 300, l: 58, r: 12, t: 14, b: 34 };
+  return { G, X: (doy) => G.l + (doy - 1) / 365 * (G.w - G.l - G.r), Y: (c) => G.t + (1 - c / 100) * (G.h - G.t - G.b),
+    month: (i) => ((G.w - G.l - G.r) / 12 < 30 ? MONTH[i][0] : MONTH[i]) };
+};
 const weekMid = (i) => i * 7 + 4;                                                  // day of the year at the middle of week i+1
 const path = (pts) => pts.map(([x, y], i) => `${i && pts[i - 1] ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
 
@@ -23,14 +28,15 @@ export function foldedNights(src) {
 
 /**
  * The chart as SVG text. clim: the site's climate file; recent, forecast: [{ jd (evening), cloud }]; today: JD.
- * T: the colours (THEME: CSS tokens on screen, plain colours for a saved figure).
+ * T: the colours (THEME: CSS tokens on screen, plain colours for a saved figure); w: the width in px.
  */
-export function climateSvg(clim, { recent = [], forecast = [], today = null, T = THEME } = {}) {
+export function climateSvg(clim, { recent = [], forecast = [], today = null, T = THEME, w = 900 } = {}) {
+  const { G, X, Y, month } = geom(w);
   const P = clim.sources[clim.primary], other = Object.keys(clim.sources).find((k) => k !== clim.primary), Q = other ? clim.sources[other] : null;
   const out = [`<svg viewBox="0 0 ${G.w} ${G.h}" class="clim-svg" role="img" aria-labelledby="clim-title clim-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif" font-size="12">`,
     `<title id="clim-title">Night cloud cover through the year at ${esc(clim.name)}</title><desc id="clim-desc">Each past night's mean cloud cover (${esc(P.short)}, ${P.years[0]} to ${P.years[1]}) by day of the year, with the weekly median and the middle half of nights; the clearest months are ${clim.clearest.map((i) => MONTH[i]).join(', ')}.</desc>`];
   for (const c of [0, 20, 50, 80, 100]) out.push(`<line x1="${G.l}" x2="${G.w - G.r}" y1="${Y(c)}" y2="${Y(c)}" stroke="${T.grid}" stroke-width="1"${c === 20 ? ' stroke-dasharray="2 3"' : ''}/><text x="${G.l - 6}" y="${Y(c) + 4}" text-anchor="end" fill="${T.axis}">${c}%</text>`);
-  MDAY.forEach((d, i) => out.push(`<line x1="${X(d + 1)}" x2="${X(d + 1)}" y1="${G.t}" y2="${G.h - G.b}" stroke="${T.grid}" stroke-width="1"/><text x="${X(d + 16)}" y="${G.h - G.b + 16}" text-anchor="middle" fill="${T.axis}">${MONTH[i]}</text>`));
+  MDAY.forEach((d, i) => out.push(`<line x1="${X(d + 1)}" x2="${X(d + 1)}" y1="${G.t}" y2="${G.h - G.b}" stroke="${T.grid}" stroke-width="1"/><text x="${X(d + 16)}" y="${G.h - G.b + 16}" text-anchor="middle" fill="${T.axis}">${month(i)}</text>`));
   out.push(`<text x="${G.l + 4}" y="${Y(20) - 4}" fill="${T.axis}" font-size="11">clear below 20%</text>`);
   out.push(`<text transform="translate(12 ${(G.t + G.h - G.b) / 2}) rotate(-90)" text-anchor="middle" fill="${T.axis}">Night cloud cover (%)</text>`);
   out.push(`<g fill="${T.dots}" fill-opacity="0.35">${foldedNights(P).map(([d, c]) => `<circle cx="${X(d).toFixed(1)}" cy="${Y(c).toFixed(1)}" r="1.4"/>`).join('')}</g>`);
@@ -39,7 +45,7 @@ export function climateSvg(clim, { recent = [], forecast = [], today = null, T =
   out.push(`<path d="${path(top)}${path(bot).replace(/^M/, 'L')}Z" fill="${T.band}" fill-opacity="0.16" stroke="none"/>`);
   out.push(`<path d="${path(wk.filter(Boolean).map(([x, w]) => [x, Y(w.median)]))}" fill="none" stroke="${T.line}" stroke-width="2" stroke-linejoin="round"/>`);
   if (Q) out.push(`<path d="${path(Q.weeks.map((w, i) => (w.n ? [X(weekMid(i)), Y(w.median)] : null)).filter(Boolean))}" fill="none" stroke="${T.other}" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`);
-  if (today) out.push(`<line x1="${X(calendarDay(today).doy)}" x2="${X(calendarDay(today).doy)}" y1="${G.t}" y2="${G.h - G.b}" stroke="${T.today}" stroke-width="1.5"/><text x="${X(calendarDay(today).doy) + 4}" y="${G.t + 10}" fill="${T.axis}" font-size="11">today</text>`);
+  if (today) out.push(`<line x1="${X(calendarDay(today).doy)}" x2="${X(calendarDay(today).doy)}" y1="${G.t}" y2="${G.h - G.b}" stroke="${T.today}" stroke-width="1.5"/><text x="${X(calendarDay(today).doy) + (X(calendarDay(today).doy) > G.w - G.r - 40 ? -4 : 4)}" y="${G.t + 10}"${X(calendarDay(today).doy) > G.w - G.r - 40 ? ' text-anchor="end"' : ''} fill="${T.axis}" font-size="11">today</text>`);
   const ring = `stroke="${T.surface}" stroke-width="2"`;
   out.push(`<g fill="${T.recent}" ${ring}>${recent.filter((n) => Number.isFinite(n.cloud)).map((n) => `<circle cx="${X(calendarDay(n.jd).doy).toFixed(1)}" cy="${Y(n.cloud).toFixed(1)}" r="4.5"><title>${esc(n.label || '')}: ${Math.round(n.cloud)}%</title></circle>`).join('')}</g>`);
   out.push(`<g fill="${T.forecast}" ${ring}>${forecast.filter((n) => Number.isFinite(n.cloud)).map((n) => { const x = X(calendarDay(n.jd).doy), y = Y(n.cloud); return `<path d="M${x.toFixed(1)},${(y - 6).toFixed(1)}l6,6l-6,6l-6,-6Z"><title>${esc(n.label || '')}: ${Math.round(n.cloud)}% forecast</title></path>`; }).join('')}</g>`);
@@ -66,7 +72,7 @@ export function legendHtml(clim, { recent, forecast }) {
 export function wireTooltip(box, clim) {
   const svg = box.querySelector('svg'), tip = box.querySelector('.clim-tip');
   if (!svg || !tip) return;
-  const keys = [clim.primary, ...Object.keys(clim.sources).filter((k) => k !== clim.primary)];
+  const keys = [clim.primary, ...Object.keys(clim.sources).filter((k) => k !== clim.primary)], { G } = geom(svg.viewBox.baseVal.width);
   const show = (ev) => {
     const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * G.w;
     if (x < G.l || x > G.w - G.r) { tip.hidden = true; return; }
@@ -89,7 +95,7 @@ export function weekText(clim, jd) {
 }
 
 // ---- every night of the record as a calendar: a row per year, a cell per night, its colour the night's cloud
-const C = { w: 900, l: 46, r: 14, t: 16, row: 15 };
+const CAL = (w) => ({ w: clampW(w), l: 46, r: 14, t: 16, row: 15 });
 /** The nights of the primary source by year: { years: [y], cells: [{ year, doy, jd, cloud }] }. */
 export function calendarCells(clim) {
   const P = clim.sources[clim.primary], cells = [];
@@ -97,11 +103,11 @@ export function calendarCells(clim) {
   const years = [...new Set(cells.map((x) => x.year))].sort();
   return { years, cells };
 }
-/** SVG text of the calendar. colour(cloud) → a fill (cloudColour of weatherpanel.js on screen). */
-export function calendarSvg(clim, colour) {
-  const { years, cells } = calendarCells(clim), W = C.w - C.l - C.r, cw = W / 366, H = C.t + years.length * C.row + 4;
-  const out = [`<svg viewBox="0 0 ${C.w} ${H}" class="cal-svg" role="img" aria-label="Every night's cloud at ${esc(clim.name)}, ${years[0]} to ${years[years.length - 1]}, a row per year" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif" font-size="11" shape-rendering="crispEdges">`];
-  MDAY.forEach((d, i) => out.push(`<text x="${(C.l + d * cw + 2).toFixed(1)}" y="11" fill="var(--lab, var(--dim))">${MONTH[i]}</text>`));
+/** SVG text of the calendar. colour(cloud) → a fill (cloudColour of weatherpanel.js on screen); w: the width in px. */
+export function calendarSvg(clim, colour, w = 900) {
+  const C = CAL(w), { month } = geom(w), { years, cells } = calendarCells(clim), W = C.w - C.l - C.r, cw = W / 366, H = C.t + years.length * C.row + 4;
+  const out = [`<svg viewBox="0 0 ${C.w} ${H}" class="cal-svg" role="img" aria-label="Every night's cloud at ${esc(clim.name)}, ${years[0]} to ${years[years.length - 1]}, a row per year" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif" font-size="11"${cw >= 1.5 ? ' shape-rendering="crispEdges"' : ''}>`];
+  MDAY.forEach((d, i) => out.push(`<text x="${(C.l + d * cw + 2).toFixed(1)}" y="11" fill="var(--lab, var(--dim))">${month(i)}</text>`));
   years.forEach((y, j) => out.push(`<text x="${C.l - 5}" y="${C.t + j * C.row + C.row - 4}" text-anchor="end" fill="var(--lab, var(--dim))">${y}</text>`));
   for (const x of cells) out.push(`<rect x="${(C.l + (x.doy - 1) * cw).toFixed(2)}" y="${C.t + years.indexOf(x.year) * C.row}" width="${(cw + 0.25).toFixed(2)}" height="${C.row - 2}" fill="${colour(x.cloud)}"/>`);
   out.push('</svg>');
@@ -110,7 +116,7 @@ export function calendarSvg(clim, colour) {
 /** Its tooltip: the night under the pointer. */
 export function wireCalendar(box, clim) {
   const svg = box.querySelector('svg'), tip = box.querySelector('.cal-tip'); if (!svg || !tip) return;
-  const { years, cells } = calendarCells(clim), by = new Map(cells.map((x) => [`${x.year}-${x.doy}`, x])), W = C.w - C.l - C.r;
+  const C = CAL(svg.viewBox.baseVal.width), { years, cells } = calendarCells(clim), by = new Map(cells.map((x) => [`${x.year}-${x.doy}`, x])), W = C.w - C.l - C.r;
   const show = (ev) => {
     const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * C.w, py = (ev.clientY - r.top) / r.height * (C.t + years.length * C.row + 4);
     const doy = Math.floor((px - C.l) / W * 366) + 1, j = Math.floor((py - C.t) / C.row), x = by.get(`${years[j]}-${doy}`);
