@@ -1,0 +1,281 @@
+{
+ "v": 1,
+ "date": "2026-12-08",
+ "about": "The Clear Sky Chart nearest each observatory of the planner in North America (tools/weather/build_csc.mjs), with the image its own snippet gives; only charts within 15 km.",
+ "source": "https://www.cleardarksky.com",
+ "terms": "https://www.cleardarksky.com/csk/admin.html#terms",
+ "sites": {
+  "lick": {
+   "key": "MtHamCA",
+   "name": "Mount Hamilton",
+   "km": 0.2,
+   "lat": 37.3433333333,
+   "lon": -121.634722222,
+   "page": "https://www.cleardarksky.com/c/MtHamCAkey.html",
+   "image": "https://www.cleardarksky.com/c/MtHamCAcsk.gif?c=748858"
+  },
+  "mwo": {
+   "key": "MtWilsonOBCA",
+   "name": "Mount Wilson Observatory",
+   "km": 0.5,
+   "lat": 34.225744,
+   "lon": -118.057129,
+   "page": "https://www.cleardarksky.com/c/MtWilsonOBCAkey.html",
+   "image": "https://www.cleardarksky.com/c/MtWilsonOBCAcsk.gif?c=748858"
+  },
+  "mpc673": {
+   "key": "TblMtObCA",
+   "name": "Table Mountain Observatory",
+   "km": 0.1,
+   "lat": 34.381667,
+   "lon": -117.681667,
+   "page": "https://www.cleardarksky.com/c/TblMtObCAkey.html",
+   "image": "https://www.cleardarksky.com/c/TblMtObCAcsk.gif?c=748858"
+  },
+  "palomar": {
+   "key": "PalomarOb",
+   "name": "Palomar Observatory",
+   "km": 0.2,
+   "lat": 33.35626,
+   "lon": -116.8648,
+   "page": "https://www.cleardarksky.com/c/PalomarObkey.html",
+   "image": "https://www.cleardarksky.com/c/PalomarObcsk.gif?c=748858"
+  },
+  "mlo": {
+   "key": "MtLagOBCA",
+   "name": "Mount Laguna Observatory",
+   "km": 0.3,
+   "lat": 32.8394444444,
+   "lon": -116.425555556,
+   "page": "https://www.cleardarksky.com/c/MtLagOBCAkey.html",
+   "image": "https://www.cleardarksky.com/c/MtLagOBCAcsk.gif?c=748858"
+  },
+  "mpcu69": {
+   "key": "SROCA",
+   "name": "Sierra Remote Observatories",
+   "km": 0,
+   "lat": 37.070257,
+   "lon": -119.412823,
+   "page": "https://www.cleardarksky.com/c/SROCAkey.html",
+   "image": "https://www.cleardarksky.com/c/SROCAcsk.gif?c=748858"
+  },
+  "kpno": {
+   "key": "KittAZ",
+   "name": "Kitt Peak",
+   "km": 0,
+   "lat": 31.9633333333,
+   "lon": -111.6,
+   "page": "https://www.cleardarksky.com/c/KittAZkey.html",
+   "image": "https://www.cleardarksky.com/c/KittAZcsk.gif?c=748858"
+  },
+  "flwo": {
+   "key": "MtHopkinsAZ",
+   "name": "Mount Hopkins",
+   "km": 1.1,
+   "lat": 31.6887777778,
+   "lon": -110.884555556,
+   "page": "https://www.cleardarksky.com/c/MtHopkinsAZkey.html",
+   "image": "https://www.cleardarksky.com/c/MtHopkinsAZcsk.gif?c=748858"
+  },
+  "lowell": {
+   "key": "AdrMsStAZ",
+   "name": "Anderson Mesa Station",
+   "km": 0.1,
+   "lat": 35.095899,
+   "lon": -111.53391,
+   "page": "https://www.cleardarksky.com/c/AdrMsStAZkey.html",
+   "image": "https://www.cleardarksky.com/c/AdrMsStAZcsk.gif?c=748858"
+  },
+  "dct": {
+   "key": "DCTOb1AZ",
+   "name": "Lowell Discovery Telescope",
+   "km": 0,
+   "lat": 34.7442222222,
+   "lon": -111.422277778,
+   "page": "https://www.cleardarksky.com/c/DCTOb1AZkey.html",
+   "image": "https://www.cleardarksky.com/c/DCTOb1AZcsk.gif?c=748858"
+  },
+  "mtbigelow": {
+   "key": "Kpr61AZ",
+   "name": "61\" Kuiper Telescope",
+   "km": 0.3,
+   "lat": 32.4164722222,
+   "lon": -110.734527778,
+   "page": "https://www.cleardarksky.com/c/Kpr61AZkey.html",
+   "image": "https://www.cleardarksky.com/c/Kpr61AZcsk.gif?c=748858"
+  },
+  "mpcg84": {
+   "key": "MtLmmnObAZ",
+   "name": "Mt. Lemmon Observatory",
+   "km": 0.1,
+   "lat": 32.4424666667,
+   "lon": -110.788583333,
+   "page": "https://www.cleardarksky.com/c/MtLmmnObAZkey.html",
+   "image": "https://www.cleardarksky.com/c/MtLmmnObAZcsk.gif?c=748858"
+  },
+  "lbt": {
+   "key": "MtGrahamAZ",
+   "name": "Mount Graham",
+   "km": 1.8,
+   "lat": 32.7016111111,
+   "lon": -109.891244444,
+   "page": "https://www.cleardarksky.com/c/MtGrahamAZkey.html",
+   "image": "https://www.cleardarksky.com/c/MtGrahamAZcsk.gif?c=748858"
+  },
+  "winer": {
+   "key": "WnrObAZ",
+   "name": "Winer Observatory",
+   "km": 0,
+   "lat": 31.665572,
+   "lon": -110.601793,
+   "page": "https://www.cleardarksky.com/c/WnrObAZkey.html",
+   "image": "https://www.cleardarksky.com/c/WnrObAZcsk.gif?c=748858"
+  },
+  "mpcg95": {
+   "key": "RmerObAZ",
+   "name": "RISS Observatory",
+   "km": 4.7,
+   "lat": 31.483635,
+   "lon": -110.270882,
+   "page": "https://www.cleardarksky.com/c/RmerObAZkey.html",
+   "image": "https://www.cleardarksky.com/c/RmerObAZcsk.gif?c=727257"
+  },
+  "mpcu94": {
+   "key": "UDROUT",
+   "name": "Utah Desert Remote Observatories",
+   "km": 0.1,
+   "lat": 37.738313,
+   "lon": -113.697051,
+   "page": "https://www.cleardarksky.com/c/UDROUTkey.html",
+   "image": "https://www.cleardarksky.com/c/UDROUTcsk.gif?c=748858"
+  },
+  "apo": {
+   "key": "ApachePtNM",
+   "name": "Apache Point",
+   "km": 0.1,
+   "lat": 32.7803611111,
+   "lon": -105.820416667,
+   "page": "https://www.cleardarksky.com/c/ApachePtNMkey.html",
+   "image": "https://www.cleardarksky.com/c/ApachePtNMcsk.gif?c=748858"
+  },
+  "mpch06": {
+   "key": "NMSkiesMN",
+   "name": "New Mexico Skies",
+   "km": 0.1,
+   "lat": 32.9038888889,
+   "lon": -105.528888889,
+   "page": "https://www.cleardarksky.com/c/NMSkiesMNkey.html",
+   "image": "https://www.cleardarksky.com/c/NMSkiesMNcsk.gif?c=748858"
+  },
+  "mpcv16": {
+   "key": "RnhHdlAZ",
+   "name": "Dark Sky New Mexico",
+   "km": 0.1,
+   "lat": 31.94717,
+   "lon": -108.898404,
+   "page": "https://www.cleardarksky.com/c/RnhHdlAZkey.html",
+   "image": "https://www.cleardarksky.com/c/RnhHdlAZcsk.gif?c=748858"
+  },
+  "mpcu95": {
+   "key": "TpWrldObNM",
+   "name": "Top Of The World Observatory",
+   "km": 2.5,
+   "lat": 34.3236111111,
+   "lon": -108.197222222,
+   "page": "https://www.cleardarksky.com/c/TpWrldObNMkey.html",
+   "image": "https://www.cleardarksky.com/c/TpWrldObNMcsk.gif?c=748858"
+  },
+  "mpcg94": {
+   "key": "SnrnSkAZ",
+   "name": "Sonoran Skies Observatory",
+   "km": 0,
+   "lat": 31.9283333333,
+   "lon": -110.073333333,
+   "page": "https://www.cleardarksky.com/c/SnrnSkAZkey.html",
+   "image": "https://www.cleardarksky.com/c/SnrnSkAZcsk.gif?c=727257"
+  },
+  "mpcv57": {
+   "key": "StrfrntObsTX",
+   "name": "Starfront Observatories",
+   "km": 0,
+   "lat": 31.5475,
+   "lon": -99.3825,
+   "page": "https://www.cleardarksky.com/c/StrfrntObsTXkey.html",
+   "image": "https://www.cleardarksky.com/c/StrfrntObsTXcsk.gif?c=748858"
+  },
+  "mpch01": {
+   "key": "MgdlnRgObNM",
+   "name": "Magdalena Ridge Observatory",
+   "km": 1,
+   "lat": 33.976403,
+   "lon": -107.184763,
+   "page": "https://www.cleardarksky.com/c/MgdlnRgObNMkey.html",
+   "image": "https://www.cleardarksky.com/c/MgdlnRgObNMcsk.gif?c=748858"
+  },
+  "mcdonald": {
+   "key": "McDonaldObTX",
+   "name": "McDonald Observatory",
+   "km": 0,
+   "lat": 30.671743,
+   "lon": -104.022087,
+   "page": "https://www.cleardarksky.com/c/McDonaldObTXkey.html",
+   "image": "https://www.cleardarksky.com/c/McDonaldObTXcsk.gif?c=748858"
+  },
+  "mpc802": {
+   "key": "Boston",
+   "name": "Boston",
+   "km": 6.2,
+   "lat": 42.358,
+   "lon": -71.06,
+   "page": "https://www.cleardarksky.com/c/Bostonkey.html",
+   "image": "https://www.cleardarksky.com/c/Bostoncsk.gif?c=748858"
+  },
+  "mpcw38": {
+   "key": "ASUDSONC",
+   "name": "ASU Dark Sky Observatory",
+   "km": 0.3,
+   "lat": 36.2504,
+   "lon": -81.4125,
+   "page": "https://www.cleardarksky.com/c/ASUDSONCkey.html",
+   "image": "https://www.cleardarksky.com/c/ASUDSONCcsk.gif?c=748858"
+  },
+  "dao": {
+   "key": "DomObBC",
+   "name": "Dominion Astrophysical Observatory",
+   "km": 0.2,
+   "lat": 48.5198,
+   "lon": -123.418302778,
+   "page": "https://www.cleardarksky.com/c/DomObBCkey.html",
+   "image": "https://www.cleardarksky.com/c/DomObBCcsk.gif?c=748858"
+  },
+  "mpc661": {
+   "key": "RothneyAL",
+   "name": "Rothney Astrophysical Observatory",
+   "km": 0,
+   "lat": 50.8683333333,
+   "lon": -114.288333333,
+   "page": "https://www.cleardarksky.com/c/RothneyALkey.html",
+   "image": "https://www.cleardarksky.com/c/RothneyALcsk.gif?c=748858"
+  },
+  "omm": {
+   "key": "ObCrpLPQC",
+   "name": "Observatoire Les Trois Étangs - La Patrie",
+   "km": 8.9,
+   "lat": 45.431261,
+   "lon": -71.261247,
+   "page": "https://www.cleardarksky.com/c/ObCrpLPQCkey.html",
+   "image": "https://www.cleardarksky.com/c/ObCrpLPQCcsk.gif?c=748858"
+  },
+  "spm": {
+   "key": "PdrMrtrObMBC",
+   "name": "San Pedro Martir Observatory",
+   "km": 2.8,
+   "lat": 31.043917,
+   "lon": -115.463632,
+   "page": "https://www.cleardarksky.com/c/PdrMrtrObMBCkey.html",
+   "image": "https://www.cleardarksky.com/c/PdrMrtrObMBCcsk.gif?c=748858"
+  }
+ },
+ "n": 30,
+ "looked": 32
+}

@@ -1,21 +1,21 @@
 {
  "v": 1,
- "date": "2026-11-15",
+ "date": "2026-12-08",
  "about": "Observatories offered by the Plan page. Coordinates from the two sources below; names, kind and networks curated in tools/build_observatories.py.",
  "sources": {
   "astropy": {
    "name": "astropy site registry (astropy-data coordinates/sites.json; mostly the IRAF observatory database)",
    "url": "https://data.astropy.org/coordinates/sites.json",
-   "fetched": "cache:/tmp/esl-obs/sites.json",
+   "fetched": "https://www.astropy.org/astropy-data/coordinates/sites.json",
    "n": 43,
-   "listed": 110
+   "listed": 113
   },
   "mpc": {
    "name": "Minor Planet Center list of observatory codes",
    "url": "https://www.minorplanetcenter.net/iau/lists/ObsCodes.html",
-   "fetched": "cache:/tmp/esl-obs/ObsCodes.html",
-   "n": 46,
-   "listed": 2710,
+   "fetched": "https://www.minorplanetcenter.net/iau/lists/ObsCodes.html",
+   "n": 54,
+   "listed": 2712,
    "note": "geodetic latitude and height computed from the parallax constants on WGS84; elevation rounded to 10 m"
   },
   "tz": {
@@ -434,6 +434,58 @@
    ]
   },
   {
+   "id": "mpcv16",
+   "name": "Dark Sky New Mexico, Animas",
+   "lat": 31.94694,
+   "lon": -108.89712,
+   "elev": 1320,
+   "src": "mpc",
+   "key": "V16",
+   "listed": "Dark Sky New Mexico, Animas",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "America/Denver",
+   "kind": "remote"
+  },
+  {
+   "id": "mpcu95",
+   "name": "Pie Town remote observatories, New Mexico",
+   "lat": 34.32183,
+   "lon": -108.17033,
+   "elev": 2270,
+   "src": "mpc",
+   "key": "U95",
+   "listed": "USA1/HCRO, Pie Town",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "America/Denver",
+   "kind": "remote"
+  },
+  {
+   "id": "mpcg94",
+   "name": "Sonoran Skies Observatory, St. David, Arizona",
+   "lat": 31.92846,
+   "lon": -110.0733,
+   "elev": 1540,
+   "src": "mpc",
+   "key": "G94",
+   "listed": "Sonoran Skies Observatory, St. David",
+   "origin": "parallax constants to 5 decimals",
+   "tz": "America/Phoenix",
+   "kind": "remote"
+  },
+  {
+   "id": "mpcv57",
+   "name": "Starfront Observatories, Rockwood, Texas",
+   "lat": 31.5471,
+   "lon": -99.38226,
+   "elev": 430,
+   "src": "mpc",
+   "key": "V57",
+   "listed": "Starfront Observatories, Rockwood",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "America/Chicago",
+   "kind": "remote"
+  },
+  {
    "id": "mpch01",
    "name": "Magdalena Ridge Observatory, New Mexico",
    "lat": 33.98483,
@@ -834,6 +886,45 @@
    "nets": [
     "iTelescope"
    ]
+  },
+  {
+   "id": "mpcr38",
+   "name": "PixelSkies, Castillejar, Spain",
+   "lat": 37.74199,
+   "lon": -2.64344,
+   "elev": 860,
+   "src": "mpc",
+   "key": "R38",
+   "listed": "PixelSkiesAstro",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "Europe/Madrid",
+   "kind": "remote"
+  },
+  {
+   "id": "mpcl98",
+   "name": "La Sagra Observatory, Spain",
+   "lat": 37.98264,
+   "lon": -2.56575,
+   "elev": 1580,
+   "src": "mpc",
+   "key": "L98",
+   "listed": "La Sagra Observatory, Puebla de Don Fadrique",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "Europe/Madrid",
+   "kind": "remote"
+  },
+  {
+   "id": "mpcr43",
+   "name": "e-EYE, Fregenal de la Sierra, Spain",
+   "lat": 38.21529,
+   "lon": -6.62719,
+   "elev": 580,
+   "src": "mpc",
+   "key": "R43",
+   "listed": "TransAstra TKO at e-EYE",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "Europe/Madrid",
+   "kind": "remote"
   },
   {
    "id": "mpc586",
@@ -1352,6 +1443,19 @@
    "origin": "IRAF Observatory Database",
    "tz": "Australia/Sydney",
    "kind": "pro"
+  },
+  {
+   "id": "mpcq56",
+   "name": "Heaven's Mirror Observatory, Yass, Australia",
+   "lat": -34.86417,
+   "lon": 148.97642,
+   "elev": 560,
+   "src": "mpc",
+   "key": "Q56",
+   "listed": "Heaven's Mirror Observatory, Yass",
+   "origin": "parallax constants to 6 decimals",
+   "tz": "Australia/Sydney",
+   "kind": "remote"
   },
   {
    "id": "mpcq54",

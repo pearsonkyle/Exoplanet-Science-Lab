@@ -70,115 +70,138 @@ export function nightFrame(noon, site, span = null, n = 200) {
  * frame: a nightFrame to share (else one is made that includes the event's region of interest).
  */
 export function nightData(ev, site, opts, frame = null) {
-  const tg = ev.target, F = frame || nightFrame(noonBefore(ev.mid, site.lon), site, [ev.roiStart - 0.5 / 24, ev.roiEnd + 0.5 / 24], 240);
+  // the night, widened only to the event and its baseline (never by the timing uncertainty, which can be longer than a day)
+  const base = Number.isFinite(ev.baselineWanted) ? ev.baselineWanted : (opts.baseline || 0) / 24;
+  const tg = ev.target, F = frame || nightFrame(noonBefore(ev.mid, site.lon), site, [ev.ingress - base - 0.5 / 24, ev.egress + base + 0.5 / 24], 240);
   // with a terrain horizon (opts.horizon: azimuth -> apparent altitude, deg): the skyline under the target at each time,
   // as a geometric altitude (the skyline is apparent; the curve is geometric: refraction is taken off)
   const hz = opts.horizon || null;
   const samples = F.t.map((t, i) => { const a = altAz(tg.ra, tg.dec, t, site); return { t, alt: a.alt, az: a.az, sun: F.sun[i], moonAlt: F.moonAlt[i], moonAz: F.moonAz[i], hor: hz ? hz(a.az) : NaN, clear: !hz || a.alt + refraction(a.alt) > hz(a.az) }; });
   const mm = moonAltAz(ev.mid, site);
   const skyline = hz ? Array.from({ length: 73 }, (_, k) => ({ az: k * 5, alt: hz(k * 5) })) : null;
-  return { t0: F.t0, t1: F.t1, samples, tw: F.tw, ev, moon: { illum: moonIllumination(ev.mid).fraction, alt: mm.alt, az: mm.az }, minAlt: opts.minAlt, sunLimit: opts.sunLimit, baseline: opts.baseline, skyline };
+  return { t0: F.t0, t1: F.t1, samples, tw: F.tw, ev, base, moon: { illum: moonIllumination(ev.mid).fraction, alt: mm.alt, az: mm.az }, minAlt: opts.minAlt, sunLimit: opts.sunLimit, baseline: opts.baseline, skyline };
 }
 
-const lostColour = (why, theme) => (why === 'twilight' ? theme.twi : theme.warn);
+/** Where a sampled series crosses an altitude: [{ t, rising }], linear between samples. */
+export function crossings(S, key, alt = 0) {
+  const out = [];
+  for (let i = 1; i < S.length; i++) {
+    const a = S[i - 1][key] - alt, b = S[i][key] - alt;
+    if ((a < 0) !== (b < 0)) out.push({ t: S[i - 1].t + (S[i].t - S[i - 1].t) * a / (a - b), rising: b > a });
+  }
+  return out;
+}
 
 /**
- * Altitude against time. w, h in CSS pixels (the context is already scaled for the device).
- * fmt: { local(jd) -> 'HH:MM', utc(jd) -> 'HH:MM', tzLabel, span(days) -> text }.
- * o.compact: the small-multiple version (no air-mass axis, no UTC ticks, no captions).
+ * Altitude against time over one night. w, h in CSS pixels (the context is already scaled for the device).
+ * fmt: { local(jd) -> 'HH:MM', tzLabel, span(days) -> text }. What is drawn: the sky's brightness (day, the three
+ * twilights, night) with sunset, the start and end of the dark and sunrise marked along the top; the altitude limit;
+ * the event's window in the colour of its kind with its mid-time; the target, bold over the event and the baseline
+ * wanted on each side, with its rise and set; the Moon, with its rise and set. o.sigma: also the ±1σ range of the
+ * timing (a toggle on the page); o.compact: the small-multiple version (no air-mass axis, no captions).
  */
 export function renderAltitude(ctx, w, h, D, fmt, theme = THEME, o = {}) {
-  const c = !!o.compact, L = c ? 27 : 38, R = c ? 6 : 42, T = c ? 6 : 30, B = c ? 17 : 36, pw = w - L - R, ph = h - T - B;
+  const c = !!o.compact, L = c ? 27 : 38, R = c ? 6 : 42, T = c ? 6 : 34, B = c ? 17 : 34, pw = w - L - R, ph = h - T - B;
   const x = (t) => L + (t - D.t0) / (D.t1 - D.t0) * pw, y = (alt) => T + (1 - Math.max(0, Math.min(90, alt)) / 90) * ph;
-  const ev = D.ev, S = D.samples;
+  const inX = (t) => t >= D.t0 && t <= D.t1;
+  const ev = D.ev, S = D.samples, kc = KIND_COLOUR[ev.kind] || theme.target, base = D.base || 0;
   ctx.clearRect(0, 0, w, h);
   // sky brightness
   for (let i = 0; i < S.length - 1; i++) { ctx.fillStyle = theme.sky[skyBand((S[i].sun + S[i + 1].sun) / 2)]; ctx.fillRect(x(S[i].t), T, x(S[i + 1].t) - x(S[i].t) + 0.6, ph); }
   // below the altitude limit
-  ctx.fillStyle = 'rgba(3,5,9,0.55)'; ctx.fillRect(L, y(D.minAlt), pw, y(0) - y(D.minAlt));
-  // the terrain under the target (the skyline at its azimuth), filled
+  ctx.fillStyle = 'rgba(3,5,9,0.45)'; ctx.fillRect(L, y(D.minAlt), pw, y(0) - y(D.minAlt));
   if (D.skyline) {
     ctx.fillStyle = theme.terrain || 'rgba(120,86,52,0.55)'; ctx.beginPath(); ctx.moveTo(x(S[0].t), y(0));
     for (const s of S) ctx.lineTo(x(s.t), y(Math.max(0, s.hor - refraction(Math.max(s.hor, -1)))));
     ctx.lineTo(x(S[S.length - 1].t), y(0)); ctx.closePath(); ctx.fill();
   }
-  // grid and left axis
+  // grid and axes
   ctx.font = c ? theme.monoSmall : theme.mono; ctx.textBaseline = 'middle'; ctx.lineWidth = 1;
   for (const a of [0, 30, 60, 90]) {
     ctx.strokeStyle = theme.grid; ctx.beginPath(); ctx.moveTo(L, Math.round(y(a)) + 0.5); ctx.lineTo(L + pw, Math.round(y(a)) + 0.5); ctx.stroke();
     if (!c || a !== 0) { ctx.fillStyle = theme.dim; ctx.textAlign = 'right'; ctx.fillText(a + '°', L - 4, y(a) + (a === 90 && c ? 4 : 0)); }
   }
-  // right axis: air mass
   if (!c) {
     ctx.textAlign = 'left';
     for (const X of [1, 1.2, 1.5, 2, 3]) { const a = Math.asin(1 / X) * 180 / Math.PI; ctx.fillStyle = theme.dim; ctx.fillText(X.toFixed(X < 2 && X !== 1 ? 1 : 0), L + pw + 5, y(a)); }
     ctx.save(); ctx.translate(w - 5, T + ph / 2); ctx.rotate(Math.PI / 2); ctx.textAlign = 'center'; ctx.fillStyle = theme.dim; ctx.fillText('air mass', 0, 0); ctx.restore();
   }
-  // hour ticks: local below, UTC above
   ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
-  const stepH = [1, 2, 3, 4, 6].find((n) => n * pw / ((D.t1 - D.t0) * 24) >= (c ? 40 : 46)) || 6, first = Math.ceil(D.t0 * 24 - 12);                 // whole UTC hours (JD .5 = 0 h UT)
+  const stepH = [1, 2, 3, 4, 6].find((n) => n * pw / ((D.t1 - D.t0) * 24) >= (c ? 40 : 46)) || 6, first = Math.ceil(D.t0 * 24 - 12);
   for (let k = first; (k + 12) / 24 <= D.t1; k++) {
     const t = (k + 12) / 24, xx = Math.round(x(t)) + 0.5, major = ((k % stepH) + stepH) % stepH === 0;
     ctx.strokeStyle = major ? theme.grid : theme.gridFaint; ctx.beginPath(); ctx.moveTo(xx, T); ctx.lineTo(xx, T + ph + (major ? 4 : 0)); ctx.stroke();
-    if (major && xx > L + 14 && xx < L + pw - 14) { ctx.fillStyle = theme.dim; ctx.fillText(fmt.local(t), xx, T + ph + (c ? 13 : 16)); if (!c) ctx.fillText(fmt.utc(t), xx, T - 7); }
+    if (major && xx > L + 14 && xx < L + pw - 14) { ctx.fillStyle = theme.dim; ctx.fillText(fmt.local(t), xx, T + ph + (c ? 13 : 16)); }
   }
-  if (!c) { ctx.textAlign = 'left'; ctx.fillStyle = theme.dim; ctx.fillText('UTC', 2, T - 7); ctx.fillText(fmt.tzLabel, 2, h - 5); }
-  // region of interest: the baseline wanted on each side, the event (in the colour of its kind), and the 1-sigma range of its timing
+  if (!c) { ctx.textAlign = 'left'; ctx.fillStyle = theme.dim; ctx.fillText(fmt.tzLabel, 2, h - 5); }
+  // the twilight times along the top: sunset, dark (the planner's Sun limit), end of the dark, sunrise
+  if (!c) {
+    const lim = D.sunLimit <= -18 ? 'astronomical' : D.sunLimit <= -12 ? 'nautical' : D.sunLimit <= -6 ? 'civil' : 'sun';
+    const marks = [[D.tw.sun.evening, `sunset ${fmt.local(D.tw.sun.evening)}`, 'left'], [lim !== 'sun' && D.tw[lim].evening, `dark ${fmt.local(D.tw[lim].evening)}`, 'left'],
+      [lim !== 'sun' && D.tw[lim].morning, `dark ends ${fmt.local(D.tw[lim].morning)}`, 'right'], [D.tw.sun.morning, `sunrise ${fmt.local(D.tw.sun.morning)}`, 'right']].filter(([t]) => t && inX(t));
+    ctx.font = theme.fontSmall;
+    marks.forEach(([t, text, side], i) => {
+      const xx = Math.round(x(t)) + 0.5, row = i % 2 === 0 ? T - 20 : T - 7;
+      ctx.strokeStyle = theme.dim; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.moveTo(xx, row + 3); ctx.lineTo(xx, T + ph); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.fillStyle = theme.dim; ctx.textAlign = side === 'left' ? 'left' : 'right'; ctx.fillText(text, xx + (side === 'left' ? 3 : -3), row);
+    });
+  }
   ctx.save(); ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
-  const xi = x(ev.ingress), xe = x(ev.egress), xb = x(ev.roiStart), xa = x(ev.roiEnd), kc = KIND_COLOUR[ev.kind] || theme.target;
-  ctx.fillStyle = 'rgba(111,220,255,0.13)'; ctx.fillRect(xb, T, xa - xb, ph);
-  ctx.fillStyle = rgba(kc, ev.kind && ev.kind !== 'transit' ? 0.24 : 0.17); ctx.fillRect(xi, T, xe - xi, ph);
-  if (ev.sigma > 0 && !c) {
-    const s = ev.sigma * pw / (D.t1 - D.t0);
-    ctx.fillStyle = 'rgba(255,180,84,0.22)'; ctx.fillRect(xi - s, T, 2 * s, ph); ctx.fillRect(xe - s, T, 2 * s, ph);
+  const xi = x(ev.ingress), xe = x(ev.egress);
+  // the timing uncertainty, when asked: the window's start one sigma early to its end one sigma late
+  if (o.sigma && ev.sigma > 0) {
+    const a = x(ev.ingress - ev.sigma), b = x(ev.egress + ev.sigma);
+    ctx.fillStyle = 'rgba(255,180,84,0.16)'; ctx.fillRect(a, T, b - a, ph);
+    ctx.strokeStyle = theme.warn; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); for (const xx of [a, b]) if (xx > L && xx < L + pw) { ctx.moveTo(Math.round(xx) + 0.5, T); ctx.lineTo(Math.round(xx) + 0.5, T + ph); } ctx.stroke(); ctx.setLineDash([]);
   }
-  ctx.strokeStyle = theme.target; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.globalAlpha = 0.8;
-  ctx.beginPath(); ctx.moveTo(Math.round(xb) + 0.5, T); ctx.lineTo(Math.round(xb) + 0.5, T + ph); ctx.moveTo(Math.round(xa) + 0.5, T); ctx.lineTo(Math.round(xa) + 0.5, T + ph); ctx.stroke();
-  ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = c ? 1.25 : 1.5; ctx.strokeStyle = kc;
-  ctx.beginPath(); ctx.moveTo(xi, T); ctx.lineTo(xi, T + ph); ctx.moveTo(xe, T); ctx.lineTo(xe, T + ph); ctx.stroke();
+  // the event's window and mid-time
+  ctx.fillStyle = rgba(kc, ev.kind && ev.kind !== 'transit' ? 0.26 : 0.2); ctx.fillRect(xi, T, xe - xi, ph);
+  ctx.lineWidth = c ? 1.25 : 1.5; ctx.strokeStyle = kc; ctx.beginPath(); ctx.moveTo(xi, T); ctx.lineTo(xi, T + ph); ctx.moveTo(xe, T); ctx.lineTo(xe, T + ph); ctx.stroke();
   ctx.setLineDash([5, 3]); ctx.strokeStyle = theme.targetCore; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.moveTo(x(ev.mid), T); ctx.lineTo(x(ev.mid), T + ph); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
   // altitude limit
-  ctx.setLineDash([5, 4]); ctx.strokeStyle = theme.warn; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(L, y(D.minAlt)); ctx.lineTo(L + pw, y(D.minAlt)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = theme.warn; ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(L, y(D.minAlt)); ctx.lineTo(L + pw, y(D.minAlt)); ctx.stroke(); ctx.setLineDash([]);
   // Moon
-  ctx.strokeStyle = theme.moon; ctx.setLineDash([6, 4]); ctx.lineWidth = c ? 1.5 : 2; ctx.beginPath();
+  ctx.strokeStyle = theme.moon; ctx.setLineDash([6, 4]); ctx.lineWidth = c ? 1.25 : 1.75; ctx.beginPath();
   let pen = false, lastMoon = null;
   for (const s of S) { if (s.moonAlt > -2) { pen ? ctx.lineTo(x(s.t), y(s.moonAlt)) : ctx.moveTo(x(s.t), y(s.moonAlt)); pen = true; if (s.moonAlt > 3) lastMoon = s; } else pen = false; }
   ctx.stroke(); ctx.setLineDash([]);
-  // target: thin everywhere, bold (with a dark edge so that it stands off the twilight bands) inside the observing window
-  // (the region of interest); what is lost inside it shows on the strip along the bottom
+  // the target: thin over the night, bold over the event and the baseline wanted on each side
   const path = (test, width, colour, alpha = 1) => {
     ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.globalAlpha = alpha; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); let on = false;
     for (let i = 0; i < S.length; i++) { const s = S[i]; if (s.alt > -1 && test(s)) { on ? ctx.lineTo(x(s.t), y(s.alt)) : ctx.moveTo(x(s.t), y(s.alt)); on = true; } else on = false; }
     ctx.stroke(); ctx.globalAlpha = 1;
   };
-  const obs = (s) => s.t >= ev.roiStart && s.t <= ev.roiEnd;
-  path(() => true, c ? 1.5 : 1.75, theme.target, 0.8);
-  path(obs, c ? 5 : 6.5, '#03060c', 0.9);
-  path(obs, c ? 3 : 4, theme.target);
-  // along the bottom of the region of interest: what can be observed (green) and what is lost (twilight, altitude)
-  const sy = T + ph - (c ? 4 : 6), sh = c ? 4 : 6;
-  ctx.fillStyle = theme.ok; ctx.fillRect(xb, sy, xa - xb, sh);
-  for (const l of ev.lost || []) { ctx.fillStyle = lostColour(l.why, theme); ctx.fillRect(x(l.start), sy, x(l.end) - x(l.start), sh); }
+  const run = (s) => s.t >= ev.ingress - base && s.t <= ev.egress + base;
+  path(() => true, c ? 1.5 : 1.75, theme.target, 0.75);
+  path(run, c ? 5 : 7, '#03060c', 0.9);
+  path(run, c ? 3 : 4.5, theme.target);
   ctx.restore();
   ctx.strokeStyle = theme.line; ctx.lineWidth = 1; ctx.strokeRect(L + 0.5, T + 0.5, pw, ph);
+  // rise and set of the target and the Moon: a tick on the horizon, the time beside it
+  const rs = [...crossings(S, 'alt').map((r) => ({ ...r, who: 'target', colour: theme.target })), ...crossings(S, 'moonAlt').map((r) => ({ ...r, who: 'Moon', colour: theme.moon }))].filter((r) => inX(r.t));
+  for (const r of rs) {
+    const xx = x(r.t), yy = y(0); ctx.fillStyle = r.colour;
+    ctx.beginPath(); ctx.moveTo(xx, yy - (c ? 5 : 7)); ctx.lineTo(xx - (c ? 3 : 4.5), yy); ctx.lineTo(xx + (c ? 3 : 4.5), yy); ctx.closePath(); ctx.fill();
+  }
   if (c) return;
-  // captions, each on a dark plate so that it reads on any band
   ctx.font = theme.font; ctx.textBaseline = 'alphabetic';
   const plate = (text, px, py, colour, align = 'center') => {
-    const tw = ctx.measureText(text).width, x0 = align === 'center' ? px - tw / 2 : align === 'right' ? px - tw : px;
-    ctx.fillStyle = 'rgba(6,9,16,0.78)'; ctx.fillRect(x0 - 3, py - 11, tw + 6, 15);
+    const tw = ctx.measureText(text).width, x0 = Math.max(L + 2, Math.min(L + pw - tw - 4, align === 'center' ? px - tw / 2 : align === 'right' ? px - tw : px));
+    ctx.fillStyle = 'rgba(6,9,16,0.8)'; ctx.fillRect(x0 - 3, py - 11, tw + 6, 15);
     ctx.fillStyle = colour; ctx.textAlign = 'left'; ctx.fillText(text, x0, py);
   };
+  rs.forEach((r, i) => { const left = x(r.t) > L + pw / 2; plate(`${r.who === 'target' ? '' : 'Moon '}${r.rising ? 'rises' : 'sets'} ${fmt.local(r.t)}`, x(r.t) + (left ? -6 : 6), y(0) - 10 - (i % 2) * 16, r.colour, left ? 'right' : 'left'); });
   if (lastMoon) { const right = x(lastMoon.t) > L + pw - 80; plate(`Moon ${Math.round(100 * D.moon.illum)}%`, x(lastMoon.t) + (right ? -5 : 5), Math.max(T + 14, y(lastMoon.moonAlt) - 6), theme.moon, right ? 'right' : 'left'); }
   const lx = Math.max(L + 44, Math.min(L + pw - 44, x(ev.mid)));
-  plate(KIND_WORD[ev.kind] || 'transit', lx, T + 14, kc);
-  if (ev.sigma > 0) plate('± ' + fmt.span(ev.sigma), lx, T + 30, theme.warn);
+  plate(`${KIND_WORD[ev.kind] || 'transit'}${base > 0 ? ` + ${fmt.span(base)} each side` : ''}`, lx, T + 14, kc);
+  if (o.sigma && ev.sigma > 0) plate(`± ${fmt.span(ev.sigma)} (1σ)${2 * ev.sigma > D.t1 - D.t0 ? ': longer than the night' : ''}`, lx, T + 30, theme.warn);
   plate(`limit ${D.minAlt}°`, L + 5, y(D.minAlt) - 5, theme.warn, 'left');
 }
 
 /**
  * The target's track on the sky dome, seen from below (zenith in the centre, north up, EAST LEFT as when looking
- * up), for the same night: thin for the whole night, medium over the region of interest, bold during the transit,
+ * up), for the same night: thin for the whole night, medium over the baseline wanted around it, bold during the transit,
  * with an arrow for the direction of motion and the Moon at mid-transit. o.compact: the small-multiple version.
  */
 export function renderSkyTrack(ctx, size, D, theme = THEME, o = {}) {
@@ -206,13 +229,13 @@ export function renderSkyTrack(ctx, size, D, theme = THEME, o = {}) {
     for (const s of D.samples) { if (s.alt > 0 && test(s)) { const [px, py] = pt(s.alt, s.az); on ? ctx.lineTo(px, py) : ctx.moveTo(px, py); on = true; } else on = false; }
     ctx.stroke(); ctx.globalAlpha = 1;
   };
-  const inRoi = (s) => s.t >= ev.roiStart && s.t <= ev.roiEnd, inTr = (s) => s.t >= ev.ingress && s.t <= ev.egress;
+  const b0 = D.base || 0, inRoi = (s) => s.t >= ev.ingress - b0 && s.t <= ev.egress + b0, inTr = (s) => s.t >= ev.ingress && s.t <= ev.egress;
   seg(() => true, k ? 1.5 : 2, theme.target, 0.75);
   seg(inRoi, k ? 4.5 : 6, '#03060c', 0.9); seg(inRoi, k ? 2.5 : 3.5, theme.target);
   seg(inTr, k ? 6 : 8, '#03060c', 0.9); seg(inTr, k ? 4 : 5.5, theme.targetCore);
-  // direction of motion: an arrow head where the region of interest ends
+  // direction of motion: an arrow head where the baseline after the event ends
   const at = (t) => { let b = D.samples[0]; for (const s of D.samples) if (Math.abs(s.t - t) < Math.abs(b.t - t)) b = s; return b; };
-  const e1 = at(ev.roiEnd), e0 = at(ev.roiEnd - (D.t1 - D.t0) / 40);
+  const e1 = at(ev.egress + b0), e0 = at(ev.egress + b0 - (D.t1 - D.t0) / 40);
   if (e1.alt > 0 && e0.alt > 0) {
     const [x1, y1] = pt(e1.alt, e1.az), [x0, y0] = pt(e0.alt, e0.az), a = Math.atan2(y1 - y0, x1 - x0), s = k ? 6 : 9;
     ctx.fillStyle = theme.target; ctx.beginPath(); ctx.moveTo(x1 + s * Math.cos(a), y1 + s * Math.sin(a)); ctx.lineTo(x1 + s * Math.cos(a + 2.5), y1 + s * Math.sin(a + 2.5)); ctx.lineTo(x1 + s * Math.cos(a - 2.5), y1 + s * Math.sin(a - 2.5)); ctx.closePath(); ctx.fill();

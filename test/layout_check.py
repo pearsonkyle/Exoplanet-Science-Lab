@@ -32,6 +32,7 @@ SIZES = [(390, 844), (768, 1024), (1440, 900)]
 PAGES = [
     ('home', '', False, None, []),
     ('plan', 'plan/', False, 'window.__plan && !!window.__plan.A.info', []),
+    ('plan-weather', 'plan/?site=paranal', False, 'window.__plan && !!window.__plan.A.info', ["document.getElementById('p-wx').open = true"]),
     ('plan-charts', 'plan/', False, 'window.__plan && !!window.__plan.A.info', ["document.querySelector('.p-views [data-view=grid]').click()"]),
     ('plan-ephemerides', 'plan/', False, 'window.__plan && !!window.__plan.A.info', ["document.querySelector('.p-views [data-view=eph]').click()"]),
     ('plan-transit', 'plan/', False, 'window.__plan && !!window.__plan.A.info',
@@ -55,6 +56,14 @@ PAGES = [
     # the survey: the list of systems, and one system (star, planets, search)
     ('survey', 'survey/', False, 'window.eslSurvey && window.eslSurvey.index', []),
     ('survey-system', 'survey/?system=WASP-148', False, 'window.eslSurvey && window.eslSurvey.system', []),
+    # the static planet pages (tools/seo/planets.mjs; the dev server renders them as the build writes them)
+    ('planets', 'planet/', False, None, []),
+    ('planet', 'planet/wasp-148-b/', False, None, []),
+    ('planet-catalogue', 'planet/51-peg-b/', False, None, []),
+    # a planet's next transits from a site, and the observatory pages (tools/seo/observatories.mjs), with their tables drawn
+    ('planet-observing', 'planet/hd-189733-b/', False, "document.querySelector('#obs-live table.obs') !== null", ["const s = document.getElementById('obs-site'); s.value = 'lapalma'; s.dispatchEvent(new Event('change'))"]),
+    ('observatories', 'observatory/', False, None, []),
+    ('observatory', 'observatory/maunakea-observatories-hawaii/', False, "document.querySelector('#obs-live table.obs') !== null", []),
     ('analyze', 'analyze/?skipintro', False, None, []),
     ('analyze-start', 'analyze/', False, None, []),
     # the plot made taller and shorter by its grips (sizes remembered in localStorage), with the eclipse-map example's views

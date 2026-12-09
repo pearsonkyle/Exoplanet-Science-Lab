@@ -62,6 +62,7 @@ export default defineConfig({
           { text: 'Transit search: cleaning, vetting, alias network', link: '/guide/transit-search' },
           { text: 'A companion from timing: table, then N-body', link: '/guide/ttv-table' },
           { text: 'Observing: time, cameras, live reduction', link: '/guide/observing' },
+          { text: 'Weather and climate at an observatory', link: '/guide/weather' },
           { text: 'Python package', link: '/guide/python' },
           { text: 'MCP server', link: '/guide/mcp' },
           { text: 'Assistant and your own LLM', link: '/guide/assistant' },

@@ -12,11 +12,16 @@ import { SOURCES, loadSources, buildTable, findRow } from '../core/sources/index
 import { RELATIONS } from '../core/relations.js';
 import * as O from '../core/observability.js';
 import { esc, minutes, hms, dms } from '../search/format.js';
-import { FALLBACK_SITE, KIND_LABEL, loadObservatories, groupSites } from './sites.js';
+import { FALLBACK_SITE, loadObservatories, groupSites } from './sites.js';
 import { nightFrame, nightData, renderAltitude, renderSkyTrack, prepareCanvas, airmassText, THEME, KIND_COLOUR } from './chart.js';
 import { createGlobe, GLOBE_COLOURS } from './globe.js';
 import * as DM from '../sky/discovery.js';
 import * as T from './targets.js';
+import * as E from './events.js';
+import * as WX from './weather.js';
+import { drawWeather } from './weatherpanel.js';
+import { siteSlug } from '../site/slugs.js';
+import { weekStats } from '../core/skyclimate.js';
 import { ephemerisLookup } from '../core/survey.js';
 import { horizonAt, ATTRIBUTION as TERRAIN_ATTRIBUTION } from '../core/horizon.js';
 import clock, { mountClockBadge } from '../site/clock.js';
@@ -25,18 +30,10 @@ import { fromPlanEvent } from '../core/sequence.js';
 
 const $ = (id) => document.getElementById(id);
 const fetchJson = (file) => siteJson(new URL(file, siteRoot()), file);
-const STORE = 'esl.plan.v3', OLD_STORE = 'esl.plan.v2', MAX_SHOWN = 300;
+const STORE = E.PLAN_STORE, OLD_STORE = E.PLAN_STORE_OLD, MAX_SHOWN = 300;
 const fin = Number.isFinite;
 
-// The defaults the owner asked for: altitude 30 deg, one hour of baseline each side, the Sun below -18 deg.
-// For small telescopes (2026-11-15): a week of nights (3 nights listed 11 observable transits from Kitt Peak; a
-// week 18 of confirmed planets alone), depth from 2 ppt (2.2 mmag: what a 20-40 cm telescope reaches on a V 12-13
-// star in a transit's duration; 5 ppt left out 70% of the planets brighter than V 13) and the TESS candidates
-// included, marked as candidates (most targets of small-telescope follow-up are TOIs). test/plan_targets.test.mjs
-// counts what each filter leaves.
-const DEFAULTS = { obs: FALLBACK_SITE.id, lat: FALLBACK_SITE.lat, lon: FALLBACK_SITE.lon, elev: FALLBACK_SITE.elev, tz: 'site', date: 'auto', nights: 7, minAlt: 30, sun: -18, base: 1, show: 'transit',
-  magMin: null, magMax: 13, depth: 2, src: { nea: true, toi: true, eu: false }, eph: 'best', name: '', sort: 'time', view: 'list', chosen: false, disc: DM.GROUP_IDS, terrain: false,
-  events: ['transit'], phSpan: 0.5, phCenter: 'eclipse', phMaxPer: 3, cFrom: 0.4, cTo: 0.6, scale: 'site' };
+const DEFAULTS = E.PLAN_DEFAULTS;                                             // src/plan/events.js: shared with the planet and observatory pages
 const LIMIT_KEYS = ['minAlt', 'sun', 'base', 'show', 'magMin', 'magMax', 'depth'];
 /** Settings of the earlier version: what was left at its defaults (3 nights, 5 ppt, no candidates) takes the new ones. */
 function migrate(old) {
@@ -53,7 +50,7 @@ const P = (() => {
   } catch { return { ...DEFAULTS }; }
 })();
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(P)); } catch { /* private mode */ } };
-const single = new URLSearchParams(location.search).get('planet');
+const single = new URLSearchParams(location.search).get('planet'), siteParam = new URLSearchParams(location.search).get('site');
 { const q = new URLSearchParams(location.search).get('eph'); if (['best', 'default', 'eu', 'survey'].includes(q)) P.eph = q; }   // ?eph=survey: the link from a survey page          // ?planet=<name>: one planet, a year ahead
 
 const KINDS = O.EVENT_KINDS;
@@ -103,7 +100,7 @@ function drawNow() {
   const c = curSite(), t = A.selected && A.selected.target;
   const f = formatScale(clock.now(), isDisplayScale(P.scale) ? P.scale : 'utc', { site: { lon: P.lon, tz: c ? c.tz : timeZone() }, target: t ? { ra: t.ra, dec: t.dec } : null });
   const o = $('p-now'); if (!o) return;
-  o.textContent = `${f.text} ${f.unit}${f.note ? ' · ' + f.note : ''}`;
+  o.textContent = `${f.text}${f.note ? ' · ' + f.note : ''}`;                        // the unit is the menu beside it
   o.title = DISPLAY_SCALES.find((d) => d.id === P.scale)?.hint || '';
 }
 function initNow() {
@@ -164,8 +161,7 @@ function compute() {
   if (!A.loaded.nea) return;
   formatters();
   const s = site(), n = single ? 365 : Math.max(1, Math.min(90, Math.round(P.nights) || 1)), jd0 = startNoon(), jd1 = jd0 + n;
-  const opts = { jd0, jd1, minAlt: P.minAlt, sunLimit: P.sun, baseline: (P.base || 0) / 24, include: P.show, kinds: kindsOn(), padSigma: true,
-    phase: { span: P.phSpan, center: P.phCenter, maxPer: P.phMaxPer }, custom: { from: P.cFrom, to: P.cTo } };
+  const opts = E.eventOptions(P, jd0, jd1, kindsOn());
   const key = [s.lat, s.lon, jd0, jd1, P.sun].join('|');
   if (A.darkKey !== key) { A.dark = O.darkIntervals(jd0 - 1.5, jd1 + 1.5, s, P.sun); A.darkKey = key; }
   opts.dark = A.dark;
@@ -232,11 +228,6 @@ function lostWhere(ev, l) {
 }
 const lostWhy = (l) => (l.why === 'twilight' ? 'twilight' : 'too low');
 const lostText = (ev, long = false) => ev.lost.map((l) => `${minutes((l.end - l.start) * 1440)} ${lostWhy(l)} ${long ? lostWhere(ev, l) : lostWhere(ev, l).replace(/ (ingress|egress|start|end)$/, '')}${long ? ` (${F.local(l.start)}–${F.local(l.end)})` : ''}`).join(long ? '; ' : ' · ');
-/** The region of interest as a bar: observable in green, lost pieces in the colour of their cause, the event outlined. */
-function roiBar(ev) {
-  const w = ev.roiEnd - ev.roiStart, p = (t) => (100 * (t - ev.roiStart) / w).toFixed(1);
-  return `<span class="roi-bar" aria-hidden="true">${ev.lost.map((l) => `<i class="${l.why === 'twilight' ? 'tw' : 'lo'}" style="left:${p(l.start)}%;width:${(100 * (l.end - l.start) / w).toFixed(1)}%"></i>`).join('')}<i class="tr" style="left:${p(ev.ingress)}%;width:${(100 * (ev.egress - ev.ingress) / w).toFixed(1)}%"></i></span>`;
-}
 /** The link to the sky view at this event: the contract of observe/ (planet, t, lat, lon, elev, transit, err); event says which kind. */
 function skyUrl(ev) {
   const sm = ev.target.hasErr ? `&err=${(ev.sigma * 1440).toFixed(2)}` : '';
@@ -252,19 +243,19 @@ const scoreTip = (s) => `Score ${s.total.toFixed(0)} of 100 = coverage of the ev
 /** The score as a number on a badge coloured by tier, with the four parts as a stacked bar under it. */
 function scoreHtml(s, ev) {
   const tier = s.total >= 85 ? 'hi' : s.total >= 65 ? 'mid' : 'lo';
-  // under the score: a miniature of the coverage timeline (green observable, violet twilight, amber too low)
-  return `<span class="ev-score s-${tier}" title="${esc(scoreTip(s))}"><b>${s.total.toFixed(0)}</b>${ev ? roiBar(ev).replace('class="roi-bar"', 'class="roi-bar mini"') : ''}<span class="sbar" aria-hidden="true"><i class="p-cov" style="width:${s.coverage.toFixed(1)}%"></i><i class="p-base" style="width:${s.baseline.toFixed(1)}%"></i><i class="p-alt" style="width:${s.altitude.toFixed(1)}%"></i><i class="p-sig" style="width:${s.signal.toFixed(1)}%"></i><i class="p-moon" style="width:${s.moon.toFixed(1)}%"></i></span></span>`;
+  return `<span class="ev-score s-${tier}" title="${esc(scoreTip(s))}"><b>${s.total.toFixed(0)}</b><span class="sbar" aria-hidden="true"><i class="p-cov" style="width:${s.coverage.toFixed(1)}%"></i><i class="p-base" style="width:${s.baseline.toFixed(1)}%"></i><i class="p-alt" style="width:${s.altitude.toFixed(1)}%"></i><i class="p-sig" style="width:${s.signal.toFixed(1)}%"></i><i class="p-moon" style="width:${s.moon.toFixed(1)}%"></i></span></span>`;
 }
 /**
- * Altitude of the star over the region of interest (and half an hour each side) as a small SVG: twilight shaded,
- * the event window tinted in the colour of its kind, the altitude limit dashed; the track is thin, and bold only inside
- * the observing window (the region of interest).
+ * Altitude of the star over the event, the baseline wanted on each side and half an hour more, as a small SVG:
+ * twilight shaded, the event window tinted in the colour of its kind, the altitude limit dashed; the track is thin,
+ * and bold over the event and its baseline. Never widened by the timing uncertainty (it can exceed a day).
  */
 function sparkline(ev) {
-  const s = site(), t0 = ev.roiStart - 0.5 / 24, t1 = ev.roiEnd + 0.5 / 24, n = 40, W = 120, H = 30, x = (t) => ((t - t0) / (t1 - t0) * W).toFixed(1), y = (a) => (H - 1 - Math.max(0, Math.min(90, a)) / 90 * (H - 2)).toFixed(1);
+  const bw = ev.baselineWanted || 0, r0 = ev.ingress - bw, r1 = ev.egress + bw;
+  const s = site(), t0 = r0 - 0.5 / 24, t1 = r1 + 0.5 / 24, n = 40, W = 120, H = 30, x = (t) => ((t - t0) / (t1 - t0) * W).toFixed(1), y = (a) => (H - 1 - Math.max(0, Math.min(90, a)) / 90 * (H - 2)).toFixed(1);
   const pts = [];
   const hz = A.info && A.info.opts.horizon;
-  const ts = [...Array.from({ length: n + 1 }, (_, i) => t0 + (t1 - t0) * i / n), ev.roiStart, ev.roiEnd].sort((a, b) => a - b);
+  const ts = [...Array.from({ length: n + 1 }, (_, i) => t0 + (t1 - t0) * i / n), r0, r1].sort((a, b) => a - b);
   for (const t of ts) { const h = O.altAz(ev.target.ra, ev.target.dec, t, s); pts.push({ t, alt: h.alt, clear: !hz || h.alt + O.refraction(h.alt) > hz(h.az), sun: O.sunAltAz(t, s).alt }); }
   let tw = '', obs = '', line = '', on = false;
   // twilight: one rectangle per run of samples with the Sun above the limit
@@ -274,7 +265,7 @@ function sparkline(ev) {
     if (lit && a < 0) a = i;
     if (!lit && a >= 0) { tw += `<rect x="${x(pts[a].t)}" y="0" width="${((pts[i].t - pts[a].t) / (t1 - t0) * W).toFixed(1)}" height="${H}" class="sp-tw"/>`; a = -1; }
   }
-  for (const p of pts) { line += `${line ? 'L' : 'M'}${x(p.t)} ${y(p.alt)}`; const ok = p.t >= ev.roiStart - 1e-9 && p.t <= ev.roiEnd + 1e-9; /* the observing window (the region of interest); what is lost in it shows on the coverage bar */ obs += ok ? `${on ? 'L' : 'M'}${x(p.t)} ${y(p.alt)}` : ''; on = ok; }
+  for (const p of pts) { line += `${line ? 'L' : 'M'}${x(p.t)} ${y(p.alt)}`; const ok = p.t >= r0 - 1e-9 && p.t <= r1 + 1e-9; obs += ok ? `${on ? 'L' : 'M'}${x(p.t)} ${y(p.alt)}` : ''; on = ok; }
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${tw}<rect x="${x(ev.ingress)}" y="0" width="${(Math.max(0.8, (ev.egress - ev.ingress) / (t1 - t0) * W)).toFixed(1)}" height="${H}" fill="${KIND_COLOUR[ev.kind]}" class="sp-ev"/>` +
     `<line x1="0" x2="${W}" y1="${y(P.minAlt)}" y2="${y(P.minAlt)}" class="sp-lim"/><path d="${line}" class="sp-all"/><path d="${obs}" class="sp-ok"/></svg>`;
 }
@@ -297,7 +288,7 @@ function row(ev, i) {
     `<small>${fin(t.mag) ? `${t.band} ${t.mag.toFixed(1)}` : ''}${fin(t.depth) ? `${fin(t.mag) ? ' · ' : ''}<span class="${estD ? 'est' : ''}">${estD ? '~' : ''}${(t.depth * 1000).toFixed(1)} ppt</span>` : ''} ${srcTag(t)}</small></span>` +
     `<span class="c c-time" data-l="Start – mid – end (${esc(F.tzShort)})"><span class="v">${tm(ev.ingress, ev.ingressObs)}<i>–</i>${F.local(ev.mid)}<i>–</i>${tm(ev.egress, ev.egressObs)}</span><small><span class="${estT ? 'est' : ''}">${estT ? '~' : ''}${hours(ev.egress - ev.ingress)}</span>${ev.kind === 'eclipse' ? ` · phase ${ev.phase.toFixed(3)}` : ''}</small></span>` +
     `<span class="c c-alt" data-l="Altitude">${sparkline(ev)}<small>${deg(ev.altIngress)}→${deg(ev.altMid)}→${deg(ev.altEgress)} · ${compass(ev.azIngress)}→${compass(ev.azEgress)}</small></span>` +
-    `<span class="c c-base${short ? ' shortb' : ''}" data-l="Dark before / after" title="${B > 0 ? `${P.base} h wanted each side` : 'no baseline wanted for a phase window'}"><span class="v">${hours(ev.before).replace(' h', '')} / ${hours(ev.after)}</span><small title="${esc(`Region of interest ${F.local(ev.roiStart)}–${F.local(ev.roiEnd)}: ${pct(ev.roiCoverage)}% observable` + (ev.lost.length ? '. Lost: ' + lostText(ev, true) : ''))}"><b>${word}</b></small></span>` +
+    `<span class="c c-base${short ? ' shortb' : ''}" data-l="Dark before / after" title="${B > 0 ? `${P.base} h wanted each side` : 'no baseline wanted for a phase window'}"><span class="v">${hours(ev.before).replace(' h', '')} / ${hours(ev.after)}</span><small><b>${word}</b></small></span>` +
     `<span class="c c-go"><a class="ev-sky" href="${esc(skyUrl(ev))}" aria-label="Sky view" title="Open the sky view at mid-${esc(KIND[ev.kind].word)} from this site">${GLOBE_ICON}</a></span>` +
     `<button type="button" class="ev-tog" aria-expanded="${open}" aria-label="More about this ${esc(KIND[ev.kind].word)}" title="More"><i></i></button>` +
     (open ? rowMore(ev) : '') + '</div>';
@@ -308,7 +299,7 @@ function rowMore(ev) {
   const orbit = ev.kind === 'transit' || ev.kind === 'custom' ? '' : `<dt>Orbit</dt><dd>${fin(t.ecc) ? `e = ${t.ecc}${t.eccErr ? ' ± ' + t.eccErr.toPrecision(2) : ''}` : 'e not catalogued'}${fin(t.omega) ? `, ω = ${t.omega}°${t.omegaErr ? ' ± ' + t.omegaErr.toPrecision(2) : ''}` : ''}${ev.assumed ? ` <span class="warn">(${esc(ev.assumed)})</span>` : ''}</dd>`;
   return `<dl class="ev-x">` +
     `<dt>UTC</dt><dd>${F.utc(ev.ingress)} – ${F.utc(ev.mid)} – ${F.utc(ev.egress)} · ${esc(F.dayUtc(ev.mid))}</dd>` +
-    `<dt>Region</dt><dd>${F.local(ev.roiStart)} – ${F.local(ev.roiEnd)}${ev.lost.length ? ` · <span class="warn">lost ${esc(lostText(ev, true))}</span>` : ' · all observable'}</dd>` +
+    `<dt>Baseline</dt><dd>${hours(ev.before)} dark before, ${hours(ev.after)} after${ev.baselineWanted > 0 ? ` (${P.base} h wanted)` : ''}</dd>` +
     `<dt>Timing</dt><dd>${t.hasErr ? `± ${minutes(sm)} (1σ) after ${Math.abs(ev.epoch)} orbits` : 'no errors quoted on P or T₀'}${ev.pad > 0 ? '; the region is widened by this much' : ''} · ${esc(t.eph.ref || SOURCES.find((x) => x.id === t.eph.cat).label)}</dd>` + orbit +
     `<dt>Moon</dt><dd>${Math.round(100 * ev.moon.illum)}% lit, ${deg(ev.moon.sep)} away, ${ev.moon.alt > 0 ? 'up ' + deg(ev.moon.alt) : 'below the horizon'} at mid-${esc(K.word)}</dd>` +
     `<dt>Score</dt><dd>${esc(scoreTip(ev.score).split('. A ranking')[0])}</dd></dl>`;
@@ -330,13 +321,19 @@ function byNight(each, wrap = (h) => h) {
 
 // ------------------------------------------------------------------------------------------------ the grid of charts
 
+/** In one sentence: is the event observable in full, and how much dark baseline is there on each side. */
+function obsSummary(ev, K, base) {
+  const what = isLong(ev) ? 'window' : K.word;
+  const head = ev.transitFull ? `<b>The whole ${esc(what)} is observable</b>, ${F.local(ev.ingress)} – ${F.local(ev.egress)}` : `<b>${pct(ev.coverage)}% of the ${esc(what)} is observable</b>`;
+  return `${head}; dark baseline ${hours(ev.before)} before and ${hours(ev.after)} after${base > 0 ? ` (${P.base} h wanted on each side)` : ''}.`;
+}
 function tile(ev, i) {
   const t = ev.target, c = cls(ev);
   return `<div class="tile ${c}${ev === A.selected ? ' sel' : ''}" data-i="${i}" role="button" tabindex="0" aria-pressed="${ev === A.selected}">` +
-    `<div class="t-head"><span class="nm">${esc(t.name)}</span>${kindBadge(ev.kind)}${t.candidate ? '<span class="tag toi" title="TESS candidate, not a confirmed planet">TOI</span>' : ''}<span class="t-roi ${c}" title="${esc(ev.lost.length ? 'Lost: ' + lostText(ev, true) : 'The whole region of interest is observable')}">${pct(ev.roiCoverage)}%</span></div>` +
+    `<div class="t-head"><span class="nm">${esc(t.name)}</span>${kindBadge(ev.kind)}${t.candidate ? '<span class="tag toi" title="TESS candidate, not a confirmed planet">TOI</span>' : ''}<span class="t-roi ${c}" title="${esc(`Dark baseline ${hours(ev.before)} before, ${hours(ev.after)} after`)}">${pct(ev.coverage)}%</span></div>` +
     `<div class="t-sub">${F.local(ev.ingress)} – ${F.local(ev.mid)} – ${F.local(ev.egress)}${fin(t.mag) ? ` · ${t.band} ${t.mag.toFixed(1)}` : ''}${fin(t.depth) ? ` · ${(t.depth * 1000).toFixed(1)} ppt` : ''}</div>` +
     `<div class="t-charts"><canvas class="t-alt" aria-label="Altitude of ${esc(t.name)} through the night"></canvas><canvas class="t-sky" aria-label="Track of ${esc(t.name)} across the sky"></canvas></div>` +
-    (ev.full ? '' : `<div class="t-lost">${esc(lostText(ev))}</div>`) + '</div>';
+    '</div>';
 }
 let tileObserver = null;
 function paintTile(el) {
@@ -358,8 +355,8 @@ const kindKey = () => kindsOn().map((k) => `<span><i class="k-ev" style="backgro
 function legendHtml(short) {
   // the sky's shades in two words: day, and twilight (the three twilights shade from one to the other); night is the dark
   return `<span><i class="k-sky" style="background:${THEME.sky[0]}"></i>day</span><span><i class="k-sky" style="background:linear-gradient(90deg, ${THEME.sky[1]}, ${THEME.sky[3]})"></i>twilight</span>` +
-    kindKey() + '<span><i class="k-roi"></i>region of interest</span><span><i class="k-in"></i>start, end</span><span><i class="k-mid"></i>mid</span><span><i class="k-lim"></i>altitude limit</span><span><i class="k-moon"></i>Moon</span>' +
-    '<span><i class="k-ok"></i>observable</span><span><i class="k-tw"></i>lost to twilight</span><span><i class="k-lo"></i>lost to altitude</span>' + (A.info && A.info.opts.horizon ? '<span><i class="k-terrain"></i>terrain</span>' : '') + (short ? '' : '<span><i class="k-sig"></i>± 1σ timing</span>');
+    kindKey() + '<span><i class="k-mid"></i>mid</span><span><i class="k-run"></i>with the baseline</span><span><i class="k-rs"></i>rise, set</span><span><i class="k-lim"></i>altitude limit</span><span><i class="k-moon"></i>Moon</span>' + (A.info && A.info.opts.horizon ? '<span><i class="k-terrain"></i>terrain</span>' : '') +
+    (short ? '' : `<label class="k-toggle"><input type="checkbox" id="p-showsig"${P.showSigma ? ' checked' : ''}><i class="k-sig"></i>± 1σ timing</label>`);
 }
 
 // ------------------------------------------------------------------------------------------------ the ephemerides in use
@@ -478,12 +475,38 @@ const plain = (html) => html.replace(/<[^>]+>/g, '');
 // ---- the site card: globe, where and what the site is, tonight, and the links the crawler found working
 function resourcesHtml(c) {
   const R = A.obs.resources, r = R && c && R.sites[c.id];
-  if (!c) return '<p class="s-res none">A site typed by hand has no observatory links. Pick an observatory on the globe to see its archive, all-sky camera and weather pages. Networks without fixed sites (Unistellar, Exoplanet Watch and AAVSO observers at home) plan from their own coordinates, as here.</p>';
-  if (!R) return '';
-  if (!r) return `<p class="s-res none">No public archive, all-sky camera or weather page of this site answered when they were looked for on ${esc(R.date)}.</p>`;
+  if (!c) return '<p class="s-res none">A site typed by hand has no observatory links or climate. Pick an observatory on the globe for its all-sky camera, weather pages, archive and clear seasons.</p>';
+  if (!R || !r) return '';
   const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-  const group = (kind, label) => (r[kind] && r[kind].length ? `<div class="s-rg"><span class="s-rl">${label}</span><span class="s-links">${r[kind].map((e) => `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(e.url)}">${esc(e.label || host(e.url))}<small>${esc(host(e.url))}</small></a>`).join('')}</span></div>` : '');
-  return `<div class="s-res">${group('allsky', 'All-sky camera')}${group('weather', 'Weather')}${group('archive', 'Data archive')}<p class="s-chk">These links answered on ${esc(R.date)}; they open the observatory's own pages.</p></div>`;
+  const norm = (u) => u.replace(/^https?:\/\//, '').replace(/\/+$/, '').toLowerCase();
+  // a short label: the page's title without the site's name and the "| Institution" tails, else the host
+  const tidy = (e) => {
+    let t = (e.label || '').split(/\s+[|–—]\s+/)[0].replace(/\s+-\s+.*$/, '').trim();
+    if (!t || t.length > 40 || /^(home|index)$/i.test(t) || t.includes('.')) t = host(e.url);
+    return t;
+  };
+  const group = (kind, label) => {
+    const seen = new Set(), list = (r[kind] || []).filter((e) => { const k = norm(e.url); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3);
+    return list.length ? `<div class="s-rg"><h3 class="s-rl">${label}</h3><ul class="s-links">${list.map((e) => `<li><a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer" title="${esc(e.url)}"><span>${esc(tidy(e))}</span><small>${esc(host(e.url))} ↗</small></a></li>`).join('')}</ul></div>` : '';
+  };
+  return `<div class="s-res">${group('allsky', 'All-sky camera')}${group('weather', 'Weather')}${group('archive', 'Data archive')}</div>`;
+}
+// ---- the site's clear seasons (public/climate/<id>.json, tools/weather/build_climate.mjs): a synopsis here, the charts on its page
+const climCache = new Map();
+function loadClimate(id) {
+  if (!climCache.has(id)) climCache.set(id, fetch(new URL(`climate/${id}.json`, siteRoot())).then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  return climCache.get(id);
+}
+const MON = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Twelve bars of the share of clear nights per month, the current month marked, and this week's chance in words. */
+function climateHtml(C, c, jd) {
+  const P = C && C.sources[C.primary]; if (!P) return '';
+  const pc = (x) => `${Math.round(100 * x)}%`, now = new Date((jd - 2440587.5) * 864e5), m = now.getUTCMonth();
+  const w = weekStats({ weeks: P.weeks }, jd, c.lon), W = 240, H = 74, bw = W / 12;
+  const bars = P.months.map((x, i) => { const h = (x.clear || 0) * (H - 16); return `<rect x="${(i * bw + 1.5).toFixed(1)}" y="${(H - 15 - h).toFixed(1)}" width="${(bw - 3).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--model)" fill-opacity="${i === m ? 1 : 0.45}"><title>${MONTHS[i]}: ${pc(x.clear)} of nights clear</title></rect><text x="${(i * bw + bw / 2).toFixed(1)}" y="${H - 1}" text-anchor="middle" font-size="11" fill="currentColor"${i === m ? ' font-weight="700"' : ' opacity="0.7"'}>${MON[i]}</text>`; }).join('');
+  return `<div class="s-clim"><h3 class="s-rl">Clear seasons</h3><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Share of clear nights by month at ${esc(c.name)}: ${P.months.map((x, i) => `${MONTHS[i]} ${pc(x.clear)}`).join(', ')}">${bars}</svg>`
+    + `<p><b>${w.clear === null ? '—' : pc(w.clear)}</b> of nights in this week of ${P.years[0]}–${P.years[1]} were clear; over the year ${pc(P.all.clear)}. Clearest ${C.clearest.map((i) => MONTHS[i].slice(0, 3)).join(', ')}; cloudiest ${C.cloudiest.map((i) => MONTHS[i].slice(0, 3)).join(', ')}.</p>`
+    + `<p class="hint">${esc(P.short)}, mean cloud under ${C.clearBelow}% over the dark hours. <a href="../observatory/${esc(siteSlug(c))}/#climate">Charts and month table</a></p></div>`;
 }
 /** The live all-sky image, only where the crawler found that the headers, the freshness and the published terms allow showing it here. */
 function camHtml(c) {
@@ -492,8 +515,31 @@ function camHtml(c) {
   const host = new URL(img.url).hostname.replace(/^www\./, '');
   return `<figure class="s-cam"><a href="${esc(img.url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(img.url)}" alt="Latest all-sky camera image of ${esc(c.name)}" loading="lazy" width="190" height="190" onerror="this.closest('figure').hidden=true"></a><figcaption>All-sky camera, live from ${esc(host)}${img.terms ? `<br>${esc(img.terms.licence)}` : ''}</figcaption></figure>`;
 }
+// ---- the weather of the site (src/plan/weatherpanel.js): only once the box is opened, since it sends the site's
+// position (rounded to 0.01° when typed by hand) to NASA GIBS or EUMETSAT, Open-Meteo and 7Timer!
+let wxKey = '';
+function drawWx() {
+  const box = $('p-wx'); if (!box || !box.open || !F) return;
+  const c = curSite(), s = c ? site() : { lat: Math.round(P.lat * 100) / 100, lon: Math.round(P.lon * 100) / 100, elev: P.elev || 0 };
+  const key = [s.lat, s.lon, s.elev, P.sun, F.tz].join('|'); if (key === wxKey) return;
+  wxKey = key; A.wx = null;
+  const now = O.jdFromDate(clock.now());
+  const all = c ? (cscData ||= fetch(new URL('observatories/csc.json', siteRoot())).then((r) => (r.ok ? r.json() : null)).catch(() => null)) : Promise.resolve(null);
+  all.then((C) => { if (key !== wxKey) return;
+  drawWeather($('p-wx-body'), s, { csc: C && c && C.sites ? C.sites[c.id] || null : null, name: c ? c.name : 'your site', dark: O.darkIntervals(now - 0.5, now + 8.5, s, P.sun).filter(([, e]) => e > now), fmt: { hm: F.local, day: F.day } })
+    .then((f) => { if (key === wxKey) { A.wx = f; if (A.selected) drawDetail(); } });
+  });
+}
+let cscData = null;                                                           // public/observatories/csc.json, read when the weather box is first opened
+/** The forecast cloud over the selected event, once the weather box has loaded a forecast that reaches it. */
+function wxLine(ev) {
+  if (!A.wx) return '';
+  const c = WX.over(A.wx, 'cloud', ev.ingress, ev.egress); if (c === null) return '';
+  return `<dt>Forecast</dt><dd>cloud ${Math.round(c)}% (${esc(WX.skyWord(c))}) from start to end, humidity up to ${Math.round(WX.over(A.wx, 'rh', ev.ingress, ev.egress, 'max'))}% <span class="dim">(Open-Meteo)</span></dd>`;
+}
 let siteKey = '';
 function drawSite() {
+  drawWx();
   const c = curSite(), s = site(), I = A.info;
   const jd = A.selected ? A.selected.mid : I ? I.jd0 + 0.5 : O.jdFromDate(clock.now());
   if (globe) {
@@ -504,17 +550,10 @@ function drawSite() {
   const key = [P.obs, P.lat, P.lon, P.elev, P.tz, I && I.jd0, P.sun].join('|');
   if (key === siteKey) return;
   siteKey = key;
-  const M = A.obs.meta, src = c && M.sources && M.sources[c.src];
-  const tw = I ? O.twilight(I.jd0, s) : null, d = I && A.dark ? A.dark.find(([a, b]) => b > I.jd0 && a < I.jd0 + 1) : null;
-  $('p-sinfo').innerHTML = `<h2>${esc(c ? c.name : 'Your site')}</h2>` +
-    `<div class="s-sub">${c ? `${esc(KIND_LABEL[c.kind] || '')}${c.nets && c.nets.length ? ' · ' + c.nets.map(esc).join(', ') : ''}` : 'coordinates typed by hand or from this device'}</div>` +
-    '<dl class="s-facts">' +
-    `<dt>Position</dt><dd>latitude ${Math.abs(P.lat).toFixed(4)}° ${P.lat >= 0 ? 'N' : 'S'}<br>longitude ${Math.abs(P.lon).toFixed(4)}° ${P.lon >= 0 ? 'E' : 'W'}<br>altitude ${Math.round(P.elev || 0)} m</dd>` +
-    `<dt>Time zone</dt><dd>${esc(F.tzLabel)}</dd>` +
-    (tw ? `<dt>First night</dt><dd>${d ? `${sunName()} <b>${F.local(Math.max(d[0], I.jd0))} – ${F.local(Math.min(d[1], I.jd0 + 1))}</b> (${hours(Math.min(d[1], I.jd0 + 1) - Math.max(d[0], I.jd0))})` : 'the Sun does not get that low'}${tw.sun.evening ? `, sunset ${F.local(tw.sun.evening)}` : ''}${tw.sun.morning ? `, sunrise ${F.local(tw.sun.morning)}` : ''}</dd>` : '') +
-    (c ? `<dt>Coordinates from</dt><dd>${c.src === 'mpc' ? `Minor Planet Center observatory code ${esc(c.key)} (“${esc(c.listed)}”)` : `astropy site registry, “${esc(c.listed)}”`}${src && M.date ? `, read ${esc(M.date)}` : ''}${c.tzNote ? `; time zone from the coordinates (${esc(c.tzNote)})` : ''}</dd>` : '') +
-    '</dl>' + resourcesHtml(c);
+  $('p-sinfo').innerHTML = (c ? `<p class="s-page"><a class="btn" href="../observatory/${esc(siteSlug(c))}/">Site page: weather now, clear seasons, tonight's transits</a></p><div class="s-climbox"></div>` : '') + resourcesHtml(c);
+  if (c) loadClimate(c.id).then((C) => { const box = $('p-sinfo').querySelector('.s-climbox'); if (box && C && curSite() === c) box.innerHTML = climateHtml(C, c, O.jdFromDate(clock.now())); });
   $('p-sside').innerHTML = camHtml(c);
+  const sp = $('p-sbpage'); sp.hidden = !c; if (c) { sp.href = `../observatory/${siteSlug(c)}/`; sp.title = `${c.name}: its page with the weather now, the satellite loop, the clear and cloudy seasons and tonight's transits`; }
   $('p-sbname').textContent = `${c ? c.name : 'your site'} · ${Math.abs(P.lat).toFixed(2)}°${P.lat >= 0 ? 'N' : 'S'} ${Math.abs(P.lon).toFixed(2)}°${P.lon >= 0 ? 'E' : 'W'}`;
 }
 
@@ -540,19 +579,18 @@ function drawDetail() {
   const want0 = ev.roiStart, want1 = ev.roiEnd, run0 = Math.max(want0, ev.ingressObs ? ev.ingress - ev.before : ev.obsStart ?? ev.ingress), run1 = Math.min(want1, ev.egressObs ? ev.egress + ev.after : ev.obsEnd ?? ev.egress);
   const row = (name, jd, alt, az, ok) => `<tr class="${ok ? '' : 'off'}"><td>${name}</td><td><b>${F.local(jd)}</b></td><td>${F.utc(jd)}</td><td>${alt.toFixed(0)}°</td><td>${compass(az)} ${az.toFixed(0)}°</td><td>${airmassText(alt)}</td><td>${ok ? '' : O.sunAltAz(jd, s).alt > P.sun ? 'not dark' : 'too low'}</td></tr>`;
   const at = (jd) => O.altAz(t.ra, t.dec, jd, s), okAt = (jd) => at(jd).alt >= P.minAlt && O.sunAltAz(jd, s).alt <= P.sun;
-  const a0 = at(ev.roiStart), a1 = at(ev.roiEnd);
+  const b0 = ev.ingress - base, b1 = ev.egress + base, a0 = at(b0), a1 = at(b1);
   const est = (k) => (r.est[k] ? ` <span class="est" title="${esc(RELATIONS[r.est[k].rel].name + ' [' + RELATIONS[r.est[k].rel].cite + ']' + (r.est[k].note ? '. ' + r.est[k].note : ''))}">estimated: ${esc(RELATIONS[r.est[k].rel].cite)}</span>` : '');
   const c = cls(ev);
   el.hidden = false; document.body.classList.add('has-detail');
   el.innerHTML = `<div class="d-head"><div><h2>${esc(t.name)} ${kindBadge(ev.kind)}</h2><div class="d-sub">Night of ${esc(F.day(O.noonBefore(ev.mid, s.lon)))} · ${esc(F.dayUtc(ev.mid))} UTC · orbit ${ev.epoch} since T₀</div></div><button class="d-close" type="button" aria-label="Close">✕</button></div>` +
-    `<div class="d-roi ${c}"><div class="d-roi-top">${roiBar(ev)}<b>${pct(ev.roiCoverage)}%</b> of the region of interest observable</div>` +
-    `<div>${c === 'full' ? `<b>Observable:</b> ${F.local(ev.roiStart)} – ${F.local(ev.roiEnd)} is dark and above ${P.minAlt}° throughout.` : `${c === 'short' ? `The ${isLong(ev) ? 'window' : K.word} itself is complete, but the ${base > 0 ? 'baseline' : 'timing margin'} is cut` : `Only ${pct(ev.coverage)}% of the ${isLong(ev) ? 'window' : K.word} can be observed`}. Lost: ${esc(lostText(ev, true))}.`}</div></div>` +
+    `<div class="d-roi ${c}">${obsSummary(ev, K, base)}</div>` +
     `<div class="d-links"><a class="btn primary" href="${esc(skyUrl(ev))}">Sky view at this ${esc(K.word)}</a><button class="btn" type="button" id="d-observe" title="Make an observing sequence for this window (cooling, calibration, light frames between the start and the end) and open it in Run">Observe this event</button><a class="btn" href="../analyze/?planet=${q}">Analyze</a><a class="btn" href="../search/?planet=${q}">Catalogue entry</a>${single ? '' : `<a class="btn" href="?planet=${q}">All its events</a>`}</div>` +
     (t.hasErr && sm > 10 ? `<div class="d-flag ${sigClass(sm)}"><b>Timing uncertain by ± ${minutes(sm)} (1σ).</b> The ephemeris (${esc(ref)}) has drifted over ${Math.abs(ev.epoch)} orbits. ${ev.kind === 'transit' ? 'A mid-transit time from this event would tighten it: start early, end late.' : 'The region of interest is widened by this much on each side.'}</div>` : '') +
-    `<canvas id="p-alt" class="p-canvas" aria-label="Altitude of the target through the night, with twilight, the region of interest, the ${esc(K.word)} and the Moon"></canvas>` +
+    `<canvas id="p-alt" class="p-canvas" aria-label="Altitude of the target through the night, with twilight, the ${esc(K.word)} and its baseline, the rise and set of the target and the Moon"></canvas>` +
     `<div class="d-legend">${legendHtml(false)}</div>` +
-    `<table class="d-times"><tr><th></th><th>${esc(F.tzShort)}</th><th>UTC</th><th>Alt</th><th>Az</th><th>Air mass</th><th></th></tr>${ev.roiStart < ev.ingress - 1e-6 ? row('Region start', ev.roiStart, a0.alt, a0.az, okAt(ev.roiStart)) : ''}${row(K.start, ev.ingress, ev.altIngress, ev.azIngress, ev.ingressObs)}${row('Mid', ev.mid, ev.altMid, ev.azMid, okAt(ev.mid))}${row(K.end, ev.egress, ev.altEgress, ev.azEgress, ev.egressObs)}${ev.roiEnd > ev.egress + 1e-6 ? row('Region end', ev.roiEnd, a1.alt, a1.az, okAt(ev.roiEnd)) : ''}</table>` +
-    `<div class="d-split"><figure class="d-sky"><canvas id="p-sky" class="p-canvas" aria-label="Track of the target across the sky"></canvas><figcaption>Looking up: zenith at the centre, north up, east left. White: the ${esc(K.word)}; bright: the region of interest; thin: the rest of the night.</figcaption></figure><dl class="d-facts">` +
+    `<table class="d-times"><tr><th></th><th>${esc(F.tzShort)}</th><th>UTC</th><th>Alt</th><th>Az</th><th>Air mass</th><th></th></tr>${base > 0 ? row('Baseline start', b0, a0.alt, a0.az, okAt(b0)) : ''}${row(K.start, ev.ingress, ev.altIngress, ev.azIngress, ev.ingressObs)}${row('Mid', ev.mid, ev.altMid, ev.azMid, okAt(ev.mid))}${row(K.end, ev.egress, ev.altEgress, ev.azEgress, ev.egressObs)}${base > 0 ? row('Baseline end', b1, a1.alt, a1.az, okAt(b1)) : ''}</table>` +
+    `<div class="d-split"><figure class="d-sky"><canvas id="p-sky" class="p-canvas" aria-label="Track of the target across the sky"></canvas><figcaption>Looking up: zenith at the centre, north up, east left. White: the ${esc(K.word)}; bright: with the baseline on each side; thin: the rest of the night.</figcaption></figure><dl class="d-facts">` +
     `<dt>Suggested run</dt><dd><b>${F.local(run0)} – ${F.local(run1)}</b> (${hours(run1 - run0)})${run0 > want0 + 1e-4 || run1 < want1 - 1e-4 ? ', cut short by twilight or the altitude limit' : ', covers the region of interest'}</dd>` +
     `<dt>Mid-time</dt><dd>BJD<sub>TDB</sub> ${ev.bjd.toFixed(5)} ${t.hasErr ? `± ${minutes(sm)}` : '(no errors quoted)'}</dd>` +
     `<dt>Ephemeris</dt><dd>${esc(ref)}: P = ${t.per} d${t.perErr ? ` ± ${(t.perErr * 86400).toPrecision(2)} s` : ''}, T₀ = ${t.tmid}${t.tmidErr ? ` ± ${minutes(t.tmidErr * 1440)}` : ''}<br><span class="dim">chosen as ${esc(e.how)}</span>${tsys && !/^BJD(-TDB)?$/.test(tsys) ? `<br><span class="warn">time system listed as ${esc(tsys)}, treated as BJD-TDB</span>` : ''}</dd>` +
@@ -561,17 +599,19 @@ function drawDetail() {
     `<dt>Star</dt><dd>${fin(t.mag) ? `${t.band} = ${t.mag.toFixed(2)} · ` : ''}${hms(t.ra)} ${dms(t.dec)}</dd>` +
     `<dt>Dark baseline</dt><dd>${hours(ev.before)} before, ${hours(ev.after)} after${base > 0 ? ` (wanted ${P.base} h)` : ''}</dd>` +
     `<dt>Moon</dt><dd>${Math.round(100 * ev.moon.illum)}% lit, ${ev.moon.sep.toFixed(0)}° from the target, ${ev.moon.alt > 0 ? `${ev.moon.alt.toFixed(0)}° up` : 'below the horizon'} at mid-${esc(K.word)}</dd>` +
+    wxLine(ev) +
     `<dt>Score</dt><dd>${esc(scoreTip(ev.score).split('. A ranking')[0].replace(/^Score /, ''))}</dd>` +
     '</dl></div>';
   el.querySelector('.d-close').addEventListener('click', () => select(null));
   el.querySelector('#d-observe')?.addEventListener('click', () => observeEvent(ev));
+  el.querySelector('#p-showsig')?.addEventListener('change', (e) => { P.showSigma = e.target.checked; save(); paintCharts(); });
   paintCharts();
 }
 function paintCharts() {
   const ev = A.selected, c1 = $('p-alt'), c2 = $('p-sky');
   if (!ev || !c1) return;
   const D = nightData(ev, site(), A.info.opts), w = Math.max(280, c1.parentElement.clientWidth - 2), h = Math.round(Math.min(320, Math.max(220, w * 0.52)));
-  renderAltitude(prepareCanvas(c1, w, h), w, h, D, F);
+  renderAltitude(prepareCanvas(c1, w, h), w, h, D, F, THEME, { sigma: !!P.showSigma });
   const size = Math.min(260, Math.max(200, Math.round(w * 0.46)));
   renderSkyTrack(prepareCanvas(c2, size, size), size, D);
 }
@@ -682,6 +722,7 @@ $('p-kinds').addEventListener('click', (e) => {
 });
 $('p-tonight').addEventListener('click', () => { P.date = 'auto'; A.cleared = false; save(); fillForm(); compute(); });
 $('p-resetall').addEventListener('click', resetAll);
+$('p-wx').addEventListener('toggle', drawWx);
 $('p-reset').addEventListener('click', () => { for (const k of LIMIT_KEYS) P[k] = DEFAULTS[k]; fillForm(); recompute(); });
 document.querySelector('.p-views').addEventListener('click', (e) => { const b = e.target.closest('button[data-view]'); if (!b) return; P.view = b.dataset.view; save(); draw(); });
 $('p-geo').addEventListener('click', () => {
@@ -730,6 +771,7 @@ async function start() {
   const obs = loadObservatories(fetchJson).then((o) => {
     A.obs = o;
     if (P.obs !== 'custom' && !o.byId.has(P.obs)) { P.obs = FALLBACK_SITE.id; P.lat = FALLBACK_SITE.lat; P.lon = FALLBACK_SITE.lon; P.elev = FALLBACK_SITE.elev; }
+    if (siteParam && o.byId.has(siteParam)) chooseSite(siteParam);                // ?site=<id>: the link from an observatory or planet page
     fillForm(); formatters();
     globe = createGlobe($('p-globe'), { onPick: (st) => { chooseSite(st.id); recompute(); } });
     globe.setLand(o.land); globe.setSites(o.sites); globe.resize(); globe.lookAt(P.lat, P.lon, false);

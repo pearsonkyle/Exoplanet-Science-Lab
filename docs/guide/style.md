@@ -170,6 +170,14 @@ One function draws every corner plot, `drawCorner` in `src/ui/corner.js`.
 - [ ] Each figure is a pure render function, has a print theme, and its saved file meets "A saved figure stands
       on its own".
 - [ ] Whatever is plotted can be saved as CSV.
+- [ ] A page written by the build rather than by Vite (the planet and observatory pages, `tools/seo/planets.mjs`,
+      `observatories.mjs`) starts from a Vite-built template so it gets the site's styles and bar, is served by the dev
+      server too (a middleware in `vite.config.js`), is called from `tools/docs/assemble.mjs` before `buildSeo`, and
+      is in `PAGES` of `test/layout_check.py` and `tools/uiaudit.mjs`. Its address comes from `src/site/slugs.js`.
+      Pages made by the thousand stay out of the service worker's lists (`SKIP` in `tools/sw/build.mjs`); a few go on
+      `DATA`. Nothing that goes stale is written into the markup: a time that depends on "now" is computed in the
+      browser with `clock.now()`, with the code the live page uses (the planner's for observing times), and a test
+      says the two agree.
 
 ## Not yet to this standard
 

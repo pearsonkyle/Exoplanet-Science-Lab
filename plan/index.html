@@ -11,6 +11,7 @@
 <!-- opened as a file: browsers do not run the site's modules from file://; say how to open it (docs/guide/getting-started.md) -->
 <script>if(location.protocol==='file:')addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.setAttribute('role','alert');d.style.cssText='position:fixed;inset:auto 12px 12px 12px;z-index:999;padding:14px 16px;border-radius:8px;background:#1a2133;color:#dfe6f3;border:1px solid #ffb454;font:14px/1.5 system-ui;max-width:640px';d.innerHTML='<b>This page needs a local web server.</b> Browsers do not run the site\u2019s scripts from a file. In the folder that holds it, run <code>npx serve</code> or <code>python3 -m http.server</code> and open the address it prints (for example http://localhost:8000/).';document.body.appendChild(d)})</script>
 <link rel="stylesheet" href="../src/site/site.css">
+<link rel="stylesheet" href="../src/plan/weather.css">
 <link rel="stylesheet" href="../src/plan/plan.css">
 </head>
 <body class="page plan-page">
@@ -76,7 +77,7 @@
       <p class="hint">Saved in this browser. Everything is computed here; nothing is sent.</p>
     </form>
     <section class="p-results">
-      <details class="p-sitebox" id="p-sitebox" open><summary><span class="sb-t">Site and globe</span><span class="sb-n" id="p-sbname"></span></summary>
+      <details class="p-sitebox" id="p-sitebox" open><summary><span class="sb-t">Site and globe</span><span class="sb-n" id="p-sbname"></span><a class="sb-page" id="p-sbpage" hidden>Weather, climate, tonight →</a></summary>
       <div class="s-form" id="p-siteform">
         <!-- the site's controls (moved here from the Plan panel: one place for the site); changes go through the same handler -->
 
@@ -91,7 +92,7 @@
           <button type="button" class="btn" id="p-geo" title="Use this device's position (it stays in this browser)">My location</button>
         </div>
         <span class="hint" id="p-geo-msg" role="status"></span>
-        <div class="p-now"><label>Now in<select id="p-scale" title="Time scale of the clock"></select></label><output id="p-now" aria-live="off"></output><button type="button" class="eslclock" id="p-clock"></button></div>
+        <div class="p-now"><span class="p-now-l">Now</span><output id="p-now" aria-live="off"></output><select id="p-scale" title="Time scale of the clock" aria-label="Time scale of the clock"></select><button type="button" class="eslclock" id="p-clock"></button></div>
         <span class="sum" id="p-site-sum" hidden></span>
       </div>
       <div class="p-site" id="p-site">
@@ -103,6 +104,7 @@
         <div class="s-info" id="p-sinfo"></div>
         <div class="s-side" id="p-sside"></div>
       </div>
+      <details class="p-wx" id="p-wx"><summary>Weather and satellite <span class="hint inline">conditions now, satellite loop, cloud forecast for each night, seeing; opening it sends the site's position to NASA, EUMETSAT, Open-Meteo and 7Timer!</span></summary><div class="wx-body" id="p-wx-body"></div></details>
       </details>
       <div class="p-bar">
         <span id="p-count" role="status" aria-live="polite"></span>

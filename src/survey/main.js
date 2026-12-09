@@ -12,6 +12,7 @@ import { siteJson, fetchOr } from '../site/net.js';
 import { fetchTessProduct, TESS_DATA_REPO } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { surveyEphemeris, planningEntry } from '../core/survey.js';
+import { planetSlug } from '../site/slugs.js';
 import { toTransitParams } from '../core/model.js';
 import { systemFacts, factsText, systemReport } from '../core/surveyreport.js';
 import { checkNumbers } from '../assistant/numcheck.js';
@@ -143,6 +144,7 @@ function useLinks(P, t) {
   const q = encodeURIComponent(P.name), ok = t && t.status === 'ok', plan = ok && surveyEphemeris(planningEntry(t));
   return h('div', { class: 'row uselinks', style: 'margin-top:10px;gap:8px;flex-wrap:wrap' },
     ok ? h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&tt=find`, title: 'Opens the analyzer on its Timing tab with the published mid-transit times, these TESS times among them; its Dynamics block integrates the system and searches for a companion that explains the timing' }, 'Timing and N-body in the analyzer') : null,
+    h('a', { class: 'btn', href: `${ROOT}planet/${planetSlug(P.name)}/`, title: 'The planet\'s own page: catalogue values with their papers, published transit times, the next transits from any observatory' }, 'Planet page'),
     P.candidate_of_tess ? null : h('a', { class: 'btn', href: `${ROOT}analyze/?planet=${q}&rv=find`, title: 'Opens the analyzer and searches the public archives for radial velocities of the star' }, 'Search for radial velocities'),
     h('a', { class: 'btn', href: `${ROOT}plan/?planet=${q}${plan ? '&eph=survey' : ''}`, title: plan ? `The planner with this ephemeris${plan.ttvErr > 0 ? `; ${(plan.ttvErr * 1440).toFixed(0)} min is added to the uncertainty of each predicted time for the timing variations` : ''}` : 'The planner (the survey has no ephemeris that holds a period: the published one is used)' }, plan ? 'Plan transits with this ephemeris' : 'Plan transits'));
 }

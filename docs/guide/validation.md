@@ -3049,8 +3049,8 @@ priors for 8,556 of them; 2.0 MB gzipped, with checksums and licences in its man
 the `--no-download` path has been run.
 
 The planner lists transits, eclipses, phase-curve windows and custom phase windows for a site and
-date range, scored and sorted together: score with a miniature of the region of interest's coverage, planet with
-an event badge, start–mid–end (the time zone named once), an altitude sparkline bold over the window, dark time
+date range, scored and sorted together: score, planet with
+an event badge, start–mid–end (the time zone named once), an altitude sparkline bold over the event and its baseline, dark time
 before and after with the verdict (observable, short baseline, partial), and a sky-view link; timing uncertainty, the Moon and the orbit are in the expanded row.
 "Observable" means the whole region of interest (1 h of baseline, widened by 1σ of the predicted time) is above
 30° with the Sun below −18° and, optionally, above the terrain horizon. Eclipse times use e and ω (against
@@ -3059,11 +3059,18 @@ a catalogued e the orbit is taken as circular and the row says "e?". Defaults: 7
 TESS candidates on (labelled as candidates). With the old defaults (3 nights, ≥ 5 ppt, no TOIs) Kitt Peak had 11
 observable transits in the week of 2026-11-15; now 139, 118 of them TOIs (`test/plan_targets.test.mjs`). A
 discovery-method filter says which planets have transit windows at all (28 RV-found planets do). A globe shows
-89 observatories (astropy's registry and MPC codes, `tools/build_observatories.py`) with the terminator; a
+97 observatories (astropy's registry and MPC codes, `tools/build_observatories.py`; the eight added on 2026-12-08 are
+telescope farms people rent from: Dark Sky New Mexico, Pie Town, Sonoran Skies, Starfront, PixelSkies, La Sagra, e-EYE,
+Heaven's Mirror) with the terminator; a
 crawler (`tools/crawl_observatories.py`, robots.txt obeyed, 2 s per host) found archive, weather or all-sky
 links for 43 of them, and two all-sky images are embedded (Kitt Peak, La Silla), the only ones whose
 organisation's terms page states a Creative Commons licence; whether those general terms cover the camera
 hosts is the owner's call. Tabs give the ephemeris behind every row (with a CSV) and a grid of altitude charts.
+The altitude chart of an event covers its night (half an hour before sunset to half an hour after sunrise), never
+the ±1σ range of the predicted time, which for a drifted TOI ephemeris can exceed a day (TOI-4195.01 from Paranal on
+2026-12-08: ±21.7 h, which drew two nights and the star rising twice); the ±1σ range is a toggle on the chart and says
+when it is longer than the night. Along the top: sunset, the start and end of the dark (the planner's Sun limit),
+sunrise; along the horizon: the rise and set of the target and the Moon (linear between 240 samples a night).
 
 `src/core/observability.js` against astropy (`test/observability.test.mjs`): altitude and azimuth 0.01°,
 twilight times 6 s, BJD conversion 4 s. Against the Swarthmore transit finder for Kitt Peak and one week: all
@@ -3081,6 +3088,57 @@ measured precision.
 In 61 planets the archive's best-timed ephemeris has another planet's period (rows from ExoFOP attached to a
 sibling: HD 106315 c 1221 d instead of 21.06 d); a paired ephemeris more than 1% from the composite period is now
 ignored in `src/core/sources/nea.js` and `tools/build_catalog_table.py`.
+
+The static planet and observatory pages (`planet/<slug>/`, `observatory/<slug>/`, docs/guide/hosting.md) predict with
+the planner's code in the visitor's browser, from the planner's own targets packed into the page or into
+`observatory/targets.json` (`src/plan/events.js`). `test/observing_pages.test.mjs` runs the planner's path
+(`makeTargets`, `filterTargets`, `findObservableEvents` with the options `plan/main.js` builds) and the pages' path
+side by side: for Kitt Peak, Maunakea, Paranal, La Palma and Siding Spring on three dates a season apart (15 lists of
+155 to 369 transits each) the observatory pages list the same transits in the same order with the same times,
+uncertainties, altitudes and scores, to the last bit; the coverage fractions, which depend on the edges of the dark
+intervals found by bisection over each list's own window, agree within 1e-6. On six planet pages (WASP-12 b,
+HD 189733 b, HD 80606 b, TOI-270 d, KELT-9 b, TRAPPIST-1 e) the next 12 transits and eclipses from Kitt Peak have the
+planner's mid-times, contacts and 1σ, every event the planner lists as observable is marked so and none other is.
+It shows that the pages and the planner agree, not that either is right: that rests on the comparisons above.
+
+The weather (`src/plan/weather.js`) is shown, not computed: the satellite chosen for each of the 97 sites sees it
+within 70° of nadir; the loop is 8 frames 20 min apart, each asked for at a named time on the services' 10-minute grid
+(60 min back for NASA GIBS, 30 for EUMETSAT), because GIBS's newest listed Himawari time gave a blank picture on
+2026-12-08; longer loops are links to NOAA STAR (GOES) and RAMMB SLIDER (Meteosat, Himawari). The means and maxima of
+the forecast over a night or a transit are checked on series with analytic answers, and the summit rule on a case worked
+by hand (`test/weather.test.mjs`). With `ESL_LIVE=1` all five satellites and Open-Meteo answered on 2026-12-08. The
+forecasts have not been compared with what the sky did.
+
+### Weather and climate
+
+The cloud climate of each observatory (docs/guide/weather.md; `src/core/skyclimate.js`, `tools/weather/`) is ten
+years (2016–2025) of hourly ERA5 (through Open-Meteo's archive) and CERES SYN1deg (NASA POWER), every night's mean cloud
+over its dark hours (Sun below −12°), folded on the week and month of the year. All 97 sites have both records for all
+ten years (970 + 970 site-years, and ERA5's mid and high layers for the 40 sites at or above 2000 m: 400). The arithmetic
+is checked on synthetic records with known answers (`test/skyclimate.test.mjs`: a constant sky, a ramp, seasons, the night
+across New Year, gaps, quartiles, a site at 60° N without nautical night in June, the summit rule).
+
+The two records against each other, night by night (CERES − ERA5, 3,650 nights a site; `public/climate/index.json`):
+
+| over 97 sites | min | quartile | median | quartile | max |
+|---|---|---|---|---|---|
+| Pearson r of the nightly cloud | 0.24 | 0.80 | 0.83 | 0.86 | 0.90 |
+| mean difference (points of cloud) | −8.2 | 1.6 | 6.1 | 10.7 | 67.3 |
+| r of the twelve monthly means | −0.60 | 0.90 | 0.96 | 0.98 | 1.00 |
+| nights both call clear or both not | 20% | 75% | 85% | 87% | 92% |
+
+Below 2000 m (57 sites) the median r is 0.83 and the median difference 2.5 points; at the 40 summits r is about the same
+(0.83) but CERES is cloudier by 12.7 points at the median, as it must be: its 1° column counts the deck under the
+summit, which the summit rule takes out of ERA5. The lowest agreements are all coastal or island summits under a marine
+deck: Paranal (r 0.24, CERES 67 points cloudier), Cerro Armazones (0.24), Teide (0.41), La Palma (0.54); Maunakea's
+nightly r is 0.81 but CERES is 28 points cloudier. There CERES is not a check on the summit and ERA5's mid and high
+layers stand alone. Without the summit rule, ERA5's total gave Maunakea 31% clear nights and CERES 0%; with it,
+Maunakea 61%, La Palma 71%, Paranal 80%, Kitt Peak 59% (57% from the total).
+
+Clear nights (ERA5, mean cloud under 20%): Paranal and Armazones 80%, Las Campanas 73%, La Silla 72%, Kottamia 72%,
+La Palma 71%, Cerro Tololo 69%; Palomar 52%, Table Mountain 65%; the cloudiest Kourovka 15%, Mount John 14%, Kavalur 13%,
+Greenhill 11%, Kiso 9%. These have not been compared with the observatories' own logs of photometric nights, which
+count seeing, humidity and wind closures as well and are not on one definition; that comparison is the one still to make.
 
 Search's "T unc. now" is σ(T_N) = sqrt(σ_T0² + (N σ_P)²) for the transit nearest today (N rounded), the errors
 the mean of + and −, P and T0 from one solution (`timingSigma` in `src/core/sources/index.js`; recomputed by hand
