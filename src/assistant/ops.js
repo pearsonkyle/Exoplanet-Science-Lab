@@ -17,7 +17,7 @@ import { rmsVsBin } from '../core/psd.js';
 import { noiseModel } from '../core/transitsearch.js';
 import { keepPoints, clipData, binData } from '../ui/dataedit.js';   // pure functions on the core data object, no DOM: the page's own edits
 import { ttvEstimate, ttvSearchGrid } from '../core/ttvtable.js';
-import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
+import { stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, companionStart, lineFit, companionGridAxes, refineGridBest } from '../core/nbody.js';
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
 export const sig = (x, n = 6) => (Number.isFinite(x) ? Number(Number(x).toPrecision(n)) : null);
@@ -784,13 +784,6 @@ export function stabilityOf(doc, { orbits = 1000, megno = true } = {}) {
     note: 'Stated for the current parameter values, not for a posterior. Chaotic is not the same as unstable, and a regular integration of this length does not prove stability over the age of the system.' };
 }
 
-/** Weighted straight line t = a + b E. */
-function lineFit(E, t, e) {
-  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i]); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
-  const det = sw * sxx - sx * sx; if (!(det > 0)) return { a: t[0], b: 0 };
-  return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
-}
 const shownIndex = (doc) => Math.max(0, planetSuffixes(doc).indexOf((doc.ui || {}).planet || ''));
 /**
  * Which outer companion could cause the timing variations of a planet's mid-transit times? The look-up table of
@@ -843,23 +836,14 @@ export function companionSearchOf(doc, opts = {}) {
   const E = obs.t.map((x) => Math.round((x - me.tmid) / me.per)), ln = lineFit(E, obs.t, obs.e);
   const base = { mstar: sys.mstar, rstar: sys.rstar, planet: { per: ln.b || me.per, tmid: ln.a, ecc: me.ecc || 0, omega: me.omega || 0, inc: me.inc, mplanet: me.mplanet }, perturber: { inc: me.inc, ...(opts.ecc > 0 && opts.ecc < 1 ? { ecc: Number(opts.ecc), omega: Number.isFinite(Number(opts.omega)) ? Number(opts.omega) : 90 } : {}) } };
   const P = base.planet.per, opt = { phases: opts.phases > 0 ? Math.min(64, Math.round(opts.phases)) : 8 };
-  // outside companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; masses from 5 Earth masses to 3 Jupiters
-  let ratio = opts.ratios;
-  if (!Array.isArray(ratio) || !ratio.length) { ratio = []; for (let r = 0.34; r < 0.8; r += 0.02) ratio.push(r); for (let r = 1.25; r <= 3.3; r += 0.02) ratio.push(r); }
-  const period = ratio.map((r) => Number(r) * P), mass = Array.isArray(opts.masses) && opts.masses.length ? opts.masses.map(Number) : Array.from({ length: 14 }, (_, k) => 0.015 * Math.pow(3 / 0.015, k / 13));
-  if (period.some((x) => !(x > 0)) || mass.some((x) => !(x > 0))) throw new Error('masses and period ratios of the grid must be positive numbers');
+  const { mass, period } = companionGridAxes(P, opts);
   const nm = mass.length, np = period.length, N = nm * np;
   if (N * opt.phases > 400000) throw new Error(`the grid asks for ${N * opt.phases} simulations: give fewer masses, ratios or phases (the default grid is ${14 * 127 * 8})`);
   const chi2 = new Float64Array(N).fill(Infinity), amp = new Float64Array(N), phase = new Float64Array(N), stable = new Uint8Array(N), hill = new Float64Array(N);
   const t0 = Date.now(), prep = ttvGridPrepare(obs, base, opt);
   for (let im = 0; im < nm; im++) for (let ip = 0; ip < np; ip++) { const q = im * np + ip, r = ttvGridCell(prep, mass[im], period[ip]); chi2[q] = r.chi2; amp[q] = r.amp; phase[q] = r.phase; stable[q] = r.stable && r.chi2 < Infinity ? 1 : 0; }
   const g = ttvGridAssemble(ttvGridPrepare(obs, base, opt), base, mass, period, chi2, amp, phase, stable, hill, {});
-  let best = null;
-  if (opts.refine !== false) {
-    const order = Array.from({ length: N }, (_, q) => q).filter((q) => Number.isFinite(chi2[q])).sort((a, x) => chi2[a] - chi2[x]), starts = [];
-    for (const q of order) { const im = (q / np) | 0, ip = q % np; if (starts.every((s) => Math.abs(s.ip - ip) > 2)) starts.push({ im, ip, mass: mass[im], period: period[ip], phase: phase[q] }); if (starts.length === 4) break; }
-    for (const s of starts) { try { const rf = ttvGridRefine(obs, base, s, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }); if (!best || rf.chi2 < best.chi2) best = rf; } catch { /* a start that fails is skipped */ } }
-  }
+  const best = opts.refine !== false ? refineGridBest(obs, base, { mass, period, chi2, phase }, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }) : null;
   const rf = best || (Number.isFinite(g.best.chi2) ? { mass: g.best.mass, period: g.best.period, phase: g.best.phase } : null);
   let cs = null; if (rf) { try { cs = companionStart(obs, base, rf); } catch { cs = null; } }
   if (!cs) throw new Error('no companion on the grid could be simulated against these times (every cell was unstable or lost the transits)');

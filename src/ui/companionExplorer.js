@@ -10,18 +10,12 @@
 // more planets (app.posterior). Nothing is sampled here; this only draws what was found.
 
 import { renderCompanionMap, renderCompanionOrbits, renderCompanionOC, mapLayout, aAU } from './companionplot.js';
-import { nbody, ttvGridPrepare } from '../core/nbody.js';
+import { nbody, ttvGridPrepare, lineFit } from '../core/nbody.js';
 
 const MJ_MS = 9.547919e-4;   // Jupiter mass in solar masses (IAU nominal)
 const quant = (a, q) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * (s.length - 1)))] : NaN; };
 const pm = (a, d = 3) => { const m = quant(a, 0.5), lo = quant(a, 0.1587), hi = quant(a, 0.8413); return `${m.toFixed(d)} +${(hi - m).toFixed(d)} −${(m - lo).toFixed(d)}`; };
 
-/** Weighted straight line through (E, t) with errors e: { a, b }. */
-function line(E, t, e) {
-  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i] || 1); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
-  const d = sw * sxx - sx * sx; return { a: (sxx * sy - sx * sxy) / d, b: (sw * sxy - sx * sy) / d };
-}
 
 /**
  * buildCompanionExplorer(el, { app, ctx, grid, refined, cellFor, onAdopt })
@@ -35,7 +29,7 @@ export function buildCompanionExplorer(el, { app, ctx, grid, refined, onAdopt })
   if (!grid && !draws) return;
 
   // ---- the observed O − C, against a straight line in transit number
-  const tFirst = obs.t[0], Pb = me.per, Eobs = obs.t.map((t) => Math.round((t - tFirst) / Pb)), Lobs = line(Eobs, obs.t, obs.e);
+  const tFirst = obs.t[0], Pb = me.per, Eobs = obs.t.map((t) => Math.round((t - tFirst) / Pb)), Lobs = lineFit(Eobs, obs.t, obs.e);
   const MIN = 1440, ocObs = { E: Eobs, oc: obs.t.map((t, i) => (t - Lobs.a - Lobs.b * Eobs[i]) * MIN), err: obs.e.map((e) => e * MIN) };
   const tEnd = obs.t[obs.t.length - 1] + 2 * Pb;
   /** The O − C curve of one system: its transits of the planet on show, aligned to the data by a straight line as the fit does. */
@@ -47,7 +41,7 @@ export function buildCompanionExplorer(el, { app, ctx, grid, refined, onAdopt })
     const r = [], Er = [], er = [];
     Eobs.forEach((E, i) => { if (byE.has(E)) { r.push(obs.t[i] - byE.get(E)); Er.push(E); er.push(obs.e[i]); } });
     if (r.length < Math.min(4, Eobs.length)) return null;
-    const c = line(Er, r, er), keep = Em.map((E, j) => j).filter((j) => Em[j] >= Eobs[0] - 2 && Em[j] <= Eobs[Eobs.length - 1] + 2);
+    const c = lineFit(Er, r, er), keep = Em.map((E, j) => j).filter((j) => Em[j] >= Eobs[0] - 2 && Em[j] <= Eobs[Eobs.length - 1] + 2);
     return { E: keep.map((j) => Em[j]), oc: keep.map((j) => (Tm[j] + c.a + c.b * Em[j] - Lobs.a - Lobs.b * Em[j]) * MIN) };
   }
   const epoch = S.nbody && Number.isFinite(S.nbody.epoch) ? S.nbody.epoch : Math.min(...obs.t) - Pb;

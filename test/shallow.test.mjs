@@ -1,24 +1,25 @@
 // A shallow planet with timing variations of hours, found sector by sector (src/core/shallow.js).
 // Reference: injected transits with known mid-times. A planet of 180 ppm at 2.2 d whose transits wander by ±5 h with
 // a period of 140 d (TOI-1408 c's size of effect) in eight TESS-like sectors of white noise, two seasons 700 d apart;
-// and the same noise with no planet.
+// the same planet keeping its period; and the same noise with no planet. The treatment (sector by sector, one period,
+// or none) must follow from the data: shallowMode.
 import { makeTransit } from '../src/core/transit.js';
 import { rng } from '../src/core/lcprep.js';
 import { prepareSearch, fitAt } from '../src/core/transitsearch.js';
-import { localEphemerides, stitchEphemeris, localTransits, stackedProduct } from '../src/core/shallow.js';
+import { localEphemerides, stitchEphemeris, localTransits, stackedProduct, foldedEphemeris, shallowMode, linearRows } from '../src/core/shallow.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
 const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 const P = { per: 2.2, t0: 2459000.4, rprs: 0.0134, ars: 5.3, inc: 84, ecc: 0, omega: 90, ld: [0.38, 0.15], ldLaw: 'quadratic' }, AMP = 5 / 24, PTTV = 140, SIG = 570e-6, CAD = 120 / 86400;
-const ttv = (tc) => AMP * Math.sin((2 * Math.PI * (tc - P.t0)) / PTTV);
+const ttv = (tc, amp = AMP) => amp * Math.sin((2 * Math.PI * (tc - P.t0)) / PTTV);
 const starts = [0, 27.4, 54.8, 82.2, 700, 727.4, 754.8, 782.2].map((d) => 2459000 + d), ranges = starts.map((a, i) => ({ sector: i + 1, a, b: a + 26.5 }));
-function star(seed, planet) {
+function star(seed, planet, amp = AMP, extra = null) {
   const R = rng(seed), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R()), t = [], f = [], truth = [];
-  if (planet) for (let E = -5; E < 380; E++) { const lin = P.t0 + E * P.per, tc = lin + ttv(lin); if (ranges.some((r) => tc > r.a && tc < r.b)) truth.push({ E, tc, m: makeTransit({ ...P, tmid: tc }) }); }
+  if (planet) for (let E = -5; E < 380; E++) { const lin = P.t0 + E * P.per, tc = lin + ttv(lin, amp); if (ranges.some((r) => tc > r.a && tc < r.b)) truth.push({ E, tc, m: makeTransit({ ...P, tmid: tc }) }); }
   for (const r of ranges) for (let x = r.a; x < r.b; x += CAD) { if (Math.abs(x - r.a - 13.2) < 0.5) continue;   // the gap in the middle of a sector
-    let v = 1; for (const q of truth) if (Math.abs(x - q.tc) < 0.15) v *= q.m(x); t.push(x); f.push(v + SIG * g()); }
+    let v = 1; for (const q of truth) if (Math.abs(x - q.tc) < 0.15) v *= q.m(x); if (extra) v *= extra(x); t.push(x); f.push(v + SIG * g()); }
   return { L: prepareSearch(Float64Array.from(t), Float64Array.from(f)), truth };
 }
 const depthTrue = (() => { const m = makeTransit({ ...P, tmid: 0 }); return 1 - m(0); })(), dur = 2.3 / 24;
@@ -63,5 +64,35 @@ const N = star(12, false), locN = localEphemerides(N.L, ranges, { per: 2.21, wid
 check('with no planet the rows are no stronger than the control rows; with it they are well above', med(sN) < locN.control.median + 1 && med(sA) > loc.control.median + 1.5, `no planet: median SNR ${med(sN).toFixed(1)} (control ${locN.control.median.toFixed(1)}), ${locN.detected} of 8 above the control's largest; planet: median ${med(sA).toFixed(1)} (control ${loc.control.median.toFixed(1)})`);
 const ephN = stitchEphemeris(locN.rows, { ttv_period: PTTV, all: true });
 console.log(`     no planet: the stitched ephemeris leaves ${ephN ? ephN.rms_min.toFixed(0) : '-'} min of scatter (planet: ${eph.rms_min.toFixed(0)} min)`);
+
+
+// ---- which treatment: the fold at one period against the sectors ----
+const cat = { per: P.per + 2e-5, t0: P.t0 + 0.01, dur };   // a catalogue's ephemeris, a little off
+const foldA = foldedEphemeris(A.L, cat), foldN = foldedEphemeris(N.L, cat);
+const jointA = Math.sqrt(loc.rows.filter((r) => r.detected).reduce((x, r) => x + r.snr * r.snr, 0));
+check('timing variations of hours: the fold is under half as deep as the sectors, and the sectors are taken', foldA.depth < 0.5 * depthTrue && shallowMode(loc, foldA) === 'sectors', `fold SNR ${foldA.snr.toFixed(1)} (other phases ${foldA.control.max.toFixed(1)}), ${(foldA.depth * 1e6).toFixed(0)} ppm; ${loc.detected} of 8 sectors, joint SNR ${jointA.toFixed(1)}`);
+check('no planet: nothing is taken', !foldN.detected && shallowMode(locN, foldN) === 'none', `fold SNR ${foldN.snr.toFixed(1)} (other phases ${foldN.control.max.toFixed(1)}); ${locN.detected} of 8 sectors`);
+// the same planet keeping its period: the fold finds it, with the injected period and mid-time inside its errors
+const C = star(13, true, 0), foldC = foldedEphemeris(C.L, cat), locC = localEphemerides(C.L, ranges, { per: 2.21, width: 0.035, dur });
+const tcTrue = P.t0 + Math.round((foldC.t0 - P.t0) / P.per) * P.per;
+check('a planet that keeps its period: the fold is a detection and is taken', foldC.detected && shallowMode(locC, foldC) === 'folded', `fold SNR ${foldC.snr.toFixed(1)} (other phases ${foldC.control.max.toFixed(1)}); ${locC.detected} of 8 sectors, their joint SNR ${Math.sqrt(locC.rows.filter((r) => r.detected).reduce((a, r) => a + r.snr * r.snr, 0)).toFixed(1)}`);
+check('its period and mid-time are the injected ones within 3σ', Math.abs(foldC.per - P.per) < 3 * foldC.per_err && Math.abs(foldC.t0 - tcTrue) < 3 * foldC.t0_err, `P ${foldC.per.toFixed(6)} ± ${foldC.per_err.toFixed(6)} d against ${P.per}; mid-time ${((foldC.t0 - tcTrue) * 1440).toFixed(1)} ± ${(foldC.t0_err * 1440).toFixed(1)} min off`);
+check('its depth is the injected one within 3σ', Math.abs(foldC.depth - depthTrue) < 3 * foldC.err, `${(foldC.depth * 1e6).toFixed(0)} ± ${(foldC.err * 1e6).toFixed(0)} ppm against ${(depthTrue * 1e6).toFixed(0)} ppm`);
+// the errors over ten noise realisations: the departures in units of the quoted error
+{ const zP = [], zT = [], zD = [];
+  for (let seed = 21; seed <= 30; seed++) { const X = star(seed, true, 0), F = foldedEphemeris(X.L, cat), tT = P.t0 + Math.round((F.t0 - P.t0) / P.per) * P.per; zP.push((F.per - P.per) / F.per_err); zT.push((F.t0 - tT) / F.t0_err); zD.push((F.depth - depthTrue) / F.err); }
+  const rms = (a) => Math.sqrt(a.reduce((x, v) => x + v * v, 0) / a.length), mean = (a) => a.reduce((x, v) => x + v, 0) / a.length;
+  check('over ten realisations the period and mid-time errors cover the departures (rms of the pulls under 1.5, none over 3.5)', rms(zP) < 1.5 && rms(zT) < 1.5 && [...zP, ...zT].every((z) => Math.abs(z) < 3.5), `rms pull: period ${rms(zP).toFixed(2)}, mid-time ${rms(zT).toFixed(2)}`);
+  console.log(`     depth: mean pull ${mean(zD).toFixed(2)}, rms ${rms(zD).toFixed(2)} (the template is not the transit's shape: the fit that follows measures the depth)`); }
+const lin = localTransits(linearRows(ranges, foldC), C.L.t[0], C.L.t[C.L.t.length - 1]).filter((x) => ranges.some((r) => x.tc > r.a && x.tc < r.b));
+check('the transit list of a folded planet holds each transit once', Math.abs(lin.length - C.truth.length) <= 1 && lin.every((x) => Math.abs(x.tc - (P.t0 + Math.round((x.tc - P.t0) / P.per) * P.per)) * 1440 < 10) && lin.slice(1).every((x, i) => x.tc - lin[i].tc > 0.9 * P.per), `${lin.length} listed, ${C.truth.length} injected`);
+// another body's transit, 3 mmag deep, on top of two of the planet's own: those two are set aside and the fold's
+// depth stays the planet's
+{ const hit = [C.truth[10].tc, C.truth[60].tc], E = star(13, true, 0, (x) => (hit.some((h) => Math.abs(x - h) < 0.08) ? 1 - 3e-3 : 1)), F = foldedEphemeris(E.L, cat);
+  check('transits that another body deepens are set aside; the fold keeps the planet\'s depth and period', F.set_aside >= 2 && F.detected && Math.abs(F.depth - foldC.depth) < 2 * F.err && Math.abs(F.per - P.per) < 3 * F.per_err, `${F.set_aside} set aside; ${(F.depth * 1e6).toFixed(0)} ± ${(F.err * 1e6).toFixed(0)} ppm (without them ${(foldC.depth * 1e6).toFixed(0)} ppm)`); }
+// something else dips in one sector (an eclipse 2 mmag deep every 1.9 d in sector 3): that sector's control is far
+// above the others and is set aside, the other sectors keep their threshold
+const D = star(11, true, AMP, (x) => (x > ranges[2].a && x < ranges[2].b && Math.abs(((x - ranges[2].a) % 1.9) - 0.95) < 0.06 ? 1 - 2e-3 : 1)), locD = localEphemerides(D.L, ranges, { per: 2.21, width: 0.035, dur });
+check('a sector where something else dips is set aside and does not raise the threshold', locD.rows[2].contaminated && !locD.rows[2].detected && locD.control.outliers >= 1 && locD.threshold < loc.threshold + 1 && locD.detected >= loc.detected - 2, `threshold ${locD.threshold.toFixed(1)} (without the eclipse ${loc.threshold.toFixed(1)}); ${locD.detected} of 8 sectors above it; sector 3's control ${locD.rows[2].control_snr.toFixed(1)}`);
 
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

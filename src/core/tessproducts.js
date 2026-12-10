@@ -22,7 +22,11 @@ export const TESS_PRODUCT_BASES = [
 /** TESS times (TIME, BTJD) are BJD_TDB − 2457000. */
 export const BTJD = 2457000;
 
-/** The product file of a planet: its name with every run of other characters than letters, digits, + and - as "_". */
+/** The file of a planet where the tools keep it (data-src/tess/out and the survey's timing/, fit/, shallow/): its name
+ * with every run of characters other than letters, digits, "_", "." and "-" as "_" ("TOI-216.01.json"). */
+export const planetFile = (planet) => String(planet).trim().replace(/[^\w.-]+/g, '_') + '.json';
+
+/** The published product file of a planet (the data repository's tess/products/): there the dot goes too ("TOI-216_01.json.gz"). */
 export const tessProductFile = (planet) => String(planet).trim().replace(/[^A-Za-z0-9+-]+/g, '_') + '.json.gz';
 
 /** Planet names compared without case, spacing, dashes or dots ("WASP-12 b" = "wasp12b"). */

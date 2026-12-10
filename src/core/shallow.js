@@ -6,8 +6,12 @@
 // give the deepest mean transit. The sectors' mid-times, one per sector, are then the planet's O − C, and the transits
 // can be laid on one another at their local times (a stack corrected for the timing variations) and fitted.
 //
+//   foldedEphemeris(L, opts)            the plain case first: one period through all the data, refined about the
+//                                       catalogue's, with the same search at other phases as its control
 //   localEphemerides(L, ranges, opts)   one row per sector: local period, the mid-time of the transit nearest the
 //                                       sector's middle, depth, SNR, and the same search where no planet is (control)
+//   shallowMode(loc, fold)              which of the two the data support: 'sectors', 'folded' or 'none'
+//   linearRows(ranges, eph)             rows that all keep one ephemeris (what a folded planet passes on below)
 //   stitchEphemeris(rows, opts)         the linear ephemeris through the sectors' mid-times (the cycle count across
 //                                       the gaps chosen by the fit), their O − C, the next-best cycle count
 //   localTransits(rows, lo, hi)         every transit's time from its sector's local ephemeris
@@ -50,8 +54,10 @@ function bestLocal(Ls, pLo, pHi, dur, keep = null) {
  * opts: { per (the catalogue's period, days), width (0.035: periods searched, as a fraction either side), dur (days:
  * the transit's duration), control (true: the same search in the two period ranges beside the planet's, 3 widths away,
  * where it is not), keep }.
- * Returns { rows: [{ sector, a, b, per, per_err, tc, tc_err, depth, err, snr, transits, points, control_snr }],
- *   control: { median, max } (over the sectors: what noise gives), threshold (control.max), detected (rows above it) }.
+ * Returns { rows: [{ sector, a, b, per, per_err, tc, tc_err, depth, err, snr, transits, points, control_snr,
+ *   contaminated (its control is far above the others: something else dips there), detected }],
+ *   control: { median, max, n, outliers } (over the sectors, the outliers left out: what noise gives), threshold
+ *   (control.max), detected (rows above it) }.
  */
 export function localEphemerides(L, ranges, opts = {}) {
   const per = opts.per, w = opts.width ?? 0.035, dur = opts.dur; if (!(per > 0 && dur > 0)) throw new Error('localEphemerides: per and dur are needed');
@@ -62,11 +68,75 @@ export function localEphemerides(L, ranges, opts = {}) {
     if (opts.control !== false) for (const s of [-1, 1]) { const c0 = per * (1 + 3 * s * w), c = bestLocal(Ls, c0 * (1 - w), c0 * (1 + w), dur, keep); if (c) { ctl.push(c.snr); cs = Math.max(cs ?? -Infinity, c.snr); } }
     rows.push({ sector: r.sector ?? null, a: r.a, b: r.b, ...x, control_snr: cs });
   }
+  // what noise gives: the control rows, without those far above the rest (a sector where something else dips: an
+  // eclipse, another planet's transit left in). Such a sector's own row is not counted either.
   ctl.sort((p, q) => p - q);
-  const control = ctl.length ? { median: ctl[ctl.length >> 1], max: ctl[ctl.length - 1], n: ctl.length } : null, threshold = control ? control.max : 5;
-  for (const r of rows) r.detected = r.snr > threshold;
+  const cm = ctl.length ? ctl[ctl.length >> 1] : null, dev = ctl.map((c) => Math.abs(c - cm)).sort((p, q) => p - q), cut = ctl.length ? cm + 5 * 1.4826 * Math.max(0.2, dev[dev.length >> 1]) : Infinity;
+  const clean = ctl.filter((c) => c <= cut), control = ctl.length ? { median: cm, max: clean[clean.length - 1], n: ctl.length, outliers: ctl.length - clean.length } : null, threshold = control ? control.max : 5;
+  for (const r of rows) { r.contaminated = r.control_snr != null && r.control_snr > cut; r.detected = !r.contaminated && r.snr > threshold; }
   return { rows, control, threshold, detected: rows.filter((r) => r.detected).length, per, width: w, dur };
 }
+
+/** The SNR a fold at one period has to reach (the search's own limit for a signal, transitsearch.js). */
+export const FOLD_SNR = 7.1;
+/** A transit whose depth is this many of its own errors from the median of the others is not this planet's. */
+export const SINGLE_MAX_SIGMA = 5;
+
+// fitAt without the transits that stand out from the others (an eclipse, another planet's transit, a flare's wake):
+// the weighted mean depth of the rest
+function fitShallow(L, per, t0, dur) {
+  const x = fitAt(L, per, t0, dur); if (!x) return null;
+  const d = x.transits.map((q) => q.depth).sort((p, q) => p - q), med = d[d.length >> 1];
+  let a = 0, b = 0, n = 0; for (const q of x.transits) if (Math.abs(q.depth - med) <= SINGLE_MAX_SIGMA * q.err) { a += q.depth / (q.err * q.err); b += 1 / (q.err * q.err); n++; }
+  return b > 0 ? { per, t0, dur, depth: a / b, err: 1 / Math.sqrt(b), snr: a / Math.sqrt(b), transits: n, set_aside: x.transits.length - n, each: x.transits } : null;
+}
+
+/**
+ * One period through all the data: the ephemeris near the catalogue's (opts: { per, t0, dur }, times as L's) that
+ * gives the deepest mean transit. A grid of ±12 steps in period (a step moves the ends of the data by a quarter of a
+ * duration) and ±1.5 durations in mid-time, then finer steps about its best with the duration free. Transits that stand out from the
+ * others (SINGLE_MAX_SIGMA) are set aside: something else dips there. The control is the same search started a
+ * quarter, a half and three quarters of an orbit away, where the planet is not.
+ * Returns { per, per_err, t0 (the transit nearest the middle of the data), t0_err, dur, depth, err, snr, transits,
+ * set_aside, single_snr (the median SNR of one transit: at 5 or more the transits could be timed one by one),
+ * control: { max, n }, detected (SNR of FOLD_SNR or more, and above the control) } or null.
+ */
+export function foldedEphemeris(L, opts = {}) {
+  const { per, t0, dur } = opts; if (!(per > 0 && dur > 0 && fin(t0))) throw new Error('foldedEphemeris: per, t0 and dur are needed');
+  const n = L.t.length, mid = 0.5 * (L.t[0] + L.t[n - 1]), span = Math.max(per, L.t[n - 1] - L.t[0]), dP = (0.25 * dur * per) / span, dT = dur / 4;
+  const from = (tc0) => { const c = tc0 + Math.round((mid - tc0) / per) * per; let best = null;
+    for (let i = -12; i <= 12; i++) for (let j = -6; j <= 6; j++) { const x = fitShallow(L, per + i * dP, c + j * dT, dur); if (x && (!best || x.snr > best.snr)) best = x; }
+    // finer steps about the best, the duration free as well: a template shorter than the transit leaves the mid-time
+    // and the period free to wander inside it
+    for (let s = 0.5; best && s > 0.05; s /= 2) for (let rep = 0, moved = true; moved && rep < 3; rep++) { moved = false; const c0 = best;
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const d of [1 - 0.4 * s, 1, 1 + 0.4 * s]) { const x = fitShallow(L, c0.per + i * s * dP, c0.t0 + j * s * dT, c0.dur * d); if (x && x.snr > best.snr) { best = x; moved = true; } } }
+    return best; };
+  const B = from(t0); if (!B) return null;
+  const ctl = [0.25, 0.5, 0.75].map((s) => from(t0 + s * per)).filter(Boolean).map((x) => x.snr), cmax = ctl.length ? Math.max(...ctl) : 0;
+  // the errors: how far the period and the mid-time (at the middle of the data) go before χ² rises by 1
+  const s2 = B.snr * B.snr;
+  const reach = (f, step) => { let lo = 0, hi = 0; for (let k = 1; k <= 60; k++) { const x = f(-k * step); if (x && x.snr * x.snr >= s2 - 1) lo = k; else break; } for (let k = 1; k <= 60; k++) { const x = f(k * step); if (x && x.snr * x.snr >= s2 - 1) hi = k; else break; } return Math.max(step, 0.5 * (lo + hi + 1) * step); };
+  // floors: a transit's mid-time is not known better than a quarter of its duration over the SNR (the ingress is what
+  // times it), and the period not better than that over the span of the data
+  const t0_err = Math.max(reach((d) => fitShallow(L, B.per, B.t0 + d, B.dur), B.dur / 48), (0.25 * B.dur) / B.snr), per_err = Math.max(reach((d) => fitShallow(L, B.per + d, B.t0, B.dur), dP / 12), (t0_err * B.per * Math.sqrt(12)) / span);
+  const one = B.each.map((q) => q.snr).sort((p, q) => p - q), single_snr = one[one.length >> 1];
+  return { per: B.per, per_err, t0: B.t0, t0_err, dur: B.dur, depth: B.depth, err: B.err, snr: B.snr, transits: B.transits, set_aside: B.set_aside, single_snr, control: { max: cmax, n: ctl.length }, detected: B.snr >= FOLD_SNR && B.snr > cmax };
+}
+
+/**
+ * Which treatment the data support. 'sectors': at least three sectors and a third of them above the control, and the
+ * fold at one period is under 0.7 of their mean depth (timing variations smear it: shallower and longer). 'folded':
+ * the fold at one period is a detection. 'none': neither, and nothing is to be built on the rows.
+ */
+export function shallowMode(loc, fold) {
+  const rows = (loc && loc.rows) || [], det = rows.filter((r) => r.detected); let a = 0, b = 0; for (const r of det) { a += r.depth / (r.err * r.err); b += 1 / (r.err * r.err); }
+  const sectors = det.length >= 3 && det.length >= rows.length / 3, folded = !!(fold && fold.detected);
+  if (sectors && !(folded && fold.depth >= 0.7 * (a / b))) return 'sectors';
+  return folded ? 'folded' : 'none';
+}
+
+/** Rows that all keep one ephemeris { t0, per }: one per stretch, in the shape localTransits and stackedProduct read. */
+export const linearRows = (ranges, eph) => ranges.map((r) => ({ sector: r.sector ?? null, a: r.a, b: r.b, per: eph.per, tc: eph.t0 + Math.round((0.5 * (r.a + r.b) - eph.t0) / eph.per) * eph.per }));
 
 // weighted least squares of y on the columns of X (small systems): coefficients and the weighted rms
 function wls(X, y, wt) {

@@ -31,7 +31,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync,
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { mastInvoke, tessFileClass } from './mast.mjs';
+import { hostLightCurves, downloadLightCurve, lcRank } from './mast.mjs';
+import { planetFile } from '../../src/core/tessproducts.js';
 import { toiCandidates, addCandidates, TOI_URL } from './toi.mjs';
 import { partFromLcFits, prepareParts } from '../../src/photometry/prep.js';
 import { lightCurveFromFits } from '../../src/core/lcfits.js';
@@ -80,7 +81,7 @@ if (TOI) {
   console.log(`TOIs: ${candidates.length} open candidates on ${toiHosts.size} hosts; left out ${Object.entries(left).map(([k, v]) => `${v} ${k.replace(/_/g, ' ')}`).join(', ')}`);
 }
 const timeable = ALL ? new Set(JSON.parse(readFileSync(join(SRC, 'inventory.json'), 'utf8')).hosts.filter((h) => (EVERY ? h.lc && Object.keys(h.lc).length : h.timeable > 0)).map((h) => h.host)) : null;
-const outFile = (name) => join(OUT, `${name.replace(/[^\w.-]+/g, '_')}.json`);
+const outFile = (name) => join(OUT, planetFile(name));
 const hosts = [...byHost.values()].filter((h) => (ALL && timeable.has(h.host)) || (TOI && !WANT_HOST && !WANT_PL && toiHosts.has(h.host)) || (WANT_HOST && WANT_HOST.includes(h.host)) || (WANT_PL && h.planets.some((p) => WANT_PL.includes(p.name))))
   .filter((h) => REDO || h.planets.some((p) => !existsSync(outFile(p.name))));
 if (SHARD) hosts.splice(0, hosts.length, ...hosts.filter((h, i) => i % SHARD[1] === SHARD[0]));
@@ -91,31 +92,16 @@ const LDG = gridFromTable(expandLDTable(LD_TABLE_COMPACT), 'quadratic');
 const ldOf = (h) => interpLDGrid(LDG, h.teff || 5800, h.logg || 4.4, h.feh || 0, 'TESS (approx.)').coeffs.slice(0, 2);
 
 // ---- MAST: the host's light curves, one per sector ----
-const RANK = (p) => (p.author === 'SPOC' && p.cadence === 120 ? 0 : p.author === 'SPOC' ? 1 : p.author === 'TESS-SPOC' ? 2 : 3);
 async function lightCurves(tic) {
   const listFile = join(LC, `${tic}.json`);
   if (OFFLINE) return JSON.parse(readFileSync(listFile, 'utf8'));
-  const obs = await mastInvoke('Mast.Caom.Filtered', { columns: 'obsid,obs_id,provenance_name,sequence_number', filters: [
-    { paramName: 'target_name', values: [String(tic)] }, { paramName: 'obs_collection', values: ['TESS', 'HLSP'] }, { paramName: 'provenance_name', values: ['SPOC', 'TESS-SPOC', 'QLP'] }, { paramName: 'dataproduct_type', values: ['timeseries'] }] });
-  const single = obs.filter((o) => !/-s\d{4}-s\d{4}-/.test(o.obs_id));
-  const prods = single.length ? await mastInvoke('Mast.Caom.Products', { obsid: single.map((o) => o.obsid).join(',') }) : [];
-  const by = new Map();
-  for (const d of prods) { const k = tessFileClass(d.productFilename); if (!k || k.kind !== 'lc') continue; const p = { ...k, name: d.productFilename, uri: d.dataURI, bytes: Number(d.size) }; const cur = by.get(k.sector); if (!cur || RANK(p) < RANK(cur)) by.set(k.sector, p); }
-  const out = [...by.values()].sort((a, b) => a.sector - b.sector);
-  put(listFile, JSON.stringify(out)); return out;
+  const out = await hostLightCurves(tic); put(listFile, JSON.stringify(out)); return out;
 }
 async function download(tic, p) {
   const dir = join(LC, String(tic)), f = join(dir, p.name); mkdirSync(dir, { recursive: true });
   if (existsSync(f)) return readFileSync(f);
   if (OFFLINE) throw new Error(`${f} missing`);
-  for (let k = 0; k < 4; k++) {
-    try {
-      const r = await fetch(`https://mast.stsci.edu/api/v0.1/Download/file?uri=${encodeURIComponent(p.uri)}`, { headers: UA, signal: AbortSignal.timeout(300e3) });
-      if (r.ok) { const b = Buffer.from(await r.arrayBuffer()); if (b.length === p.bytes || !p.bytes) { writeFileSync(f, b); return b; } }
-    } catch { /* retry */ }
-    await new Promise((res) => setTimeout(res, 3000 * (k + 1)));
-  }
-  throw new Error(`could not download ${p.name}`);
+  const b = await downloadLightCurve(p, { headers: UA }); writeFileSync(f, b); return b;
 }
 
 const r7 = (x) => Number(x.toFixed(7)), s6 = (x) => Number(x.toPrecision(6));
@@ -138,7 +124,7 @@ async function oneHost(h) {
       const meta = (await lightCurveFromFits(ab, { quality: 'none' })).meta;
       if (meta.timeSystem !== 'BJD_TDB') throw new Error(`time system ${meta.timeSystem}, expected BJD_TDB`);
       const part = await partFromLcFits(ab, `S${p.sector} ${p.author}`, { quality: 'default' });
-      part.exptime = part.exptime || p.cadence; part.sector = p.sector; part.authorLabel = p.author; part.rank = RANK(p);
+      part.exptime = part.exptime || p.cadence; part.sector = p.sector; part.authorLabel = p.author; part.rank = lcRank(p);
       parts.push(part); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, flux: part.fluxColumn, kept: part.kept, dropped: part.dropped });
     } catch (err) { console.log(`  sector ${p.sector} ${p.author} left out: ${err.message}`); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, skipped: err.message }); }
   }

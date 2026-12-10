@@ -8,11 +8,12 @@
 // the limits used). Pure computation on stored products: no network. About two minutes for 9,500 products.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { planetFile } from '../../src/core/tessproducts.js';
 import { timingAnalysis, SURVEY_VERSION, SURVEY_LIMITS } from '../../src/core/survey.js';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const dirIn = arg('--in', 'data-src/tess/out'), dirOut = arg('--out', 'data-src/survey'), only = arg('--only', null), boot = Number(arg('--bootstrap', 0));
-const want = only ? new Set(only.split(',').map((s) => s.trim().replace(/[^A-Za-z0-9+.-]+/g, '_') + '.json')) : null;
+const want = only ? new Set(only.split(',').map((s) => planetFile(s))) : null;
 mkdirSync(join(dirOut, 'timing'), { recursive: true });
 const files = readdirSync(dirIn).filter((f) => f.endsWith('.json') && (!want || want.has(f))).sort();
 const q = (v) => (v == null || !Number.isFinite(v) ? '' : String(+v.toPrecision(10))), s = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;

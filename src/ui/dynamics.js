@@ -8,7 +8,7 @@
 
 import { startJob } from '../site/jobs.js';
 import { buildCompanionExplorer } from './companionExplorer.js';
-import { nbody, dynamicalModel, stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, ttvGridRefine, companionStart } from '../core/nbody.js';
+import { nbody, dynamicalModel, stabilityReport, ttvGridPrepare, ttvGridCell, ttvGridAssemble, companionStart, lineFit, companionGridAxes, refineGridBest } from '../core/nbody.js';
 import { ttvEstimate, ttvSearchGrid, readTtvTable } from '../core/ttvtable.js';
 import { fetchOr } from '../site/net.js';
 export { companionStart };
@@ -31,13 +31,6 @@ function fitCanvas(cv, draw) {
   // drawn whenever the canvas gets a size: the tab may be hidden when it is built
   const paint = () => { const W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2); if (!W || !H) return; cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); draw(c, W, H); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(paint).observe(cv); else requestAnimationFrame(paint);
-}
-/** Weighted straight line t = a + b E. */
-function lineFit(E, t, e) {
-  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i]); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
-  const det = sw * sxx - sx * sx; if (!(det > 0)) return { a: t[0], b: 0 };
-  return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
 }
 /** The earliest datum the integration has to reach, for the reference epoch: half an orbit before the first time. */
 export function dynamicsEpoch(S, planets) {
@@ -86,11 +79,7 @@ export async function companionSearch(app, opts = {}) {
   try {
     const b = c.base(), P = b.planet.per, opt = { phases: opts.phases > 0 ? Math.round(opts.phases) : 8 }, pert = opts.ecc > 0 && opts.ecc < 1 ? { ecc: +opts.ecc, omega: Number.isFinite(+opts.omega) ? +opts.omega : 90 } : null;
     if (pert) b.perturber = { ...b.perturber, ...pert };
-    // outside companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; masses from 5 Earth masses to 3 Jupiters
-    let ratio = opts.ratios;
-    if (!Array.isArray(ratio) || !ratio.length) { ratio = []; for (let r = 0.34; r < 0.8; r += 0.02) ratio.push(r); for (let r = 1.25; r <= 3.3; r += 0.02) ratio.push(r); }
-    const period = ratio.map((r) => r * P), mass = Array.isArray(opts.masses) && opts.masses.length ? opts.masses.map(Number) : Array.from({ length: 14 }, (_, i) => 0.015 * Math.pow(3 / 0.015, i / 13));
-    if (period.some((x) => !(x > 0)) || mass.some((x) => !(x > 0))) throw new Error('masses and period ratios of the grid must be positive numbers');
+    const { mass, period } = companionGridAxes(P, opts);
     const nm = mass.length, np = period.length, N = nm * np, chi2 = new Float64Array(N).fill(Infinity), amp = new Float64Array(N), phase = new Float64Array(N), stable = new Uint8Array(N), hill = new Float64Array(N);
     const cells = []; for (let im = 0; im < nm; im++) for (let ip = 0; ip < np; ip++) cells.push({ q: im * np + ip, mass: mass[im], period: period[ip] });
     const t0 = performance.now(); let nSim = 0, done = 0;
@@ -118,13 +107,7 @@ export async function companionSearch(app, opts = {}) {
     }
     const prep = ttvGridPrepare(obs, b, opt), g = ttvGridAssemble(prep, b, mass, period, chi2, amp, phase, stable, hill, {});
     g.nSim = nSim; g.seconds = (performance.now() - t0) / 1000;
-    // polish the few best cells that are not neighbours: the surface is too narrow for the grid minimum to be the answer
-    let best = null;
-    if (opts.refine !== false) {
-      const order = Array.from({ length: N }, (_, q) => q).filter((q) => Number.isFinite(chi2[q])).sort((a, x) => chi2[a] - chi2[x]), starts = [];
-      for (const q of order) { const im = (q / np) | 0, ip = q % np; if (starts.every((s) => Math.abs(s.ip - ip) > 2)) starts.push({ im, ip, mass: mass[im], period: period[ip], phase: phase[q] }); if (starts.length === 4) break; }
-      for (const s of starts) { try { const rf = ttvGridRefine(obs, b, s, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }); if (!best || rf.chi2 < best.chi2) best = rf; } catch { /* a start that fails is skipped */ } }
-    }
+    const best = opts.refine !== false ? refineGridBest(obs, b, { mass, period, chi2, phase }, { maxSim: opts.maxSim > 0 ? opts.maxSim : 300 }) : null;
     cache.key = c.key; cache.grid = g; cache.refined = best; cache.msg = ''; cache.pert = pert;
     let cell = null;
     if (best || Number.isFinite(g.best.chi2)) { try { cell = companionCell(c, best || { mass: g.best.mass, period: g.best.period, phase: g.best.phase }, pert); } catch { cell = null; } }

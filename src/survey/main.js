@@ -18,7 +18,8 @@ import { surveyEphemeris, planningEntry, surveyHeading, prominentDips, aboveNull
 import { mountOrbitView } from '../viz/orbitcard.js';
 import { planetSlug } from '../site/slugs.js';
 import { toTransitParams } from '../core/model.js';
-import { systemFacts, factsText, systemReport } from '../core/surveyreport.js';
+import { systemFacts, factsText, systemReport, pm } from '../core/surveyreport.js';
+export { pm };
 import { checkNumbers } from '../assistant/numcheck.js';
 import clock from '../site/clock.js';
 
@@ -29,21 +30,6 @@ const norm = (s) => String(s || '').toLowerCase().replace(/[\s\-_]/g, '');
 const fin = Number.isFinite;
 
 // ---- numbers as text ------------------------------------------------------------------------------------------------
-/** median +hi -lo with the digits the error asks for (two significant figures of the smaller error). */
-export function pm(p, unit = '') {
-  if (!p || !fin(p.median)) return '—';
-  const up = p.hi - p.median, dn = p.median - p.lo, e = Math.min(...[up, dn].filter((x) => x > 0));
-  if (!fin(e)) return `${+p.median.toPrecision(6)}${unit}`;
-  const d = Math.max(0, Math.min(10, 1 - Math.floor(Math.log10(e)))), f = (x) => x.toFixed(d);
-  return `${f(p.median)} ${f(up) === f(dn) ? `± ${f(up)}` : `+${f(up)} −${f(dn)}`}${unit}`;
-}
-/** median (scatter): the scatter's digits as pm's. */
-export function msc(p, unit = '') {
-  if (!p || !fin(p.median)) return '—';
-  if (!(p.scatter > 0)) return `${+p.median.toPrecision(6)}${unit}`;
-  const d = Math.max(0, Math.min(10, 1 - Math.floor(Math.log10(p.scatter))));
-  return `${p.median.toFixed(d)} (${p.scatter.toFixed(d)})${unit}`;
-}
 const num = (v, d = 2) => (fin(v) ? v.toFixed(d) : '—');
 const table = (rows, id) => h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id, class: 'kv' }, h('tbody', {}, rows.filter(Boolean).map(([k, v, note]) => h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, k), h('td', {}, v), h('td', { class: 'hint' }, note || '')))))));
 // parameter | all transits in one fit | median of the single-transit fits (scatter) | note
@@ -176,9 +162,9 @@ export function parameterRows(S, P) {
     if (pr) add('Transit times', 'Strongest period in O−C', '$P_{\\rm TTV}$', { median: pr.period_days, lo: NaN, hi: NaN }, ' d', 'd', '', `±${num(pr.amp_min, 1)} min; false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; may be an alias of the sectors\' spacing' : ''}`);
     if (q) add('Transit times', 'Change of period dP/dt', '$\\dot P$', one(q.dPdt_ms_yr, q.err_ms_yr), ' ms/yr', 'ms\\,yr$^{-1}$', '', `ΔBIC ${num(q.d_bic, 1)} against a constant period`);
   }
-  if (sh && sh.ephemeris) {
+  if (sh && sh.mode === 'sectors' && sh.ephemeris) {
     const e = sh.ephemeris;
-    add('Transit times', 'Mean period P', '$\\bar P$', one(e.per, e.per_err), ' d', 'd', cv(c.ephemeris_period_days ?? c.period_days), `${e.n} sectors' mid-times; ${sh.detected} of ${sh.sectors.length} sectors above the control search`);
+    add('Transit times', 'Mean period P', '$\\bar P$', one(e.per, e.per_err), ' d', 'd', cv(c.ephemeris_period_days ?? c.period_days), `${e.n} sectors' mid-times; ${sh.detected} of ${sh.n_sectors} sectors above the control search`);
     add('Transit times', 'Local period, sector by sector', '$P_{\\rm local}$', `${Math.min(...sh.sectors.map((r) => r.per)).toFixed(3)} to ${Math.max(...sh.sectors.map((r) => r.per)).toFixed(3)} d`, '', '', c.period_days ? `${c.period_days} (osculating)` : '', 'the period wanders with the timing variations');
     if (e.ttv) add('Transit times', 'O−C half-amplitude', '$A_{\\rm TTV}$', { median: e.ttv.amp_min, lo: NaN, hi: NaN }, ' min', 'min', '', `a sinusoid of ${e.ttv.period_days.toFixed(1)} d (${e.ttv.from}); scatter about it ${num(e.rms_min, 0)} min`);
   }
@@ -228,11 +214,19 @@ function foldFigure(P, k) {
 // the orbit count along the top of a plot against time: ticks at round epochs
 const epochTicks = (eA, eB, xOf) => ({ label: 'Orbit number (epoch)', ticks: niceTicks(Math.min(eA, eB), Math.max(eA, eB), 7).map((E) => Math.round(E)).filter((E, i, a) => a.indexOf(E) === i).map((E) => ({ x: xOf(E), text: String(E) })) });
 
+/** How a planet too shallow to time transit by transit was treated (tools/survey/shallow.mjs), in a sentence or two. */
+export function shallowText(sh) {
+  const F = sh.fold, fold = F ? `folded at one period the transit is ${(F.depth * 1e6).toFixed(0)} ± ${(F.err * 1e6).toFixed(0)} ppm at SNR ${F.snr.toFixed(1)} (the same search at other phases reaches ${F.control_snr.toFixed(1)})` : 'the fold at one period gave nothing';
+  if (sh.mode === 'sectors') return `Too shallow to time one transit, and its transits do not keep one period: ${fold}, so each sector was searched for its own period and phase (${sh.detected} of ${sh.n_sectors} above the same search beside the planet's period) and the transits are stacked at those local times. The alignment is chosen on the data, so the depth is biased high.`;
+  if (sh.mode === 'folded') return `${F.single_snr >= 5 ? `Its transits were not timed one by one (one alone reaches SNR ${F.single_snr.toFixed(1)}, so they could be)` : 'Too shallow to time one transit'}: ${fold}, and all transits are fitted at that period. Timing variations, if it has any, are not measured and make the fitted transit shallower and longer.`;
+  return `Not recovered in the TESS data: ${fold}, and ${sh.detected} of ${sh.n_sectors} sectors searched on their own are above their control. The catalogue's values stand; nothing of our own is fitted.`;
+}
+
 function planetCard(S, P, k) {
   const t = P.timing, f = P.fit && P.fit.status === 'ok' ? P.fit : null, sh = P.shallow || null;
   const kids = [h('h2', { style: 'margin-top:0' }, P.name, P.candidate_of_tess ? h('span', { class: 'hint', style: 'font-weight:400' }, '  (TESS candidate, not a confirmed planet)') : null)];
   if (t && t.flags && t.flags.length) kids.push(h('p', { class: 'note', id: `flags${k}` }, `Timing: ${t.flags.join('; ')} (a flag for follow-up, not a detection).`));
-  if (sh) kids.push(h('p', { class: 'hint', id: `shallow${k}` }, `Too shallow to time one transit, and its transits do not keep one period: each sector was searched for its own period and phase (${sh.detected} of ${sh.sectors.length} above the same search beside the planet's period), and the transits are stacked at those local times. The alignment is chosen on the data, so the depth is biased high.`));
+  if (sh) kids.push(h('p', { class: 'hint', id: `shallow${k}` }, shallowText(sh)));
   if (f && f.fold) kids.push(h('div', { style: 'margin-top:6px' }, foldFigure(P, k)));
   if (f && !f.converged) kids.push(h('p', { class: 'hint' }, 'The sampler did not converge: the uncertainties are approximate.'));
   if (f && (f.warnings || []).length) kids.push(h('p', { class: 'hint' }, f.warnings.join(' ')));
@@ -272,7 +266,7 @@ function planetCard(S, P, k) {
           h('tbody', {}, P.curves.map((c) => h('tr', {}, h('td', {}, sw(c)), h('td', {}, `${c.m.inner ? 'inside' : 'outside'}${c.m.ecc ? `, e = ${c.m.ecc}${c.m.omega !== undefined ? `, ω = ${c.m.omega}°` : ''}` : ', circular'}${c.m.holds ? ` (holds ${c.m.holds})` : c.m.near ? ` (nearest to ${c.m.near})` : ''}`), ...[rng(c.m.ratio), rng(c.m.period_days), rng(c.m.mass_mjup), c.m.mass_mearth ? rng(c.m.mass_mearth) : rng(c.m.mass_mjup.map((v) => v * 317.83))].map((q) => h('td', { style: 'white-space:nowrap' }, q)), h('td', {}, c.chi2.toFixed(0)))))))),
         h('p', { class: 'hint', id: `comp${k}` }, `The three best of ${(ce.groups || 0) + (ce.inner_groups || 0) + (ce.ecc_modes || []).length || all.length} groups of a table of three-body simulations (companions outside${ce.inner_modes ? ' and inside' : ''} the orbit), by χ² against the ${oc.length} times (a line alone: ${chiL.toFixed(0)})${P.curves.length > 3 ? ', and the group nearest to each known planet' : ''}. Where to start an N-body fit, not a measurement.${(ce.known || []).length ? ` Known: ${ce.known.map((o) => `${o.name} at ${f3(o.period_days)} d (ratio ${f3(o.ratio)}${fin(o.circular_amp_min) ? `; on a circular orbit ±${f3(o.circular_amp_min)} min` : ''})`).join(', ')}.` : ''}${nb ? ` The catalogue's orbits integrated (N-body) give ±${nb.simulated.half_amplitude_in_tess_span_min.toFixed(1)} min with a period of ${nb.simulated.periods_days[0].toFixed(0)} d; measured ±${nb.measured.half_amplitude_min.toFixed(1)} min.` : ''}`));
     }
-  } else if (sh && sh.ephemeris) {
+  } else if (sh && sh.mode === 'sectors' && sh.ephemeris) {
     // a planet timed sector by sector: one point per sector, the sinusoid at its neighbour's O − C period
     const e = sh.ephemeris, oc = e.oc, x = oc.map((r) => r.t - 2457000), xs = Array.from({ length: 400 }, (_, i) => x[0] + ((x[x.length - 1] - x[0]) * i) / 399);
     const model = e.ttv ? xs.map((v) => e.ttv.amp_min * Math.sin((2 * Math.PI * (v + 2457000 - e.ttv.t_ref)) / e.ttv.period_days + e.ttv.phase)) : null, xOf = (E) => e.t0 + E * e.per - 2457000;

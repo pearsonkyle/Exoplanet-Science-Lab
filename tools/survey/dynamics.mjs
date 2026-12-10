@@ -21,6 +21,7 @@ import { archiveVelocities, pickSets, velocityCsv } from '../../src/core/rvarchi
 import { systemDynamics } from '../../src/core/followup.js';
 import { fetchRetry } from '../../src/core/retry.js';
 import { SURVEY_VERSION } from '../../src/core/survey.js';
+import { planetFile } from '../../src/core/tessproducts.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const tic = arg('--tic'); if (!tic) { console.error('--tic N'); process.exit(2); }
@@ -55,7 +56,7 @@ if (!has('--no-rv')) {
 
 // ---- do the catalogued planets explain the measured times? could a planet at each residual peak stay? -----------------
 const timing = {};
-for (const p of planets) { const t = read(join(out, 'timing', p.name.replace(/[^A-Za-z0-9+-]+/g, '_') + '.json')); if (t) timing[p.name] = t; }
+for (const p of planets) { const t = read(join(out, 'timing', planetFile(p.name))); if (t) timing[p.name] = t; }
 const D = systemDynamics({ star: { mstar, rstar }, planets, timing, candidates: (residual ? residual.peaks : []).slice(0, 12), grid: has('--grid') });
 rec.ttv = D.ttv;
 for (const r of rec.ttv.filter((x) => x.status === 'ok')) {

@@ -7,7 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { readTessIndex, readTessProduct, tessWindows, tessWindowsCsv, tessProductFile, fetchTessProduct, sha256Hex, BTJD, TESS_PRODUCT_BASES, transitSnr, productOddEven } from '../src/core/tessproducts.js';
+import { readTessIndex, readTessProduct, tessWindows, tessWindowsCsv, tessProductFile, planetFile, fetchTessProduct, sha256Hex, BTJD, TESS_PRODUCT_BASES, transitSnr, productOddEven } from '../src/core/tessproducts.js';
 import { transitModel } from '../src/core/transit.js';
 import { flagTimes } from '../src/core/tesstimes.js';
 import { rng } from '../src/core/lcprep.js';
@@ -31,6 +31,7 @@ writeFileSync(join(out, 'Test-1_b.json'), JSON.stringify(product));
 execFileSync(process.execPath, ['tools/tess/pack_products.mjs', '--src', dir], { stdio: 'pipe' });
 const index = JSON.parse(readFileSync(join(dir, 'products/index.json'), 'utf8')), ix = readTessIndex(index), e = ix.find('test1b');
 const gz = readFileSync(join(dir, 'products', e.file));
+check('file names: the tools\' own keep the dot of a candidate, the published ones do not; a name is trimmed', planetFile('TOI-216.01') === 'TOI-216.01.json' && planetFile(' WASP-12 b') === 'WASP-12_b.json' && planetFile('TOI-2169 A b') === 'TOI-2169_A_b.json' && tessProductFile('TOI-216.01') === 'TOI-216_01.json.gz', `${planetFile('TOI-216.01')}, ${tessProductFile('TOI-216.01')}`);
 check('pack: one gzipped file per planet, its SHA-256, times and good times in the index', e && e.file === tessProductFile('Test-1 b') && e.file === 'Test-1_b.json.gz' && e.sha256 === await sha256Hex(gz) && e.times === 2 && e.good === 1 && e.bytes === gz.length, e && `${e.file} ${e.bytes} B`);
 const again = execFileSync(process.execPath, ['tools/tess/pack_products.mjs', '--src', dir], { encoding: 'utf8' });
 check('pack again: an unchanged product is the same bytes (no change for git)', /0 written/.test(again) && readFileSync(join(dir, 'products', e.file)).equals(gz), again.trim());

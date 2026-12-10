@@ -13,7 +13,7 @@
 // The light curves are kept in data-src/tess/lc/<tic>/ (as tools/tess/search_tess.mjs --keep). A peak listed here is
 // not a detection: the search's threshold is SNR 7.1 with SDE 7. Dips from SNR 4 with two transits are flagged as
 // candidates to look at; noise alone gives such dips among thousands of trial periods.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadStar } from './starlc.mjs';

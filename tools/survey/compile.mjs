@@ -19,6 +19,7 @@ import { ttvEstimate, ttvFromTable, readTtvTable, ttvModeCurve, ttvCurveAt } fro
 import { residualClean, residualViews } from '../../src/core/searchapi.js';
 import { globalFold } from '../../src/core/surveyfit.js';
 import { tallyTable } from '../../src/core/archivetally.js';
+import { planetFile } from '../../src/core/tessproducts.js';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const src = arg('--from', 'data-src/survey'), to = arg('--to', 'data-src/survey/site'), only = arg('--tics') ? new Set(arg('--tics').split(',').map((s) => s.trim())) : null;
@@ -82,10 +83,11 @@ function companionOf(s, P) {
 const nea = read('public/catalog-table/nea.json'), NC = nea ? nea.columns.map((c) => c[0]) : [], cellOf = (x) => (Array.isArray(x) ? x[0] : x), nv = (r, k) => { const v = cellOf(r[NC.indexOf(k)]); return typeof v === 'number' && Number.isFinite(v) ? v : null; };
 const neaByTic = new Map(); if (nea) for (const r of nea.rows) { const tic = (String(cellOf(r[NC.indexOf('tic_id')]) || '').match(/\d+/) || [])[0]; if (tic) { if (!neaByTic.has(tic)) neaByTic.set(tic, []); neaByTic.get(tic).push(r); } }
 const catalogueOf = (r) => { const o = { period_days: nv(r, 'pl_orbper'), ephemeris_period_days: nv(r, 'eph_per'), ephemeris_t0: nv(r, 'eph_tmid'), mass_mjup: nv(r, 'pl_bmassj'), radius_rjup: nv(r, 'pl_radj'), rprs: nv(r, 'pl_ratror'), depth_percent: nv(r, 'pl_trandep'), ecc: nv(r, 'pl_orbeccen'), omega: nv(r, 'pl_orblper'), inc: nv(r, 'pl_orbincl'), duration_hours: nv(r, 'pl_trandur'), transiting: !!cellOf(r[NC.indexOf('tran_flag')]), from: 'NASA Exoplanet Archive' }; for (const k of Object.keys(o)) if (o[k] === null) delete o[k]; return o; };
-const tallyRaw = read('public/archive/tally.json'), dirProd = arg('--products', 'data-src/tess/out'), fileOf = (name) => name.replace(/[^A-Za-z0-9+-]+/g, '_') + '.json';
+const tallyRaw = read('public/archive/tally.json'), dirProd = arg('--products', 'data-src/tess/out'), fileOf = planetFile;
 const archiveOf = (name) => { if (!tallyRaw) return null; try { const r = tallyTable(tallyRaw, { names: [name] })[0]; return r ? { rv_points: r.rv_distinct, rv_archives: r.rv_archives, rv_span_days: r.rv_span_days, rv_by: r.rv, transit_times: r.transit_times, transit_times_tess: r.transit_times_tess, transit_times_kepler: r.transit_times_kepler, transit_times_literature: r.transit_times_literature, transit_times_span_days: r.transit_times_span_days, spectra: r.spectra } : null; } catch { return null; } };
-// a planet timed sector by sector (tools/survey/shallow.mjs): its sector ephemerides and O − C, without the list of every transit
-const shallowOf = (name) => { const t = read(join(src, 'shallow', fileOf(name))); if (!t || !t.ephemeris) return null; const { format, version, host, tic, planet, transits, ...rest } = t; return { ...rest, transits: (transits || []).length }; };
+// a planet too shallow to time transit by transit (tools/survey/shallow.mjs): how it was treated (`mode`: sectors, folded,
+// none), the fold at one period, and for one timed sector by sector its sector ephemerides and O − C; not the list of every transit
+const shallowOf = (name) => { const t = read(join(src, 'shallow', fileOf(name))); if (!t || !t.mode) return null; const { format, version, host, tic, planet, transits, sectors, ...rest } = t; return { ...rest, n_sectors: sectors.length, ...(t.mode === 'sectors' ? { sectors } : {}), transits: (transits || []).length }; };
 const foldOf = (P) => { const f = P.fit; if (!f || f.status !== 'ok') return null;
   if (f.stacked) { const sp = read(join(src, 'shallow', 'products', fileOf(P.name))); if (!sp || !sp.windows) return null; try { return globalFold(sp, null, f, { shifts: new Map(sp.shifts || []) }); } catch { return null; } }
   const prod = read(join(dirProd, fileOf(P.name))); if (!prod || !prod.windows) return null;

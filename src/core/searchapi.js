@@ -66,7 +66,7 @@ export function prepareForSearch(parts, opts = {}) {
   return { t: Float64Array.from(keep, (r) => r[0]), f: Float64Array.from(keep, (r) => r[1]), e: Float64Array.from(keep, (r) => r[2]), window, parts: info, points: keep.length };
 }
 
-const r = (x, d = 6) => (fin(x) ? Number(x.toFixed(d)) : null), sg = (x, d = 4) => (fin(x) ? Number(x.toPrecision(d)) : null);
+const r = (x, d = 6) => (fin(x) ? Number(x.toFixed(d)) : null);
 
 /**
  * The verdict on a signal: 'eclipsing binary?' (the odd/even test or a secondary eclipse too bright for a planet),

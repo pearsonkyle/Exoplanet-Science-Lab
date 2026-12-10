@@ -16,6 +16,8 @@ export function pmText(q, unit = '') {
   const d = Math.max(0, Math.min(9, 1 - Math.floor(Math.log10(e)))), f = (x) => x.toFixed(d);
   return (f(up) === f(dn) ? `${f(q.median)} ± ${f(up)}` : `${f(q.median)} +${f(up)} −${f(dn)}`) + unit;
 }
+/** pmText with a dash where there is no value (tables on the pages). */
+export const pm = (q, unit = '') => (q && fin(q.median) ? pmText(q, unit) : '—');
 const rng = (a, n = 3) => (sg(a[0], n) === sg(a[1], n) ? sg(a[0], n) : `${sg(a[0], n)} to ${sg(a[1], n)}`);
 const okFit = (P) => (P.fit && P.fit.status === 'ok' ? P.fit : null), okTiming = (P) => (P.timing && P.timing.status === 'ok' ? P.timing : null);
 
@@ -43,13 +45,15 @@ export function systemFacts(S) {
       if (t.periodic) L.push(`Strongest period in O−C: ${sg(t.periodic.period_days, 4)} d, ${sg(t.periodic.amp_min)} ± ${sg(t.periodic.amp_err_min)} min, false-alarm probability ${sg(t.periodic.fap, 2)}${t.periodic.alias_risk ? ' (near the spacing of the sectors: may be an alias)' : ''}`);
       if ((t.flags || []).length) L.push(`Timing flags: ${t.flags.join('; ')} (candidates for follow-up, not detections)`);
     } else if (P.timing) L.push(`${P.timing.n} transit time${P.timing.n === 1 ? '' : 's'}: too few for an ephemeris`);
-    const sh = P.shallow && P.shallow.ephemeris ? P.shallow : null;
-    if (sh) {
+    const sh = P.shallow && P.shallow.mode ? P.shallow : null, F = sh && sh.fold;
+    if (F) L.push(`Too shallow to time one transit. Folded at one period (${F.per.toFixed(6)} d): ${sg(F.depth * 1e6)} ± ${sg(F.err * 1e6, 2)} ppm, SNR ${sg(F.snr)} over ${F.transits} transits; the same search at other phases reaches SNR ${sg(F.control_snr)}`);
+    if (sh && sh.mode === 'sectors' && sh.ephemeris) {
       const e = sh.ephemeris, per = sh.sectors.map((r) => r.per);
-      L.push(`Too shallow to time one transit: each of ${sh.sectors.length} TESS sectors searched for its own period and phase near the catalogue's, ${sh.detected} above the same search at neighbouring periods (largest SNR there ${sg(sh.threshold)}); local periods ${Math.min(...per).toFixed(3)} to ${Math.max(...per).toFixed(3)} d`);
+      L.push(`Its transits do not keep one period: each of ${sh.n_sectors} TESS sectors searched for its own period and phase near the catalogue's, ${sh.detected} above the same search at neighbouring periods (largest SNR there ${sg(sh.threshold)}); local periods ${Math.min(...per).toFixed(3)} to ${Math.max(...per).toFixed(3)} d`);
       L.push(`Mean period through ${e.n} sectors' mid-times ${e.per.toFixed(6)} ± ${e.per_err.toFixed(6)} d${e.ttv ? `, with O−C following a sinusoid of ${sg(e.ttv.period_days, 4)} d (${e.ttv.from}) of half-amplitude ${sg(e.ttv.amp_min)} min and a scatter of ${sg(e.rms_min)} min about it` : `, O−C scatter ${sg(e.rms_min)} min`}${e.ambiguous ? '; the number of orbits across the gaps between seasons is not settled' : ''}`);
       if (f && f.stacked) L.push('The fit above is of the transits stacked at those local times, which are chosen on the same data: its depth is biased high');
-    }
+    } else if (sh && sh.mode === 'folded') L.push(`The fit${f && f.stacked ? ' above' : ''} is of all transits at that one period (${sh.detected} of ${sh.n_sectors} sectors searched on their own are above their control); timing variations are not measured`);
+    else if (sh) L.push(`Not recovered: neither the fold nor the sectors searched on their own (${sh.detected} of ${sh.n_sectors} above their control) are detections, and nothing of our own is fitted`);
     const c = P.companion_estimate;
     if (c) {
       if (c.terms[0]) L.push(`O−C fitted by ±${sg(c.terms[0].amp_min)} min every ${sg(c.terms[0].period_days, 4)} d${c.terms[1] ? ` and ±${sg(c.terms[1].amp_min)} min every ${sg(c.terms[1].period_days, 4)} d` : ''}; scatter ${sg(c.rms_line_min)} min before, ${sg(c.rms_fit_min)} min after`);
@@ -87,14 +91,6 @@ export function factsText(S) {
   if (F.search.length) L.push('TRANSIT SEARCH', ...F.search.map((x) => '- ' + x));
   if (F.followup.length) L.push('FOLLOW-UP', ...F.followup.map((x) => '- ' + x));
   return L.join('\n');
-}
-
-/** What to ask a language model for: [{ role, content }] for a chat endpoint. */
-export function summaryMessages(S) {
-  return [
-    { role: 'system', content: 'You write the abstract of a short data paper about one planetary system from the facts given. Rules: 120 to 180 words, one paragraph, plain scientific English, past tense for what was done. Use only numbers that appear in the facts, copied exactly with their uncertainties and units; do not compute, round or invent numbers. Timing flags, dips under the detection threshold and companions from the look-up table are candidates for follow-up: never call them detections, discoveries or confirmations. If a section has no facts, do not mention it. No headings, no lists, no preamble.' },
-    { role: 'user', content: factsText(S) },
-  ];
 }
 
 const mdTable = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');

@@ -30,6 +30,8 @@ import { makeTargets } from '../../src/plan/targets.js';
 import { packTarget, latitudesFor, PLAN_DEFAULTS } from '../../src/plan/events.js';
 import { planetSlug, systemSlug } from '../../src/site/slugs.js';
 import { hms, dms } from '../../src/search/format.js';
+import { pm } from '../../src/core/surveyreport.js';
+export { pm };
 
 const SITE_NAME = 'Exoplanet Science Lab';
 const fin = Number.isFinite;
@@ -37,14 +39,6 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export { planetSlug, esc };   // src/site/slugs.js: "WASP-12 b" → "wasp-12-b", "TOI-216.01" → "toi-216-01"
 
-/** median +hi −lo with the digits the error asks for (as `pm` in src/survey/main.js, which is DOM code). */
-export function pm(p, unit = '') {
-  if (!p || !fin(p.median)) return '—';
-  const up = p.hi - p.median, dn = p.median - p.lo, e = Math.min(...[up, dn].filter((x) => x > 0));
-  if (!fin(e)) return `${+p.median.toPrecision(6)}${unit}`;
-  const d = Math.max(0, Math.min(10, 1 - Math.floor(Math.log10(e)))), f = (x) => x.toFixed(d);
-  return `${f(p.median)} ${f(up) === f(dn) ? `± ${f(up)}` : `+${f(up)} −${f(dn)}`}${unit}`;
-}
 const num = (v, d = 2) => (fin(v) ? v.toFixed(d) : '—');
 const digits = (err) => Math.max(1, Math.min(10, 1 - Math.floor(Math.log10(err))));
 const perText = (e) => `${e.per.toFixed(Math.max(5, Math.min(9, digits(e.per_err))))} ± ${e.per_err.toExponential(1)} d`;

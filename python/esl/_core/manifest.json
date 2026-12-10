@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "191b4c3484bc3d84",
+ "sourceHash": "510c6854685f9b4d",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2024254,
-   "sha256": "97969fe158e8083eb70363f48ff8445a5c9254c01403fb404ea6fa64bccd2a54"
+   "bytes": 2030222,
+   "sha256": "fd99f285d19dcb427f7b44ae5b550441e0d6ad3af2ff9fb5488846697c19e8ec"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -804,17 +804,20 @@
    "amdCritical",
    "angularMomentum",
    "buildSystem",
+   "companionGridAxes",
    "companionStart",
    "defaultStep",
    "dynamicalModel",
    "energy",
    "laplaceCoefficient",
+   "lineFit",
    "lithwickTTV",
    "megno",
    "nbody",
    "nbodyTimingProblem",
    "nearestFirstOrder",
    "osculatingFromMean",
+   "refineGridBest",
    "simulate",
    "stabilityReport",
    "ttvGrid",
@@ -1318,8 +1321,13 @@
    "valuesFromSession"
   ],
   "shallow": [
+   "FOLD_SNR",
+   "SINGLE_MAX_SIGMA",
+   "foldedEphemeris",
+   "linearRows",
    "localEphemerides",
    "localTransits",
+   "shallowMode",
    "sliceL",
    "stackedProduct",
    "stitchEphemeris"
@@ -1486,8 +1494,8 @@
   ],
   "surveyreport": [
    "factsText",
+   "pm",
    "pmText",
-   "summaryMessages",
    "systemFacts",
    "systemReport"
   ],
@@ -1499,6 +1507,7 @@
    "TESS_PRODUCT_BASES",
    "fetchTessProduct",
    "gunzipText",
+   "planetFile",
    "productOddEven",
    "readTessIndex",
    "readTessProduct",

@@ -1753,12 +1753,38 @@ export function ttvGridAssemble(prep, base, mass, period, chi2, amp, phase, stab
   return { mass, period, nm, np, chi2, dchi2, amp, phase, stable, hill, mask, best, chi2Linear: prep.chi2Linear, ndata: prep.obs.n, region };
 }
 
-/** Weighted straight line t = a + b E (the linear ephemeris of a set of times). */
-function lineFitW(E, t, e) {
+/** Weighted straight line t = a + b E (the linear ephemeris of a set of times; an error of 0 counts as 1): { a, b }. */
+export function lineFit(E, t, e) {
   let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
-  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i]); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
+  for (let i = 0; i < E.length; i++) { const w = 1 / (e[i] * e[i] || 1); sw += w; sx += w * E[i]; sy += w * t[i]; sxx += w * E[i] * E[i]; sxy += w * E[i] * t[i]; }
   const det = sw * sxx - sx * sx; if (!(det > 0)) return { a: t[0], b: 0 };
   return { a: (sxx * sy - sx * sxy) / det, b: (sw * sxy - sx * sy) / det };
+}
+
+/**
+ * The mass and period axes of a companion search around a planet of period P (days). Without opts.ratios: outside
+ * companions from just beyond the Hill-stability limit to past 3:1, inside ones down to 1:3; without opts.masses: 14
+ * masses from 5 Earth masses to 3 Jupiters. Returns { mass (M_Jup), period (days) }.
+ */
+export function companionGridAxes(P, opts = {}) {
+  let ratio = opts.ratios;
+  if (!Array.isArray(ratio) || !ratio.length) { ratio = []; for (let r = 0.34; r < 0.8; r += 0.02) ratio.push(r); for (let r = 1.25; r <= 3.3; r += 0.02) ratio.push(r); }
+  const period = ratio.map((r) => Number(r) * P), mass = Array.isArray(opts.masses) && opts.masses.length ? opts.masses.map(Number) : Array.from({ length: 14 }, (_, k) => 0.015 * Math.pow(3 / 0.015, k / 13));
+  if (period.some((x) => !(x > 0)) || mass.some((x) => !(x > 0))) throw new Error('masses and period ratios of the grid must be positive numbers');
+  return { mass, period };
+}
+
+/**
+ * The few best cells of a searched grid that are not neighbours in period, each polished (ttvGridRefine): the surface
+ * is too narrow for the grid minimum to be the answer. chi2, phase: the grid's arrays (mass index × period count +
+ * period index). Returns the best polished solution or null.
+ */
+export function refineGridBest(obs, base, { mass, period, chi2, phase }, { maxSim = 300, starts: nStarts = 4 } = {}) {
+  const np = period.length, order = Array.from({ length: chi2.length }, (_, q) => q).filter((q) => Number.isFinite(chi2[q])).sort((a, x) => chi2[a] - chi2[x]), starts = [];
+  for (const q of order) { const im = (q / np) | 0, ip = q % np; if (starts.every((s) => Math.abs(s.ip - ip) > 2)) starts.push({ im, ip, mass: mass[im], period: period[ip], phase: phase[q] }); if (starts.length === nStarts) break; }
+  let best = null;
+  for (const s of starts) { try { const rf = ttvGridRefine(obs, base, s, { maxSim }); if (!best || rf.chi2 < best.chi2) best = rf; } catch { /* a start that fails is skipped */ } }
+  return best;
 }
 
 /**
@@ -1774,7 +1800,7 @@ export function companionStart(obs, base, rf) {
   const run = () => dynamicalModel({ mstar: base.mstar, rstar: base.rstar, epoch, planets: [{ ...base.planet, per: hp, tmid: ht }, { ecc: 0, omega: 0, inc: base.planet.inc, ...(base.perturber || {}), per: cp, tmid: ct, mplanet: rf.mass }] }, { timing: [{ planet: 0, t: obs.t }], event: 'conjunction' });
   for (let it = 0; it < 6; it++) {
     const d = run(); if (!d.ok) break;
-    const E = Array.from(d.timing[0].epoch), m = Array.from(d.timing[0].model), lo = lineFitW(E, obs.t, obs.e), lm = lineFitW(E, m, obs.e);
+    const E = Array.from(d.timing[0].epoch), m = Array.from(d.timing[0].model), lo = lineFit(E, obs.t, obs.e), lm = lineFit(E, m, obs.e);
     // time dilation about the epoch so that the simulated mean period becomes the observed one
     const k = lo.b / lm.b; hp *= k; cp *= k; ht = epoch + (ht - epoch) * k; ct = epoch + (ct - epoch) * k;
     const d2 = run(); if (!d2.ok) break;

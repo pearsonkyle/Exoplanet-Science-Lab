@@ -8,17 +8,36 @@ import { fileURLToPath } from 'node:url';
 import { hostLightCurves, downloadLightCurve } from '../tess/mast.mjs';
 import { partFromLcFits } from '../../src/photometry/prep.js';
 import { knownTransits } from '../../src/core/searchapi.js';
+import { planetFile } from '../../src/core/tessproducts.js';
 
 export const REPO = fileURLToPath(new URL('../../', import.meta.url));
-let tables = null;
+let tables = null, starCat = null;
+const readTables = () => (tables = tables || { nea: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/nea.json'), 'utf8')), toi: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/toi.json'), 'utf8')) });
+const cell = (x) => (Array.isArray(x) ? x[0] : x), errOf = (x) => (Array.isArray(x) && x[1] > 0 ? 0.5 * (Math.abs(x[1]) + Math.abs(x[2] ?? x[1])) : null), pos = (v) => (typeof v === 'number' && v > 0 ? v : null);
+
+/** The star's mass and radius for a fit of its planets (fit.mjs, shallow.mjs): { star: { mstar: [M☉, σ], rstar: [R☉, σ] },
+ * how } or null. The archive's default set by TIC, else the TOI table (mass from log g and R); the radius from the
+ * survey's SED fit (<survey>/stars/<tic>.json) only when the star is not a blend (a neighbour in the 2MASS and WISE
+ * beams, a poor astrometric fit), not saturated, and the models fit. */
+export function starFor(tic, survey = join(REPO, 'data-src/survey')) {
+  if (!starCat) { starCat = new Map(); const T = readTables();
+    { const C = T.nea.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
+      for (const r of T.nea.rows) { const id = (String(cell(g(r, 'tic_id')) || '').match(/\d+/) || [])[0]; if (!id || starCat.has(id)) continue; const M = pos(cell(g(r, 'st_mass'))), R = pos(cell(g(r, 'st_rad'))); starCat.set(id, { M, sM: M ? errOf(g(r, 'st_mass')) || 0.1 * M : null, R, sR: R ? errOf(g(r, 'st_rad')) || 0.05 * R : null, how: 'archive' }); } }
+    { const C = T.toi.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
+      for (const r of T.toi.rows) { const id = String(cell(g(r, 'tid'))); if (starCat.has(id) && starCat.get(id).M) continue; const R = pos(cell(g(r, 'st_rad'))), lg = pos(cell(g(r, 'st_logg'))), M = R && lg ? 10 ** (lg - 4.438) * R * R : null; if (R && M) starCat.set(id, { M, sM: 0.15 * M, R, sR: errOf(g(r, 'st_rad')) || 0.05 * R, how: 'TOI table (mass from log g and R)' }); } } }
+  const c = starCat.get(String(tic)); if (!c || !c.M) return null; let R = c.R, sR = c.sR, how = c.how;
+  try { const s = JSON.parse(readFileSync(join(survey, 'stars', `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.05 && !(s.notes || []).some((n) => /within 6"|RUWE|saturation/.test(n))) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`; } } catch { /* no SED fit */ }
+  return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how } : null;
+}
+
 /** { K (knownTransits), rho, parts (one per sector, with `sector`), known ([{ ...planet, times }]), skipped (messages) }.
  * `fetch` false: only what is on disk (a star without a file list is read from its FITS files). `lc` (or the
  * environment's ESL_LC_DIR): another folder of light curves. `survey`: the survey's folder (data-src/survey), for the
- * planets timed sector by sector (its shallow/). Times the timing survey left out (`bad`) are not passed on: a transit too faint to time has a
+ * planets timed sector by sector or folded at one period (its shallow/; `skipShallow`: a planet's name whose file there
+ * is not read). Times the timing survey left out (`bad`) are not passed on: a transit too faint to time has a
  * time that is noise, and the search then subtracts it at the ephemeris and fits the time itself. */
-export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR || null, survey = null } = {}) {
-  tables = tables || { nea: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/nea.json'), 'utf8')), toi: JSON.parse(readFileSync(join(REPO, 'public/catalog-table/toi.json'), 'utf8')) };
-  const K = knownTransits(tables, { tic }), rho = K.rho || 1, dir = join(lc || join(REPO, 'data-src/tess/lc'), String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
+export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR || null, survey = null, skipShallow = null } = {}) {
+  const K = knownTransits(readTables(), { tic }), rho = K.rho || 1, dir = join(lc || join(REPO, 'data-src/tess/lc'), String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
   let lcs;
   if (existsSync(listF)) lcs = JSON.parse(readFileSync(listF, 'utf8'));
   else if (fetch) { mkdirSync(dir, { recursive: true }); lcs = await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs)); }
@@ -32,8 +51,8 @@ export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR 
   // a planet timed sector by sector (tools/survey/shallow.mjs: too shallow to time transit by transit, and not keeping one
   // period): every transit at its sector's local time, which is where the search subtracts it
   const dirS = join(survey || join(REPO, 'data-src/survey'), 'shallow');
-  const known = K.known.map((k) => { const file = k.name.replace(/[^A-Za-z0-9+-]+/g, '_') + '.json', fs = join(dirS, file);
-    if (existsSync(fs)) { try { const sh = JSON.parse(readFileSync(fs, 'utf8')); if (sh.transits && sh.transits.length) return { ...k, times: sh.transits, times_from: 'sectors', ...(sh.ephemeris ? { period: sh.ephemeris.per, t0: sh.ephemeris.t0 } : {}) }; } catch { /* the product's times */ } }
+  const known = K.known.map((k) => { const file = planetFile(k.name), fs = join(dirS, file);
+    if (k.name !== skipShallow && existsSync(fs)) { try { const sh = JSON.parse(readFileSync(fs, 'utf8')); if (sh.transits && sh.transits.length) return { ...k, times: sh.transits, times_from: sh.mode === 'folded' ? 'fold' : 'sectors', ...(sh.ephemeris ? { period: sh.ephemeris.per, t0: sh.ephemeris.t0 } : {}) }; } catch { /* the product's times */ } }
     const f = join(dirP, file), prod = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; return { ...k, times: prod ? prod.times.filter((x) => !(x.bad && x.bad.length)).map((x) => x.bjd_tdb) : [] }; });
   return { K, rho, parts, known, skipped };
 }

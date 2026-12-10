@@ -18,10 +18,11 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { globalFit, windowFits } from '../../src/core/surveyfit.js';
 import { SURVEY_VERSION } from '../../src/core/survey.js';
+import { planetFile } from '../../src/core/tessproducts.js';
+import { starFor } from './starlc.mjs';
 
 const has = (k) => process.argv.includes(k), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const dirIn = 'data-src/tess/out', out = arg('--out', 'data-src/survey'), dirF = join(out, 'fit');
-const cell = (x) => (Array.isArray(x) ? x[0] : x), err = (x) => (Array.isArray(x) && x[1] > 0 ? 0.5 * (Math.abs(x[1]) + Math.abs(x[2] ?? x[1])) : null), pos = (v) => (typeof v === 'number' && v > 0 ? v : null);
 
 if (!isMainThread) {
   parentPort.on('message', ({ file, star, how }) => {
@@ -42,23 +43,11 @@ if (!isMainThread) {
   });
 } else {
   mkdirSync(dirF, { recursive: true });
-  // the stars' masses and radii: the archive's default set by TIC, then the TOI table
-  const cat = new Map();
-  { const t = JSON.parse(readFileSync('public/catalog-table/nea.json', 'utf8')), C = t.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
-    for (const r of t.rows) { const tic = (String(cell(g(r, 'tic_id')) || '').match(/\d+/) || [])[0]; if (!tic || cat.has(tic)) continue; const M = pos(cell(g(r, 'st_mass'))), R = pos(cell(g(r, 'st_rad'))); cat.set(tic, { M, sM: M ? err(g(r, 'st_mass')) || 0.1 * M : null, R, sR: R ? err(g(r, 'st_rad')) || 0.05 * R : null, how: 'archive' }); } }
-  { const t = JSON.parse(readFileSync('public/catalog-table/toi.json', 'utf8')), C = t.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
-    for (const r of t.rows) { const tic = String(cell(g(r, 'tid'))); if (cat.has(tic) && cat.get(tic).M) continue; const R = pos(cell(g(r, 'st_rad'))), lg = pos(cell(g(r, 'st_logg'))), M = R && lg ? 10 ** (lg - 4.438) * R * R : null; if (R && M) cat.set(tic, { M, sM: 0.15 * M, R, sR: err(g(r, 'st_rad')) || 0.05 * R, how: 'TOI table (mass from log g and R)' }); } }
-  const starOf = (tic) => {
-    const c = cat.get(String(tic)); if (!c || !c.M) return null; let R = c.R, sR = c.sR, how = c.how;
-    // the SED radius only when the star is not a blend (a neighbour in the 2MASS and WISE beams, a poor astrometric fit), not saturated, and the models fit
-    try { const s = JSON.parse(readFileSync(join(out, 'stars', `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.05 && !(s.notes || []).some((n) => /within 6"|RUWE|saturation/.test(n))) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`; } } catch { /* no SED fit */ }
-    return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how } : null;
-  };
-  const only = arg('--only') ? new Set(arg('--only').split(',').map((s) => s.trim().replace(/[^A-Za-z0-9+-]+/g, '_') + '.json')) : null, minTimes = +arg('--min-times', 3);
+  const only = arg('--only') ? new Set(arg('--only').split(',').map((s) => planetFile(s))) : null, minTimes = +arg('--min-times', 3);
   let files = readdirSync(dirIn).filter((f) => f.endsWith('.json') && (only ? only.has(f) : true)).sort();
   if (!only) {
     if (!has('--all')) { console.error('give --only "planet, ..." or --all'); process.exit(2); }
-    const n = new Map(); for (const l of readFileSync(join(out, 'timing.csv'), 'utf8').split('\n').slice(1)) { const m = l.match(/^"([^"]*)","[^"]*",\d+,(\d),(\d+)/); if (m) n.set(m[1].replace(/[^A-Za-z0-9+-]+/g, '_') + '.json', { toi: m[2] === '1', n: +m[3] }); }
+    const n = new Map(); for (const l of readFileSync(join(out, 'timing.csv'), 'utf8').split('\n').slice(1)) { const m = l.match(/^"([^"]*)","[^"]*",\d+,(\d),(\d+)/); if (m) n.set(planetFile(m[1]), { toi: m[2] === '1', n: +m[3] }); }
     files = files.filter((f) => n.has(f) && n.get(f).n >= minTimes && !(has('--planets-only') && n.get(f).toi));
     if (arg('--shard')) { const [k, m] = arg('--shard').split('/').map(Number); files = files.filter((_, i) => i % m === k - 1); }
     if (arg('--limit')) files = files.slice(0, +arg('--limit'));
@@ -75,7 +64,7 @@ if (!isMainThread) {
   await new Promise((resolve) => {
     let live = nT;
     const next = (w) => {
-      while (k < todo.length) { const file = todo[k++], p = JSON.parse(readFileSync(join(dirIn, file), 'utf8').replace(/,"windows":[\s\S]*$/, '}')), s = starOf(p.tic);
+      while (k < todo.length) { const file = todo[k++], p = JSON.parse(readFileSync(join(dirIn, file), 'utf8').replace(/,"windows":[\s\S]*$/, '}')), s = starFor(p.tic, out);
         if (!s) { failed++; writeFileSync(join(dirF, file), JSON.stringify({ format: 'esl-survey-fit', version: SURVEY_VERSION, planet: p.planet, host: p.host, tic: p.tic, status: 'no star', warnings: ['No stellar mass and radius in the catalogue tables.'] })); console.log(`${p.planet}: no stellar mass and radius`); continue; }
         w.postMessage({ file, ...s }); return; }
       w.terminate(); if (--live === 0) resolve();

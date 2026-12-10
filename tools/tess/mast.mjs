@@ -26,13 +26,13 @@ export async function mastInvoke(service, params, { pagesize = 50000, tries = 5 
 }
 
 // the file classes and the preference are the core's (src/core/searchapi.js), shared with the MCP server and Python
-export { tessFileClass, lcRank } from '../../src/core/searchapi.js';
-import { tessFileClass, lcRank } from '../../src/core/searchapi.js';
+import { tessFileClass, lcRank, singleSector } from '../../src/core/searchapi.js';
+export { tessFileClass, lcRank };
 /** MAST's light curves of a TIC id: one per sector, SPOC 2 min > SPOC 20 s > TESS-SPOC > QLP. [{ sector, author, cadence, name, uri, bytes }] */
 export async function hostLightCurves(tic) {
   const obs = await mastInvoke('Mast.Caom.Filtered', { columns: 'obsid,obs_id,provenance_name,sequence_number', filters: [
     { paramName: 'target_name', values: [String(tic)] }, { paramName: 'obs_collection', values: ['TESS', 'HLSP'] }, { paramName: 'provenance_name', values: ['SPOC', 'TESS-SPOC', 'QLP'] }, { paramName: 'dataproduct_type', values: ['timeseries'] }] });
-  const single = obs.filter((o) => !/-s\d{4}-s\d{4}-/.test(o.obs_id));
+  const single = singleSector(obs);
   const prods = single.length ? await mastInvoke('Mast.Caom.Products', { obsid: single.map((o) => o.obsid).join(',') }) : [];
   const by = new Map();
   for (const d of prods) { const k = tessFileClass(d.productFilename); if (!k || k.kind !== 'lc') continue; const p = { ...k, name: d.productFilename, uri: d.dataURI, bytes: Number(d.size) }; const cur = by.get(k.sector); if (!cur || lcRank(p) < lcRank(cur)) by.set(k.sector, p); }
