@@ -131,16 +131,19 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   transits; it sits where an orbit beside c is not Hill-stable and is unexplained. A photodynamical model of b and c
   has not been run. `shallow.mjs` (2026-12-10: one period first, sectors only where the fold is smeared, nothing written when neither is a detection) has been run on the twelve shallow planets whose light curves were on disk: nine folded, HR 858 c and TOI-1408 c by sectors, TOI-1136 b not recovered. The stage honours the residual search's mask of a neighbour it cannot subtract (TOI-201 c's single transit). Not run: the other 1,448 of `shallow.mjs --list` (1,460 today); `shallow.mjs --all [--fit] [--threads 3] [--drop-lc] [--shard k/n]` is the batch (resumable, tried offline on three stars), and its light curves have to come from MAST again: part of the survey run. Planets with a dot in their name (TOI-216.01, every TOI candidate) were never found by the fit, residual, dynamics and compile stages until `planetFile` (2026-12-10): the residual batch of 1,209 hosts predates that and subtracted TOI candidates at their ephemerides; TOI-216 was searched again and the result was not usable (4 of 29 and 12 of 55 transits timed); with the timing of wandering transits (2026-12-10: `ocTable`, `seasonEphemeris`, the refitted line; validation.md "Transits days from their ephemeris") 26 of 29 and 40 of 53 are timed in a trial folder and the residual search lists nothing, but the published products and the page still hold the earlier ones: re-time TOI-216 in `data-src/tess` (`tess_times.mjs --toi --planets "TOI-216.01,TOI-216.02" --redo`), then residual, compile. The batch has to be rerun for hosts with TOI candidates after the re-timing. `tess_times.mjs` takes MAST's list and downloads from `tools/tess/mast.mjs`; run since on TOI-411 b from MAST (identical to the stored product) in a trial folder (`ESL_TESS_DIR=<dir>` puts its `lc/`, `out/` and CSV there). `fitMidTime` now looks through the whole window when its first grid (an hour) ends at the edge, so planets with timing variations of hours are timed (HD 28109 c: 20 of 22 times in the trial, 1 of 22 in the stored product). To do in the survey run: re-time the 235 products with three or more clear transits flagged only for the grid's edge (198 are TOI candidates; list them with the rule in docs/guide/validation.md, "Transits far from their ephemeris"), then vet, pack, `build_timing.mjs` and the survey's timing stage for them.
   docs/guide/validation.md, "The survey".
-- Every mission of a host in one folder (2026-12-10; `tools/survey/system.mjs`, `tess_times.mjs --mission kepler|k2`,
-  `missionLightCurves`, `mergeProducts`, `tools/survey/figures.mjs`): run on HAT-P-7, WASP-47 and Kepler-9 only, in a
-  trial folder, for the owner to look at before anything goes to the data repository (nothing has). Numbers and what
-  is wrong in docs/guide/validation.md, "Kepler and K2 through the same tools". Not done: a host list for Kepler and
-  K2 (`--all` lists TESS hosts; `--hosts` works for any), the shallow stage per mission (Kepler-9 d, WASP-47 d and e
-  have no times), K2 beyond one star (`k2RollCorrect` on the SAP flux was tried on WASP-47's short cadence only: timing and fits
-  are good, the residual search is not, one roll excursion inside a transit stays; long cadence untried), a joint fit across
-  missions (each mission has its own), a faster global fit of Kepler short cadence (30 min and not converged for
-  Kepler-9 b; windows are thinned, not binned), long-cadence Kepler where short cadence exists for part of the
-  mission only (the shortest cadence per quarter is taken, so both are used, quarter by quarter).
+- Every mission of a host in one folder (2026-12-10; `tools/survey/system.mjs`, the batch `tools/survey/systems.mjs`,
+  `tess_times.mjs --mission kepler|k2`, `missionLightCurves`, `mergeProducts`, `k2RollCorrect`, `figures.mjs`): six
+  hosts run in full (HAT-P-7, WASP-47, Kepler-9, K2-141, Kepler-17, K2-18; numbers in docs/guide/validation.md, "Kepler
+  and K2 through the same tools" and the paragraphs after it). The batch over all 3,703 hosts of transiting planets
+  was started on 2026-12-10 into `data-src/systems/` (the data repository's checkout; untracked there, nothing
+  committed or pushed: how to store about 10 GB of products and light curves is the owner's call, release assets or
+  LFS). Known to be wrong or untried: K2's residual search where a roll excursion falls inside a known transit
+  (WASP-47); `shallow.mjs`'s control search at periods under about half a day, where the "other phases" overlap the
+  transit itself (K2-141 b in K2 long cadence: fold SNR 46 called not a detection; the system tool avoids it only
+  because that planet's transits are timed); TESS light curves of faint Kepler-field stars carry neighbours' eclipses
+  (Kepler-17: a 2.04 d dip of 1.2% listed in TESS, not in Kepler: a blend until shown otherwise); fits are per
+  mission, not joint; TOI candidates are not in the batch (confirmed planets only); the published TOI-216 products
+  are the earlier ones.
 - Survey follow-up and planning (2026-12-08; `tools/survey/residual.mjs`, `dynamics.mjs`, `src/core/followup.js`,
   `residualSearch`, `planningEntry`): written for WASP-148; the residual search for every host of a known planet
   (`followup.mjs --all --planets-only --threads 3 --drop-lc`, resumable, about 5 min a star) ran over all 1,209 on

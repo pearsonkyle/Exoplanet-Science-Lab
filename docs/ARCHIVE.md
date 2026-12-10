@@ -241,7 +241,9 @@ Still to decide or build:
   `<mission>/fit/`, `<mission>/timing/`, `<mission>/residual.json` and `<mission>/lightcurve.csv.gz` (the prepared light curve; raw FITS
   stay at MAST). Three hosts have been run (`--pack`: HAT-P-7 22 MB, Kepler-9 16 MB, WASP-47 2.4 MB; the
   windows of the timing products and the short-cadence light curve are most of it). Nothing is published: the owner looks at the three first. Then:
-  the host list for Kepler and K2, the shallow stage per mission, K2 on more than one star, and the batch.
+  the host list for Kepler and K2, the batch (`tools/survey/systems.mjs --all`, started 2026-12-10: 2 to 40 min a host, six at a time,
+  about two weeks; `--list` says where it is), then `--index` and the store's publication (not decided: plain git
+  for the small files, release assets or LFS for products and light curves).
 
 - Transit mid-times into the tally and the data repository (step 1 above); the Timing tab reads them.
 - TESS is counted and sized (above); the pipeline runs on four planets (`docs/guide/validation.md`, "Our own TESS

@@ -31,6 +31,21 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
   check('a transit with a bad time is left out; a window\'s errors grow by sqrt(χ²/dof) β; a point budget takes every k-th window; no star, no fit', g.windows === g0.windows - 1 && g.points === g0.points - n0 && Math.abs(g.data.e[0] / product.windows[1].e[0] - 3) < 1e-9 && small.windows < g0.windows && small.points <= 3000 && noStar.status === 'no star',
     `${g0.windows} windows, ${g0.points} points; with a budget of 3,000 points: ${small.windows} windows`);
 }
+// ---- 2b. short cadence binned in time: the arithmetic, and the same fit from half the points; bins longer than a third
+// of the ingress are not made (asked for 10 min here, the windows stay at 4) ----
+{
+  const ex = product.times[0].exptime_s || 120, opt = { binAbove: 0, binCadence: ex, binSeconds: 2 * ex }, g0 = globalData(product), g = globalData(product, opt), w = product.windows.find((x) => x.epoch === g.data.segments[0].epoch);
+  let sw = 0, sf = 0; for (let i = 0; i < 2; i++) { const wt = 1 / w.e[i] ** 2; sw += wt; sf += wt * w.f[i]; }
+  const W = (d) => d.e.reduce((a, v) => a + 1 / (v * v), 0);
+  check('binning two points to one: the first bin is the inverse-variance mean of the first two, its error from their summed weight, the exposure twice as long, the total weight kept within 1%',
+    Math.abs(g.data.f[0] - sf / sw) < 1e-12 && Math.abs(g.data.e[0] - 1 / Math.sqrt(sw)) < 1e-12 && Math.abs(g.data.segments[0].exptime * 86400 - 2 * ex) < 1e-6 && Math.abs(W(g.data) / W(g0.data) - 1) < 0.01 && g.points < g0.points / 1.9,
+    `${g0.points} points to ${g.points}; exposure ${ex} s to ${(g.data.segments[0].exptime * 86400).toFixed(0)} s; weight ratio ${(W(g.data) / W(g0.data)).toFixed(4)}`);
+  const rb = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar }, opt), d = ['rprs', 'inc', 'per'].map((k) => (rb.parameters[k].median - p[k].median) / (0.5 * (p[k].hi - p[k].lo))), wd = ['rprs', 'inc'].map((k) => (rb.parameters[k].hi - rb.parameters[k].lo) / (p[k].hi - p[k].lo));
+  const cap = globalData(product, { binAbove: 0, binCadence: ex, binSeconds: 5 * ex });
+  check('a bin is never longer than a third of the ingress', cap.data.segments[0].exptime * 86400 <= 3 * ex + 1e-6, `asked for ${5 * ex} s, made ${(cap.data.segments[0].exptime * 86400).toFixed(0)} s`);
+  check('the fit of the binned windows agrees with the fit of all points (within 0.5σ, errors within 25%)', rb.status === 'ok' && d.every((v) => Math.abs(v) < 0.5) && wd.every((v) => v > 0.75 && v < 1.25),
+    `Rp/R★ ${d[0] >= 0 ? '+' : ''}${d[0].toFixed(2)}σ, i ${d[1] >= 0 ? '+' : ''}${d[1].toFixed(2)}σ, P ${d[2] >= 0 ? '+' : ''}${d[2].toFixed(2)}σ; error ratios ${wd.map((v) => v.toFixed(2)).join(', ')}; ${rb.points} points in ${rb.seconds.toFixed(0)} s against ${r.points} in ${r.seconds.toFixed(0)} s`);
+}
 // ---- 3. the latest transit's T0, and each transit fitted on its own ----
 {
   const tl = p.t0_last, k = r.epochs_to_last, sig = (x) => 0.5 * (x.hi - x.lo);

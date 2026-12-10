@@ -16,12 +16,25 @@ import { impactParameter, transitDuration, rhoFromMR } from './catalog.js';
 import { robustStats } from './survey.js';
 
 const TREF = 2457000, fin = Number.isFinite, DEG = Math.PI / 180;
-export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000 };
+export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000, binAbove: 20000, binSeconds: 300, binCadence: 60 };
 
 /** The windows of the transits with a good time, as buildProblem's data (times relative to BJD 2457000). */
-export function globalData(product, { shifts = null, maxPoints = GLOBAL_FIT_DEFAULTS.maxPoints } = {}) {
+export function globalData(product, { shifts = null, maxPoints = GLOBAL_FIT_DEFAULTS.maxPoints, binAbove = GLOBAL_FIT_DEFAULTS.binAbove, binSeconds = GLOBAL_FIT_DEFAULTS.binSeconds, binCadence = GLOBAL_FIT_DEFAULTS.binCadence } = {}) {
   const row = new Map(product.times.map((r) => [r.epoch + ':' + r.sector, r]));
   let wins = product.windows.map((w) => ({ w, r: row.get(w.epoch + ':' + w.sector) })).filter((x) => x.r && !(x.r.bad && x.r.bad.length) && x.w.t.length >= 8).sort((a, b) => a.w.t[0] - b.w.t[0]);
+  // short cadence (a minute or less) in more points than `binAbove`: each window binned in time to `binSeconds` before any
+  // window is left out (Kepler's one-minute data: 5 points to one, the exposure five times as long and supersampled by
+  // the model; HAT-P-7 b keeps 206 of its 618 windows where thinning alone kept 42)
+  // and never to more than a third of the ingress: in test/surveyfit.test.mjs bins of a third fit as all points do,
+  // bins of 0.6 of it give errors 1.6 times as large
+  let n0 = wins.reduce((s, x) => s + x.w.t.length, 0), binned = 0;
+  const sh0 = product.shape || {}, per0 = sh0.per > 0 ? sh0.per : product.ephemeris && product.ephemeris.per, ars00 = sh0.ars > 0 ? sh0.ars : 4.2 * per0 ** (2 / 3),   // a star of the Sun's density where the product has no a/R★
+    ingress = per0 > 0 && sh0.rprs > 0 ? (per0 / Math.PI) * sh0.rprs / ars00 * 86400 : Infinity;   // seconds
+  if (n0 > binAbove) wins = wins.map((x) => { const ex = x.r.exptime_s || 120, k = ex <= binCadence ? Math.floor(Math.min(binSeconds, Math.max(ex, ingress / 3)) / ex) : 1; if (k < 2) return x;
+    const { t, f, e } = x.w, T = [], F = [], E = []; let i = 0;
+    while (i < t.length) { let j = i, sw = 0, sf = 0, st = 0; while (j < t.length && j - i < k && t[j] - t[i] < (k + 0.5) * ex / 86400) { const w = 1 / (e[j] * e[j]); sw += w; sf += w * f[j]; st += w * t[j]; j++; }
+      if (j - i >= Math.ceil(k / 2) && sw > 0) { T.push(st / sw); F.push(sf / sw); E.push(1 / Math.sqrt(sw)); } i = j; }
+    binned++; return T.length >= 8 ? { w: { ...x.w, t: T, f: F, e: E }, r: { ...x.r, exptime_s: ex * k } } : x; });
   // more points than the budget: every k-th window, spread over the whole span
   let n = wins.reduce((s, x) => s + x.w.t.length, 0); const all = wins.length;
   if (n > maxPoints) { const k = Math.ceil(n / maxPoints); wins = wins.filter((_, i) => i % k === 0); n = wins.reduce((s, x) => s + x.w.t.length, 0); }
@@ -32,7 +45,7 @@ export function globalData(product, { shifts = null, maxPoints = GLOBAL_FIT_DEFA
     for (let i = 0; i < w.t.length; i++, k++) { t[k] = w.t[i] - sh; f[k] = w.f[i]; e[k] = w.e[i] * scale; epoch[k] = s; x[k] = (w.t[i] - mid) / half; }
     segments.push({ exptime: (r.exptime_s || 120) / 86400, epoch: r.epoch, sector: r.sector });
   });
-  return { data: { t, f, e, epoch, regressors: [x], segments }, windows: wins.length, windows_available: all, points: n };
+  return { data: { t, f, e, epoch, regressors: [x], segments }, windows: wins.length, windows_available: all, points: n, binned_windows: binned };
 }
 
 const supersampleFor = (ex, per, rprs, ars) => { const ingress = Math.max(5 / 1440, (per / Math.PI) * rprs / ars), n = Math.ceil(ex / (ingress / 3)); return n <= 1 ? 1 : n | 1; };
@@ -49,8 +62,9 @@ const supersampleFor = (ex, per, rprs, ars) => { const ingress = Math.max(5 / 14
 export function globalFit(product, star, opts = {}) {
   const o = { ...GLOBAL_FIT_DEFAULTS, ...opts }, warnings = [];
   if (!(star && star.mstar && star.rstar && star.mstar[0] > 0 && star.rstar[0] > 0)) return { status: 'no star', warnings: ['The star\'s mass and radius are needed: a/R★ follows from them.'] };
-  const G = globalData(product, { shifts: o.shifts || null, maxPoints: o.maxPoints });
+  const G = globalData(product, { shifts: o.shifts || null, maxPoints: o.maxPoints, binAbove: o.binAbove, binSeconds: o.binSeconds, binCadence: o.binCadence });
   if (G.windows < 1) return { status: 'no windows', warnings };
+  if (G.binned_windows) warnings.push(`Short cadence binned to ${o.binSeconds} s in ${G.binned_windows} windows (the model integrates over the longer exposure).`);
   if (G.windows < G.windows_available) warnings.push(`${G.windows} of ${G.windows_available} windows fitted (one in ${Math.ceil(G.windows_available / G.windows)}), to keep the fit under ${o.maxPoints} points.`);
   const sh = product.shape || {}, ecc = o.ecc ?? sh.ecc ?? 0, omega = o.omega ?? sh.omega ?? 90, eph = o.ephemeris || { per: product.ephemeris.per, t0: product.ephemeris.tmid };
   const M = star.mstar[0], R = star.rstar[0], sM = star.mstar[1] > 0 ? star.mstar[1] : o.mstarFrac * M, sR = star.rstar[1] > 0 ? star.rstar[1] : o.rstarFrac * R;

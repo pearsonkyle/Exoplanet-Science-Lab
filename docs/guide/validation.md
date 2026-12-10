@@ -938,6 +938,20 @@ alias of it listed) and its noise floor is SNR 30, so K2's residual search is no
 Long-cadence K2 and other campaigns have not been tried; the PLD correction (`pldCorrect`) needs the pixel files
 and is not used by these tools.
 
+*After the pilot: binned short cadence, the shallow stage per mission, the batch* (2026-12-10). (1) A global fit of
+one-minute data took 20 to 30 min and left windows out (42 of HAT-P-7 b's 618). `globalData` now bins such windows
+in time first, to 5 min and never more than a third of the ingress, when there are more than 20,000 points. In
+`test/surveyfit.test.mjs` (three checks added): two points binned to one give the inverse-variance mean and keep
+the total weight; the fit of the binned windows is within 0.11σ of the fit of all points with errors within 7%;
+bins of 0.6 of the ingress, which gave errors 1.6 times as large and a 2σ shift when tried, are not made. WASP-47 b
+in K2: 96 s instead of 482 s, Rp/R★ 0.10220 ± 0.00045 against 0.10216 ± 0.00041. (2) `system.mjs` sends a planet
+with under half of its transits timed, or single transits under 7σ in the median, to `shallow.mjs` (now with
+`--mission`, `--lc`, `--products`) and keeps its noise-level times off the joint O − C. WASP-47 e in K2: folded at
+SNR 12.3 over 83 transits, P 0.789523 ± 0.000035 d, Rp/R★ 0.01392 ± 0.00051 (Becker et al. 2015: 0.0146; the fit of
+its 38 "timed" windows had given 0.0166, biased to the transits noise made deeper). In TESS e (fold SNR 7.0) and d
+(6.8, four transits) are under the threshold of 7.1 and are reported as not recovered. (3) `tools/survey/systems.mjs`
+runs `system.mjs` host by host over the 3,703 hosts of transiting planets in the archive snapshot, resumable.
+
 *File names.* The products are saved by planet name with the dot of a candidate kept ("TOI-216.01.json"), but the
 fit, residual, dynamics and compile stages looked for "TOI-216_01.json": no planet with a dot in its name was ever
 fitted, and the residual search subtracted every TOI candidate at its ephemeris and not at its measured times. One

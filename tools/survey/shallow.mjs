@@ -9,6 +9,7 @@
 //
 //   node tools/survey/shallow.mjs --tic 364186197 --planet "TOI-1408 c" [--survey data-src/survey] [--width 0.035]
 //        [--duration-hours H] [--period P] [--fit] [--max-seconds 3600] [--offline]
+//        [--mission kepler|k2 --lc DIR --products DIR: that mission's light curves and timing products, from disk]
 //   node tools/survey/shallow.mjs --list [--min-transits 15]     the planets this is for: products with a tenth or
 //                                                                 fewer of their transits timed (tab-separated)
 //   node tools/survey/shallow.mjs --all [--fit] [--threads 3] [--drop-lc] [--shard k/n] [--tics a,b] [--limit N stars] [--redo]
@@ -73,7 +74,9 @@ if (has('--all')) {
 const tic = arg('--tic'), name = arg('--planet'); if (!tic || !name) { console.error('--tic N --planet "NAME"   (or --list)'); process.exit(2); }
 const out = arg('--survey', join(REPO, 'data-src/survey')), file = planetFile(name);
 // the star without this planet's own earlier result here: the search starts from the catalogue's ephemeris
-const S = await loadStar(tic, { fetch: !has('--offline'), survey: out, skipShallow: name }), target = S.known.find((k) => k.name === name);
+// another mission's light curves (tools/survey/system.mjs): --mission kepler|k2 --lc DIR --products DIR, always from disk
+const MISSION = arg('--mission', 'tess'), dirOwn = arg('--products') || dirP;
+const S = await loadStar(tic, { fetch: !has('--offline') && MISSION === 'tess', survey: out, skipShallow: name, mission: MISSION, lc: arg('--lc') || process.env.ESL_LC_DIR || null, products: arg('--products') || null }), target = S.known.find((k) => k.name === name);
 if (!target) { console.error(`${name} is not a known transiting planet of TIC ${tic}: ${S.known.map((k) => k.name).join(', ')}`); process.exit(1); }
 if (!S.parts.length) { console.error(`no light curves of TIC ${tic}${has('--offline') ? ' on disk' : ''}`); process.exit(1); }
 const others = S.known.filter((k) => k !== target && k.kind === 'planet');
@@ -124,7 +127,7 @@ if (!eph && old && old.stacked) { rmSync(fitF); rmSync(prodF, { force: true }); 
 
 if (has('--fit') && eph) {
   const st = starFor(tic, out); if (!st) { console.error('no stellar mass and radius: no fit'); process.exit(1); }
-  const own = read(join(dirP, file)) || {}, sh = own.shape || {}, depth0 = mode === 'folded' ? fold.depth : loc.rows.reduce((a, r) => a + r.depth, 0) / loc.rows.length;
+  const own = read(join(dirOwn, file)) || {}, sh = own.shape || {}, depth0 = mode === 'folded' ? fold.depth : loc.rows.reduce((a, r) => a + r.depth, 0) / loc.rows.length;
   const { product, shifts, transits: nW } = stackedProduct(L, rows, eph, { dur, planet: name, host: S.K.host, tic: +tic, shape: { rprs: sh.rprs > 0 ? sh.rprs : Math.sqrt(Math.max(1e-6, depth0)), inc: sh.inc, ecc: 0, omega: 90 }, ld_prior: own.ld_prior || null, keep });
   console.log(`fitting ${nW} windows${mode === 'sectors' ? ' at their local times (the departures from the line taken out)' : ''}…`);
   const r = globalFit(product, st.star, { ephemeris: { t0: eph.t0, per: eph.per, t0_err: mode === 'folded' ? Math.max(eph.t0_err, 2 / 1440) : Math.max(eph.rms_min / 1440 / Math.sqrt(eph.n), 2 / 1440), per_err: eph.per_err }, shifts: mode === 'sectors' ? shifts : null, maxSeconds: +arg('--max-seconds', 3600), ecc: 0, omega: 90 });
