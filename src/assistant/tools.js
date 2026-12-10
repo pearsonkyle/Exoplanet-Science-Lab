@@ -473,7 +473,13 @@ export function createTools(ctx) {
       return { ...set, planet: e.name, by_catalogue: by, ...(e.candidate ? { candidate: 'a TESS Object of Interest, not a confirmed planet' } : {}) };
     },
     async set_timings(args) {
-      const { text } = await sourceText(args, 'timings'), pv = ops.previewTimings(text);
+      const { text } = await sourceText(args, 'timings');
+      // a light curve handed over as a timing list (the CSV tess_windows or export_file wrote): said plainly, with the tool that times it (issue #61)
+      let pv; try { pv = ops.previewTimings(text); } catch (err) {
+        const head = text.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || '', rows = text.split('\n').filter((l) => /^\s*[-+\d.]/.test(l)).length;
+        if (/flux/i.test(head) || (/whole-number epochs/.test(String(err.message)) && rows > 200)) throw new Error(`${args.file || 'this text'} is a light curve (${rows} rows of time, flux, error), not a list of mid-transit times. To time its transits call measure_transit_times with load true (after load_light_curve, or tess_windows with load true); for published times call find_transit_times with load true.`);
+        throw err;
+      }
       api.setTimings(pv.text); owner.timing = ownerNow();
       const none = ops.isPlaceholderSystem(doc(false));
       return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing,
