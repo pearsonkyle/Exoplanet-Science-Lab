@@ -92,7 +92,7 @@ async function manifestOf(rel) {
 }
 async function latest(tag) {
   const rs = await releases();
-  const rel = tag ? rs.find(x => x.tag_name === tag) : rs.sort((a, b) => b.tag_name.localeCompare(a.tag_name))[0];
+  const rel = tag ? rs.find(x => x.tag_name === tag) : rs.filter(x => /^sources-/.test(x.tag_name)).sort((a, b) => b.tag_name.localeCompare(a.tag_name))[0];   // (the repository also has the survey's releases, systems-N)
   if (tag && !rel) throw new Error(`no release ${tag} on ${REPO}`);
   return { rel, manifest: await manifestOf(rel) };
 }
