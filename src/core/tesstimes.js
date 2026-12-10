@@ -106,7 +106,7 @@ export function fitShape(wins, shape0, opts = {}) {
  * One window's mid-transit time with the shape fixed: the marginal posterior of Tc on a grid. win: { t (BJD), f, e,
  * tc (predicted), exptime }; shape: fitShape's values. opts: { t14 (days), errScale: true, beta: true }.
  * Returns { tc, e, eWhite, beta, chi2r, n, dchi2 (transit against a straight line), edge (posterior reaches the grid's
- * end), lo, hi (16th, 84th percentiles) } in BJD.
+ * end), wide (the transit was found beyond the first grid, by the wider search), lo, hi (16th, 84th percentiles) } in BJD.
  */
 export function fitMidTime(win, shape, opts = {}) {
   const t14 = opts.t14, n = win.t.length, exptime = opts.exptime ?? win.exptime ?? 0;
@@ -123,6 +123,21 @@ export function fitMidTime(win, shape, opts = {}) {
   // coarse: ±0.3 T14 (or 1 h) around the prediction; fine: ±10 sigma around the peak
   let prob = mk(1); const c0 = win.tc - TREF, half0 = Math.min(0.3 * t14, 1 / 24);
   let g = stats(grid(prob, c0, half0, 241));
+  // a transit that is not where the ephemeris puts it (timing variations of hours: HD 28109 c) leaves the posterior at
+  // the end of that grid. The search then goes as far as the window covers the whole transit (opts.maxShift, days;
+  // else the window's margin less 0.6 T14), in steps of T14/60, and is taken only when a clear transit is there (Δχ²
+  // against a straight line of wideDchi2, 30, or more): a window that holds only noise keeps its flag.
+  let wide = false;
+  if (g.edge && opts.wide !== false) {
+    const reach = opts.maxShift ?? Math.min(win.tc - win.t[0], win.t[n - 1] - win.tc) - 0.6 * t14;
+    if (reach > 1.5 * half0) {
+      const gw = stats(grid(prob, c0, reach, Math.min(4001, 2 * Math.ceil(reach / (t14 / 60)) + 1))), xs0 = Float64Array.from(win.t, (v) => v - win.tc);
+      if (Math.abs(gw.best - c0) > half0 && chi2Line(xs0, win.f, win.e) - prob.detail([gw.best]).chi2 >= (opts.wideDchi2 ?? 30)) {
+        // a grid of the usual width about the place found
+        const g2 = stats(grid(prob, gw.best, half0, 241)); if (!(Math.abs(g2.best - gw.best) > 0.9 * half0)) { g = { ...g2, edge: false }; wide = true; }
+      }
+    }
+  }
   // the fine grid spans ±10 sigma of the posterior; when the posterior still reaches its ends (the width was taken from a
   // narrower posterior: before the errors were scaled, or a coarse grid that held it in one step), it is widened, up to
   // the coarse grid's own half-width
@@ -138,7 +153,7 @@ export function fitMidTime(win, shape, opts = {}) {
   const dd = prob.detail([st.best]), res = Float64Array.from(win.f, (v, i) => v - dd.model[i]);
   const cad = (win.t[n - 1] - win.t[0]) / Math.max(1, n - 1), beta = opts.beta === false ? 1 : betaFactor(win.t, res, opts.cadence ?? cad);
   const xs = Float64Array.from(win.t, (v) => v), dchi2 = chi2Line(xs.map((v) => v - win.tc), win.f, win.e) - d0.chi2;
-  return { tc: st.mean + TREF, e: st.sd * beta, eWhite: st.sd, beta, chi2r, n, dchi2, edge: g.edge && Math.abs(st.best - c0) > 0.9 * half0 || st.edge, lo: st.lo + TREF, hi: st.hi + TREF, scale: k };
+  return { tc: st.mean + TREF, e: st.sd * beta, eWhite: st.sd, beta, chi2r, n, dchi2, edge: g.edge && Math.abs(st.best - c0) > 0.9 * half0 || st.edge, wide, lo: st.lo + TREF, hi: st.hi + TREF, scale: k };
 }
 
 /**
@@ -188,7 +203,7 @@ export function measureTimes(wins, planet, opts = {}) {
   let rows = [];
   const measure = () => wins.map((w) => {
     const r = fitMidTime(w, S.values, { t14: planet.t14, exptime: w.exptime });
-    return { planet: planet.name, epoch: w.epoch, tc: r.tc, e: r.e, eWhite: r.eWhite, beta: r.beta, chi2r: r.chi2r, n: r.n, dchi2: r.dchi2, edge: r.edge, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps || [], sector: w.sector, author: w.author, exptime: w.exptime };
+    return { planet: planet.name, epoch: w.epoch, tc: r.tc, e: r.e, eWhite: r.eWhite, beta: r.beta, chi2r: r.chi2r, n: r.n, dchi2: r.dchi2, edge: r.edge, wide: r.wide, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps || [], sector: w.sector, author: w.author, exptime: w.exptime };
   });
   rows = measure();
   for (let it = 0; it < (opts.iterations ?? 1); it++) {

@@ -11,6 +11,8 @@
 //        [--duration-hours H] [--period P] [--fit] [--max-seconds 3600] [--offline]
 //   node tools/survey/shallow.mjs --list [--min-transits 15]     the planets this is for: products with a tenth or
 //                                                                 fewer of their transits timed (tab-separated)
+//   node tools/survey/shallow.mjs --all [--fit] [--threads 3] [--drop-lc] [--shard k/n] [--tics a,b] [--limit N stars] [--redo]
+//        every planet of that list, star by star (resumable; a log per planet in <survey>/shallow/logs/)
 //
 // The star's other known planets are subtracted first at their measured times (loadStar, subtractedLightCurve), the
 // planet itself is left in. The neighbour's O − C period, where the timing stage found one (<survey>/timing/), is the
@@ -20,8 +22,10 @@
 // planet at these times once the file exists. Light curves: data-src/tess/lc (ESL_LC_DIR for another folder). A
 // sector's row is a detection of the known planet in that sector only when it is above what the same search gives at
 // periods beside it (`threshold`); nothing here is a new planet.
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { loadStar, starFor, REPO } from './starlc.mjs';
 import { subtractedLightCurve } from '../../src/core/searchapi.js';
 import { foldedEphemeris, localEphemerides, shallowMode, stitchEphemeris, linearRows, localTransits, stackedProduct } from '../../src/core/shallow.js';
@@ -32,11 +36,38 @@ import { planetFile } from '../../src/core/tessproducts.js';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }, dirP = join(REPO, 'data-src/tess/out');
-if (has('--list')) {
-  const min = +arg('--min-transits', 15); console.log('planet\ttic\ttransits\ttimed\tsectors\tperiod_d\tdepth_ppm');
+// the planets this stage is for: confirmed planets with a product in which a tenth or fewer of the transits were timed
+function shallowList(min) {
+  const rows = [];
   for (const f of readdirSync(dirP).filter((x) => x.endsWith('.json')).sort()) { const j = read(join(dirP, f)), T = (j && j.times) || []; if (T.length < min || j.candidate) continue;
     const good = T.filter((t) => !(t.bad && t.bad.length)).length; if (good > 0.1 * T.length) continue;
-    console.log([j.planet, j.tic, T.length, good, new Set(T.map((t) => t.sector)).size, j.shape && j.shape.per ? j.shape.per.toFixed(5) : '', j.shape && j.shape.rprs ? Math.round(j.shape.rprs ** 2 * 1e6) : ''].join('\t')); }
+    rows.push({ planet: j.planet, tic: j.tic, transits: T.length, timed: good, sectors: new Set(T.map((t) => t.sector)).size, per: j.shape && j.shape.per, depth_ppm: j.shape && j.shape.rprs ? Math.round(j.shape.rprs ** 2 * 1e6) : null }); }
+  return rows;
+}
+if (has('--list')) {
+  console.log('planet\ttic\ttransits\ttimed\tsectors\tperiod_d\tdepth_ppm');
+  for (const r of shallowList(+arg('--min-transits', 15))) console.log([r.planet, r.tic, r.transits, r.timed, r.sectors, r.per ? r.per.toFixed(5) : '', r.depth_ppm ?? ''].join('\t'));
+  process.exit(0);
+}
+if (has('--all')) {
+  // one star at a time per thread (its light curves are read once from MAST and, with --drop-lc, deleted when its
+  // planets are done); a planet with a file in <survey>/shallow/ is skipped unless --redo
+  const out = arg('--survey', join(REPO, 'data-src/survey')), lcDir = process.env.ESL_LC_DIR || join(REPO, 'data-src/tess/lc'), logs = join(out, 'shallow', 'logs'); mkdirSync(logs, { recursive: true });
+  let list = shallowList(+arg('--min-transits', 15)).filter((r) => has('--redo') || !existsSync(join(out, 'shallow', planetFile(r.planet))));
+  if (arg('--tics')) { const want = new Set(arg('--tics').split(',').map(Number)); list = list.filter((r) => want.has(r.tic)); }
+  if (arg('--shard')) { const [k, m] = arg('--shard').split('/').map(Number); list = list.filter((r) => r.tic % m === k - 1); }
+  const stars = [...new Set(list.map((r) => r.tic))].slice(0, arg('--limit') ? +arg('--limit') : undefined), nT = Math.max(1, +arg('--threads', 3)), t0 = Date.now(), count = { sectors: 0, folded: 0, none: 0, failed: 0 };
+  console.log(`${list.length} planets of ${stars.length} stars, ${nT} at a time`);
+  const pass = ['--survey', out, ...(has('--fit') ? ['--fit'] : []), ...(has('--offline') ? ['--offline'] : []), ...['--max-seconds', '--width'].flatMap((k) => (arg(k) ? [k, arg(k)] : []))];
+  const one = (r, again = false) => new Promise((done) => { const ch = spawn(process.execPath, [fileURLToPath(import.meta.url), '--tic', String(r.tic), '--planet', r.planet, ...pass]); let txt = ''; ch.stdout.on('data', (d) => (txt += d)); ch.stderr.on('data', (d) => (txt += d));
+    ch.on('close', (code) => { writeFileSync(join(logs, planetFile(r.planet).replace(/\.json$/, '.log')), txt); const rec = read(join(out, 'shallow', planetFile(r.planet))), mode = code === 0 && rec ? rec.mode : 'failed'; if (again || !list.some((q) => q.tic === r.tic && q !== r)) count[mode]++; console.log(`${r.planet}${again ? ' (second pass)' : ''}: ${mode}${rec && rec.fold ? `, fold SNR ${rec.fold.snr}` : ''}${code ? ` (${txt.trim().split('\n').pop()})` : ''}`); done(); }); });
+  let k = 0;
+  await Promise.all(Array.from({ length: nT }, async () => { while (k < stars.length) { const tic = stars[k++]; const mine = list.filter((q) => q.tic === tic); for (const r of mine) await one(r);
+    // several shallow planets of one star: each is subtracted at its own record when the others are searched, so a
+    // second pass, once every one has a record, makes the result independent of the order
+    if (mine.length > 1) for (const r of mine) await one(r, true);
+    if (has('--drop-lc')) rmSync(join(lcDir, String(tic)), { recursive: true, force: true }); } }));
+  console.log(`done in ${((Date.now() - t0) / 60000).toFixed(1)} min: ${count.folded} folded, ${count.sectors} by sectors, ${count.none} not recovered, ${count.failed} failed`);
   process.exit(0);
 }
 const tic = arg('--tic'), name = arg('--planet'); if (!tic || !name) { console.error('--tic N --planet "NAME"   (or --list)'); process.exit(2); }
@@ -46,16 +77,17 @@ const S = await loadStar(tic, { fetch: !has('--offline'), survey: out, skipShall
 if (!target) { console.error(`${name} is not a known transiting planet of TIC ${tic}: ${S.known.map((k) => k.name).join(', ')}`); process.exit(1); }
 if (!S.parts.length) { console.error(`no light curves of TIC ${tic}${has('--offline') ? ' on disk' : ''}`); process.exit(1); }
 const others = S.known.filter((k) => k !== target && k.kind === 'planet');
-const { L } = subtractedLightCurve({ parts: S.parts }, others, { rho: S.rho });
+// (a neighbour with fewer than three transits cannot be subtracted: its windows are masked, `keep`)
+const { L, keep, masked } = subtractedLightCurve({ parts: S.parts }, others, { rho: S.rho }), nMasked = keep.reduce((a, v) => a + (v ? 0 : 1), 0);
 const ranges = S.parts.map((p) => { let a = Infinity, b = -Infinity; for (const x of p.t) if (Number.isFinite(x)) { if (x < a) a = x; if (x > b) b = x; } return { sector: p.sector, a, b }; }).sort((x, y) => x.a - y.a);
 const per = +arg('--period', target.period), dur = arg('--duration-hours') ? +arg('--duration-hours') / 24 : target.duration_hours > 0 ? target.duration_hours / 24 : centralDuration(per, S.rho), width = +arg('--width', 0.035);
-console.log(`${name} (TIC ${tic}): ${ranges.length} sectors, ${L.t.length} points; ${others.map((k) => k.name).join(', ') || 'no other planet'} subtracted; duration ${(dur * 24).toFixed(2)} h`);
+console.log(`${name} (TIC ${tic}): ${ranges.length} sectors, ${L.t.length} points; ${others.map((k) => k.name).join(', ') || 'no other planet'} subtracted${nMasked ? ` (${masked.filter((m) => m.removed === 'masked').map((m) => m.name).join(', ')} masked: ${nMasked} points)` : ''}; duration ${(dur * 24).toFixed(2)} h`);
 
 // one period through all the data
-const fold = foldedEphemeris(L, { per, t0: target.t0, dur });
+const fold = foldedEphemeris(L, { per, t0: target.t0, dur, keep });
 if (fold) console.log(`folded at one period: P ${fold.per.toFixed(6)} ± ${fold.per_err.toFixed(6)} d (catalogue ${per}), T0 ${fold.t0.toFixed(4)} ± ${(fold.t0_err * 1440).toFixed(0)} min, ${(fold.depth * 1e6).toFixed(0)} ± ${(fold.err * 1e6).toFixed(0)} ppm, SNR ${fold.snr.toFixed(1)} over ${fold.transits} transits${fold.set_aside ? ` (${fold.set_aside} that stand out from the others set aside)` : ''} (the same search at other phases: ${fold.control.max.toFixed(1)})${fold.detected ? '' : '  not a detection'}`);
 // sector by sector
-const loc = localEphemerides(L, ranges, { per, width, dur });
+const loc = localEphemerides(L, ranges, { per, width, dur, keep });
 console.log(`sector by sector, ${(per * (1 - width)).toFixed(4)} to ${(per * (1 + width)).toFixed(4)} d:`);
 for (const r of loc.rows) console.log(`  S${r.sector}: P ${r.per.toFixed(4)} ± ${r.per_err.toFixed(4)} d, tc ${r.tc.toFixed(4)} ± ${(r.tc_err * 1440).toFixed(0)} min, ${(r.depth * 1e6).toFixed(0)} ± ${(r.err * 1e6).toFixed(0)} ppm, SNR ${r.snr.toFixed(1)} (${r.transits} transits; control ${r.control_snr == null ? '-' : r.control_snr.toFixed(1)})${r.contaminated ? '  something else dips in this sector' : r.detected ? '' : '  not above the control'}`);
 if (loc.control) console.log(`control (the same search beside the planet's period): median SNR ${loc.control.median.toFixed(1)}, largest ${loc.control.max.toFixed(1)} over ${loc.control.n}${loc.control.outliers ? ` (${loc.control.outliers} far above the rest left out)` : ''}; ${loc.detected} of ${loc.rows.length} sectors above it`);
@@ -93,7 +125,7 @@ if (!eph && old && old.stacked) { rmSync(fitF); rmSync(prodF, { force: true }); 
 if (has('--fit') && eph) {
   const st = starFor(tic, out); if (!st) { console.error('no stellar mass and radius: no fit'); process.exit(1); }
   const own = read(join(dirP, file)) || {}, sh = own.shape || {}, depth0 = mode === 'folded' ? fold.depth : loc.rows.reduce((a, r) => a + r.depth, 0) / loc.rows.length;
-  const { product, shifts, transits: nW } = stackedProduct(L, rows, eph, { dur, planet: name, host: S.K.host, tic: +tic, shape: { rprs: sh.rprs > 0 ? sh.rprs : Math.sqrt(Math.max(1e-6, depth0)), inc: sh.inc, ecc: 0, omega: 90 }, ld_prior: own.ld_prior || null });
+  const { product, shifts, transits: nW } = stackedProduct(L, rows, eph, { dur, planet: name, host: S.K.host, tic: +tic, shape: { rprs: sh.rprs > 0 ? sh.rprs : Math.sqrt(Math.max(1e-6, depth0)), inc: sh.inc, ecc: 0, omega: 90 }, ld_prior: own.ld_prior || null, keep });
   console.log(`fitting ${nW} windows${mode === 'sectors' ? ' at their local times (the departures from the line taken out)' : ''}…`);
   const r = globalFit(product, st.star, { ephemeris: { t0: eph.t0, per: eph.per, t0_err: mode === 'folded' ? Math.max(eph.t0_err, 2 / 1440) : Math.max(eph.rms_min / 1440 / Math.sqrt(eph.n), 2 / 1440), per_err: eph.per_err }, shifts: mode === 'sectors' ? shifts : null, maxSeconds: +arg('--max-seconds', 3600), ecc: 0, omega: 90 });
   const fit = { format: 'esl-survey-fit', version: SURVEY_VERSION, built: rec.built, planet: name, host: S.K.host, tic: +tic, star: { ...st.star, from: st.how }, ephemeris_prior: mode === 'sectors' ? 'sectors\' local ephemerides (shallow.mjs)' : 'the fold at one period (shallow.mjs)', timing_flags: [],

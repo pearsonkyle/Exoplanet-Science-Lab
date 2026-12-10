@@ -12,6 +12,7 @@
 //            --redo (measure planets that already have data-src/tess/out/<planet>.json again; by default they are skipped),
 //            --shard k/n (this process takes every n-th host from the k-th, k = 0 ... n-1: run n of them side by side),
 //            --csv (only rebuild esl_tess_times.csv from data-src/tess/out/)
+//   ESL_TESS_DIR: another folder than data-src/tess for everything this writes and reads (out/, lc/, the CSV, toi/): a trial run
 // The times CSV is rebuilt from the products in data-src/tess/out/ when a run ends (so shards never overwrite each
 // other's rows); a single run also writes it after each host.
 //
@@ -41,7 +42,7 @@ import { flatten } from '../../src/core/lcprep.js';
 import { expandLDTable, gridFromTable, interpLDGrid } from '../../src/core/ldest.js';
 import { LD_TABLE_COMPACT } from '../../src/data/ld_table.js';
 
-const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = join(REPO, 'data-src/tess'), OUT = join(SRC, 'out'), LC = join(SRC, 'lc');
+const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = process.env.ESL_TESS_DIR || join(REPO, 'data-src/tess'), OUT = join(SRC, 'out'), LC = join(SRC, 'lc');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const OFFLINE = process.argv.includes('--offline'), KEEP = process.argv.includes('--keep-raw') || OFFLINE, EVERY = process.argv.includes('--every'), TOI = process.argv.includes('--toi'), ALL = process.argv.includes('--all') || EVERY, REDO = process.argv.includes('--redo') || !(ALL || TOI);
 const list = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : null);
@@ -176,7 +177,7 @@ async function oneHost(h) {
       method: 'src/core/tesstimes.js measureTimes; preparation src/photometry/prep.js prepareParts (quality default, biweight 3 T14, windows ±3 T14)',
       ld_prior: { law: 'quadratic', u: ld.map(s6), sigma: 0.1, table: 'src/data/ld_table.js TESS (approx.)' },
       shape: Object.fromEntries(Object.entries(M.shape).map(([k, v]) => [k, s6(v)])), files,
-      times: M.rows.map((r) => ({ epoch: r.epoch, bjd_tdb: r7(r.tc), err: s6(r.e), err_white: s6(r.eWhite), beta: s6(r.beta), chi2r: s6(r.chi2r), n: r.n, dchi2: s6(r.dchi2), coverage: s6(r.coverage), sector: r.sector, author: r.author, exptime_s: Math.round(r.exptime * 86400), oc_min: s6((r.oc || 0) * 1440), flags: r.flags, bad: r.bad })),
+      times: M.rows.map((r) => ({ epoch: r.epoch, bjd_tdb: r7(r.tc), err: s6(r.e), err_white: s6(r.eWhite), beta: s6(r.beta), chi2r: s6(r.chi2r), n: r.n, dchi2: s6(r.dchi2), ...(r.wide ? { wide: true } : {}), coverage: s6(r.coverage), sector: r.sector, author: r.author, exptime_s: Math.round(r.exptime * 86400), oc_min: s6((r.oc || 0) * 1440), flags: r.flags, bad: r.bad })),
       windows: wins.map((w) => ({ epoch: w.epoch, sector: w.sector, t: Array.from(w.t, (x) => r7(x - 2457000)), f: Array.from(w.f, s6), e: Array.from(w.e, (x) => Number(x.toPrecision(3))) })),
     };
     const json = JSON.stringify(product), file = outFile(p.name);

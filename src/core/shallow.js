@@ -84,15 +84,16 @@ export const SINGLE_MAX_SIGMA = 5;
 
 // fitAt without the transits that stand out from the others (an eclipse, another planet's transit, a flare's wake):
 // the weighted mean depth of the rest
-function fitShallow(L, per, t0, dur) {
-  const x = fitAt(L, per, t0, dur); if (!x) return null;
+function fitShallow(L, per, t0, dur, keep = null) {
+  const x = fitAt(L, per, t0, dur, keep ? { keep } : {}); if (!x) return null;
   const d = x.transits.map((q) => q.depth).sort((p, q) => p - q), med = d[d.length >> 1];
   let a = 0, b = 0, n = 0; for (const q of x.transits) if (Math.abs(q.depth - med) <= SINGLE_MAX_SIGMA * q.err) { a += q.depth / (q.err * q.err); b += 1 / (q.err * q.err); n++; }
   return b > 0 ? { per, t0, dur, depth: a / b, err: 1 / Math.sqrt(b), snr: a / Math.sqrt(b), transits: n, set_aside: x.transits.length - n, each: x.transits } : null;
 }
 
 /**
- * One period through all the data: the ephemeris near the catalogue's (opts: { per, t0, dur }, times as L's) that
+ * One period through all the data: the ephemeris near the catalogue's (opts: { per, t0, dur, keep (0 where a point is
+ * left out: another planet's masked transit) }, times as L's) that
  * gives the deepest mean transit. A grid of ±12 steps in period (a step moves the ends of the data by a quarter of a
  * duration) and ±1.5 durations in mid-time, then finer steps about its best with the duration free. Transits that stand out from the
  * others (SINGLE_MAX_SIGMA) are set aside: something else dips there. The control is the same search started a
@@ -102,14 +103,14 @@ function fitShallow(L, per, t0, dur) {
  * control: { max, n }, detected (SNR of FOLD_SNR or more, and above the control) } or null.
  */
 export function foldedEphemeris(L, opts = {}) {
-  const { per, t0, dur } = opts; if (!(per > 0 && dur > 0 && fin(t0))) throw new Error('foldedEphemeris: per, t0 and dur are needed');
+  const { per, t0, dur } = opts, keep = opts.keep || null; if (!(per > 0 && dur > 0 && fin(t0))) throw new Error('foldedEphemeris: per, t0 and dur are needed');
   const n = L.t.length, mid = 0.5 * (L.t[0] + L.t[n - 1]), span = Math.max(per, L.t[n - 1] - L.t[0]), dP = (0.25 * dur * per) / span, dT = dur / 4;
   const from = (tc0) => { const c = tc0 + Math.round((mid - tc0) / per) * per; let best = null;
-    for (let i = -12; i <= 12; i++) for (let j = -6; j <= 6; j++) { const x = fitShallow(L, per + i * dP, c + j * dT, dur); if (x && (!best || x.snr > best.snr)) best = x; }
+    for (let i = -12; i <= 12; i++) for (let j = -6; j <= 6; j++) { const x = fitShallow(L, per + i * dP, c + j * dT, dur, keep); if (x && (!best || x.snr > best.snr)) best = x; }
     // finer steps about the best, the duration free as well: a template shorter than the transit leaves the mid-time
     // and the period free to wander inside it
     for (let s = 0.5; best && s > 0.05; s /= 2) for (let rep = 0, moved = true; moved && rep < 3; rep++) { moved = false; const c0 = best;
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const d of [1 - 0.4 * s, 1, 1 + 0.4 * s]) { const x = fitShallow(L, c0.per + i * s * dP, c0.t0 + j * s * dT, c0.dur * d); if (x && x.snr > best.snr) { best = x; moved = true; } } }
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const d of [1 - 0.4 * s, 1, 1 + 0.4 * s]) { const x = fitShallow(L, c0.per + i * s * dP, c0.t0 + j * s * dT, c0.dur * d, keep); if (x && x.snr > best.snr) { best = x; moved = true; } } }
     return best; };
   const B = from(t0); if (!B) return null;
   const ctl = [0.25, 0.5, 0.75].map((s) => from(t0 + s * per)).filter(Boolean).map((x) => x.snr), cmax = ctl.length ? Math.max(...ctl) : 0;
@@ -118,20 +119,24 @@ export function foldedEphemeris(L, opts = {}) {
   const reach = (f, step) => { let lo = 0, hi = 0; for (let k = 1; k <= 60; k++) { const x = f(-k * step); if (x && x.snr * x.snr >= s2 - 1) lo = k; else break; } for (let k = 1; k <= 60; k++) { const x = f(k * step); if (x && x.snr * x.snr >= s2 - 1) hi = k; else break; } return Math.max(step, 0.5 * (lo + hi + 1) * step); };
   // floors: a transit's mid-time is not known better than a quarter of its duration over the SNR (the ingress is what
   // times it), and the period not better than that over the span of the data
-  const t0_err = Math.max(reach((d) => fitShallow(L, B.per, B.t0 + d, B.dur), B.dur / 48), (0.25 * B.dur) / B.snr), per_err = Math.max(reach((d) => fitShallow(L, B.per + d, B.t0, B.dur), dP / 12), (t0_err * B.per * Math.sqrt(12)) / span);
+  const t0_err = Math.max(reach((d) => fitShallow(L, B.per, B.t0 + d, B.dur, keep), B.dur / 48), (0.25 * B.dur) / B.snr), per_err = Math.max(reach((d) => fitShallow(L, B.per + d, B.t0, B.dur, keep), dP / 12), (t0_err * B.per * Math.sqrt(12)) / span);
   const one = B.each.map((q) => q.snr).sort((p, q) => p - q), single_snr = one[one.length >> 1];
   return { per: B.per, per_err, t0: B.t0, t0_err, dur: B.dur, depth: B.depth, err: B.err, snr: B.snr, transits: B.transits, set_aside: B.set_aside, single_snr, control: { max: cmax, n: ctl.length }, detected: B.snr >= FOLD_SNR && B.snr > cmax };
 }
 
 /**
- * Which treatment the data support. 'sectors': at least three sectors and a third of them above the control, and the
- * fold at one period is under 0.7 of their mean depth (timing variations smear it: shallower and longer). 'folded':
- * the fold at one period is a detection. 'none': neither, and nothing is to be built on the rows.
+ * Which treatment the data support. 'sectors': at least three sectors and a third of them above the control, and,
+ * where the fold at one period is a detection too, the fold is under 0.7 of their mean depth (timing variations smear
+ * it: shallower and longer) and the sectors carry more signal than it (their SNRs joined, each less what the same
+ * search gives where no planet is, loc.control.median: a few sectors just above the control are the noise's high side
+ * of a planet the fold has, and their depths are biased high). 'folded': the fold at one period is a detection.
+ * 'none': neither, and nothing is to be built on the rows.
  */
 export function shallowMode(loc, fold) {
-  const rows = (loc && loc.rows) || [], det = rows.filter((r) => r.detected); let a = 0, b = 0; for (const r of det) { a += r.depth / (r.err * r.err); b += 1 / (r.err * r.err); }
+  const rows = (loc && loc.rows) || [], det = rows.filter((r) => r.detected), c = (loc && loc.control && loc.control.median) || 0; let a = 0, b = 0, j = 0;
+  for (const r of det) { a += r.depth / (r.err * r.err); b += 1 / (r.err * r.err); j += Math.max(0, r.snr * r.snr - c * c); }
   const sectors = det.length >= 3 && det.length >= rows.length / 3, folded = !!(fold && fold.detected);
-  if (sectors && !(folded && fold.depth >= 0.7 * (a / b))) return 'sectors';
+  if (sectors && !(folded && (fold.depth >= 0.7 * (a / b) || fold.snr >= Math.sqrt(j)))) return 'sectors';
   return folded ? 'folded' : 'none';
 }
 
@@ -196,7 +201,7 @@ export function localTransits(rows, lo = -Infinity, hi = Infinity) {
  * times' departures from the linear ephemeris go to the fit as `shifts`.
  * L: the light curve (other planets subtracted), rows: localEphemerides' rows, eph: { t0, per } (stitchEphemeris's or
  * the catalogue's), opts: { half (days: the window's half-width, 2.5 durations), dur, exptime_s (120), planet, host,
- * tic, shape ({ rprs, inc }), ld_prior }.
+ * tic, shape ({ rprs, inc }), ld_prior, keep (points with 0 are left out of the windows) }.
  * Returns { product, shifts: Map(epoch -> days), transits }.
  */
 export function stackedProduct(L, rows, eph, opts = {}) {
@@ -208,7 +213,9 @@ export function stackedProduct(L, rows, eph, opts = {}) {
     const epoch = Math.round((x.tc - eph.t0) / eph.per); if (shifts.has(epoch)) continue;
     // times relative to BJD 2457000, as the products store them
     const off = off0(L) ? 2457000 : 0;
-    windows.push({ epoch, sector: x.sector ?? 0, t: Array.from(S.t, (v) => v - off), f: Array.from(S.f, (v) => v / L.base), e: Array.from(S.sigma) });
+    const ok = opts.keep ? Array.from(S.t, (_, i) => opts.keep[S.i0 + i] !== 0) : null, pick = (a) => (ok ? a.filter((_, i) => ok[i]) : a);
+    if (ok && ok.filter(Boolean).length < 20) continue;
+    windows.push({ epoch, sector: x.sector ?? 0, t: pick(Array.from(S.t, (v) => v - off)), f: pick(Array.from(S.f, (v) => v / L.base)), e: pick(Array.from(S.sigma)) });
     times.push({ epoch, sector: x.sector ?? 0, bjd_tdb: x.tc + (off ? 0 : 2457000), err: null, chi2r: 1, beta: Math.max(1, L.noise.beta(dur)), exptime_s: opts.exptime_s || 120, bad: [] });
     shifts.set(epoch, x.tc - (eph.t0 + epoch * eph.per));
   }

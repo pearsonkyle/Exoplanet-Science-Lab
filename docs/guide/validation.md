@@ -370,7 +370,7 @@ Browser check: `test/catalog_names_check.py` (desktop and phone; 20 checks).
 ### Our own TESS times (ESL TESS survey)
 
 `tools/tess/tess_times.mjs` measures every TESS transit of a planet itself (`src/core/tesstimes.js`; checks in
-`test/tesstimes.test.mjs`, 12). Per host: MAST's light curves, one per sector (SPOC 2 min, else 20 s, else TESS-SPOC,
+`test/tesstimes.test.mjs`, 29). Per host: MAST's light curves, one per sector (SPOC 2 min, else 20 s, else TESS-SPOC,
 else QLP); the photometry page's preparation (`prepareParts`: lightkurve's default quality mask, the post-gap trim, a
 4σ clip with transits protected, a biweight of 3 T14 with every planet's transits masked); windows of ±3 T14; one
 transit shape fitted to all windows (each window's normalisation and slope integrated out, quadratic limb darkening
@@ -444,6 +444,22 @@ ephemeris through the times. Times are the files' TIME + BJDREF, BJD_TDB (TIMESY
   of the TOIs not flagged. The flag is shown on the Timing tab, by the MCP tools `find_transit_times` and
   `tess_windows`, and in Python (`TransitTimes.odd_even`, `TessProduct.odd_even()`). Not checked: which of the four
   confirmed planets flagged are spot-crossing or blending artefacts rather than real differences.
+- *Transits far from their ephemeris* (2026-12-10; four checks in `test/tesstimes.test.mjs`). The mid-time grid
+  reaches the smaller of 0.3 T14 and one hour from the prediction, so a planet whose timing variations are larger
+  had every transit flagged "posterior at the grid edge" (HD 28109 c: 700 ppm transits, 1 of 22 times kept).
+  `fitMidTime` now, when the first grid ends at its edge, scans the whole window (to 0.6 T14 from its ends) and
+  takes a transit found there only when it is at least Δχ² 30 better than a straight line and its own fine grid is
+  not at an edge again; such a time is marked `wide` in the product. Simulated: transits put 2 to 5 h from the
+  ephemeris are found with pulls −1.65 to 0.72 (without the scan all six sit at the grid's edge); windows of noise
+  alone are not taken (largest Δχ² 4.8); a planet wandering ±3 h keeps 38 of 40 times, the pulls'
+  scatter 0.36. On data, in a trial folder (`ESL_TESS_DIR`, so the survey's products are untouched): HD 28109 c
+  keeps 20 of 22 times (median error 5.75 min, O − C from −195 to +140 min) with Rp/R★ 0.0298 (catalogue 0.0263);
+  TOI-411 b, which needs no scan, comes out identical to the stored product (largest time difference 0.000 s; this
+  was also the first full run of `tess_times.mjs` on MAST's files since its listing and download moved to
+  `tools/tess/mast.mjs`). In the survey's products 235 planets (198 of them TOI candidates) have three or more
+  clear transits (Δχ² ≥ 30, a third or more of their transits) flagged only for the grid's edge, 3,299 times in
+  all: those are the ones a re-timing changes. Not done: that re-timing (it rewrites `data-src/tess`), so the
+  published products and HD 28109 c's are still the earlier ones.
 - *TOI-270 c* (`python/examples/10_search_and_vet.py`): its 31 unique times in the site's copy (the survey's TESS times and the
   catalogues') do not fit a linear ephemeris (χ²/dof 27.2) and the Lomb-Scargle search of the residuals finds a variation of 12.7 ±
   3.2 min (false-alarm probability 3 × 10⁻¹⁸). TOI-270 c and d are near the 2:1 resonance (super-period 1/|2/P_d −
@@ -764,32 +780,33 @@ tested next (below): it is neither. The other four systems of the page were sear
 (WASP-148's 95.78 d pair is 0.5 above its null, HD 191939, TOI-201 and TOI-1266 have nothing isolated).
 
 *Planets too shallow to time transit by transit* (`src/core/shallow.js`, `tools/survey/shallow.mjs`,
-`test/shallow.test.mjs`, 21 checks). 1,448 confirmed planets have a TESS product in which a tenth or fewer of the
+`test/shallow.test.mjs`, 25 checks). 1,460 confirmed planets have a TESS product in which a tenth or fewer of the
 transits could be timed (`shallow.mjs --list`). The stage first folds all the data at one period, refined about the
 catalogue's (`foldedEphemeris`: a detection at SNR 7.1 and above the same search started a quarter, a half and three
 quarters of an orbit away), then searches each sector on its own, and `shallowMode` takes the sector treatment only
-when at least three sectors and a third of them are above their control and the fold is under 0.7 of their mean depth.
+when at least three sectors and a third of them are above their control, the fold is under 0.7 of their mean depth
+and those sectors carry more signal than the fold (their SNRs joined, each less the control's median).
 When neither is a detection nothing is written but the numbers that say so. Run on the twelve such planets whose
 light curves were on disk (2026-12-10; the catalogue period is the one the tools subtract at):
 
 | Planet | Treatment | Fold SNR (other phases) | Sectors above control | Period, ours (d) | Catalogue (d) | Rp/R★, ours | Catalogue |
 |---|---|---|---|---|---|---|---|
-| HD 23472 d | folded | 12.6 (2.7) | 4 of 15 | 3.976666 ± 0.000008 | 3.9766833 | 0.01092 ± 0.00045 | 0.00975 ± 0.00075 |
-| HD 23472 e | folded | 16.2 (3.6) | 2 of 15 | 7.907640 ± 0.000026 | 7.9076301 | 0.01321 +0.00045 −0.00042 | 0.01065 ± 0.00082 |
-| HD 23472 f | folded | 17.2 (2.9) | 1 of 15 | 12.162296 ± 0.000039 | 12.1623046 | 0.01585 ± 0.00051 | 0.01478 ± 0.00082 |
+| HD 23472 d | folded | 12.9 (2.8) | 5 of 15 | 3.976662 ± 0.000010 | 3.9766833 | 0.01088 +0.00046 −0.00044 | 0.00975 ± 0.00075 |
+| HD 23472 e | folded | 16.3 (3.6) | 3 of 15 | 7.907640 ± 0.000026 | 7.9076301 | 0.01323 +0.00045 −0.00041 | 0.01065 ± 0.00082 |
+| HD 23472 f | folded | 17.2 (2.9) | 1 of 15 | 12.162288 ± 0.000040 | 12.1623046 | 0.01584 +0.00050 −0.00052 | 0.01478 ± 0.00082 |
 | HD 28109 b | folded | 18.0 (4.4) | 1 of 42 | 22.891004 ± 0.000068 | 22.8909897 | 0.01743 +0.00089 −0.00081 | 0.01441 ± 0.00034 |
 | HD 28109 c | folded | 46.4 (3.1) | 0 of 1 | 56.00042 ± 0.00050 | 56.0045056 | 0.01966 ± 0.00038 | 0.02632 ± 0.00027 |
 | HR 858 c | sectors | 22.3 (7.8) | 5 of 9 | 5.97479 ± 0.00015 | 5.9739124 | 0.01429 +0.00023 −0.00025 | 0.01358 ± 0.00039 |
 | TOI-1136 b | none | 2.7 (2.2) | 2 of 7 | | 4.17278 | | 0.018 ± 0.002 |
 | TOI-1408 c | sectors | 6.6 (2.3) | 14 of 18 | 2.195910 ± 0.000049 | 2.2222094 | 0.01423 +0.00042 −0.00043 | 0.0134 ± 0.0003 |
 | TOI-1670 b | folded | 18.7 (2.3) | 0 of 41 | 10.983743 ± 0.000045 | 10.9836724 | 0.01728 +0.00056 −0.00053 | 0.014 ± 0.001 |
-| TOI-201 d | folded | 14.0 (2.1) | 1 of 38 | 5.849270 ± 0.000023 | 5.8492379 | 0.00997 +0.00044 −0.00042 | |
+| TOI-201 d | folded | 14.0 (2.1) | 0 of 38 | 5.849270 ± 0.000023 | 5.8492379 | 0.00997 +0.00044 −0.00042 | |
 | TOI-214 b | folded | 17.6 (2.3) | 1 of 40 | 9.695889 ± 0.000034 | 9.6959841 | 0.00997 +0.00031 −0.00027 | |
 | TOI-411 b | folded | 15.5 (3.6) | 6 of 6 | 4.040287 ± 0.000013 | 4.0403007 | 0.01117 ± 0.00036 | 0.01119 ± 0.00032 |
 
 What the table shows. Nine planets keep one period: the fold finds each at 12 to 46σ where the other phases give 2
 to 4, and seven of the nine periods are within 2.2 of our errors of the catalogue's (TOI-214 b is 2.8 off, and HD 28109
-c 8). Sector by sector those same planets are mostly under their control (0 to 4 sectors above it), which is why
+c 8). Sector by sector those same planets are mostly under their control (0 to 5 sectors above it), which is why
 the first version of this stage, which only had the sector treatment, stitched an ephemeris through noise for TOI-1670
 b and TOI-201 d (scatter 3,341 and 1,677 min): it now refuses. Our Rp/R★ is larger than the catalogue's for five of
 the seven folded planets that have one, by 1.1 to 3.3 of the joined errors, and largest where our fit puts the
@@ -798,19 +815,33 @@ impact parameter from the radius, and the catalogue values rest on other photome
 the fold gets wrong: its transits are 700 ppm deep and reach SNR 10.6 one by one, so they could be timed, but the
 timing stage flagged them (its published timing variations are hours, more than that stage's window); folded at one
 period the transit comes out at 386 ppm against the catalogue's 715 and 9.1 h long, smeared. The record says so
-(`fold.single_snr`), and the page words it as "not timed one by one"; the timing stage needs a wider window for such
-planets, which has not been built. HR 858 c is a second planet the sectors are needed for: every sector shows about
+(`fold.single_snr`), and the page words it as "not timed one by one". The cause was in the timing stage (its
+mid-time grid ended an hour from the prediction) and is repaired there ("Transits far from their ephemeris" above:
+20 of its 22 transits are timed in a trial); once the products are re-timed it leaves this stage's list. HR 858 c is a second planet the sectors are needed for: every sector shows about
 190 ppm (SNR 8 to 16) but the fold only 110 ppm, the sectors' mid-times scatter by 71 min about a line, and stacked
 at the local times the fit gives 204 ppm and T14 2.81 h (catalogue 209 ppm, 2.84 h), where the fold's fit gave 103
 ppm and 4.1 h. Its mean period over 2018 to 2026, 5.97479 ± 0.00015 d, is 6σ from the catalogue's; the two 2018
 sectors alone give 5.973 and 5.971 d. That is a timing signal worth following up, not a measurement of anything
 else. TOI-1136 b (a young active star, six planets in a resonant chain) is not recovered either way and gets no
-ephemeris, transit list or fit. In TOI-201 two sectors hold a dip that is not d's (c's single transit in sector 64,
-which the subtraction cannot remove from one event, and b's transit at the end of sector 66, which has no measured
-time): their control searches reach SNR 46 and 16, those sectors are set aside, and the fold leaves out transits
-whose depth is over 5 of their own errors from the median of the others. Not done: the other 1,436 planets (a batch
-needs their light curves from MAST again); no photodynamical fit; nine of the twelve hosts are not survey systems
-with a page.
+ephemeris, transit list or fit. In TOI-201 two sectors held a dip that is not d's: c's single transit in sector 64, which the
+subtraction cannot remove from one event, and sector 66, which is noisy throughout (dips of 1,200 to 2,200 ppm that
+the flattening leaves; b's nearest transit, 2460124.346, falls 0.13 d after the sector's last point, so it is not
+b's, as an earlier version of this note said). The residual search already masks a neighbour it cannot subtract
+(`keep` of `subtractedLightCurve`); this stage ignored that mask and now honours it in the fold, the sector searches
+and the stacked windows (c: 303 points; sector 64 is then clean, the control sets aside 2 sectors where it was 4,
+the fold is unchanged at SNR 14.0 and the fit at Rp/R★ 0.00997; no sector is above the control now). Sector 66's control still reaches 16 and that sector is set aside, and the fold
+leaves out transits whose depth is over 5 of their own errors from the median of the others. The batch
+(`shallow.mjs --all`: star by star, resumable, a log per planet, light curves deleted after each star with
+`--drop-lc`) was tried offline on three of these stars (five planets): the same treatments, and for TOI-411 b and HR 858 c the same numbers. HD 23472 d
+came out with a period 1.4 of its errors away, because e and f had no record yet when it was searched (each
+shallow planet is subtracted at its own record when its neighbours are searched): a star with several such planets
+now gets a second pass, after which a third changes nothing. On that second pass a fifth sector of d rose just
+above the control (SNR 5.2 against 5.1) and the rule of the time took the sector treatment, stitching five noisy
+rows with 127 min of scatter; the rule now also asks that the sectors carry more signal than the fold (12.0 joined,
+8.7 less the control's median, against the fold's 12.9), which leaves all twelve planets with the treatment in the
+table. HD 23472's three rows are from that two-pass run. Not done: the other 1,448
+planets of the list (1,460 today), which need their light curves from MAST again and belong to the survey run; no
+photodynamical fit; nine of the twelve hosts are not survey systems with a page.
 
 In the test (injected planet of 197 ppm at 2.2 d in eight sectors) a planet that keeps its period is taken as
 `folded` with its period and mid-time inside their errors (over ten noise realisations the rms of the departures is
@@ -825,7 +856,15 @@ fitted, and the residual search subtracted every TOI candidate at its ephemeris 
 rule now (`planetFile`, `test/tessproducts.test.mjs`). TOI-216's planets have fits and folded light curves on the page
 for the first time (outer: Rp/R★ 0.1136 ± 0.0032 from 4 windows; inner: grazing, b ≈ 1, Rp/R★ not constrained). The
 residual batch of 1,209 hosts ran before this and has not been rerun: on hosts with TOI candidates its subtraction
-of those candidates was at the ephemeris.
+of those candidates was at the ephemeris. TOI-216, the one such system among the nine with a page, was searched
+again with its two candidates subtracted at their measured times: the search is not usable there yet and is not on the page. Only 4 of TOI-216.01's 29 transits and 12 of TOI-216.02's
+55 have a measured time (the pair is in resonance and the outer one's times depart by more than its window), so
+the rest are subtracted at the ephemeris and miss: the scatter inside .01's windows is 7,929 ppm after the
+subtraction against 2,424 ppm outside, and the strongest 24 dips left (SNR 33 to 107) are all .01's own transits
+at other periods. 22 of them are marked as such (`residue`, or an alias); two dips of 7 transits, at 86.2 and 96.0 d,
+are not marked, though they are the same thing; none is isolated, so none would be listed. What it needs is the
+times of every transit, which the re-timing with the wider mid-time search may give (not tried: .01's departures
+may exceed the ±3 T14 window itself).
 
 *TOI-1408 c, sector by sector.* c is about 200 ppm deep, so no single transit can be timed, and its transits do not keep one period: folded
 on any one period it smears (52 ppm at the archive's 2.2222 d). With b subtracted, each of the 18 sectors is searched

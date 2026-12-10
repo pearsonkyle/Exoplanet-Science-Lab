@@ -95,4 +95,26 @@ check('the transit list of a folded planet holds each transit once', Math.abs(li
 const D = star(11, true, AMP, (x) => (x > ranges[2].a && x < ranges[2].b && Math.abs(((x - ranges[2].a) % 1.9) - 0.95) < 0.06 ? 1 - 2e-3 : 1)), locD = localEphemerides(D.L, ranges, { per: 2.21, width: 0.035, dur });
 check('a sector where something else dips is set aside and does not raise the threshold', locD.rows[2].contaminated && !locD.rows[2].detected && locD.control.outliers >= 1 && locD.threshold < loc.threshold + 1 && locD.detected >= loc.detected - 2, `threshold ${locD.threshold.toFixed(1)} (without the eclipse ${loc.threshold.toFixed(1)}); ${locD.detected} of 8 sectors above it; sector 3's control ${locD.rows[2].control_snr.toFixed(1)}`);
 
+// a neighbour the subtraction cannot take out (one transit of a long-period planet, 2 mmag for 5 h in sector 3):
+// with the residual search's mask (keep = 0 on those points) the sector is clean again and the fold is the clean star's
+{
+  const tDip = ranges[2].a + 6.31, dip = (x) => (Math.abs(x - tDip) < 2.5 / 24 ? 1 - 2e-3 : 1), K = star(13, true, 0, dip);
+  const keep = Uint8Array.from(K.L.t, (x) => (Math.abs(x - tDip) < 3.5 / 24 ? 0 : 1)), nM = keep.reduce((n, v) => n + (v ? 0 : 1), 0);
+  const locU = localEphemerides(K.L, ranges, { per: 2.21, width: 0.035, dur }), locK = localEphemerides(K.L, ranges, { per: 2.21, width: 0.035, dur, keep });
+  check('one deep dip of a neighbour: its sector is set aside without the mask and clean with it', locU.rows[2].contaminated && !locK.rows[2].contaminated && Math.abs(locK.rows[2].control_snr - locC.rows[2].control_snr) < 1.5, `sector 3's control ${locU.rows[2].control_snr.toFixed(1)} without the mask, ${locK.rows[2].control_snr.toFixed(1)} with it (${nM} points masked), ${locC.rows[2].control_snr.toFixed(1)} with no dip`);
+  const foldK = foldedEphemeris(K.L, { ...cat, keep });
+  check('with the mask the fold is the clean star\'s', foldK.detected && Math.abs(foldK.snr - foldC.snr) < 1 && Math.abs(foldK.per - foldC.per) < foldC.per_err && Math.abs(foldK.depth - foldC.depth) < foldC.err, `SNR ${foldK.snr.toFixed(1)} against ${foldC.snr.toFixed(1)}; depth ${(foldK.depth * 1e6).toFixed(0)} against ${(foldC.depth * 1e6).toFixed(0)} ppm`);
+  const SPk = stackedProduct(K.L, linearRows(ranges, foldK), foldK, { dur, planet: 'X c', keep }), inDip = SPk.product.windows.reduce((n, w) => n + Array.from(w.t).filter((x) => Math.abs(x - tDip) < 3.5 / 24).length, 0);
+  check('the stacked windows hold none of the masked points', inDip === 0 && SPk.product.windows.length > 0, `${SPk.product.windows.length} windows`);
+}
+
+// the rule on its own, with the numbers of HD 23472 d (116 ppm, 15 sectors): five sectors sit just above the control
+// (SNR 5.2 to 5.7 against 5.1) with depths biased high, and the fold has more signal than they do: it stays folded
+{
+  const row = (snr, depth, detected) => ({ snr, depth, err: depth / snr, detected }), marg = [5.3, 5.3, 5.4, 5.7, 5.2].map((v) => row(v, 165e-6, true)).concat(Array.from({ length: 10 }, () => row(3.9, 125e-6, false)));
+  const m1 = shallowMode({ rows: marg, control: { median: 3.7 } }, { detected: true, snr: 12.9, depth: 106e-6 });
+  const m2 = shallowMode({ rows: marg.map((r) => (r.detected ? row(2.4 * r.snr, 165e-6, true) : r)), control: { median: 3.7 } }, { detected: true, snr: 12.9, depth: 106e-6 });
+  check('a few sectors just above the control do not outvote a fold with more signal; sectors with more signal do', m1 === 'folded' && m2 === 'sectors', `${m1}, ${m2}`);
+}
+
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

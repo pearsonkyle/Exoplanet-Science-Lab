@@ -96,6 +96,26 @@ function inject(seed, { n = 60, sigma = 0.0025, red = 0, cad = 120 / 86400, edit
   check('errors 4× too small (chi2r ≈ 16): the fine grid widens with them, no time at the grid edge, pulls near 1', fm.every((r) => !r.edge && r.scale > 3) && fm.every((r, i) => Math.abs(r.tc - truth[i]) / r.e < 4),
     fm.map((r, i) => `${((r.tc - truth[i]) / r.e).toFixed(2)}`).join(' ') + `; scale ${fm[0].scale.toFixed(2)}`);
 
+  {
+  // timing variations of hours (HD 28109 c): the transit is up to 5 h from where the ephemeris puts it, beyond the first
+  // grid of ±1 h. The wider search finds it; a window with no transit keeps its flag.
+  const Rw = rng(8), gw = () => Math.sqrt(-2 * Math.log(Rw() + 1e-300)) * Math.cos(2 * Math.PI * Rw());
+  const moved = (w, dt) => { const m = makeTransit({ ...P, tmid: w.tc + dt, ldLaw: 'quadratic' }); return { ...w, f: Float64Array.from(w.t, (x) => m(x) + 0.0025 * gw()) }; };
+  const offs = [-5, -3.5, -2, 2, 3, 4.5].map((v) => v / 24), base = inject(8, { n: 6 }).wins.map((w) => { const t = []; for (let x = w.tc - 3 * P.t14; x < w.tc + 3 * P.t14; x += 120 / 86400) t.push(x); return { ...w, t: Float64Array.from(t), e: new Float64Array(t.length).fill(0.0025) }; });
+  const farW = base.map((w, E) => moved(w, offs[E])), shapeW = { ...P, ld0: P.ld[0], ld1: P.ld[1], tmid: 0 };
+  const ffar = farW.map((w) => fitMidTime(w, shapeW, { t14: P.t14, exptime: w.exptime }));
+  check('transits 2 to 5 h from the ephemeris: found by the wider search, not at the grid edge, pulls under 4', ffar.every((r) => r.wide && !r.edge) && ffar.every((r, i) => Math.abs(r.tc - (farW[i].tc + offs[i])) / r.e < 4),
+    ffar.map((r, i) => `${((r.tc - (farW[i].tc + offs[i])) / r.e).toFixed(2)}`).join(' ') + `; errors ${ffar.map((r) => (r.e * 1440).toFixed(1)).join(', ')} min`);
+  const fnarrow = farW.map((w) => fitMidTime(w, shapeW, { t14: P.t14, exptime: w.exptime, wide: false }));
+  check('without the wider search every one of them is at the grid edge (as before)', fnarrow.every((r) => r.edge && !r.wide), `${fnarrow.filter((r) => r.edge).length} of 6`);
+  const fnoise = base.map((w) => ({ ...w, f: Float64Array.from(w.t, () => 1 + 0.0025 * gw()) })).map((w) => fitMidTime(w, { ...shapeW, rprs: 0.02 }, { t14: P.t14, exptime: w.exptime }));
+  check('windows of noise alone (a planet of 400 ppm sought): the wider search takes nothing', fnoise.every((r) => !r.wide), `largest Δχ² ${Math.max(...fnoise.map((r) => r.dchi2)).toFixed(1)}`);
+  // the whole measurement on a planet whose transits wander by ±3 h: the times are kept, and they follow the wander
+  const wander = (E) => (3 / 24) * Math.sin(E / 4), wset = inject(10, { n: 40 }).wins.map((w) => moved(w, wander(w.epoch))), rwide = measureTimes(wset, { ...P, rprs: 0.11, ars: 3.2, inc: 85 });
+  const keptW = rwide.rows.filter((r) => !r.bad.length), pullW = keptW.map((r) => (r.tc - (wset[r.epoch].tc + wander(r.epoch))) / r.e);
+  check('a planet whose transits wander by ±3 h: nine in ten times kept, each within 4σ of the injected one', keptW.length >= 36 && pullW.every((z) => Math.abs(z) < 4), `${keptW.length} of 40 kept; pulls sd ${sd(pullW).toFixed(2)}; ${rwide.rows.filter((r) => r.wide).length} found by the wider search`);
+  }
+
   // CoRoT-10 b: the catalogue's ephemeris (2007) 3.6 h off in 2022 (a TESS-epoch time in the NASA archive agrees); the
   // windows missed the transits and the shape collapsed (CoRoT-3 b's Rp/R★ fell to 0.005 the same way)
   const Q = { per: 4.2568, tmid: 2459700.1, t14: 3.7 / 24 }, off = 3.5 / 24, R = rng(11), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R());
