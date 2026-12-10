@@ -47,7 +47,60 @@ export function normalizeArgs(value, schema = {}) {
     return out;
   }
   const t = schema && schema.type, types = Array.isArray(t) ? t : t ? [t] : [];
+  // "true" / "false" where a switch is asked for (a string would otherwise count as on)
+  if (types.length === 1 && types[0] === 'boolean' && typeof value === 'string' && /^\s*(true|false)\s*$/i.test(value)) return /true/i.test(value);
   return types.includes('string') ? value : num(value);
+}
+
+/**
+ * What is still wrong with normalised arguments, by the tool's schema (top level): a value of another kind where a
+ * number or a switch is asked for, a required argument missing or empty. One sentence per problem, naming the argument.
+ */
+export function argumentErrors(args, schema = {}) {
+  const props = (schema && schema.properties) || {}, out = [];
+  for (const k of (schema && schema.required) || []) if (args[k] === undefined || args[k] === null || (typeof args[k] === 'string' && !args[k].trim() && props[k] && props[k].type === 'string')) out.push(`args.${k} is required`);
+  for (const [k, v] of Object.entries(args || {})) {
+    const t = props[k] && props[k].type;
+    if ((t === 'number' || t === 'integer') && (typeof v !== 'number' || !Number.isFinite(v))) out.push(`args.${k} must be a number (got ${show(v)})`);
+    else if (t === 'boolean' && typeof v !== 'boolean') out.push(`args.${k} must be true or false (got ${show(v)})`);
+  }
+  return out;
+}
+
+/** Arguments the tool does not take (top level; a schema that allows other keys has none). */
+export function unknownArguments(args, schema = {}) {
+  const props = (schema && schema.properties) || {};
+  if (!schema || (schema.additionalProperties && schema.additionalProperties !== false)) return [];
+  return Object.keys(args || {}).filter((k) => !(k in props));
+}
+
+/**
+ * A guard against the same call sent again with nothing changed in between (what a model in a loop does; the page's
+ * assistant has the same guard in src/assistant/agent.js). The call still runs. When its result is the same as last
+ * time and no tool changed the session in between, the second result carries a note, and from the third on only
+ * the note and the head of the result are returned. A failed call repeated says that repeating cannot help.
+ *   const guard = createRepeatGuard({ readOnly: (name) => bool });  await guard(name, args, run)
+ * run() resolves to an MCP tool result ({ content: [{ type: 'text', text }], isError }).
+ */
+export function createRepeatGuard({ readOnly = () => false, head = 600 } = {}) {
+  const seen = new Map(); let gen = 0;
+  const hashOf = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ':' + s.length; };
+  const stable = (v) => (Array.isArray(v) ? v.map(stable) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable(v[k])])) : v);
+  return async function guard(name, args, run) {
+    const key = name + ' ' + JSON.stringify(stable(args || {})), res = await run();
+    const first = res && Array.isArray(res.content) && res.content[0] && res.content[0].type === 'text' ? res.content[0].text : null;
+    if (first === null) return res;
+    // run times differ from call to call and are not a change
+    const hash = hashOf(first.replace(/"(seconds|retrieved)":\s*("[^"]*"|[-0-9.eE+]+)/g, '')), was = seen.get(key), same = !!was && was.hash === hash && was.gen === gen;
+    if (!res.isError && !readOnly(name)) gen++;
+    const n = same ? was.n + 1 : 1; seen.set(key, { hash, gen, n });
+    if (!same) return res;
+    if (res.isError) return { ...res, content: [{ type: 'text', text: `${first} [Repeated call: this exact call has now failed the same way ${n} times and nothing changed in between. Do not send it again: do what the message asks first, try something else, or tell the user.]` }, ...res.content.slice(1)] };
+    const note = `Same call as before with the same result (${n} times now) and nothing changed in between. Do not call it again: use this result, go on to the next step, or answer the user.`;
+    let obj = null; try { const j = JSON.parse(first); if (j && typeof j === 'object' && !Array.isArray(j)) obj = j; } catch { /* not JSON: the note goes in front */ }
+    if (n >= 3) return { ...res, content: [{ type: 'text', text: JSON.stringify({ repeat: note, result_unchanged: true, result_head: first.length > head ? first.slice(0, head) + `… [${first.length - head} more characters, as before]` : first }) }] };
+    return { ...res, content: [{ type: 'text', text: obj ? JSON.stringify({ repeat: note, ...obj }) : `${note}\n${first}` }, ...res.content.slice(1)] };
+  };
 }
 
 // ---- star_fit: magnitudes and parallax ------------------------------------------------------------------------

@@ -252,6 +252,11 @@ check('star_fit: HD 209458 from its catalogue magnitudes, against interferometry
   check('tess_windows: the ESL TESS product of WASP-12 b (checksum checked), the window of a bad time left out, written and loaded as the light curve',
     !tw.isError && td.planet === 'WASP-12 b' && td.windows === 2 && td.left_out_bad === 1 && td.points === 120 && /^time_bjd_tdb,flux,flux_err$/m.test(tcsv) && td.load_result && tnone.isError,
     tw.isError ? tw.text : `${td.points} points in ${td.windows} windows from ${td.source}; loaded: ${JSON.stringify(td.load_result).slice(0, 80)}`);
+  check('tess_windows: the result says what comes next, and a long list of times is cut with its count kept', /find_transit_times/.test(td.next || '') && td.times_total >= td.times.filter((x) => typeof x === 'object').length && td.times.length <= 41, `${td.times_total} times, ${td.times.length} rows listed`);
+  // a planet the session does not hold: loaded into the placeholder of a new session the windows were read with P = 3 d
+  await call('new_session', { name: 'New system' });
+  const tn = await call('tess_windows', { name: 'WASP-12 b', load: true }), ts = JSON.parse((await call('get_state', {})).text.split('\n|')[0]);
+  check('tess_windows with load=true in a session that does not hold the planet looks it up with the load (the period is the planet\'s, not the placeholder\'s)', !tn.isError && ts.system === 'WASP-12' && Math.abs(ts.parameters.find((q) => q.key === 'per').value - 1.0914) < 0.001, `${ts.system}, P = ${ts.parameters.find((q) => q.key === 'per').value}`);
   const w12 = await call('archive_holdings', { names: ['WASP-12 b'] }), wr = ((w12.data || {}).rows || [])[0] || {};
   check('archive_holdings counts the transits find_transit_times writes, split TESS / Kepler / literature, papers\' epochs apart',
     !w12.isError && wr.transit_times === d.times_written && wr.transit_times === wr.transit_times_tess + wr.transit_times_kepler + wr.transit_times_literature && wr.transit_epochs_papers >= 0,

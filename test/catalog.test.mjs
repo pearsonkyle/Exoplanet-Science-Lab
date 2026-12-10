@@ -241,5 +241,19 @@ else {
   }
 }
 
+// ---- a name with a typing slip: the nearest catalogue names (independent check: the slips are made here from real names)
+{
+  const { nearestNames, loadIndex: load2, resolveName: res2 } = await import('../src/core/catalog.js');
+  const { readFileSync: rf } = await import('node:fs');
+  const ix = await load2(async (n) => JSON.parse(rf(new URL('../public/catalog/' + n, import.meta.url), 'utf8')));
+  const slips = [['Keple-1348 b', 'Kepler-1348 b'], ['WSAP-12 b', 'WASP-12 b'], ['HAT-P-32 bb', 'HAT-P-32 b'], ['TRAPPIST-1 ee', 'TRAPPIST-1 e'], ['Quatar-1 b', 'Qatar-1 b'], ['WASP-12 v', 'WASP-12 b']];
+  const got = slips.map(([typed, meant]) => [typed, meant, res2(ix, typed), nearestNames(ix, typed, 3).map((n) => n.label)]);
+  check('nearestNames: a slip of one or two characters that does not resolve offers the name that was meant', got.every(([, meant, r, near]) => r === null && near.includes(meant)), got.filter(([, meant, r, near]) => r || !near.includes(meant)).map((g) => `${g[0]} -> ${g[3].join('/')}`).join('; '));
+  check('nearestNames: nothing for a name that is far from every catalogue name, or too short to judge', nearestNames(ix, 'Vega-91482 b').length === 0 && nearestNames(ix, 'zz').length === 0 && nearestNames(ix, 'Orion-7 c').length === 0, JSON.stringify([nearestNames(ix, 'Vega-91482 b'), nearestNames(ix, 'Orion-7 c')]));
+  let n = 0, hit = 0;   // every 40th planet with a letter of its catalogue prefix dropped
+  for (let i = 0; i < ix.planets.length; i += 40) { const name = ix.planets[i].name, m = /^[A-Za-z]{4,}/.exec(name); if (!m) continue; const typed = name.slice(0, 2) + name.slice(3); if (res2(ix, typed)) continue; n++; if (nearestNames(ix, typed, 3).some((x) => x.label === name || x.host === ix.planets[i].host)) hit++; }
+  check('nearestNames: a dropped letter in the prefix leads back to the planet or its star for nearly every planet tried', n > 80 && hit >= 0.9 * n, `${hit}/${n}`);
+}
+
 console.log(ok ? '\ncatalog tests passed' : '\ncatalog tests FAILED');
 process.exit(ok ? 0 : 1);

@@ -15,7 +15,7 @@
 
 import { TOOL_SPECS, toolsFor, checkArgs } from './toolspec.js';
 import * as ops from './ops.js';
-import { loadIndex, searchNames, resolveName, normalizeName } from '../core/catalog.js';
+import { loadIndex, searchNames, resolveName, normalizeName, nearestNames } from '../core/catalog.js';
 import { LD_LAWS } from '../core/limbdark.js';
 import { projectReport } from '../core/report.js';
 import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
@@ -40,6 +40,18 @@ export function exampleScore(e, words) {
   const title = `${e.id} ${e.title}`.toLowerCase(), about = String(e.about || '').toLowerCase();
   return words.reduce((a, w) => a + (title.includes(w) ? 2 : about.includes(w) ? 1 : 0) + ((title.includes(w) || about.includes(w)) && /^\d+$/.test(w) ? 3 : 0), 0);
 }
+
+// what set_parameters refuses: values outside what the quantity can be at all (not a judgement of what is likely)
+const PHYSICAL = {
+  rprs: { ok: (v) => v > 0 && v < 1, say: 'Rp/R* is a radius ratio between 0 and 1' },
+  ars: { ok: (v) => v > 1, say: 'a/R* is above 1: the orbit is outside the star' },
+  inc: { ok: (v) => v >= 0 && v <= 180, say: 'the inclination is 0 to 180 degrees, 90 is edge-on' },
+  per: { ok: (v) => v > 0, say: 'a period is a positive number of days' },
+  ecc: { ok: (v) => v >= 0 && v < 1, say: 'the eccentricity of a bound orbit is 0 to below 1' },
+  teff: { ok: (v) => v > 0, say: 'a temperature in kelvin is positive' },
+  rstar: { ok: (v) => v > 0, say: 'a stellar radius in solar radii is positive' },
+  mstar: { ok: (v) => v > 0, say: 'a stellar mass in solar masses is positive' },
+};
 
 export function createTools(ctx) {
   const { api, files, page = null, fetchJson = null, where = 'browser' } = ctx;
@@ -236,7 +248,8 @@ export function createTools(ctx) {
       const before = doc(false), L0 = before.data.light_curve, hadLC = !!(L0 && L0.time.length && !L0.synthetic), rvAll = before.data.radial_velocity || [], timAll = before.data.timing || [];
       if (fetchJson && !catalog) { try { catalog = await loadIndex(fetchJson); } catch { /* names are then compared as written */ } }
       try { await api.lookup(name, kinds); }
-      catch (err) { let held = ''; try { held = api.state().name; } catch { /* no state */ } throw new Error(`${String(err.message || err).replace(/\.$/, '')}. Nothing was loaded: the analyzer still holds ${held || 'what it held before'}, which is not "${name}". Do not fit it or report results as ${name}: tell the user, or choose another planet.`); }
+      catch (err) { let held = ''; try { held = api.state().name; } catch { /* no state */ } let near = []; try { if (catalog && /is in neither/.test(String(err.message || err))) near = nearestNames(catalog, name, 3).map((n) => n.label); } catch { /* the message goes without them */ }
+        throw new Error(`${String(err.message || err).replace(/\.$/, '')}. Nothing was loaded: the analyzer still holds ${held || 'what it held before'}, which is not "${name}". ${near.length ? `Closest catalogue names: ${near.join(', ')}. If the user meant one of them, call lookup_planet with that name and say which you took; otherwise do` : 'Do'} not fit it or report results as ${name}: tell the user, or choose another planet${near.length ? '' : ' (search_catalog lists names by their first letters)'}.`); }
       const nowName = api.state().name, nowKey = hostKey(nowName), none = ops.isPlaceholderSystem(before);
       const mine = (k) => none || (keep || []).includes(k) || owner[k] === null || hostKey(owner[k]) === nowKey;
       const keepLC = hadLC && mine('lc'), rv0 = mine('rv') ? rvAll : [], tim0 = mine('timing') ? timAll : [], cleared = [];
@@ -297,6 +310,9 @@ export function createTools(ctx) {
       const keys = Object.keys(values || {}); if (!keys.length) throw new Error('values is empty: give a map such as {"rprs": 0.12}');
       const turned = enable(keys);
       needKeys(keys, { star: true });
+      // values no orbit, star or planet can have: refused with the range, instead of a model that silently makes no sense
+      const out = keys.map((k) => { const b = PHYSICAL[k.split('@')[0]], v = values[k]; return b && typeof v === 'number' && !b.ok(v) ? `${k} = ${v} (${b.say})` : null; }).filter(Boolean);
+      if (out.length) throw new Error(`not possible: ${out.join('; ')}. Nothing was set. Send set_parameters again with values in range.`);
       if (keys.some((k) => k.split('@')[0] === 'ars') && api.state().kepler) throw new Error('Kepler mode is on, so a/R* follows from the stellar mass and radius, the period and the planet mass. Change those, or turn Kepler mode off (set_kepler).');
       const set = {}; for (const k of keys) { api.setValue(k, relTime(k, values[k])); set[k] = sig(relTime(k, values[k]), 10); }
       const s = api.state();
@@ -368,7 +384,7 @@ export function createTools(ctx) {
         try { out.file = (await files.write(name, text, 'text/csv')).name; } catch { /* a store that cannot write: the times are in the result */ }
       }
       if (load) {
-        if (good.length < 2) throw new Error(`only ${good.length} transit${good.length === 1 ? '' : 's'} gave a usable time (${m.rows.length} measured): a timing list needs at least 2. ${bad.length ? 'Bad: ' + bad.slice(0, 4).map((r) => `epoch ${r.epoch} (${r.bad.join(', ')})`).join('; ') + '.' : ''}`);
+        if (good.length < 2) throw new Error(`only ${good.length} transit${good.length === 1 ? '' : 's'} gave a usable time (${m.rows.length} measured): a timing list needs at least 2. ${bad.length ? 'Bad: ' + bad.slice(0, 4).map((r) => `epoch ${r.epoch} (${r.bad.join(', ')})`).join('; ') + '.' : ''} No timing list was loaded, so fit_ephemeris and timing_periodogram have nothing to work on yet: load the published times with find_transit_times (load true), or tell the user this light curve has too few transits that can be timed.`);
         if (api.state().showing !== m.planet) api.showPlanet(m.planet);
         api.setTimings(m.text); owner.timing = owner.lc;
         out.loaded = `${good.length} good times are now the timing list of planet ${m.planet}${bad.length ? ` (${bad.length} bad left out)` : ''}`;
@@ -524,6 +540,8 @@ export function createTools(ctx) {
       const o = {}; if (args.nlive !== undefined) o.nlive = args.nlive; if (args.frac_remain !== undefined) o.fracRemain = args.frac_remain; if (args.max_calls !== undefined) o.maxCalls = args.max_calls; if (args.max_seconds !== undefined) o.maxSeconds = args.max_seconds; if (args.seed !== undefined) o.seed = args.seed;
       if (args.method !== undefined) o.method = args.method === 'importance' ? 'importance' : 'auto';
       if (!Object.keys(o).length) throw new Error('give at least one of method, nlive, frac_remain, max_calls, max_seconds, seed');
+      const bad = [o.fracRemain !== undefined && !(o.fracRemain > 0 && o.fracRemain < 1) && `frac_remain = ${o.fracRemain} (a fraction between 0 and 1, e.g. 0.01)`, o.maxCalls !== undefined && !(o.maxCalls >= 1) && `max_calls = ${o.maxCalls} (a count of 1 or more)`, o.maxSeconds !== undefined && !(o.maxSeconds > 0) && `max_seconds = ${o.maxSeconds} (seconds above 0)`].filter(Boolean);
+      if (bad.length) throw new Error(`not possible: ${bad.join('; ')}. Nothing was set. Send set_sampler again with values in range.`);
       api.setSampler(o); return { sampler: api.state().sampler };
     },
     async run_fit({ label }, { onProgress, signal } = {}) {

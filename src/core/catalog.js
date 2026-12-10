@@ -71,6 +71,33 @@ export function searchNames(index, query, limit = 12) {
   return starts.concat(inside).slice(0, limit).map(({ key, hostIndex, ...rest }) => rest);
 }
 
+/**
+ * The catalogue names closest to a name that did not resolve (a typing slip: a letter dropped, doubled or swapped):
+ * by edit distance on the normalised form, at most `maxDistance` apart (default: 1 for short names, 2 from six
+ * characters), nearest first, planets before hosts before aliases. Returns [{ label, type, planet, host }].
+ */
+export function nearestNames(index, name, limit = 3, maxDistance) {
+  const q = normalizeName(name);
+  if (q.length < 3) return [];
+  const max = maxDistance ?? (q.length >= 6 ? 2 : 1), rank = { planet: 0, host: 1, alias: 2 }, hits = [];
+  const row = new Array(q.length + 1), prev = new Array(q.length + 1);
+  for (const n of index.names) {
+    const k = n.key;
+    if (Math.abs(k.length - q.length) > max) continue;
+    for (let j = 0; j <= q.length; j++) prev[j] = j;
+    let best = 0;
+    for (let i = 1; i <= k.length; i++) {
+      row[0] = i; best = i;
+      for (let j = 1; j <= q.length; j++) { row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (k[i - 1] === q[j - 1] ? 0 : 1)); if (row[j] < best) best = row[j]; }
+      if (best > max) break;
+      for (let j = 0; j <= q.length; j++) prev[j] = row[j];
+    }
+    if (best <= max && prev[q.length] <= max) hits.push({ d: prev[q.length], n });
+  }
+  hits.sort((a, b) => a.d - b.d || rank[a.n.type] - rank[b.n.type] || (a.n.key < b.n.key ? -1 : 1));
+  return hits.slice(0, limit).map(({ n }) => ({ label: n.label, type: n.type, planet: n.planet, host: n.host }));
+}
+
 /** Resolve a typed name to { host, hostIndex, planet|null }, or null. Accepts planet names, host names and HD / HIP / TIC aliases (with or without a planet letter). */
 export function resolveName(index, name) {
   const k = normalizeName(name), hit = index.exact.get(String(name).trim()) || index.byName.get(k);

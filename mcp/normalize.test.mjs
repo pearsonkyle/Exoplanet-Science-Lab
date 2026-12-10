@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { normalizeArgs, cleanKey, bandOf, magnitudesOf, atmosphereRequest, pairArg } from './normalize.mjs';
+import { normalizeArgs, cleanKey, bandOf, magnitudesOf, atmosphereRequest, pairArg, argumentErrors, unknownArguments, createRepeatGuard } from './normalize.mjs';
 
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -96,6 +96,42 @@ check('atmosphere_spectrum: a planet name in world fails with the way to model i
 const bar = await call('atmosphere_spectrum', { ...spec, model: { ...spec.model, planet: { mplanet: 1.19, rplanet: 1.23, pRef: 10 } }, save_as: 'a5.csv' });
 const barOk = await call('atmosphere_spectrum', { ...spec, model: { ...spec.model, planet: { mplanet: 1.19, rplanet: 1.23, pRef_bar: 10 } }, save_as: 'a5.csv' });
 check('atmosphere_spectrum: pRef 10 is refused with both readings; pRef_bar 10 runs and warns', bar.isError && /pRef_mbar/.test(bar.text) && !barOk.isError && (barOk.data.warnings || []).some((w) => /pRef_mbar 10/.test(w)), bar.text.slice(0, 160));
+
+
+// ---- every own tool: switches as text, arguments a tool does not take, values of the wrong kind; the repeat guard ----
+{
+  const sch = { type: 'object', properties: { name: { type: 'string' }, load: { type: 'boolean' }, limit: { type: 'integer' } }, required: ['name'] };
+  const nb = normalizeArgs({ name: 'WASP-12 b', load: 'False', limit: '5' }, sch);
+  check('"true" / "false" become switches where the schema asks for one (and only there)', nb.load === false && nb.limit === 5 && normalizeArgs({ name: 'true' }, sch).name === 'true', JSON.stringify(nb));
+  const ae = argumentErrors({ name: ' ', load: 'maybe', limit: { value: 5 } }, sch);
+  check('what is left wrong is named argument by argument', ae.length === 3 && /args\.name is required/.test(ae[0]) && /args\.limit must be a number/.test(ae.join(';')) && /args\.load must be true or false/.test(ae.join(';')) && argumentErrors({ name: 'x', limit: 3, load: true }, sch).length === 0, ae.join(' | '));
+  check('arguments a tool does not take are listed; a schema that allows other keys has none', unknownArguments({ name: 'x', planet: 'y' }, sch).join() === 'planet' && unknownArguments({ a: 1 }, { type: 'object', properties: {}, additionalProperties: { type: 'number' } }).length === 0);
+  const g = createRepeatGuard({ readOnly: (n) => n === 'read' }), res = (text, isError = false) => async () => ({ content: [{ type: 'text', text }], isError });
+  const a1 = await g('read', { a: 1, b: 2 }, res('{"x":1,"seconds":0.5}')), a2 = await g('read', { b: 2, a: 1 }, res('{"x":1,"seconds":0.7}')), a3 = await g('read', { a: 1, b: 2 }, res('{"x":1,"seconds":0.6}'));
+  check('repeat guard: the first result is untouched, the second says it is the same (key order and run time aside), the third is the note and the head only', a1.content[0].text === '{"x":1,"seconds":0.5}' && /Same call as before/.test(JSON.parse(a2.content[0].text).repeat) && JSON.parse(a2.content[0].text).x === 1 && JSON.parse(a3.content[0].text).result_unchanged === true, a3.content[0].text.slice(0, 160));
+  await g('write', {}, res('{"done":1}'));
+  const a4 = await g('read', { a: 1, b: 2 }, res('{"x":1,"seconds":0.6}'));
+  check('repeat guard: after a tool changed the session the same read is not a repeat', a4.content[0].text === '{"x":1,"seconds":0.6}');
+  const e1 = await g('fit', {}, res('ERROR: no times', true)), e2 = await g('fit', {}, res('ERROR: no times', true));
+  check('repeat guard: a failure sent again says that repeating cannot help, and stays an error', e1.content[0].text === 'ERROR: no times' && e2.isError && /failed the same way 2 times/.test(e2.content[0].text), e2.content[0].text);
+  const d1 = await g('read', { q: 1 }, res('{"x":1}')), d2 = await g('read', { q: 1 }, res('{"x":2}'));
+  check('repeat guard: a result that changed is passed on as it is', d1.content[0].text === '{"x":1}' && d2.content[0].text === '{"x":2}');
+}
+const h1 = await call('archive_holdings', { names: ['WASP-12 b'], planet: 'WASP-12 b' });
+check('archive_holdings: an argument it does not take is named in the result, with the ones it takes', !h1.isError && /planet \(archive_holdings does not take it; it takes /.test(h1.data.ignored_arguments || ''), h1.data && h1.data.ignored_arguments);
+const h2 = await call('archive_holdings', { names: ['WASP-12 b'], planet: 'WASP-12 b' });
+check('the same call again says so and still carries the result', !h2.isError && /Same call as before/.test(h2.data.repeat || '') && h2.data.rows.length === h1.data.rows.length, h2.data && h2.data.repeat);
+const sv = await call('survey_system', { name: '' });
+check('survey_system: an empty name is a missing argument, said with the tool\'s arguments', sv.isError && /args\.name is required/.test(sv.text) && /survey_system takes name \(required\), oc/.test(sv.text), sv.text);
+const tv = await call('ttv_companion_estimate', { name: 'WASP-148 b', inner: 'maybe' });
+check('a switch that is neither true nor false is refused by name', tv.isError && /args\.inner must be true or false/.test(tv.text), tv.text.slice(0, 200));
+const f1 = await call('find_transit_times', { name: 'WASP-12 b', load: 'false' });
+check('find_transit_times: load "false" (as text) does not load the times', !f1.isError && !f1.data.loaded && !f1.data.load_result, Object.keys(f1.data || {}).join(','));
+const st = JSON.parse((await client.callTool({ name: 'get_state', arguments: {} })).content[0].text);
+check('... and the session has no timing list', !(st.in_fit && st.in_fit.timing) && !(st.data || []).some((d) => /timing/.test(d.handle || d)), JSON.stringify(st.data).slice(0, 120));
+await call('lookup_planet', { name: 'WASP-12 b' });
+const fe = await call('fit_ephemeris', {}), fe2 = await call('fit_ephemeris', {});
+check('fit_ephemeris without times names every way to load them; sent again, it says repeating cannot help', fe.isError && /find_transit_times with load true/.test(fe.text) && /measure_transit_times with load true/.test(fe.text) && /failed the same way 2 times/.test(fe2.text), fe2.text.slice(-200));
 
 await client.close();
 console.log(ok ? 'ALL OK' : 'SOME CHECKS FAILED');

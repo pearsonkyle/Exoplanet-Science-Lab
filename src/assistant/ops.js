@@ -231,7 +231,7 @@ function timingOf(doc, letter, period) {
   if (!(period > 0) && isPlaceholderSystem(doc)) throw new Error(`${NO_PLANET}. Call lookup_planet with the planet's name first (the timing list is kept), or pass the approximate period in days ("period"; set_parameters {"values": {"per": <days>}} also works).`);
   const rows = ((doc.data || {}).timing || []).filter((r) => (r.kind || 'transit') === 'transit' && (r.planet || first) === pl.letter).sort((a, b) => a.time - b.time);
   const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = period > 0 ? period : pl.parameters.per;
-  if (t.length < 2) throw new Error(`planet ${pl.letter} has ${t.length} mid-transit time(s): at least 2 are needed. Load them with set_timings.`);
+  if (t.length < 2) throw new Error(`planet ${pl.letter} has ${t.length} mid-transit time(s): at least 2 are needed. Load them first: find_transit_times with load true (published times), measure_transit_times with load true (the loaded light curve's transits), or set_timings (the user's own list). Calling this again before that gives the same error.`);
   const { epochs, maxFrac } = assignEpochs(t, per, t[0]);
   return { letter: pl.letter, t, e, per, epochs, maxFrac, given: period > 0 };
 }
