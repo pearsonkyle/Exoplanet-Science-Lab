@@ -102,9 +102,10 @@ writeFileSync(join(root, 'times.csv'), csv.join('\n') + '\n');
 // ---- the residual searches ----
 const R = [];
 for (const x of M) { const r = read(join(x.sv, 'residual', `${x.tic}.json`)); if (!r) { R.push({ mission: NAME[x.m], status: 'not run' }); continue; }
-  // (a period the data do not show twice, or one not stable beside a known planet, is never a candidate: it stays in
-  // the table of the strongest dips with its flag)
-  const L = listedDips(r).listed.filter((p) => !['untested', 'unstable', 'alias'].includes(p.flag)), dip = (p) => ({ per: q(p.per, 7), depth_ppm: q(p.depth * 1e6, 4), dur_h: q(p.dur * 24, 3), snr: q(p.snr, 4), transits: p.transits, flag: p.flag || null, note: (p.flags || []).join('; ') || null });
+  // (listed: read as a candidate, or above the search's threshold, with two transits or more in the data; a period the
+  // data do not show twice, an alias, a period not stable beside a known planet and a single event stay in the table
+  // of the strongest dips with what they were read as)
+  const L = listedDips(r).listed.filter((p) => (p.flag === 'candidate' || p.flag === 'threshold') && p.transits >= 2), dip = (p) => ({ per: q(p.per, 7), depth_ppm: q(p.depth * 1e6, 4), dur_h: q(p.dur * 24, 3), snr: q(p.snr, 4), transits: p.transits, flag: p.flag || null, note: (p.flags || []).join('; ') || null });
   R.push({ mission: NAME[x.m], points: r.points, span_days: q(r.span, 6), white_ppm: q(r.white * 1e6, 4), floor_snr: q(r.floor_snr, 3), pmin: r.pmin, pmax: q(r.pmax, 5), trial_periods: r.trial_periods, subtracted: (r.masked || []).map((k) => k.name || `P ${k.period} d`),
     strongest: (r.peaks || []).slice(0, 5).map(dip), listed: L.map(dip), limits: r.limits || null });
   if (r.spectrum && r.spectrum.periods) { writeFileSync(join(root, 'figures', `residual_${x.m}.svg`), periodogramFigure(`${host}, ${NAME[x.m]}: periodogram with the known planets subtracted`, r)); } }
