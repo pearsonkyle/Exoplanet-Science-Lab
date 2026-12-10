@@ -33,7 +33,7 @@ if (has('--list')) { for (const h of transitHosts()) console.log([h.host, h.plan
 if (has('--index')) {
   const rows = [];
   for (const d of existsSync(STORE) ? readdirSync(STORE).sort() : []) { const S = read(join(STORE, d, 'system.json')); if (!S) continue;
-    rows.push({ host: S.host, folder: d, tic: S.tic ?? null, built: S.built, missions: (S.missions || []).map((m) => m.mission), planets: (S.planets || []).map((p) => ({ name: p.planet, timed: p.missions.reduce((a, r) => a + (r.timed || 0), 0), transits: p.missions.reduce((a, r) => a + (r.transits || 0), 0), flags: (p.timing && p.timing.flags) || [] })),
+    rows.push({ host: S.host, folder: d, tic: S.tic ?? null, built: S.built, missions: (S.data || []).map((m) => m.mission), planets: (S.planets || []).map((p) => ({ name: p.planet, timed: p.missions.reduce((a, r) => a + (r.timed || 0), 0), transits: p.missions.reduce((a, r) => a + (r.transits || 0), 0), flags: (p.timing && p.timing.flags) || [] })),
       listed: (S.residual || []).reduce((a, r) => a + ((r.listed || []).length), 0) }); }
   writeFileSync(join(STORE, 'index.json'), JSON.stringify({ format: 'esl-systems-index', built: new Date().toISOString().slice(0, 10), systems: rows }));
   console.log(`${rows.length} systems in ${join(STORE, 'index.json')}`); process.exit(0);
