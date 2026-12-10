@@ -18,7 +18,7 @@
 import { buildProblem } from './model.js';
 import { nelderMead } from './gp.js';
 import { fitEphemeris } from './ephemeris.js';
-import { durationT14 } from './lcprep.js';
+import { durationT14, ocAt, transitDistance } from './lcprep.js';
 import { transitSnr } from './tessproducts.js';
 
 const fin = Number.isFinite;
@@ -178,11 +178,11 @@ export function flagTimes(rows, { t14, cadence, clip = 5, minDchi2 = 30, minSnr 
   for (let it = 0; it < 5; it++) {
     const ok = rows.filter((r) => !r.bad.length); if (ok.length < 4) break;
     const order = ok.length >= 8 && ok[ok.length - 1].epoch - ok[0].epoch > 300 ? 2 : 1;
-    const q = fitEphemeris(ok.map((r) => r.epoch), ok.map((r) => r.tc), ok.map((r) => r.e), order);
+    const q = fitEphemeris(ok.map((r) => r.epoch), ok.map((r) => r.tc - (r.placed || 0)), ok.map((r) => r.e), order);
     // scale of the scatter: robust (median absolute O - C over the errors), so an outlier does not hide itself
-    const z = ok.map((r) => Math.abs(r.tc - q.model(r.epoch)) / r.e).sort((a, b) => a - b), s = Math.max(1, 1.4826 * z[z.length >> 1]);
+    const z = ok.map((r) => Math.abs(r.tc - (r.placed || 0) - q.model(r.epoch)) / r.e).sort((a, b) => a - b), s = Math.max(1, 1.4826 * z[z.length >> 1]);
     let changed = false;
-    for (const r of rows) { r.oc = r.tc - q.model(r.epoch); if (!r.bad.length && Math.abs(r.oc) / (r.e * s) > clip) { r.bad.push(`${clip}σ from the ephemeris`); changed = true; } }
+    for (const r of rows) { r.oc = r.tc - q.model(r.epoch); if (!r.bad.length && Math.abs(r.oc - (r.placed || 0)) / (r.e * s) > clip) { r.bad.push(`${clip}σ from the ephemeris`); changed = true; } }
     if (!changed) break;
   }
   return rows;
@@ -199,11 +199,14 @@ export function measureTimes(wins, planet, opts = {}) {
   if (!wins.length) return { shape: null, rows: [] };
   const exps = [...new Set(wins.map((w) => w.exptime))].sort((a, b) => a - b), shortest = wins.filter((w) => w.exptime === exps[0]);
   const shape0 = { ...planet, ld: planet.ld || [0.3, 0.2] };
-  let S = fitShape(shortest, shape0, { exptime: exps[0], maxEvals: opts.maxEvals });
-  let rows = [];
+  // windows placed off the linear ephemeris (w.oc, days: a planet with a table of its departures, lcprep.js ocAt) are
+  // moved back by that for the shape fit, and the outlier test is made on the times less it
+  const oc0 = shortest.map((w) => w.oc || 0), moved = wins.some((w) => w.oc);
+  let S = fitShape(shortest, shape0, { exptime: exps[0], maxEvals: opts.maxEvals, shifts: moved ? oc0 : null });
+  let rows = [], wandering = false;
   const measure = () => wins.map((w) => {
     const r = fitMidTime(w, S.values, { t14: planet.t14, exptime: w.exptime });
-    return { planet: planet.name, epoch: w.epoch, tc: r.tc, e: r.e, eWhite: r.eWhite, beta: r.beta, chi2r: r.chi2r, n: r.n, dchi2: r.dchi2, edge: r.edge, wide: r.wide, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps || [], sector: w.sector, author: w.author, exptime: w.exptime };
+    return { planet: planet.name, epoch: w.epoch, tc: r.tc, e: r.e, eWhite: r.eWhite, beta: r.beta, chi2r: r.chi2r, n: r.n, dchi2: r.dchi2, edge: r.edge, wide: r.wide, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps || [], sector: w.sector, author: w.author, exptime: w.exptime, placed: w.oc || 0 };
   });
   rows = measure();
   for (let it = 0; it < (opts.iterations ?? 1); it++) {
@@ -212,15 +215,96 @@ export function measureTimes(wins, planet, opts = {}) {
     // decaying orbit), then refit. Not by each window's own measured time: that would align the noise and sharpen
     // the ingress (a/R★ biased high by ~3% in the injection test).
     const ok = rows.filter((r) => !r.bad.length), lin = (E) => S.values.tmid + E * S.values.per;
-    let curve = () => 0;
-    if (ok.length >= 8) { const q = fitEphemeris(ok.map((r) => r.epoch), ok.map((r) => r.tc), ok.map((r) => r.e), 2); curve = (E) => q.model(E) - lin(E); }
-    const shifts = shortest.map((w) => curve(w.epoch));
-    S = fitShape(shortest, { ...shape0, ...S.values, ld: [S.values.ld0, S.values.ld1] }, { exptime: exps[0], shifts, maxEvals: opts.maxEvals, restarts: 3 });
+    let curve = () => 0, wander = false;
+    if (ok.length >= 8) { const q = fitEphemeris(ok.map((r) => r.epoch), ok.map((r) => r.tc - r.placed), ok.map((r) => r.e), 2); curve = (E) => q.model(E) - lin(E); }
+    // real timing variations (the good times scatter about that curve by over 5 of their errors, robustly, and by more
+    // than a tenth of the duration): then each timed window is moved by its own time, since a smear of that size
+    // harms the shape more than aligning the noise does, and the shape is fitted from the catalogue's again
+    if (ok.length >= 4) { const res = ok.map((r) => r.tc - r.placed - lin(r.epoch) - curve(r.epoch)), z = res.map((v, i) => Math.abs(v) / ok[i].e).sort((a, b) => a - b), ab = res.map(Math.abs).sort((a, b) => a - b); wander = 1.4826 * z[z.length >> 1] > 5 && ab[ab.length >> 1] > 0.1 * planet.t14; }
+    const own = new Map(ok.map((r) => [r.epoch + ':' + r.sector, r.tc - lin(r.epoch)]));
+    const shifts = shortest.map((w, i) => (wander && own.has(w.epoch + ':' + w.sector) ? own.get(w.epoch + ':' + w.sector) : curve(w.epoch) + oc0[i]));
+    S = fitShape(wander ? shortest.filter((w) => own.has(w.epoch + ':' + w.sector)) : shortest, wander ? { ...shape0, per: S.values.per, tmid: S.values.tmid } : { ...shape0, ...S.values, ld: [S.values.ld0, S.values.ld1] }, { exptime: exps[0], shifts: wander ? shifts.filter((_, i) => own.has(shortest[i].epoch + ':' + shortest[i].sector)) : shifts, maxEvals: opts.maxEvals, restarts: wander ? 6 : 3 });
+    wandering = wander;
     rows = measure();
   }
   flagTimes(rows, { t14: planet.t14, cadence: exps[0] });
-  return { shape: S.values, chi2: S.chi2, n: S.n, rows };
+  return { shape: S.values, chi2: S.chi2, n: S.n, rows, wandering };
 }
+
+/**
+ * The table of a planet's departures from its linear ephemeris, from the times measured so far: [[epoch, days], ...]
+ * of the good rows (tc less tmid + E per) and of `extra` ([[epoch, days]] found another way, seasonEphemeris; a good
+ * row of the same epoch wins), sorted, or null when it is not needed: fewer than three entries, or no bad row that a
+ * moved window could recover (one flagged for the grid's edge or low signal), or the departures all within a quarter
+ * of the window's reach about a line (`reach`, days: the windows as they stand already hold every transit).
+ * A second measurement with windows placed by this table (lcprep.js transitTime) follows transits that wander by more
+ * than a window: each pass reaches the neighbours of the transits already found.
+ */
+export function ocTable(rows, planet, { reach, extra = null } = {}) {
+  const by = new Map((extra || []).map(([E, d]) => [E, d]));
+  for (const r of rows) if (!r.bad.length) by.set(r.epoch, r.tc - (planet.tmid + r.epoch * planet.per));
+  const tab = [...by.entries()].sort((a, b) => a[0] - b[0]); if (tab.length < 3) return null;
+  // against a line through them: what a linear ephemeris cannot follow
+  let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const [x, y] of tab) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+  const n = tab.length, b = (n * sxy - sx * sy) / Math.max(1e-30, n * sxx - sx * sx), a = (sy - b * sx) / n, dev = Math.max(...tab.map(([x, y]) => Math.abs(y - a - b * x)));
+  const lost = rows.some((r) => r.bad.some((m) => /grid edge|low signal|under \d/.test(m)));
+  return lost && dev > 0.25 * (reach ?? planet.t14) ? tab : null;
+}
+
+/**
+ * Where a planet's transits are in one stretch of data (a season) when they are not at the ephemeris: a box of the
+ * transit's duration slid over ±maxShift about every predicted transit of the stretch, the epochs joined along a line
+ * (a shift at the stretch's middle epoch and a drift per epoch: the local period is not the mean one when the
+ * transit times wander; TOI-216's inner planet runs 1.7% off its catalogued period for years). t, f, e: the light curve flattened without a mask (f ≈ 1); planet: { per, tmid, t14, oc? }
+ * (the prediction is lcprep's transitTime); opts: { a, b (the stretch, days), maxShift (0.45 P), maxDrift (days per
+ * epoch, 0.02 P), others: the star's other planets ({ per, tmid, t14, oc? }), left out within 0.75 T14 of their
+ * transits }.
+ * Returns { found, shift, drift, snr (of the joined depth), z (that against the same statistic over the whole grid:
+ * median and 1.4826 MAD), depth, transits, agree (fraction of them more than 1σ deep there), epochs: [[E, days from
+ * tmid + E per]] }. found: z and snr at least 7 with three quarters of two or more transits agreeing, or one transit
+ * at z of 10 with nothing else on the grid above 0.7 of it.
+ */
+export function seasonEphemeris(t, f, e, planet, opts = {}) {
+  const { per, tmid, t14 } = planet, ms = opts.maxShift ?? 0.45 * per, dt = t14 / 8, nj = 2 * Math.round(ms / dt) + 1, others = opts.others || [];
+  const pred = (E) => tmid + E * per + ocOf(planet, E), a = opts.a ?? t[0], b = opts.b ?? t[t.length - 1];
+  const E0 = Math.ceil((a - tmid) / per - 0.5), E1 = Math.floor((b - tmid) / per + 0.5), eps = [];
+  for (let E = E0; E <= E1; E++) {
+    const c0 = pred(E), xs = [], ys = [], ws = [];
+    for (let i = lowerBound(t, c0 - ms - t14); i < t.length && t[i] <= c0 + ms + t14; i++) {
+      if (t[i] < a || t[i] > b || !(Number.isFinite(f[i]) && e[i] > 0)) continue;
+      if (others.some((q) => transitDistance(t[i], q) < 0.75 * q.t14)) continue;
+      xs.push(t[i] - c0); ys.push(1 - f[i]); ws.push(1 / (e[i] * e[i]));
+    }
+    if (xs.length < 8) continue;
+    // the box at every shift: sums over the points within T14/2 (two pointers), and how full the box is
+    const d = new Float64Array(nj), w = new Float64Array(nj), cad = median(xs.slice(1).map((v, k) => v - xs[k])), full = t14 / Math.max(cad, 1e-9); let lo = 0, hi = 0, sw = 0, sy = 0, cnt = 0;
+    for (let j = 0; j < nj; j++) { const c = -ms + j * dt;
+      while (hi < xs.length && xs[hi] < c + t14 / 2) { sw += ws[hi]; sy += ws[hi] * ys[hi]; cnt++; hi++; }
+      while (lo < hi && xs[lo] < c - t14 / 2) { sw -= ws[lo]; sy -= ws[lo] * ys[lo]; cnt--; lo++; }
+      if (cnt >= 0.6 * full && sw > 0) { d[j] = sy / sw; w[j] = sw; } }
+    eps.push({ E, d, w });
+  }
+  const none = { found: false, shift: 0, drift: 0, snr: 0, z: 0, depth: 0, transits: 0, agree: 0, epochs: [] }; if (!eps.length) return none;
+  const Em = 0.5 * (eps[0].E + eps[eps.length - 1].E), half = Math.max(1, 0.5 * (eps[eps.length - 1].E - eps[0].E)), gMax = eps.length > 1 ? opts.maxDrift ?? 0.02 * per : 0, ng = gMax > 0 ? Math.ceil(gMax / (dt / half)) : 0;
+  let best = null; const all = [];
+  for (let k = -ng; k <= ng; k++) { const g = ng ? (k * gMax) / ng : 0;
+    for (let j = 0; j < nj; j++) { let num = 0, den = 0, n = 0;
+      for (const q of eps) { const jj = j + Math.round((g * (q.E - Em)) / dt); if (jj < 0 || jj >= nj || !(q.w[jj] > 0)) continue; num += q.w[jj] * q.d[jj]; den += q.w[jj]; n++; }
+      if (!n) continue; const snr = num / Math.sqrt(den); all.push(snr); if (!best || snr > best.snr) best = { snr, j, g, n, depth: num / den }; } }
+  if (!best) return none;
+  const srt = Float64Array.from(all).sort(), med = srt[srt.length >> 1], mad = Float64Array.from(all, (v) => Math.abs(v - med)).sort()[all.length >> 1], z = (best.snr - med) / Math.max(1e-9, 1.4826 * mad);
+  const at = eps.map((q) => { const jj = best.j + Math.round((best.g * (q.E - Em)) / dt); return jj >= 0 && jj < nj && q.w[jj] > 0 ? { E: q.E, oc: -ms + jj * dt, s: q.d[jj] * Math.sqrt(q.w[jj]) } : null; }).filter(Boolean);
+  const agree = at.filter((x) => x.s > 1).length / at.length;
+  // one transit alone: nothing else on its grid may come near it
+  let lone = true; if (at.length === 1) { const q = eps.find((x) => x.E === at[0].E); for (let j = 0; j < nj; j++) if (Math.abs(j - best.j) * dt > 1.5 * t14 && q.w[j] > 0 && q.d[j] * Math.sqrt(q.w[j]) > 0.7 * best.snr) { lone = false; break; } }
+  // the depth must be the planet's (0.25 to 2.5 of Rp/R★ squared; a grazing planet's depth changes as its orbit precesses: TOI-216, where that is known): another body's transits are not its
+  const k2 = planet.rprs > 0 ? planet.rprs * planet.rprs : null, own = !k2 || (best.depth > 0.25 * k2 && best.depth < 2.5 * k2);
+  const found = own && (at.length >= 2 ? z >= 7 && best.snr >= 7 && agree >= 0.75 : z >= 10 && best.snr >= 10 && lone);
+  return { found, shift: -ms + best.j * dt, drift: best.g, snr: best.snr, z, depth: best.depth, transits: at.length, agree, epochs: at.map((x) => [x.E, x.oc + ocOf(planet, x.E)]) };
+}
+const lowerBound = (t, x) => { let a = 0, b = t.length; while (a < b) { const c = (a + b) >> 1; if (t[c] < x) a = c + 1; else b = c; } return a; };
+const median = (v) => { if (!v.length) return NaN; const s = [...v].sort((p, q) => p - q); return s[s.length >> 1]; };
+const ocOf = (p, E) => ocAt(p.oc, E);
 
 // ---- inputs from the catalogue ------------------------------------------------------------------------------------
 

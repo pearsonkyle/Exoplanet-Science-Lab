@@ -2,7 +2,7 @@
 // inclination, the ephemeris and what follows from them (a/R★, b, T14, depth) have uncertainties (src/core/surveyfit.js).
 //
 //   node tools/survey/fit.mjs --only "WASP-12 b,TOI-270 c" | --all [--planets-only] [--min-times 3] [--shard k/n] [--limit N] [--threads 8] [--redo]
-//     [--no-individual] [--window-seconds 120]
+//     [--no-individual] [--window-seconds 120] [--in data-src/tess/out: the products, another mission's (data-src/kepler/out) with its own --out]
 //
 // The star: its radius from the survey's SED fit (data-src/survey/stars/<tic>.json, when its magnitudes were the
 // star's, no neighbour or poor astrometry suggests a blend and the scatter about the model is under 0.05 mag; a floor
@@ -22,13 +22,16 @@ import { planetFile } from '../../src/core/tessproducts.js';
 import { starFor } from './starlc.mjs';
 
 const has = (k) => process.argv.includes(k), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const dirIn = 'data-src/tess/out', out = arg('--out', 'data-src/survey'), dirF = join(out, 'fit');
+const dirIn = arg('--in', 'data-src/tess/out'), out = arg('--out', 'data-src/survey'), dirF = join(out, 'fit');
 
 if (!isMainThread) {
   parentPort.on('message', ({ file, star, how }) => {
     try {
       const p = JSON.parse(readFileSync(join(dirIn, file), 'utf8')); let eph = null, shifts = null, flags = [];
-      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) shifts = new Map(t.oc.map((x) => [x.product_epoch ?? x.epoch, x.oc_min / 1440])); } } catch { /* no timing analysis: the product's ephemeris */ }
+      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) { shifts = new Map(t.oc.map((x) => [x.product_epoch ?? x.epoch, x.oc_min / 1440]));
+          // the windows are then on the line itself: its errors as fitted, not scaled up by the scatter the shifts took out
+          // (Kepler-9 c: scaled, T0 was free over ±2 d and the sampler found the likelihood flat)
+          const k = t.ephemeris.scaled && t.ephemeris.chi2r > 1 ? Math.sqrt(t.ephemeris.chi2r) : 1; eph.t0_err /= k; eph.per_err /= k; } } } catch { /* no timing analysis: the product's ephemeris */ }
       const r = globalFit(p, star, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds });
       // each window on its own as well (all parameters but the times; P held at the global fit's)
       if (r.status === 'ok' && !workerData.noIndividual) {

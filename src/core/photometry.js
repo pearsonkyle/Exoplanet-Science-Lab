@@ -1199,13 +1199,15 @@ export function placeStars(data, w, h, refPos, T, out, opts = {}) {
  * principal axis of the centroids within the window); the binned relation, interpolated, is the correction. This
  * is iterated. Transits survive because the bins take medians and the trend is a running median longer than a
  * transit.
- * @param opts { windowDays = 6, bins = 15, trendDays = 1.5, iters = 3, keep (Uint8Array) }
+ * @param opts { windowDays = 6, bins = 15, trendDays = 1.5, iters = 3, keep (Uint8Array), mask (Uint8Array: 1 = a cadence
+ *        of a known transit, corrected like the rest but not used for the relation, so the relation cannot take the dip in) }
  * @returns { corrected (flux / correction), correction, trend, arclength, rmsBefore, rmsAfter (of flux / trend - 1, robust) }
  */
 export function sffDetrend(time, flux, x, y, opts = {}) {
-  const { windowDays = 6, bins = 15, trendDays = 1.5, iters = 3, keep = null } = opts, n = time.length;
+  const { windowDays = 6, bins = 15, trendDays = 1.5, iters = 3, keep = null, mask = null } = opts, n = time.length;
   const good = []; for (let i = 0; i < n; i++) if ((!keep || keep[i]) && Number.isFinite(flux[i]) && Number.isFinite(x[i]) && Number.isFinite(y[i]) && Number.isFinite(time[i])) good.push(i);
   const corr = new Float64Array(n).fill(1), arc = new Float64Array(n).fill(NaN), trend = new Float64Array(n).fill(NaN);
+  const edge = new Uint8Array(n);   // beyond the outermost bins of its window: the relation is held level there, and is least sure
   if (good.length < 4 * bins) return null;
   const t0 = time[good[0]], span = time[good[good.length - 1]] - t0, nw = Math.max(1, Math.round(span / windowDays)), wins = Array.from({ length: nw }, () => []);
   for (const i of good) wins[Math.min(nw - 1, Math.floor((time[i] - t0) / span * nw))].push(i);
@@ -1225,13 +1227,15 @@ export function sffDetrend(time, flux, x, y, opts = {}) {
     for (let k = 0; k < good.length; k++) r[k] = g[k] / sm[k];
     if (it === 0) rmsBefore = rob(r);
     const pos = new Map(good.map((i, k) => [i, k]));
+    edge.fill(0);
     for (const W of wins) {
       if (W.length < 3 * bins) { for (const i of W) corr[i] = 1; continue; }
-      const order = W.slice().sort((p, q) => arc[p] - arc[q]), nb = Math.min(bins, Math.floor(W.length / 6)), bx = [], by = [];
+      const order = (mask ? W.filter((i) => !mask[i]) : W.slice()).sort((p, q) => arc[p] - arc[q]), nb = Math.min(bins, Math.floor(order.length / 6)), bx = [], by = [];
+      if (nb < 3) { for (const i of W) corr[i] = 1; continue; }
       for (let b = 0; b < nb; b++) { const seg = order.slice(Math.floor(b * order.length / nb), Math.floor((b + 1) * order.length / nb)); bx.push(median(seg.map((i) => arc[i]))); by.push(median(seg.map((i) => r[pos.get(i)]))); }
       for (const i of W) {
         const a = arc[i]; let v;
-        if (a <= bx[0]) v = by[0]; else if (a >= bx[nb - 1]) v = by[nb - 1];
+        if (a <= bx[0]) { v = by[0]; edge[i] = 1; } else if (a >= bx[nb - 1]) { v = by[nb - 1]; edge[i] = 1; }
         else { let b = 1; while (bx[b] < a) b++; const u = (a - bx[b - 1]) / (bx[b] - bx[b - 1] || 1); v = by[b - 1] + u * (by[b] - by[b - 1]); }
         corr[i] = v;
       }
@@ -1240,5 +1244,5 @@ export function sffDetrend(time, flux, x, y, opts = {}) {
   const corrected = Float64Array.from(flux, (v, i) => v / corr[i]);
   const sm2 = runningMedian(Float64Array.from(good, (i) => corrected[i]), win);
   good.forEach((i, k) => { trend[i] = sm2[k]; });
-  return { corrected, correction: corr, trend, arclength: arc, rmsBefore, rmsAfter: rob(Float64Array.from(good, (i, k) => corrected[i] / sm2[k])), n: good.length, windows: nw };
+  return { corrected, correction: corr, trend, arclength: arc, edge, rmsBefore, rmsAfter: rob(Float64Array.from(good, (i, k) => corrected[i] / sm2[k])), n: good.length, windows: nw };
 }

@@ -16,7 +16,8 @@ const ERR_OF = { PDCSAP_FLUX: ['PDCSAP_FLUX_ERR'], KSPSAP_FLUX: ['KSPSAP_FLUX_ER
  * time or flux are dropped. Flux is divided by its median (errors too).
  * opts.quality: undefined or 'any' drops a cadence with any QUALITY bit set (the analyzer's behaviour); 'none' keeps
  * them; 'default' | 'hard' | 'hardest' use lightkurve's bitmask for the mission (src/core/lcprep.js); a number is a bitmask.
- * The result also carries `arrays` (the kept rows: time in BJD, the column's flux and error before normalising, QUALITY),
+ * The result also carries `arrays` (the kept rows: time in BJD, the column's flux and error before normalising, QUALITY,
+ * and the centroid x, y in pixels where the file has one),
  * which the photometry page stitches sector by sector.
  * @param opts { flux: column name to use, quality, hdu: index }
  * @returns { csv, meta: { object, mission, sector, quarter, campaign, author, fluxColumn, timeColumn, bjdRef, timeSystem,
@@ -45,7 +46,7 @@ export async function lightCurveFromFits(buffer, opts = {}) {
     if (q && (q[i] & qbits)) { dq++; continue; }
     const ti = t[i] + offset, fi = f[i], ei = e ? e[i] : NaN;
     if (!Number.isFinite(ti) || !Number.isFinite(fi)) { dn++; continue; }
-    rows.push([ti, fi, ei, qAll ? qAll[i] : 0]);
+    rows.push([ti, fi, ei, qAll ? qAll[i] : 0, i]);
   }
   if (rows.length < 3) throw new Error(`Only ${rows.length} usable rows in ${fName} (${dq} flagged, ${dn} without time or flux).`);
   const fs = rows.map((r) => r[1]).sort((a, b) => a - b), med = fs[fs.length >> 1] || 1;
@@ -66,6 +67,9 @@ export async function lightCurveFromFits(buffer, opts = {}) {
   const fmt = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : 'nan'), sig = (v) => (Number.isFinite(v) ? String(+v.toPrecision(10)) : 'nan');
   const csv = head.join('\n') + '\n' + rows.map((r) => (e ? `${fmt(r[0], 7)},${sig(r[1] / scale)},${sig(r[2] / scale)}` : `${fmt(r[0], 7)},${sig(r[1] / scale)}`)).join('\n') + '\n';
   const arrays = { time: Float64Array.from(rows, (r) => r[0]), flux: Float64Array.from(rows, (r) => r[1]), err: Float64Array.from(rows, (r) => r[2]), quality: Int32Array.from(rows, (r) => r[3]) };
+  // the star's position on the detector (flux-weighted centroid, pixels), where the file has it: K2's roll correction reads it
+  const cx = ['MOM_CENTR1', 'SAP_X', 'PSF_CENTR1'].find((n) => names.includes(n)), cy = ['MOM_CENTR2', 'SAP_Y', 'PSF_CENTR2'].find((n) => names.includes(n));
+  if (cx && cy) { const X = T.column(cx), Y = T.column(cy); arrays.x = Float64Array.from(rows, (r) => X[r[4]]); arrays.y = Float64Array.from(rows, (r) => Y[r[4]]); }
   return { csv, meta, arrays };
 }
 

@@ -850,6 +850,94 @@ not the transit's shape; the fit that follows measures the depth); the same plan
 taken as `sectors` (the fold shows 53 ppm); noise alone as `none`; a 2 mmag eclipse put into one sector raises that
 sector's control to 86 and leaves the threshold for the others at 3.8.
 
+*Transits days from their ephemeris: TOI-216* (2026-12-10; `src/core/tesstimes.js` `ocTable`, `seasonEphemeris`,
+`lcprep.js` `ocAt` / `transitTime`; seven checks in `test/tesstimes.test.mjs`, 36 in all). The wider mid-time
+search above reaches to the window's edge; TOI-216's pair is in resonance, its inner candidate runs 1.7% off the
+catalogued period for years and both depart by hours to days. Three steps were added to the timing tool. (1) A
+planet may carry a table of the departures measured so far; the transit mask, the windows and the mid-time grid are
+placed by it, and the measurement is repeated while that gains times. (2) A season with none of its transits timed
+is searched along a line of its own (a shift and a drift per orbit; pieces of four orbits), taken at SNR 7 and 7
+above the scatter of the same statistic over the whole grid, with the depth within 0.25 to 2.5 of the planet's and
+the star's other planets left out at their own measured times. (3) When the transits found run more than a fifth
+of an orbit from the ephemeris, a line through them replaces it and the planet is measured again. A planet whose
+times scatter by over 5 of their errors has its shape fitted with each window moved by its own time. In the test
+(a planet of 17.4 d whose times follow a sinusoid of 1.5 d): 14 of 14 windows hold their transit with the table
+and 1 without; the untimed season is found with each transit within 33 min; noise alone and dips eight times too
+deep are not taken; measured with placed windows every time is within 4σ and Rp/R★ is 0.0850 against 0.085. On
+TOI-216, in a trial folder: TOI-216.01 keeps 26 of 29 times (4 before), median error 1.1 min, departures from −880
+to +375 min along a smooth curve, shape Rp/R★ 0.118, a/R★ 52.0 (Dawson et al. 2021: 0.1236, 53.8); TOI-216.02
+keeps 40 of 53 (12 before) on a line of P 17.2278 d (catalogue 17.3890), departures of ±1.6 d, median error 4.1
+min. The residual search with these times: the scatter inside .01's windows after the subtraction is 2,504 ppm
+against 2,316 outside (7,929 before), the strongest dip left has SNR 13 (107 before) and is under the null test's
+16; nothing is listed, and the two unmarked leftovers of the earlier run are gone. Not done: .02's first season
+(epochs −57 to −39), where only 3 of 14 transits are timed (the planet grazes and was shallower then); the
+published products are still the earlier ones.
+
+*Kepler and K2 through the same tools; three systems in full* (2026-12-10; `tools/tess/tess_times.mjs --mission
+kepler|k2`, `tools/tess/mast.mjs` `missionLightCurves`, `tools/survey/system.mjs`, `src/core/survey.js`
+`mergeProducts`: three checks in `test/survey.test.mjs`, 20 in all). The star is found at MAST by position, the
+archive's PDCSAP light curves are taken (short cadence where a quarter or campaign has it), and timing, fits
+and the residual search are the TESS ones with the Kepler-band limb darkening. Each mission gets its own shape and
+global fit (band and dilution differ); the times of all missions are counted on one line for the O − C. In the test
+400 Kepler and 30 TESS times with different epoch counts come out on one count, and the joint period is the
+injected one within 3σ. Run on three hosts (trial folder; reports in `data-src/systems/<host>/report.md`):
+
+| Planet | Mission | Timed / transits | Median error (min) | Rp/R★ | i (°) |
+|---|---|---|---|---|---|
+| HAT-P-7 b | Kepler (1 min) | 618 / 618 | 0.16 | 0.07761 ± 0.00009 | 83.14 ± 0.10 |
+| HAT-P-7 b | TESS | 110 / 110 | 0.96 | 0.07711 ± 0.00027 | 83.61 ± 0.45 |
+| WASP-47 b | K2 (1 min) | 17 / 17 | 0.51 | 0.10216 ± 0.00041 | 88.82 +0.33 −0.29 |
+| WASP-47 d | K2 (1 min) | 8 / 8 | 6.5 | 0.02805 ± 0.00058 | 89.15 +0.42 −0.31 |
+| WASP-47 e | K2 (1 min) | 38 / 87 | 7.3 | 0.01656 ± 0.00034 | 87.4 |
+| WASP-47 b | TESS | 10 / 10 | 1.14 | 0.10099 ± 0.00090 | 88.87 +0.65 −0.50 |
+| Kepler-9 b | Kepler | 50 / 65 | 0.89 | 0.07804 ± 0.00033 (not converged in 30 min) | 88.95 ± 0.04 |
+| Kepler-9 c | Kepler | 34 / 36 | 1.99 | 0.07658 ± 0.00043 | 89.12 ± 0.03 |
+
+HAT-P-7 b's two missions agree within 1.8σ in Rp/R★ and 1.0σ in inclination, WASP-47 b's within 1.2σ and 0.1σ
+(different bands, so equal radii are not required, but nothing large separates them). Joint timing: HAT-P-7 b, 728
+times over 15.3 yr, P 2.20473594 ± 0.00000004 d, with the TESS times late against Kepler's line by 1.0, 2.1 and 4.0
+min in 2019, 2021 and 2024: a period change of 23.3 ± 1.1 ms/yr as fitted, and Kepler's own four years give 17.2 ±
+4.8 with the same sign. That is a candidate, not a detection. A constant acceleration along the line of sight
+gives the same curve, and the star has a published radial-velocity trend (Winn et al. 2009, about 21.5 m/s per
+year, which would be about 14 ms/yr); a time-stamp offset between the missions has not been ruled out by a third
+data set. WASP-47 b: 27 times over 10.5 yr, P 4.15914987 ± 0.00000064 d, scatter 1.7 min against errors of 1.1 (no period
+stands out; with the archive's PDCSAP flux the scatter was 9.7 min, see the K2 paragraph below). WASP-47 d and e in
+K2 (Becker et al. 2015: Rp/R★ 0.1019, 0.0289 and 0.0146 for b, d, e) are timed only because the short cadence is
+there; e's single transits are at 5σ and 38 of its 87 times pass. Kepler-9 b and c: the known resonant curves,
+half-amplitudes of 512 and 1,190 min at 1,305 and 1,390 d as sinusoids. Residual searches: nothing is listed in
+any of the six. In Kepler's HAT-P-7 data the first run listed a dip at half the planet's period, 41 ppm at SNR
+34: the planet's occultation, which subtracting the transits leaves in. A dip within a thousandth of a ratio of
+small whole numbers (to 4) of a known planet's period is now that planet's leftover (`residue`; check in
+`test/followup.test.mjs`: eight such dips flagged, the injected second planet still listed).
+
+What the three runs show is not yet right, and is not hidden in the reports: Kepler-9 b and c are not found in
+TESS (seven sectors, white noise 2% per point; the season search sees only dips deeper than the planets'); the
+shallow planets (Kepler-9 d; WASP-47 d and e in TESS) have no time and no fit, since the stage for them
+(`shallow.mjs`) is not yet run per mission; K2's residual search is still not clean (below); a global fit of Kepler short cadence takes 20 to 30 min and
+thins the windows (42 of 618 for HAT-P-7 b); the fits are per mission, not joint. Nothing has been written to the
+data repository.
+
+*K2: the roll taken out of the archive's light curve* (2026-12-10; `src/core/k2.js` `k2RollCorrect`, five checks in
+`test/k2.test.mjs`; `K2_SURVEY_QUALITY`). WASP-47's short-cadence PDCSAP flux gave six transits of b 5 to 35 min off
+at the end of campaign 3. Two causes: cadences off fine point (quality bit 32768, flux down by up to 95%), which
+lightkurve's default mask keeps, and the roll itself, which grows after BKJD 2190 and which PDC does not take out at
+short cadence (1,127 cadences more than 2% from the trend, unflagged). The survey tools now read the SAP flux, drop
+those cadences and possible thruster firings, and divide by the flux against position along the roll arc
+(`sffDetrend`, the file's own centroid) in windows of two days at short cadence, six at long, with known transits
+left out of the relation; then spikes go: above the level always, below it in runs under 15 min or at the far ends
+of the arc, and inside a known transit only what is deeper than 1.5 times the deepest known transit. On a made
+light curve (one-minute cadence, 400 ppm, roll of 1 to 3%, transits of 1.00% and 0.50%, 51 spikes): scatter 6,485 →
+428 ppm; the known transit keeps 9,828 ppm of 10,000, a transit the correction is not told of 4,702 of 5,000; all
+51 spikes go and 24 of 1,599 cadences in transit. The window length is the trade: with half a day the transit not
+told of kept 35% of its depth, so the short window that follows the roll best is not used. On WASP-47: scatter
+3,436 → 422 ppm, 2,040 of 99,674 cadences dropped, none left more than 2% under the trend; b's times scatter by
+1.7 min (9.7 before) with a median error of 0.51 min, and d and e are timed and fitted. Not right yet: one roll
+excursion of 1.7% falls inside a transit of b (BKJD 2195.7) and stays, since nothing inside a known transit is
+dropped unless deeper than the limit; the residual search finds it as a single event (flagged `residue`, with one
+alias of it listed) and its noise floor is SNR 30, so K2's residual search is not usable for WASP-47 as it stands.
+Long-cadence K2 and other campaigns have not been tried; the PLD correction (`pldCorrect`) needs the pixel files
+and is not used by these tools.
+
 *File names.* The products are saved by planet name with the dot of a candidate kept ("TOI-216.01.json"), but the
 fit, residual, dynamics and compile stages looked for "TOI-216_01.json": no planet with a dot in its name was ever
 fitted, and the residual search subtracted every TOI candidate at its ephemeris and not at its measured times. One
@@ -863,8 +951,7 @@ the rest are subtracted at the ephemeris and miss: the scatter inside .01's wind
 subtraction against 2,424 ppm outside, and the strongest 24 dips left (SNR 33 to 107) are all .01's own transits
 at other periods. 22 of them are marked as such (`residue`, or an alias); two dips of 7 transits, at 86.2 and 96.0 d,
 are not marked, though they are the same thing; none is isolated, so none would be listed. What it needs is the
-times of every transit, which the re-timing with the wider mid-time search may give (not tried: .01's departures
-may exceed the ±3 T14 window itself).
+times of every transit, which the re-timing with the wider mid-time search may give. It did, with more than that search: see "Transits days from their ephemeris" above.
 
 *TOI-1408 c, sector by sector.* c is about 200 ppm deep, so no single transit can be timed, and its transits do not keep one period: folded
 on any one period it smears (52 ppm at the archive's 2.2222 d). With b subtracted, each of the 18 sectors is searched

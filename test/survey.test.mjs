@@ -1,7 +1,7 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent } from '../src/core/survey.js';
+import { mergeProducts, timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent } from '../src/core/survey.js';
 import { residualViews } from '../src/core/searchapi.js';
 import { surveySummary, surveySystem } from '../src/core/surveyapi.js';
 import { nbody } from '../src/core/nbody.js';
@@ -217,4 +217,15 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
     `scatter at 39 d: ${C1.scatter[i39].toFixed(2)} with the break, ${C0.scatter[i39].toFixed(2)} without (made 0.5)`);
 }
 
+
+// ---- a planet's times from several missions on one count (mergeProducts) ----
+{
+  const per = 3.2130598, t0 = 2455000.123, R = rng(77), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R());
+  const make = (mission, E0, E1, zero, err, tag) => ({ planet: 'X b', host: 'X', tic: 1, mission, ephemeris: { per: per + 2e-6, tmid: t0 + zero * per }, times: Array.from({ length: E1 - E0 }, (_, i) => ({ epoch: E0 + i - zero, bjd_tdb: t0 + (E0 + i) * per + err * g(), err, sector: tag + (i % 3), bad: i === 2 ? ['low signal'] : [], flags: [] })) });
+  const K = make('Kepler', 0, 400, 0, 0.0003, 1), T = make('TESS', 1130, 1160, 1140, 0.0008, 14), M = mergeProducts([T, K]);
+  const dE = M.times.map((r) => Math.round((r.bjd_tdb - t0) / per) - r.epoch), A = timingAnalysis(M);
+  check('times of two missions counted on one line: every epoch the true one (up to one offset)', new Set(dE).size === 1 && M.ambiguous === 0 && M.times.length === 430 && M.missions.find((m) => m.mission === 'Kepler').kept === 399, `${M.times.length} times, offset ${dE[0]}; Kepler ${M.missions.find((m) => m.mission === 'Kepler').kept} kept, TESS ${M.missions.find((m) => m.mission === 'TESS').kept}`);
+  check('the joint ephemeris is the injected one within 3σ, and its period error is smaller than that of Kepler alone', A.status === 'ok' && Math.abs(A.ephemeris.per - per) < 3 * A.ephemeris.per_err && A.ephemeris.per_err < 0.9 * timingAnalysis(K).ephemeris.per_err && M.times[0].sector === 'Q1' && M.times[M.times.length - 1].sector.startsWith('S'), `P ${A.ephemeris.per.toFixed(8)} ± ${A.ephemeris.per_err.toExponential(1)} d against ${per}; Kepler alone ± ${timingAnalysis(K).ephemeris.per_err.toExponential(1)}`);
+  check('no product with two kept times: nothing to merge', mergeProducts([{ planet: 'Y', times: [{ epoch: 0, bjd_tdb: 1, err: 0.001, bad: ['low signal'] }] }]) === null && mergeProducts([]) === null);
+}
 process.exit(ok ? 0 : 1);

@@ -6,6 +6,7 @@
 //
 //   node tools/survey/residual.mjs --tic 115524421 [--pmin 0.5] [--pmax N: default the longest period the data test] [--peaks 12] [--iterations 1] [--no-network]
 //                                  [--flag-snr 4] [--mask] [--no-null] [--look-at 2.38,5.1] [--out file.json]
+//                                  [--mission kepler|k2 --lc <folder of its light curves> --products <folder of its timing products>]
 //
 // The null test (on unless --no-null; doubles the time) runs the same search on the light curve upside down. What it
 // finds is the star's noise: a dip is listed only when it stands above that (listedDips in src/core/survey.js).
@@ -25,7 +26,7 @@ const tic = arg('--tic'); if (!tic) { console.error('--tic N'); process.exit(2);
 // the light curves (data-src/tess/lc/<tic>/, fetched from MAST when not there) and the known planets with the times the
 // timing survey measured (data-src/tess/out/<planet>.json): loadStar; the masking, the spectrum, the peaks and the limits
 // are residualSearch's (src/core/searchapi.js)
-const { K, rho, parts, known, skipped } = await loadStar(tic, { survey: arg('--survey') }); for (const m of skipped) console.log(m);
+const { K, rho, parts, known, skipped } = await loadStar(tic, { survey: arg('--survey'), mission: arg('--mission', 'tess'), products: arg('--products') || undefined, lc: arg('--lc') || process.env.ESL_LC_DIR || null }); for (const m of skipped) console.log(m);
 const pmin = +arg('--pmin', 0.5), pmax = arg('--pmax') ? +arg('--pmax') : undefined;
 const X = residualSearch({ parts }, known, { pmin, pmax, rho, peaks: +arg('--peaks', 8), iterations: +arg('--iterations', 1), null_test: !process.argv.includes('--no-null'), look_at: arg('--look-at') ? arg('--look-at').split(',').map(Number) : undefined, classifier: process.argv.includes('--no-network') ? null : { alias: new Uint8Array(readFileSync(join(REPO, 'public/ml/alias.eslm'))), event: new Uint8Array(readFileSync(join(REPO, 'public/ml/event.eslm'))) }, flag_snr: +arg('--flag-snr', 4), remove: process.argv.includes('--mask') ? 'mask' : 'subtract' }), { masked, peaks: out, limits } = X;
 console.log(`${K.host} (TIC ${tic}, ρ★ ${rho.toFixed(2)}): ${parts.length} sectors, ${X.points} points over ${X.span.toFixed(0)} d, white noise ${(X.white * 1e6).toFixed(0)} ppm`);

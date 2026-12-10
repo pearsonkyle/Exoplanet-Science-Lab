@@ -12,6 +12,7 @@
 // No DOM; checked against lightkurve 2.6 in test/k2.test.mjs (reference: test/make_lightkurve_reference.py).
 import { symEig } from './detrend.js';
 import { nanMedian, nanStd, sigmaClipKeep, K2_THRUSTER_BITS } from './lcprep.js';
+import { sffDetrend } from './photometry.js';
 
 const fin = Number.isFinite;
 
@@ -173,4 +174,34 @@ export function pldCorrect(pix, flux, err, time, opts = {}) {
   const corrected = Float64Array.from(flux, (v, i) => v - (full[i] - mf) + (restore ? splv[i] - ms : 0));
   let used = 0, clipped = 0; for (let i = 0; i < n; i++) { if (use[i] && !outl[i]) used++; if (outl[i]) clipped++; }
   return { corrected, model: Float64Array.from(sys, (v) => v - nanMedian(sys)), spline: Float64Array.from(splv, (v) => v - ms), coefficients: beta, used, clipped, ncols: m, names };
+}
+
+/**
+ * The roll correction of an archive K2 light curve for the survey tools (timing, residual search): self-flat-fielding
+ * of the SAP flux against the centroid (photometry.js sffDetrend), in windows short enough to follow the roll as it
+ * changes (two days at short cadence, six at long cadence; shorter windows take transits in: in test/k2.test.mjs a
+ * transit the correction is not told of keeps 35% of its depth with half a day and 93% with two days), with the
+ * cadences of known transits (`mask`) left out of the relation; then the spikes the correction leaves are dropped: a cadence more than `clip` robust standard
+ * deviations from the slow trend, upward always, downward only in runs shorter than `spikeMinutes` (a transit lasts
+ * longer and is never in such a run), and at the far ends of the arc when low.
+ * @returns { t, f, e, kept (indices into the input), dropped, rmsBefore, rmsAfter, windowDays } or null without centroids
+ */
+export function k2RollCorrect(t, f, e, x, y, opts = {}) {
+  if (!x || !y) return null;
+  const n = t.length, { mask = null, clip = 5, spikeMinutes = 15, maxDepth = 0.04 } = opts, d = []; for (let i = 1; i < n; i++) if (fin(t[i]) && fin(t[i - 1])) d.push(t[i] - t[i - 1]);
+  const cad = nanMedian(Float64Array.from(d)), short = cad < 5 / 1440, windowDays = opts.windowDays ?? (short ? 2 : 6), bins = opts.bins ?? (short ? 25 : 15);
+  const S = sffDetrend(t, f, x, y, { windowDays, bins, mask }); if (!S) return null;
+  const r = new Float64Array(n).fill(NaN), v = []; for (let i = 0; i < n; i++) if (fin(S.corrected[i]) && S.trend[i] > 0) { r[i] = S.corrected[i] / S.trend[i] - 1; v.push(r[i]); }
+  const med = nanMedian(Float64Array.from(v)), sig = 1.4826 * nanMedian(Float64Array.from(v, (u) => Math.abs(u - med))), drop = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (!fin(r[i])) drop[i] = 1; else if (r[i] - med > clip * sig) drop[i] = 1;
+  // the star at the far end of its arc (beyond the outermost bins, where the relation is held level) and low: partly out
+  // of the aperture, whatever the length of the run
+  for (let i = 0; i < n; i++) if (S.edge[i] && fin(r[i]) && r[i] - med < -3 * sig && !(mask && mask[i])) drop[i] = 1;
+  // inside a known transit only what no transit explains goes: above the level as elsewhere, or deeper than the deepest
+  // known transit (`maxDepth`, 4% when not given) by the same margin
+  if (mask) for (let i = 0; i < n; i++) if (mask[i] && fin(r[i]) && (r[i] - med > clip * sig || r[i] - med < -(maxDepth + clip * sig))) drop[i] = 1;
+  for (let i = 0; i < n; i++) { if (!(fin(r[i]) && r[i] - med < -clip * sig)) continue; let j = i; while (j + 1 < n && fin(r[j + 1]) && r[j + 1] - med < -clip * sig && t[j + 1] - t[j] < 2.5 * cad) j++;
+    if ((t[j] - t[i] + cad) * 1440 < Math.max(spikeMinutes, 1.5 * cad * 1440)) for (let k = i; k <= j; k++) if (!(mask && mask[k])) drop[k] = 1; i = j; }
+  const kept = []; for (let i = 0; i < n; i++) if (!drop[i]) kept.push(i);
+  return { t: Float64Array.from(kept, (i) => t[i]), f: Float64Array.from(kept, (i) => S.corrected[i]), e: e ? Float64Array.from(kept, (i) => e[i]) : null, kept, dropped: n - kept.length, rmsBefore: S.rmsBefore, rmsAfter: S.rmsAfter, windowDays };
 }

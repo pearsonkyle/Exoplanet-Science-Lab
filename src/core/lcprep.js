@@ -29,6 +29,9 @@ export function qualityBitmask(mission, preset = 'default') {
   if (!(preset in m)) throw new Error(`unknown quality preset "${preset}" (none, default, hard, hardest)`);
   return m[preset];
 }
+/** K2 in the survey tools: lightkurve's default, and the cadences off fine point (32768: the star is partly out of the
+ * aperture, the flux falls by up to 95%; WASP-47's short cadence has 290 after BKJD 2195) and of a possible thruster firing. */
+export const K2_SURVEY_QUALITY = 1130799 | 32768 | 524288;
 /** K2 thruster-firing bits: ThrusterFiring (1048576) and PossibleThrusterFiring (524288). */
 export const K2_THRUSTER_BITS = 1048576 | 524288;
 
@@ -171,9 +174,28 @@ export function phaseDistance(t, per, tmid) { const x = t - tmid + 0.5 * per; re
  * True where t lies within pad·T14/2 of a transit of any planet (EXOTIC transit_mask). planets: [{ per, tmid, t14 }].
  * @returns Uint8Array (1 = in transit)
  */
+/**
+ * A planet whose transits do not keep a linear ephemeris carries `oc`: [[epoch, days], ...] sorted by epoch, the
+ * measured departures of its transits from tmid + E per. ocAt is that table at any epoch (linear between its rows,
+ * the end rows' values outside); transitTime the predicted mid-time of epoch E; transitDistance the distance of a time
+ * from the planet's nearest transit (phaseDistance when there is no table).
+ */
+export function ocAt(oc, E) {
+  if (!oc || !oc.length) return 0; if (E <= oc[0][0]) return oc[0][1]; const n = oc.length; if (E >= oc[n - 1][0]) return oc[n - 1][1];
+  let a = 0, b = n - 1; while (b - a > 1) { const c = (a + b) >> 1; if (oc[c][0] <= E) a = c; else b = c; }
+  return oc[a][1] + ((oc[b][1] - oc[a][1]) * (E - oc[a][0])) / (oc[b][0] - oc[a][0]);
+}
+export const transitTime = (p, E) => p.tmid + E * p.per + ocAt(p.oc, E);
+export function transitDistance(t, p) {
+  if (!(p.oc && p.oc.length)) return phaseDistance(t, p.per, p.tmid);
+  const E = Math.round((t - p.tmid) / p.per); return Math.min(Math.abs(t - transitTime(p, E - 1)), Math.abs(t - transitTime(p, E)), Math.abs(t - transitTime(p, E + 1)));
+}
+/** A planet's model transit at time t with its table of departures taken out (model: makeTransit at the linear ephemeris). */
+const modelAt = (model, p, t) => (p.oc && p.oc.length ? model(t - ocAt(p.oc, Math.round((t - p.tmid) / p.per))) : model(t));
+
 export function transitMask(t, planets, pad = 1.5) {
   const m = new Uint8Array(t.length);
-  for (const p of planets) { if (!(p.per > 0 && p.t14 > 0)) continue; const h = pad * p.t14 / 2; for (let i = 0; i < t.length; i++) if (phaseDistance(t[i], p.per, p.tmid) < h) m[i] = 1; }
+  for (const p of planets) { if (!(p.per > 0 && p.t14 > 0)) continue; const h = pad * p.t14 / 2; for (let i = 0; i < t.length; i++) if (transitDistance(t[i], p) < h) m[i] = 1; }
   return m;
 }
 
@@ -317,7 +339,8 @@ export function stitch(parts) {
  * both sides of Tc, and at least one inside ±T14/2 (unless keepEmpty). Another planet transiting inside the window is reported (`overlaps`), and with
  * `divideOthers` its model transit is divided out of that window's own flux `f` (EXOTIC's fix for blended windows; needs
  * rprs, ars, inc); `fOut`, one value per point, has it divided out only where the other planet has no window of its own.
- * planets: [{ name, per, tmid, t14, rprs?, ars?, inc?, ecc?, omega?, ld? }].
+ * planets: [{ name, per, tmid, t14, rprs?, ars?, inc?, ecc?, omega?, ld?, oc? (the table of ocAt: its windows sit at
+ * transitTime, and each carries `oc`, its centre less the linear ephemeris's) }].
  * @returns { windows: [{ planet, epoch, tc, idx: [indices], f (flux at idx), n, overlaps: [names], coverage }], fOut }
  */
 export function transitWindows(t, f, planets, opts = {}) {
@@ -328,17 +351,17 @@ export function transitWindows(t, f, planets, opts = {}) {
     if (!(p.per > 0 && p.t14 > 0)) continue;
     const half = opts.halfWidth ?? k * p.t14, e0 = Math.floor((tmin - half - p.tmid) / p.per), e1 = Math.ceil((tmax + half - p.tmid) / p.per);
     for (let E = e0; E <= e1; E++) {
-      const tc = p.tmid + E * p.per, idx = []; for (let i = 0; i < n; i++) if (fin(t[i]) && fin(f[i]) && Math.abs(t[i] - tc) < half) idx.push(i);
+      const tc = transitTime(p, E), idx = []; for (let i = 0; i < n; i++) if (fin(t[i]) && fin(f[i]) && Math.abs(t[i] - tc) < half) idx.push(i);
       if (idx.length < 4) continue;
       const tt = idx.map((i) => t[i]).sort((a, b) => a - b), dts = []; for (let j = 1; j < tt.length; j++) dts.push(tt[j] - tt[j - 1]);
       const cadMin = nanMedian(dts) * 1440, minPts = Math.max(10, Math.round((opts.minPoints ?? 40) * 2 / Math.max(cadMin, 1e-6)));
       if (idx.length < minPts) continue;
       const before = idx.filter((i) => t[i] < tc - p.t14 / 2).length, after = idx.filter((i) => t[i] > tc + p.t14 / 2).length, during = idx.filter((i) => Math.abs(t[i] - tc) <= p.t14 / 2).length;
       if (!during && !opts.keepEmpty) continue;     // a window whose transit fell in a gap carries no transit
-      const overlaps = planets.filter((q) => q !== p &&q.per > 0 && q.t14 > 0 && idx.some((i) => phaseDistance(t[i], q.per, q.tmid) < q.t14 / 2)).map((q) => q.name);
+      const overlaps = planets.filter((q) => q !== p &&q.per > 0 && q.t14 > 0 && idx.some((i) => transitDistance(t[i], q) < q.t14 / 2)).map((q) => q.name);
       // the window's own flux: the other planets' transits divided out, its own planet's kept
-      const fw = Float64Array.from(idx, (i) => f[i]); for (const o of overlaps) if (models[o]) idx.forEach((i, j) => { fw[j] /= models[o](t[i]); });
-      wins.push({ planet: p.name, epoch: E, tc, idx, f: fw, n: idx.length, before, during, after, overlaps, coverage: during * nanMedian(dts) / p.t14 });
+      const fw = Float64Array.from(idx, (i) => f[i]); for (const o of overlaps) if (models[o]) { const q = planets.find((x) => x.name === o); idx.forEach((i, j) => { fw[j] /= modelAt(models[o], q, t[i]); }); }
+      wins.push({ planet: p.name, epoch: E, tc, oc: tc - (p.tmid + E * p.per), idx, f: fw, n: idx.length, before, during, after, overlaps, coverage: during * nanMedian(dts) / p.t14 });
     }
   }
   // the shared flux: a planet's transit is divided out of a point only where no window of that planet holds the point.
@@ -347,7 +370,7 @@ export function transitWindows(t, f, planets, opts = {}) {
   // sectors.) Where two planets' windows share points the shared flux keeps both transits: fit a window from its `f`.
   const own = new Map(planets.map((p) => [p.name, new Uint8Array(n)])); for (const w of wins) { const m = own.get(w.planet); for (const i of w.idx) m[i] = 1; }
   const done = new Map(planets.map((p) => [p.name, new Uint8Array(n)]));
-  for (const w of wins) for (const o of w.overlaps) if (models[o]) { const m = own.get(o), d = done.get(o); for (const i of w.idx) if (!m[i] && !d[i]) { fOut[i] /= models[o](t[i]); d[i] = 1; } }
+  for (const w of wins) for (const o of w.overlaps) if (models[o]) { const m = own.get(o), d = done.get(o), q = planets.find((x) => x.name === o); for (const i of w.idx) if (!m[i] && !d[i]) { fOut[i] /= modelAt(models[o], q, t[i]); d[i] = 1; } }
   wins.sort((a, b) => a.tc - b.tc);
   return { windows: wins, fOut };
 }

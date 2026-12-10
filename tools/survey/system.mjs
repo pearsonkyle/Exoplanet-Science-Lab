@@ -1,0 +1,141 @@
+// One host through the whole survey, on every mission that observed it: its TESS, Kepler and K2 light curves from
+// MAST, every transit timed, a global fit of each planet per mission, the times of all missions on one O−C with the
+// search for a period in it, and the search for further transits with the known planets subtracted.
+//
+//   node tools/survey/system.mjs --host "Kepler-9" [--out data-src/systems] [--missions tess,kepler,k2]
+//        [--max-seconds 1800: each global fit] [--skip times,fit,residual: stages already done] [--no-null]
+//        [--pack DIR: also write DIR/<host>/, the copy for the data repository]
+//
+// Writes <out>/<host>/ (the layout of the data repository's systems/):
+//   system.json                     what was done and found, per mission and per planet (the page and the report read it)
+//   report.md, figures/*.svg        the same for a reader: tables, O−C, folded transits, periodograms
+//   times.csv                       every mid-transit time of every planet and mission (BJD_TDB), with its flags
+//   timing/<planet>.json            the joint timing analysis (src/core/survey.js mergeProducts, timingAnalysis)
+//   <mission>/out/<planet>.json     the timing product: shape, times, the windows' flux (tools/tess/tess_times.mjs)
+//   <mission>/survey/timing|fit/    that mission's ephemeris and global fit (timing.mjs, fit.mjs)
+//   <mission>/survey/residual/      the search with the known planets subtracted (residual.mjs)
+//   <mission>/lightcurve.csv.gz     the light curve as used: BJD_TDB, flux (each part over its median), error, part
+//   <mission>/lc/                   MAST's files (not for the data repository: MAST stays their source)
+// --pack DIR writes what is published, and only this host's: system.json, report.md, times.csv, timing/, figures/ and
+// per mission products/<planet>.json.gz, fit/<planet>.json, timing/<planet>.json, residual.json, lightcurve.csv.gz.
+// Each stage is the survey's own tool, run with this folder as its data folder, so a batch is this command per host.
+// A flagged dip is a candidate to look at, never a detection.
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { mergeProducts, timingAnalysis, listedDips, SURVEY_VERSION } from '../../src/core/survey.js';
+import { globalFold } from '../../src/core/surveyfit.js';
+import { planetFile } from '../../src/core/tessproducts.js';
+import { loadStar } from './starlc.mjs';
+import { ocFigure, foldFigure, periodogramFigure } from './figures.mjs';
+
+const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
+const host = arg('--host'); if (!host) { console.error('--host "NAME"'); process.exit(2); }
+const slug = host.replace(/[^\w.-]+/g, '_'), root = join(arg('--out', join(REPO, 'data-src/systems')), slug), missions = arg('--missions', 'tess,kepler,k2').split(','), skip = new Set((arg('--skip') || '').split(',').filter(Boolean));
+const NAME = { tess: 'TESS', kepler: 'Kepler', k2: 'K2' }, read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+mkdirSync(join(root, 'logs'), { recursive: true });
+const run = (label, script, args, env = {}) => { const t0 = Date.now(), r = spawnSync(process.execPath, [join(REPO, script), ...args], { env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 });
+  writeFileSync(join(root, 'logs', `${label}.log`), (r.stdout || '') + (r.stderr || '')); console.log(`  ${label}: ${r.status === 0 ? 'done' : 'FAILED'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); return r.status === 0; };
+const q = (v, n = 6) => (Number.isFinite(v) ? +v.toPrecision(n) : null), t0all = Date.now();
+console.log(`${host}: ${root}`);
+
+// ---- per mission: times, that mission's ephemeris, the global fits, the residual search ----
+const M = [];
+for (const m of missions) {
+  const dir = join(root, m), out = join(dir, 'out'), sv = join(dir, 'survey');
+  if (!skip.has('times')) run(`${m}-times`, 'tools/tess/tess_times.mjs', ['--mission', m, '--hosts', host, '--keep-raw', '--redo'], { ESL_TESS_DIR: dir });
+  const files = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith('.json')) : [];
+  if (!files.length) { console.log(`  ${NAME[m]}: no light curve, or no transit in it`); continue; }
+  const prods = files.map((f) => read(join(out, f))).filter((p) => p && p.host === host), tic = prods[0] && prods[0].tic;
+  if (!prods.length) continue;
+  run(`${m}-timing`, 'tools/survey/timing.mjs', ['--in', out, '--out', sv]);
+  if (!skip.has('fit')) run(`${m}-fit`, 'tools/survey/fit.mjs', ['--in', out, '--out', sv, '--only', prods.map((p) => p.planet).join(','), '--redo', '--max-seconds', arg('--max-seconds', '1800'), '--no-individual']);
+  if (!skip.has('residual') && tic) run(`${m}-residual`, 'tools/survey/residual.mjs', ['--tic', String(tic), '--mission', m, '--lc', join(dir, 'lc'), '--products', out, '--survey', sv, '--out', join(sv, 'residual', `${tic}.json`), ...(has('--no-null') ? ['--no-null'] : [])]);
+  // the light curve as used, for the data repository
+  let lc = null;
+  try { const S = await loadStar(tic, { fetch: false, mission: m, lc: join(dir, 'lc'), products: out, survey: sv }); const rows = ['bjd_tdb,flux,flux_err,part']; let n = 0;
+    for (const p of S.parts) { const med = [...p.f].filter(Number.isFinite).sort((a, b) => a - b), md = med[med.length >> 1] || 1; for (let i = 0; i < p.t.length; i++) if (Number.isFinite(p.t[i]) && Number.isFinite(p.f[i])) { rows.push(`${p.t[i].toFixed(6)},${(p.f[i] / md).toFixed(6)},${p.e && p.e[i] > 0 ? (p.e[i] / md).toExponential(3) : ''},${p.name.split(' ')[0]}`); n++; } }
+    const gz = gzipSync(rows.join('\n') + '\n'); writeFileSync(join(dir, 'lightcurve.csv.gz'), gz); lc = { parts: S.parts.length, points: n, bytes: gz.length, from: S.parts[0].t.find(Number.isFinite), to: S.parts[S.parts.length - 1].t.findLast(Number.isFinite) };
+  } catch (e) { console.log(`  ${NAME[m]}: light curve not written (${e.message})`); }
+  M.push({ m, dir, out, sv, tic, prods, lc });
+}
+if (!M.length) { console.error('no mission has a light curve with a transit of this host'); process.exit(1); }
+
+// ---- all missions on one O−C ----
+mkdirSync(join(root, 'timing'), { recursive: true }); mkdirSync(join(root, 'figures'), { recursive: true });
+const planets = [...new Set(M.flatMap((x) => x.prods.map((p) => p.planet)))].sort(), P = [], csv = ['planet,mission,part,epoch,bjd_tdb,err_days,oc_min,flags,bad'];
+for (const name of planets) {
+  const file = planetFile(name), mine = M.map((x) => ({ x, p: x.prods.find((p) => p.planet === name) })).filter((y) => y.p), merged = mergeProducts(mine.map((y) => ({ ...y.p, mission: NAME[y.x.m] })));
+  const T = merged ? timingAnalysis(merged) : null, rec = { planet: name, missions: [] };
+  if (merged) { const oc = new Map((T.oc || []).map((r) => [r.t.toFixed(7), r.oc_min]));
+    writeFileSync(join(root, 'timing', file), JSON.stringify({ format: 'esl-survey-timing', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host, missions: merged.missions, ambiguous: merged.ambiguous, ...T }));
+    for (const r of merged.times) csv.push([`"${name}"`, r.mission, r.sector, r.epoch, r.bjd_tdb.toFixed(7), Number(r.err).toPrecision(4), oc.has(r.bjd_tdb.toFixed(7)) ? oc.get(r.bjd_tdb.toFixed(7)).toFixed(3) : '', `"${(r.flags || []).join('; ')}"`, `"${(r.bad || []).join('; ')}"`].join(','));
+    rec.timing = T && T.status === 'ok' ? { n: T.n, span_days: q(T.span_days, 7), t0: T.ephemeris.t0, t0_err: q(T.ephemeris.t0_err, 3), per: T.ephemeris.per, per_err: q(T.ephemeris.per_err, 3), chi2r: q(T.ephemeris.chi2r, 4), rms_min: q(T.rms_min, 4), median_err_min: q(T.median_err_min, 3), flags: T.flags,
+      periodic: T.periodic ? { period_days: q(T.periodic.period_days, 5), amp_min: q(T.periodic.amp_min, 4), amp_err_min: q(T.periodic.amp_err_min, 3), fap: q(T.periodic.fap, 3), d_bic: q(T.periodic.d_bic, 4), alias_risk: !!T.periodic.alias_risk } : null,
+      quadratic: T.quadratic ? { dPdt_ms_yr: q(T.quadratic.dPdt_ms_yr, 4), err_ms_yr: q(T.quadratic.err_ms_yr, 3), d_bic: q(T.quadratic.d_bic, 4) } : null, ambiguous: merged.ambiguous } : { status: T ? T.status : 'no times', n: T ? T.n : 0 };
+    if (T && T.status === 'ok') { const bySec = new Map(merged.times.map((r) => [r.bjd_tdb.toFixed(7), r.mission])); writeFileSync(join(root, 'figures', file.replace(/\.json$/, '_oc.svg')), ocFigure(name, T.oc.map((r) => ({ t: r.t, oc: r.oc_min, err: r.err_min, mission: bySec.get(r.t.toFixed(7)) })), T)); }
+  }
+  for (const { x, p } of mine) {
+    const good = p.times.filter((r) => !r.bad.length), f = read(join(x.sv, 'fit', file)), tm = read(join(x.sv, 'timing', file)), pr = f && f.parameters, three = (k, n = 5) => (pr && pr[k] ? { value: q(pr[k].median, n + 2), lo: q(pr[k].lo, n + 2), hi: q(pr[k].hi, n + 2) } : null);
+    const e = good.map((r) => r.err * 1440).sort((a, b) => a - b), row = { mission: NAME[x.m], transits: p.times.length, timed: good.length, median_err_min: e.length ? q(e[e.length >> 1], 3) : null, parts: [...new Set(p.times.map((r) => r.sector))].length, placed_passes: p.placed_passes || 0, refit_ephemeris: !!(p.ephemeris && p.ephemeris.refit),
+      shape: { rprs: q(p.shape.rprs, 4), ars: q(p.shape.ars, 4), inc: q(p.shape.inc, 4) }, ephemeris: tm && tm.ephemeris ? { t0: tm.ephemeris.t0, per: tm.ephemeris.per, t0_err: q(tm.ephemeris.t0_err, 3), per_err: q(tm.ephemeris.per_err, 3), rms_min: q(tm.rms_min, 3), flags: tm.flags } : null,
+      fit: f ? { status: f.status, converged: !!f.converged, windows: f.windows, rprs: three('rprs'), inc: three('inc', 4), b: three('b', 3), ars: three('ars', 4), t14_h: three('t14_h', 4), depth_ppm: three('depth_ppm', 4), per: three('per', 9), t0: three('t0', 11), warnings: f.warnings || [] } : null };
+    if (f && f.status === 'ok') { try { const shifts = tm && tm.candidate && tm.oc ? new Map(tm.oc.map((r) => [r.product_epoch ?? r.epoch, r.oc_min / 1440])) : null, fold = globalFold(p, null, f, { shifts, bins: 121 }); if (fold) { row.fold_rms_ppm = fold.rms_ppm; writeFileSync(join(root, 'figures', file.replace(/\.json$/, `_${x.m}_fold.svg`)), foldFigure(`${name}, ${NAME[x.m]}`, fold)); writeFileSync(join(root, 'figures', file.replace(/\.json$/, `_${x.m}_fold.csv`)), 'hours_from_mid_transit,flux,flux_err,model\n' + fold.hours.map((h, i) => `${h},${fold.flux[i]},${fold.err[i]},${fold.binned_model[i]}`).join('\n') + '\n'); } } catch (err) { row.fold_error = err.message; } }
+    rec.missions.push(row);
+  }
+  P.push(rec);
+}
+writeFileSync(join(root, 'times.csv'), csv.join('\n') + '\n');
+
+// ---- the residual searches ----
+const R = [];
+for (const x of M) { const r = read(join(x.sv, 'residual', `${x.tic}.json`)); if (!r) { R.push({ mission: NAME[x.m], status: 'not run' }); continue; }
+  const L = listedDips(r).listed, dip = (p) => ({ per: q(p.per, 7), depth_ppm: q(p.depth * 1e6, 4), dur_h: q(p.dur * 24, 3), snr: q(p.snr, 4), transits: p.transits, flag: p.flag || null, note: (p.flags || []).join('; ') || null });
+  R.push({ mission: NAME[x.m], points: r.points, span_days: q(r.span, 6), white_ppm: q(r.white * 1e6, 4), floor_snr: q(r.floor_snr, 3), pmin: r.pmin, pmax: q(r.pmax, 5), trial_periods: r.trial_periods, subtracted: (r.masked || []).map((k) => k.name || `P ${k.period} d`),
+    strongest: (r.peaks || []).slice(0, 5).map(dip), listed: L.map(dip), limits: r.limits || null });
+  if (r.spectrum && r.spectrum.periods) { writeFileSync(join(root, 'figures', `residual_${x.m}.svg`), periodogramFigure(`${host}, ${NAME[x.m]}: periodogram with the known planets subtracted`, r)); } }
+
+const S = { format: 'esl-system', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host, tic: M[0].tic,
+  data: M.map((x) => ({ mission: NAME[x.m], target: x.prods[0].target || `TIC ${x.tic}`, files: x.prods[0].files.filter((f) => !f.skipped).map((f) => ({ part: f.sector, author: f.author, cadence_s: f.cadence, name: f.name })), lightcurve: x.lc })),
+  planets: P, residual: R, note: 'A dip listed by the residual search is a candidate to look at, never a detection.' };
+writeFileSync(join(root, 'system.json'), JSON.stringify(S, null, 1));
+
+// ---- the report ----
+const pmv = (v, d) => (v ? `${v.value.toFixed(d)} +${(v.hi - v.value).toFixed(d)} −${(v.value - v.lo).toFixed(d)}` : '—'), L = [`# ${host}`, '', `Built ${S.built} by \`tools/survey/system.mjs\` (${SURVEY_VERSION}). Times are BJD_TDB.`, '', '## Data', '', '| Mission | Target | Light curves | Cadences | Points | Span (BJD) |', '|---|---|---|---|---|---|'];
+for (const d of S.data) L.push(`| ${d.mission} | ${d.target} | ${d.files.length} | ${[...new Set(d.files.map((f) => (f.cadence_s < 100 ? `${f.cadence_s} s` : `${Math.round(f.cadence_s / 60)} min`)))].join(', ')} | ${d.lightcurve ? d.lightcurve.points.toLocaleString('en') : '—'} | ${d.lightcurve ? `${d.lightcurve.from.toFixed(0)} to ${d.lightcurve.to.toFixed(0)}` : '—'} |`);
+for (const p of P) {
+  L.push('', `## ${p.planet}`, '', '| Mission | Transits | Timed | Median error (min) | Rp/R★ | i (°) | b | a/R★ | T14 (h) | Depth (ppm) | Fit |', '|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const r of p.missions) { const flat = r.fit && (r.fit.warnings || []).some((w) => /flat over the whole prior/.test(w)), f = flat ? { status: 'not constrained (the likelihood is flat)', converged: true, windows: r.fit.windows } : r.fit; L.push(`| ${r.mission} | ${r.transits} | ${r.timed} | ${r.median_err_min ?? '—'} | ${f ? pmv(f.rprs, 5) : '—'} | ${f ? pmv(f.inc, 2) : '—'} | ${f ? pmv(f.b, 3) : '—'} | ${f ? pmv(f.ars, 2) : '—'} | ${f ? pmv(f.t14_h, 3) : '—'} | ${f ? pmv(f.depth_ppm, 0) : '—'} | ${f ? `${f.status}${f.status === 'ok' && !f.converged ? ', not converged' : ''}, ${f.windows ?? 0} window${f.windows === 1 ? '' : 's'}` : 'not run'} |`); }
+  for (const r of p.missions) { if (r.refit_ephemeris) L.push('', `${r.mission}: the catalogue's period ran the transits more than a fifth of an orbit off; the times are counted on a line through the transits found.`); if (r.placed_passes) L.push('', `${r.mission}: the transits wander by more than a window; the windows were placed by the times measured so far (${r.placed_passes} pass${r.placed_passes > 1 ? 'es' : ''}).`); for (const w of (r.fit && r.fit.warnings) || []) L.push('', `${r.mission} fit: ${w}`); }
+  const t = p.timing;
+  if (t && t.per) { L.push('', `**All missions on one line:** ${t.n} times over ${(t.span_days / 365.25).toFixed(1)} yr; T0 ${t.t0.toFixed(6)} ± ${t.t0_err.toFixed(6)}, P ${t.per.toFixed(8)} ± ${t.per_err.toExponential(1)} d; χ²ᵣ ${t.chi2r}, scatter ${t.rms_min} min (median error ${t.median_err_min} min).${t.flags.length ? ` Flags: ${t.flags.join(', ')}.` : ' No flag.'}${t.ambiguous ? ` ${t.ambiguous} times are more than a quarter of the period from the line: their epoch count is not certain.` : ''}`);
+    if (t.periodic && !t.flags.includes('periodic candidate')) L.push('', 'No period stands out in the O − C.');
+    if (t.periodic && t.flags.includes('periodic candidate')) L.push('', `Strongest period in the O − C: ${t.periodic.period_days} d, half-amplitude ${t.periodic.amp_min} ± ${t.periodic.amp_err_min} min (a sinusoid: the real curve of a resonant pair is not one), false-alarm probability ${t.periodic.fap}${t.periodic.alias_risk ? ' (near the sampling: an alias is possible)' : ''}.`);
+    if (t.quadratic && !t.flags.includes('periodic candidate')) L.push('', `${t.flags.includes('period change candidate') ? 'Period change (a candidate, not a detection; a companion\'s pull along the line of sight gives the same curve)' : 'Period change (not significant)'}: ${t.quadratic.dPdt_ms_yr} ± ${t.quadratic.err_ms_yr} ms/yr (ΔBIC ${t.quadratic.d_bic}).`);
+    L.push('', `![O − C of ${p.planet}](figures/${planetFile(p.planet).replace(/\.json$/, '_oc.svg')})`); }
+  else L.push('', `**Timing:** ${t && t.n ? `${t.n} time${t.n > 1 ? 's' : ''}: too few for a line` : 'no transit could be timed one by one (too shallow: the stage for such planets, tools/survey/shallow.mjs, is not yet run per mission here)'}.`);
+  for (const r of p.missions) if (r.fold_rms_ppm != null) L.push('', `![${p.planet} folded, ${r.mission}](figures/${planetFile(p.planet).replace(/\.json$/, `_${r.mission.toLowerCase()}_fold.svg`)})`);
+}
+L.push('', '## Search with the known planets subtracted', '', 'A dip listed here is a candidate to look at, never a detection: the search\'s threshold is SNR 7.1, and a dip is listed only when it is isolated and above the same search on the light curve upside down.', '');
+for (const r of R) { if (r.status) { L.push(`**${r.mission}:** ${r.status}.`, ''); continue; }
+  L.push(`**${r.mission}:** ${r.subtracted.length ? r.subtracted.join(', ') + ' subtracted; ' : ''}${r.points.toLocaleString('en')} points over ${r.span_days} d, white noise ${r.white_ppm} ppm; periods ${r.pmin} to ${r.pmax} d; the periodogram's noise floor is SNR ${r.floor_snr}. ${r.listed.length ? `Listed: ${r.listed.map((d) => `${d.per} d (${d.depth_ppm} ppm, SNR ${d.snr}, ${d.transits} transits)`).join('; ')}.` : 'Nothing is listed.'}`, '');
+  if (r.strongest.length) { L.push('| Strongest dips left | Depth (ppm) | Duration (h) | SNR | Transits | Read as |', '|---|---|---|---|---|---|'); for (const d of r.strongest) L.push(`| ${d.per} d | ${d.depth_ppm} | ${d.dur_h} | ${d.snr} | ${d.transits} | ${d.flag || ''}${d.note ? ` (${String(d.note).replace(/\|/g, '/')})` : ''} |`); L.push(''); }
+  if (existsSync(join(root, 'figures', `residual_${r.mission.toLowerCase()}.svg`))) L.push(`![Periodogram, ${r.mission}](figures/residual_${r.mission.toLowerCase()}.svg)`, ''); }
+writeFileSync(join(root, 'report.md'), L.join('\n') + '\n');
+console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times), ${readdirSync(join(root, 'figures')).length} figure files; ${((Date.now() - t0all) / 60000).toFixed(1)} min`);
+
+// ---- the copy for the data repository: this host's files only, the products gzipped, no raw files and no logs ----
+if (arg('--pack')) {
+  const dest = join(arg("--pack"), slug), fileOf = planetFile; rmSync(dest, { recursive: true, force: true }); mkdirSync(dest, { recursive: true });
+  for (const f of ['system.json', 'report.md', 'times.csv']) cpSync(join(root, f), join(dest, f));
+  for (const d of ['timing', 'figures']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
+  for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
+    for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));
+      for (const d of ['fit', 'timing']) if (existsSync(join(x.sv, d, f))) cpSync(join(x.sv, d, f), join(md, d, f)); }
+    if (x.tic && existsSync(join(x.sv, 'residual', `${x.tic}.json`))) cpSync(join(x.sv, 'residual', `${x.tic}.json`), join(md, 'residual.json'));
+    if (x.lc && existsSync(join(x.dir, 'lightcurve.csv.gz'))) cpSync(join(x.dir, 'lightcurve.csv.gz'), join(md, 'lightcurve.csv.gz')); }
+  const size = (d) => readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? size(join(d, e.name)) : statSync(join(d, e.name)).size), 0);
+  console.log(`  packed ${dest}: ${(size(dest) / 1e6).toFixed(1)} MB`);
+}

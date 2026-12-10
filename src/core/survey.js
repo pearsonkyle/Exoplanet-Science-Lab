@@ -106,6 +106,36 @@ export function keptTimes(product) {
 }
 
 /**
+ * A planet's times from several missions (its TESS, Kepler and K2 timing products) as one product for
+ * timingAnalysis: each product counts its epochs from its own ephemeris, so they are counted again on one line. The
+ * line starts as the weighted fit to the product with the most kept times (their own epochs), every time gets the
+ * epoch nearest to it on that line, and the line is fitted again to all of them until the count stops changing.
+ * products: [{ planet, host, tic, mission, ephemeris, times: [{ epoch, bjd_tdb, err, sector, bad }] }].
+ * Returns { format: 'esl-times-merged', planet, host, tic, missions: [{ mission, n, kept }], ephemeris (of the
+ * product with the most kept times: the catalogue's), line: { t0, per }, times: [{ epoch, bjd_tdb, err, sector (a
+ * label: 'S14', 'Q3', 'C7'), mission, bad, flags }], ambiguous: times more than a quarter of the period from the
+ * line (their epoch is then not certain: timing variations of that size, or a period too poorly known to carry the
+ * count across the years between the missions) } or null when no product has two kept times.
+ */
+export function mergeProducts(products) {
+  const P = (products || []).filter((p) => p && p.times && p.times.length), kept = (p) => p.times.filter((r) => !(r.bad && r.bad.length) && r.err > 0);
+  const ref = P.slice().sort((a, b) => kept(b).length - kept(a).length)[0]; if (!ref || kept(ref).length < 2) return null;
+  const K0 = kept(ref); let lin = K0.length >= 3 ? fitEphemeris(K0.map((r) => r.epoch), K0.map((r) => r.bjd_tdb), K0.map((r) => r.err), 1) : { t0: K0[0].bjd_tdb, per: (K0[K0.length - 1].bjd_tdb - K0[0].bjd_tdb) / Math.max(1, K0[K0.length - 1].epoch - K0[0].epoch) };
+  let t0 = lin.t0 + lin.per * K0[0].epoch, per = lin.per;           // the line, counted from the reference's first kept transit
+  const tag = { TESS: 'S', Kepler: 'Q', K2: 'C' }, all = P.flatMap((p) => p.times.map((r) => ({ ...r, mission: p.mission || 'TESS', sector: `${tag[p.mission || 'TESS'] || ''}${r.sector}` })));
+  for (let it = 0; it < 5; it++) {
+    let changed = false; for (const r of all) { const E = Math.round((r.bjd_tdb - t0) / per); if (E !== r.epoch || it === 0) { changed = changed || E !== r.epoch; r.epoch = E; } }
+    const K = all.filter((r) => !(r.bad && r.bad.length) && r.err > 0); if (K.length < 3) break;
+    const f = fitEphemeris(K.map((r) => r.epoch), K.map((r) => r.bjd_tdb), K.map((r) => r.err), 1); t0 = f.t0; per = f.per;
+    if (!changed && it > 0) break;
+  }
+  all.sort((a, b) => a.bjd_tdb - b.bjd_tdb);
+  const ambiguous = all.filter((r) => !(r.bad && r.bad.length) && Math.abs(r.bjd_tdb - (t0 + per * r.epoch)) > 0.25 * per).length;
+  return { format: 'esl-times-merged', planet: ref.planet, host: ref.host ?? null, tic: ref.tic ?? null, missions: P.map((p) => ({ mission: p.mission || 'TESS', n: p.times.length, kept: kept(p).length })),
+    ephemeris: ref.ephemeris && ref.ephemeris.catalogue ? { ...ref.ephemeris.catalogue } : ref.ephemeris, line: { t0, per }, times: all, ambiguous };
+}
+
+/**
  * The timing analysis of one planet. `product`: an esl-tess-times product (or { planet, ephemeris: { per, tmid },
  * times: [{ epoch, bjd_tdb, err, bad }] }). opts: { bootstrap (number of resamplings for the false-alarm
  * probability; 0 = analytic only), limits (SURVEY_LIMITS), at (BJD at which the two ephemerides are compared;

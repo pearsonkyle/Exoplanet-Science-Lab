@@ -4,8 +4,8 @@
 // -30.19 ± 0.92 ms/yr).
 import { existsSync, readFileSync } from 'node:fs';
 import { makeTransit } from '../src/core/transit.js';
-import { rng, durationT14, flatten } from '../src/core/lcprep.js';
-import { measureTimes, betaFactor, flagTimes, fitMidTime, fillGeometry, ephemerisOffset, overlapping } from '../src/core/tesstimes.js';
+import { rng, durationT14, flatten, ocAt, transitTime, transitDistance, transitWindows, transitMask } from '../src/core/lcprep.js';
+import { measureTimes, betaFactor, flagTimes, fitMidTime, fillGeometry, ephemerisOffset, overlapping, ocTable, seasonEphemeris } from '../src/core/tesstimes.js';
 import { parseEslTess, uniqueTimes, timesCount, readTimingIndex, timingOf, TIMING_SOURCES } from '../src/core/timesources.js';
 import { fitEphemeris, assignEpochs, MS_PER_YEAR } from '../src/core/ephemeris.js';
 import { toiCandidates, addCandidates } from '../tools/tess/toi.mjs';
@@ -187,4 +187,39 @@ else {
     console.log(`note ${name}: ${ours.length} of our times (median error ${(med(ours.map((r) => r.e)) * 1440).toFixed(2)} min)${c && c.n ? `; against ${cat[0].source === 'nea-ps' ? 'a paper\'s reference epoch (NASA archive)' : cat[0].source}: ${line(c)}` : '; no catalogue TESS times to compare'}`);
   }
 }
+
+// ---- transits that wander by more than a window (TOI-216: days), and seasons with none of them timed ----
+{
+  // a planet of 17.4 d, 0.7% deep, 3 h long, whose times follow a sinusoid of 1.5 d; two seasons a year apart at 2 min
+  const Q = { name: 'W b', per: 17.4, tmid: 2459000.2, rprs: 0.085, ars: 30, inc: 89.2, ecc: 0, omega: 90, ld: [0.4, 0.2], t14: 4 / 24 }, wob = (E) => 1.5 * Math.sin(E / 9), cad = 2 / 1440;
+  const Rs = rng(31), gs = () => Math.sqrt(-2 * Math.log(Rs() + 1e-300)) * Math.cos(2 * Math.PI * Rs()), t = [], truth = [];
+  for (const [a, b] of [[2459000, 2459130], [2459365, 2459470]]) for (let x = a; x < b; x += cad) t.push(x);
+  const T = Float64Array.from(t), F = new Float64Array(T.length).fill(1), Er = new Float64Array(T.length).fill(0.002);
+  for (let E = -1; E < 30; E++) { const tc = Q.tmid + E * Q.per + wob(E); if (tc < T[0] || tc > T[T.length - 1]) continue; const m = makeTransit({ ...Q, tmid: tc, ldLaw: 'quadratic' }); let any = false; for (let i = 0; i < T.length; i++) if (Math.abs(T[i] - tc) < 0.3) { F[i] *= m(T[i]); any = true; } if (any) truth.push({ E, tc }); }
+  for (let i = 0; i < T.length; i++) F[i] += 0.002 * gs();
+  // the table of departures: between its rows a line, outside them the end rows' values
+  const tab = [[0, 0.1], [4, 0.5], [10, -0.2]];
+  check('the table of departures is linear between its rows and flat outside them', Math.abs(ocAt(tab, 2) - 0.3) < 1e-12 && ocAt(tab, -5) === 0.1 && ocAt(tab, 30) === -0.2 && Math.abs(ocAt(tab, 7) - 0.15) < 1e-12 && ocAt(null, 3) === 0, `at epoch 2: ${ocAt(tab, 2)}, at 7: ${ocAt(tab, 7).toFixed(2)}`);
+  const Qt = { ...Q, oc: truth.map((r) => [r.E, r.tc - (Q.tmid + r.E * Q.per)]) };
+  const W0 = transitWindows(T, F, [Q], { durations: 3 }).windows, W1 = transitWindows(T, F, [Qt], { durations: 3 }).windows;
+  const dip = (W) => W.filter((w) => { const inb = w.idx.filter((i) => Math.abs(T[i] - w.tc) < Q.t14 / 4), v = inb.reduce((a, i) => a + F[i], 0) / inb.length; return v < 1 - 0.004; }).length;
+  check('windows placed by the table hold every transit; at the linear ephemeris they hold few', dip(W1) === truth.length && W1.every((w) => Math.abs(w.oc - ocAt(Qt.oc, w.epoch)) < 1e-9) && dip(W0) <= 2 && Math.abs(transitTime(Qt, truth[3].E) - truth[3].tc) < 1e-9, `${dip(W1)} of ${truth.length} with the table, ${dip(W0)} without`);
+  const mk = transitMask(T, [Qt], 1.5), inM = truth.every((r) => mk[T.findIndex((x) => x >= r.tc)] === 1), dd = transitDistance(truth[5].tc + 0.01, Qt);
+  check('the transit mask and the distance to the nearest transit follow the table', inM && Math.abs(dd - 0.01) < 1e-9, `distance ${dd.toFixed(4)} d`);
+  // a season with nothing timed: found along a line of its own
+  const s2 = seasonEphemeris(T, F, Er, Q, { a: 2459365, b: 2459470 }), tr2 = truth.filter((r) => r.tc > 2459365), worst = Math.max(...s2.epochs.map(([E, d]) => { const q = tr2.find((r) => r.E === E); return q ? Math.abs(d - (q.tc - (Q.tmid + E * Q.per))) : 9; }));
+  check('a season whose transits are a day from the ephemeris: found, each within half a duration', s2.found && s2.transits >= tr2.length - 1 && worst < Q.t14 / 2, `${s2.transits} transits, ${(s2.shift * 24).toFixed(1)} h off at the middle, drifting ${(s2.drift * 24).toFixed(2)} h per orbit; SNR ${s2.snr.toFixed(0)}, ${s2.z.toFixed(0)} above the grid; worst ${(worst * 1440).toFixed(0)} min`);
+  const Fn = Float64Array.from(T, () => 1 + 0.002 * gs()), sn = seasonEphemeris(T, Fn, Er, Q, { a: 2459365, b: 2459470 });
+  const sd = seasonEphemeris(T, F, Er, { ...Q, rprs: 0.03 }, { a: 2459365, b: 2459470 });
+  check('noise alone gives nothing, and dips eight times too deep for the planet are not taken as its transits', !sn.found && !sd.found, `noise: SNR ${sn.snr.toFixed(1)}, ${sn.z.toFixed(1)} above the grid; too deep: ${(sd.depth * 1e6).toFixed(0)} ppm against ${(0.03 ** 2 * 1e6).toFixed(0)}`);
+  // ocTable: only when a moved window could recover something
+  const rowsA = truth.filter((_, i) => i % 3 === 0).map((r) => ({ epoch: r.E, tc: r.tc, bad: [] })).concat([{ epoch: 9, tc: 0, bad: ['posterior at the grid edge'] }]);
+  const tA = ocTable(rowsA, Q, { reach: 2.4 * Q.t14 }), tB = ocTable(rowsA.slice(0, -1), Q, { reach: 2.4 * Q.t14 }), tC = ocTable(rowsA, Q, { reach: 2.4 * Q.t14, extra: [[12, 0.7], [truth[0].E, 9]] });
+  check('the table is built from the good times (and what a season search found) only when a flagged transit could be recovered', tA && tA.length === rowsA.length - 1 && tB === null && tC.length === rowsA.length && tC.find((r) => r[0] === truth[0].E)[1] !== 9, `${tA.length} rows; none when nothing is flagged; ${tC.length} with one found another way`);
+  // the whole measurement with windows placed by the table: times within their errors, and the shape is the injected one
+  const wins = W1.map((w) => ({ t: Float64Array.from(w.idx, (i) => T[i]), f: Float64Array.from(w.f), e: Float64Array.from(w.idx, (i) => Er[i]), tc: w.tc, oc: w.oc, epoch: w.epoch, exptime: cad, coverage: w.coverage, before: w.before, after: w.after, overlaps: [], sector: 1 }));
+  const Mw = measureTimes(wins, Q), okW = Mw.rows.filter((r) => !r.bad.length), pulls = okW.map((r) => (r.tc - truth.find((q) => q.E === r.epoch).tc) / r.e);
+  check('measured with the windows placed by the table: every time kept and within 4σ, Rp/R★ within 4%', okW.length === truth.length && pulls.every((z) => Math.abs(z) < 4) && Math.abs(Mw.shape.rprs / Q.rprs - 1) < 0.04, `${okW.length} of ${truth.length} kept; pulls sd ${sd0(pulls).toFixed(2)}; Rp/R★ ${Mw.shape.rprs.toFixed(4)} against ${Q.rprs}`);
+}
+function sd0(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); }
 process.exit(ok ? 0 : 1);

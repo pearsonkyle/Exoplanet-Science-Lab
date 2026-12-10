@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { openFits, readTargetPixelFile } from '../src/core/fits.js';
 import { tpfLightCurve, pipelineMask, sffDetrend, runningMedian } from '../src/core/photometry.js';
 import { qualityBitmask, cdpp, nanMedian } from '../src/core/lcprep.js';
-import { pldCorrect, thrusterFlags, splineBasis, pcaColumns } from '../src/core/k2.js';
+import { pldCorrect, thrusterFlags, splineBasis, pcaColumns, k2RollCorrect } from '../src/core/k2.js';
 import { k2Pld, k2Thrusters } from '../src/photometry/pipeline.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const R = JSON.parse(readFileSync(new URL('./lightkurve_reference.json', import.meta.url)));
@@ -65,6 +65,33 @@ async function run(tpf, r, label) {
 }
 
 const crop = R.k2, tc = await readTpf(new URL('./data/' + crop.file, import.meta.url));
+// the survey's roll correction of an archive light curve (k2RollCorrect) on a light curve made here, where the answer is
+// known: one-minute cadence over 20 d, white noise 400 ppm, the star sliding along an arc and jumping back every 5.9 h
+// with the flux following the position (1% at first, 3% at the end, as WASP-47's SAP flux in campaign 3), a box transit
+// of 1.00% lasting 3.6 h every 4.16 d, a second of 0.50% the correction is not told of, and 60 spikes of ±5%.
+{
+  let seed = 20261210; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const n = 28800, t = new Float64Array(n), f = new Float64Array(n), e = new Float64Array(n).fill(4e-4), x = new Float64Array(n), y = new Float64Array(n), mask = new Uint8Array(n), inA = new Uint8Array(n), inB = new Uint8Array(n), spike = new Uint8Array(n);
+  const box = (ti, per, t0, dur) => { const d = ti - t0 - per * Math.round((ti - t0) / per); return Math.abs(d) < dur / 2; };
+  for (let i = 0; i < n; i++) { t[i] = 2457000 + i / 1440; const ph = ((i / 1440) % 0.2452) / 0.2452, amp = 1 + 2 * i / n, s = (ph - 0.5) * amp;   // position along the arc, pixels
+    x[i] = 500 + 0.8 * s + 0.002 * gauss(); y[i] = 300 - 0.6 * s + 0.002 * gauss();
+    inA[i] = box(t[i], 4.16, 2457001.3, 0.15) ? 1 : 0; inB[i] = box(t[i], 7.3, 2457003.1, 0.12) ? 1 : 0; mask[i] = box(t[i], 4.16, 2457001.3, 0.3) ? 1 : 0;
+    f[i] = (1 + 0.01 * s + 0.004 * s * s) * (1 - 0.01 * inA[i]) * (1 - 0.005 * inB[i]) * (1 + 4e-4 * gauss()); }
+  for (let k = 0; k < 60; k++) { const i = Math.floor(rnd() * n); if (mask[i] || inB[i] || spike[i]) continue; f[i] *= k % 2 ? 1.05 : 0.95; spike[i] = 1; }
+  const depth = (T, F, sel, per, t0, dur) => { let a = 0, na = 0, b = 0, nb = 0; for (let i = 0; i < T.length; i++) { const d = Math.abs(T[i] - t0 - per * Math.round((T[i] - t0) / per)); if (d < dur / 2) { a += F[i]; na++; } else if (d < 1.5 * dur) { b += F[i]; nb++; } } void sel; return 1 - (a / na) / (b / nb); };
+  const C = k2RollCorrect(t, f, e, x, y, { mask }), C0 = k2RollCorrect(t, f, e, x, y);
+  const rob = (v) => { const m = nanMedian(v); return 1.4826 * nanMedian(Float64Array.from(v, (u) => Math.abs(u - m))); };
+  const out = []; for (let k = 0; k < C.kept.length; k++) { const i = C.kept[k]; if (!inA[i] && !inB[i]) out.push(C.f[k]); }
+  const raw = rob(Float64Array.from(f)), after = rob(Float64Array.from(out));
+  check('roll correction of a made light curve: the scatter comes down to the white noise (within 10%)', after < 1.1 * 4e-4 && raw > 10 * after, `${(raw * 1e6).toFixed(0)} → ${(after * 1e6).toFixed(0)} ppm (white noise 400), windows of ${C.windowDays} d`);
+  const dA = depth(C.t, C.f, null, 4.16, 2457001.3, 0.15), dA0 = depth(C0.t, C0.f, null, 4.16, 2457001.3, 0.15), dB = depth(C.t, C.f, null, 7.3, 2457003.1, 0.12);
+  check('  the known transit keeps its depth when its cadences are left out of the relation (within 2%)', Math.abs(dA / 0.01 - 1) < 0.02, `${(dA * 1e6).toFixed(0)} ppm of 10,000 (${(dA0 * 1e6).toFixed(0)} ppm when the relation is built with them)`);
+  check('  a transit the correction is not told of keeps most of its depth (over 85%)', dB / 0.005 > 0.85 && dB / 0.005 < 1.05, `${(dB * 1e6).toFixed(0)} ppm of 5,000`);
+  const keptSet = new Set(C.kept); let sp = 0, spGone = 0, tr = 0, trGone = 0; for (let i = 0; i < n; i++) { if (spike[i]) { sp++; if (!keptSet.has(i)) spGone++; } if (inA[i] || inB[i]) { tr++; if (!keptSet.has(i)) trGone++; } }
+  check('  the spikes are dropped and the transits are kept (under 2% of their cadences go, at the ends of the arc)', spGone === sp && trGone <= 0.02 * tr, `${spGone} of ${sp} spikes dropped; ${trGone} of ${tr} cadences in transit dropped; ${C.dropped} dropped in all of ${n}`);
+  check('  without a centroid there is no correction (the caller keeps the archive flux)', k2RollCorrect(t, f, e, null, null) === null);
+}
+
 const a = await run(tc, crop, 'K2-3 crop (1,042 cadences)');
 const full = process.env.ESL_K2_TPF || R.k2_full.path;
 if (full && existsSync(full)) { const tf = await readTpf(full); await run(tf, R.k2_full, 'K2-3 whole campaign 1'); }

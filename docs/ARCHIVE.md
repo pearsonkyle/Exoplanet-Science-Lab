@@ -234,6 +234,15 @@ Still to decide or build:
 
 ## Next steps
 
+- One folder per host with every mission (2026-12-10, `tools/survey/system.mjs`): the layout proposed for the data
+  repository is `systems/<host>/` with `system.json` (everything the report says, as numbers), `report.md`,
+  `times.csv` (every mid-time, all missions), `timing/<planet>.json` (the joint O − C analysis), `figures/` (SVG and
+  the folds' CSV) and per mission `<mission>/products/<planet>.json.gz` (the timing product: windows and times),
+  `<mission>/fit/`, `<mission>/timing/`, `<mission>/residual.json` and `<mission>/lightcurve.csv.gz` (the prepared light curve; raw FITS
+  stay at MAST). Three hosts have been run (`--pack`: HAT-P-7 22 MB, Kepler-9 16 MB, WASP-47 2.4 MB; the
+  windows of the timing products and the short-cadence light curve are most of it). Nothing is published: the owner looks at the three first. Then:
+  the host list for Kepler and K2, the shallow stage per mission, K2 on more than one star, and the batch.
+
 - Transit mid-times into the tally and the data repository (step 1 above); the Timing tab reads them.
 - TESS is counted and sized (above); the pipeline runs on four planets (`docs/guide/validation.md`, "Our own TESS
   times"). Next: choose the store, then the full batch (about 13 h in one process; `--shard` to split it). Kepler, K2 and CHEOPS counts still to do.

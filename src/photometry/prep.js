@@ -34,7 +34,7 @@ export async function partFromLcFits(buffer, name, opts = {}) {
   const m = r.meta, A = r.arrays, mission = /K2/i.test(m.mission) ? 'K2' : /TESS/i.test(m.mission) ? 'TESS' : /Kepler/i.test(m.mission) ? 'Kepler' : m.mission || 'unknown';
   // cadence from TIMEDEL (EXPOSURE in a light-curve file is the total exposure of the sector, in days)
   const cad = m.cadenceDays > 0 ? Math.round(m.cadenceDays * 86400 * 100) / 100 : null;
-  return { name, mission, sector: m.sector, quarter: m.quarter, campaign: m.campaign, author: m.author, t: A.time, f: A.flux, e: A.err, exptime: opts.exptime || cad, fluxColumn: m.fluxColumn, kept: m.kept, dropped: m.dropped, object: m.object, ra: m.ra, dec: m.dec, source: 'light-curve file' };
+  return { name, mission, sector: m.sector, quarter: m.quarter, campaign: m.campaign, author: m.author, t: A.time, f: A.flux, e: A.err, x: A.x || null, y: A.y || null, exptime: opts.exptime || cad, fluxColumn: m.fluxColumn, kept: m.kept, dropped: m.dropped, object: m.object, ra: m.ra, dec: m.dec, source: 'light-curve file' };
 }
 
 /**

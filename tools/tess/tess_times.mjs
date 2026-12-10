@@ -12,7 +12,10 @@
 //            --redo (measure planets that already have data-src/tess/out/<planet>.json again; by default they are skipped),
 //            --shard k/n (this process takes every n-th host from the k-th, k = 0 ... n-1: run n of them side by side),
 //            --csv (only rebuild esl_tess_times.csv from data-src/tess/out/)
-//   ESL_TESS_DIR: another folder than data-src/tess for everything this writes and reads (out/, lc/, the CSV, toi/): a trial run
+//   --mission kepler | k2: the same on the Kepler or K2 light curves of the host (MAST's PDCSAP files, the star found by
+//            position; short cadence where a quarter or campaign has it); everything goes to data-src/kepler or data-src/k2,
+//            `sector` in the product is then the quarter or the campaign. --all, --every and --toi are for TESS.
+//   ESL_TESS_DIR: another folder than data-src/<mission> for everything this writes and reads (out/, lc/, the CSV, toi/): a trial run
 // The times CSV is rebuilt from the products in data-src/tess/out/ when a run ends (so shards never overwrite each
 // other's rows); a single run also writes it after each host.
 //
@@ -32,18 +35,22 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync,
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { hostLightCurves, downloadLightCurve, lcRank } from './mast.mjs';
-import { planetFile } from '../../src/core/tessproducts.js';
+import { hostLightCurves, missionLightCurves, downloadLightCurve, lcRank } from './mast.mjs';
+import { planetFile, transitSnr } from '../../src/core/tessproducts.js';
 import { toiCandidates, addCandidates, TOI_URL } from './toi.mjs';
 import { partFromLcFits, prepareParts } from '../../src/photometry/prep.js';
 import { lightCurveFromFits } from '../../src/core/lcfits.js';
-import { measureTimes, fillGeometry, ephemerisOffset, overlapping } from '../../src/core/tesstimes.js';
-import { flatten } from '../../src/core/lcprep.js';
+import { measureTimes, fillGeometry, ephemerisOffset, overlapping, ocTable, seasonEphemeris } from '../../src/core/tesstimes.js';
+import { flatten, transitMask, K2_SURVEY_QUALITY } from '../../src/core/lcprep.js';
+import { k2RollCorrect } from '../../src/core/k2.js';
 import { expandLDTable, gridFromTable, interpLDGrid } from '../../src/core/ldest.js';
 import { LD_TABLE_COMPACT } from '../../src/data/ld_table.js';
 
-const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = process.env.ESL_TESS_DIR || join(REPO, 'data-src/tess'), OUT = join(SRC, 'out'), LC = join(SRC, 'lc');
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
+// the mission: TESS (the default), or Kepler or K2 with the same measurement on the archive's PDCSAP light curves
+const MISSION = (arg('--mission') || 'tess').toLowerCase(), MS = { tess: { name: 'TESS', part: 'S', band: 'TESS (approx.)' }, kepler: { name: 'Kepler', part: 'Q', band: 'Kepler (approx.)' }, k2: { name: 'K2', part: 'C', band: 'Kepler (approx.)' } }[MISSION];
+if (!MS) { console.error('--mission tess | kepler | k2'); process.exit(1); }
+const REPO = fileURLToPath(new URL('../../', import.meta.url)), SRC = process.env.ESL_TESS_DIR || join(REPO, 'data-src', MISSION), OUT = join(SRC, 'out'), LC = join(SRC, 'lc');
 const OFFLINE = process.argv.includes('--offline'), KEEP = process.argv.includes('--keep-raw') || OFFLINE, EVERY = process.argv.includes('--every'), TOI = process.argv.includes('--toi'), ALL = process.argv.includes('--all') || EVERY, REDO = process.argv.includes('--redo') || !(ALL || TOI);
 const list = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : null);
 const WANT_PL = list(arg('--planets')), WANT_HOST = list(arg('--hosts'));
@@ -60,7 +67,7 @@ const byHost = new Map();
 for (const r of nea.rows) {
   if (!col(r, 'tran_flag')) continue;
   const host = col(r, 'hostname'), name = col(r, 'pl_name');
-  if (!byHost.has(host)) byHost.set(host, { host, tic: String(col(r, 'tic_id') || '').replace(/^TIC\s*/i, ''), teff: col(r, 'st_teff'), logg: col(r, 'st_logg'), feh: col(r, 'st_met'), mass: col(r, 'st_mass'), rad: col(r, 'st_rad'), planets: [] });
+  if (!byHost.has(host)) byHost.set(host, { host, tic: String(col(r, 'tic_id') || '').replace(/^TIC\s*/i, ''), ra: col(r, 'ra'), dec: col(r, 'dec'), teff: col(r, 'st_teff'), logg: col(r, 'st_logg'), feh: col(r, 'st_met'), mass: col(r, 'st_mass'), rad: col(r, 'st_rad'), planets: [] });
   const per = col(r, 'eph_per') || col(r, 'pl_orbper'), tmid = col(r, 'eph_per') ? col(r, 'eph_tmid') : col(r, 'pl_tranmid');
   // the catalogue's 1-sigma errors of P and Tc (larger of the two sides), for how far its prediction can be off
   const err = (k) => { const x = r[C.indexOf(k)]; return Array.isArray(x) ? Math.max(Math.abs(x[1] || 0), Math.abs(x[2] || 0)) : 0; };
@@ -90,13 +97,13 @@ if (!hosts.length && !CSV_ONLY) { console.error('no host found (--planets "WASP-
 
 // limb darkening: quadratic, TESS band, from the bundled PHOENIX table (prior centre; sigma 0.1 in the fit)
 const LDG = gridFromTable(expandLDTable(LD_TABLE_COMPACT), 'quadratic');
-const ldOf = (h) => interpLDGrid(LDG, h.teff || 5800, h.logg || 4.4, h.feh || 0, 'TESS (approx.)').coeffs.slice(0, 2);
+const ldOf = (h) => interpLDGrid(LDG, h.teff || 5800, h.logg || 4.4, h.feh || 0, MS.band).coeffs.slice(0, 2);
 
 // ---- MAST: the host's light curves, one per sector ----
-async function lightCurves(tic) {
-  const listFile = join(LC, `${tic}.json`);
+async function lightCurves(h) {
+  const listFile = join(LC, `${h.tic}.json`);
   if (OFFLINE) return JSON.parse(readFileSync(listFile, 'utf8'));
-  const out = await hostLightCurves(tic); put(listFile, JSON.stringify(out)); return out;
+  const out = MISSION === 'tess' ? await hostLightCurves(h.tic) : await missionLightCurves(MISSION, { ra: h.ra, dec: h.dec }); put(listFile, JSON.stringify(out)); return out;
 }
 async function download(tic, p) {
   const dir = join(LC, String(tic)), f = join(dir, p.name); mkdirSync(dir, { recursive: true });
@@ -106,16 +113,17 @@ async function download(tic, p) {
 }
 
 const r7 = (x) => Number(x.toFixed(7)), s6 = (x) => Number(x.toPrecision(6));
-const csvFile = join(SRC, 'esl_tess_times.csv'), csvRows = new Map();
+const csvFile = join(SRC, `esl_${MISSION}_times.csv`), csvRows = new Map();
 if (existsSync(csvFile)) for (const line of readFileSync(csvFile, 'utf8').split('\n').slice(1)) if (line.trim()) { const name = line.split(',')[0].replace(/"/g, ''); if (!csvRows.has(name)) csvRows.set(name, []); csvRows.get(name).push(line); }
 
 if (!CSV_ONLY) for (const h of hosts) { try { await oneHost(h); } catch (err) { console.log(`${h.host}: FAILED ${err.message}`); if (process.env.ESL_DEBUG) console.log(err.stack); } }
 async function oneHost(h) {
   const t0 = performance.now();
   if (!/^\d+$/.test(h.tic)) { console.log(`${h.host}: no TIC id, skipped`); return; }
-  const lcs = await lightCurves(h.tic);
-  console.log(`${h.host} (TIC ${h.tic}): ${lcs.length} sectors with a light curve: ${lcs.map((p) => `${p.sector} ${p.author}${p.author === 'SPOC' ? '' : ` ${p.cadence / 60} min`}`).join(', ')}`);
+  const lcs = await lightCurves(h);
+  console.log(`${h.host} (TIC ${h.tic}${lcs[0] && lcs[0].target ? ', ' + lcs[0].target : ''}): ${lcs.length} ${MS.name} light curves: ${lcs.map((p) => `${p.sector} ${p.author}${p.author === 'SPOC' ? '' : ` ${Math.round(p.cadence / 60)} min`}`).join(', ')}`);
   if (!lcs.length) return;
+  const lcsTarget = lcs[0].target || null;
   let parts = [], files = [];
   for (const p of lcs) {
     // a light curve that cannot be used (a QLP sector with no flux, a time system other than BJD_TDB) is left out with
@@ -124,8 +132,8 @@ async function oneHost(h) {
       const buf = await download(h.tic, p), ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
       const meta = (await lightCurveFromFits(ab, { quality: 'none' })).meta;
       if (meta.timeSystem !== 'BJD_TDB') throw new Error(`time system ${meta.timeSystem}, expected BJD_TDB`);
-      const part = await partFromLcFits(ab, `S${p.sector} ${p.author}`, { quality: 'default' });
-      part.exptime = part.exptime || p.cadence; part.sector = p.sector; part.authorLabel = p.author; part.rank = lcRank(p);
+      const part = await partFromLcFits(ab, `${MS.part}${p.sector} ${p.author}`, MISSION === 'k2' ? { quality: K2_SURVEY_QUALITY, flux: 'sap' } : { quality: 'default' });
+      part.exptime = part.exptime || p.cadence; part.sector = p.sector; part.authorLabel = p.author; part.rank = MISSION === 'tess' ? lcRank(p) : p.cadence;
       parts.push(part); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, flux: part.fluxColumn, kept: part.kept, dropped: part.dropped });
     } catch (err) { console.log(`  sector ${p.sector} ${p.author} left out: ${err.message}`); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, skipped: err.message }); }
   }
@@ -138,12 +146,17 @@ async function oneHost(h) {
   if (!parts.length) { console.log('  no usable light curve'); return; }
   const planets = h.planets.filter((p) => p.per > 0 && Number.isFinite(p.tmid) && p.t14 > 0).map((p) => ({ ...p }));
   if (!planets.length) { console.log('  no planet with a period, mid-time and duration'); return; }
+  // K2: the roll taken out of the SAP flux against the centroid, the known transits left out of the relation (src/core/k2.js)
+  if (MISSION === 'k2') for (const q of parts) { const C = q.fluxColumn === 'SAP_FLUX' ? k2RollCorrect(q.t, q.f, q.e, q.x, q.y, { mask: transitMask(q.t, planets, 2), maxDepth: Math.max(0.002, 1.5 * Math.max(...planets.map((p) => (p.rprs > 0 ? p.rprs * p.rprs : 0)))) }) : null;
+    if (C) { console.log(`  campaign ${q.sector}: roll correction in windows of ${C.windowDays} d, scatter ${(C.rmsBefore * 1e6).toFixed(0)} to ${(C.rmsAfter * 1e6).toFixed(0)} ppm, ${C.dropped} spikes dropped`); q.t = C.t; q.f = C.f; q.e = C.e || q.e; q.x = q.y = null; q.roll = { windowDays: C.windowDays, before_ppm: +(C.rmsBefore * 1e6).toFixed(0), after_ppm: +(C.rmsAfter * 1e6).toFixed(0), dropped: C.dropped }; const fr = files.find((x) => x.sector === q.sector && !x.skipped); if (fr) fr.roll = q.roll; }
+    else console.log(`  campaign ${q.sector}: no roll correction (${q.fluxColumn}, ${q.x ? 'too few points' : 'no centroid'})`); }
   const t14max = Math.max(...planets.map((p) => p.t14));
   // where the transits really are: a box slid around each prediction in flux flattened without a mask (an old
   // ephemeris can be hours off, and the mask and the windows would then miss the transit)
+  let S;
   {
     const flat = parts.map((q) => { const med = [...q.f].filter(Number.isFinite).sort((a, b) => a - b), m = med[med.length >> 1] || 1; const tt = Float64Array.from(q.t), fl = flatten(tt, Float64Array.from(q.f, (v) => v / m), { window: Math.max(0.5, 3 * t14max) }).flat; return { t: tt, f: fl, e: Float64Array.from(q.e, (v) => (v > 0 ? v / m : 1e-3)) }; });
-    const cat = (k) => Float64Array.from(flat.flatMap((q) => Array.from(q[k]))), S = { t: cat('t'), f: cat('f'), e: cat('e') };
+    const order = flat.map((q, i) => i).sort((x, y) => flat[x].t[0] - flat[y].t[0]), cat = (k) => Float64Array.from(order.flatMap((i) => Array.from(flat[i][k]))); S = { t: cat('t'), f: cat('f'), e: cat('e') };
     for (const p of planets) {
       // the prediction's own uncertainty at the data's middle epoch (P and Tc errors carried forward)
       const tm = (S.t[0] + S.t[S.t.length - 1]) / 2, En = Math.round((tm - p.tmid) / p.per), sigma = p.ephErr && (p.ephErr.per > 0 || p.ephErr.tmid > 0) ? Math.hypot(p.ephErr.tmid, En * p.ephErr.per) : null;
@@ -154,30 +167,72 @@ async function oneHost(h) {
       if (process.env.ESL_DEBUG) console.log(`  ${p.name}: ephemerisOffset ${JSON.stringify(o)}`);
     }
   }
-  const R = prepareParts(parts, planets, { window: Math.max(0.5, 3 * t14max), durations: 3, divideOthers: true });
-  const ld = ldOf(h);
-  for (const p of planets) {
-    if ((WANT_PL && !ALL && !WANT_PL.includes(p.name)) || (!REDO && existsSync(outFile(p.name)))) continue;
-    try { onePlanet(p); } catch (err) { console.log(`  ${p.name}: FAILED ${err.message}`); if (process.env.ESL_DEBUG) console.log(err.stack); }
+  let R; const ld = ldOf(h), todo = planets.filter((p) => !((WANT_PL && !ALL && !WANT_PL.includes(p.name)) || (!REDO && existsSync(outFile(p.name))))), measured = new Map();
+  const nGood = (M) => M.rows.filter((r) => !r.bad.length).length;
+  // times that may move windows or the ephemeris: single transits detected at 7σ in the median (a planet too shallow to
+  // time has a few 'good' times at 3σ that are noise: WASP-47 e in K2 got a period of 0.7477 d from thirteen of them)
+  const strong = (M) => { const v = M.rows.filter((r) => !r.bad.length && r.chi2r !== undefined).map(transitSnr).sort((x, y) => x - y); return v.length > 0 && v[v.length >> 1] >= 7; };
+  const timeAll = () => {
+  R = prepareParts(parts, planets, { window: Math.max(0.5, 3 * t14max), durations: 3, divideOthers: true });
+  for (const p of todo) { try { measured.set(p.name, measure(p)); } catch (err) { console.log(`  ${p.name}: FAILED ${err.message}`); if (process.env.ESL_DEBUG) console.log(err.stack); } }
+  // transits that wander by more than a window (TOI-216: days): the windows are placed again by the departures
+  // measured so far (ocTable), which reaches the neighbours of the transits already found; repeated while it gains times
+  // a season with none of its transits timed (the departures change by more than a window across the gap before it):
+  // the transits are looked for along a line of their own in that season's light curve (seasonEphemeris)
+  const seasons = []; { const sp = parts.map((q) => [q.t.find(Number.isFinite), q.t.findLast(Number.isFinite)]).sort((x, y) => x[0] - y[0]); for (const [a, b] of sp) { const L = seasons[seasons.length - 1]; if (L && a - L.b < 40) L.b = Math.max(L.b, b); else seasons.push({ a, b }); } }
+  for (const p of [...todo].sort((x, y) => (y.rprs || 0) - (x.rprs || 0))) { const X = measured.get(p.name); if (!X || !X.M) continue; p.found = [];
+    const good = X.M.rows.filter((r) => !r.bad.length); if (good.length === X.M.rows.length) continue;
+    const base = { ...p, oc: ocTable(X.M.rows, p, { reach: 0 }) };
+    // a long season in pieces of four orbits (60 days at least): the departures are not a line over a year
+    const pieces = seasons.flatMap((se) => { const n = Math.max(1, Math.ceil((se.b - se.a) / Math.max(4 * p.per, 60))), w = (se.b - se.a) / n; return Array.from({ length: n }, (_, i) => ({ a: se.a + i * w, b: se.a + (i + 1) * w })); });
+    for (const se of pieces) { const here = X.M.rows.filter((r) => r.tc > se.a && r.tc < se.b); if (!here.length || here.some((r) => !r.bad.length)) continue;
+      const o = seasonEphemeris(S.t, S.f, S.e, base, { a: se.a, b: se.b, others: planets.filter((q) => q !== p).map((q) => ({ ...q, oc: ocTable((measured.get(q.name) || { M: { rows: [] } }).M.rows, q, { reach: 0, extra: q.found }) })) });
+      if (process.env.ESL_DEBUG) console.log(`  ${p.name}: season ${se.a.toFixed(0)} to ${se.b.toFixed(0)}: ${JSON.stringify({ ...o, epochs: o.epochs.length })}`);
+      if (o.found) { p.found.push(...o.epochs); console.log(`  ${p.name}: ${o.transits} transit${o.transits > 1 ? 's' : ''} of BJD ${se.a.toFixed(0)} to ${se.b.toFixed(0)} found ${(o.shift * 1440).toFixed(0)} min from the prediction${o.drift ? `, drifting ${(o.drift * 1440).toFixed(1)} min per orbit` : ''} (joined SNR ${o.snr.toFixed(1)}, ${o.z.toFixed(1)} above the grid's scatter)`); } }
   }
-  function onePlanet(p) {
+  for (let pass = 1; pass <= 6; pass++) {
+    const again = todo.filter((p) => { const X = measured.get(p.name); if (!X || X.settled) return false; if (!strong(X.M)) { X.settled = true; return false; } const tab = ocTable(X.M.rows, p, { reach: 2.4 * p.t14, extra: p.found }); if (!tab) { X.settled = true; return false; } p.oc = tab; return true; });
+    if (!again.length) break;
+    R = prepareParts(parts, planets, { window: Math.max(0.5, 3 * t14max), durations: 3, divideOthers: true });
+    for (const p of again) { const before = measured.get(p.name);
+      try { const X = measure(p); X.passes = pass; if (nGood(X.M) > nGood(before.M)) { console.log(`  ${p.name}: windows placed by ${p.oc.length} measured times (pass ${pass}): ${nGood(X.M)} good times, ${nGood(before.M)} before`); measured.set(p.name, X); } else { before.settled = true; } }
+      catch (err) { before.settled = true; console.log(`  ${p.name}: pass ${pass} failed (${err.message}); the earlier times kept`); } }
+  }
+  };
+  timeAll();
+  // a period too far off for the epochs to be counted (the transits found run more than a fifth of an orbit from the
+  // ephemeris): a line through the times found, counted from one to the next with the spacing of neighbouring
+  // transits, becomes the ephemeris, and the planet is measured again from the start (once)
+  let again = false;
+  for (const p of todo) { const X = measured.get(p.name), ok = X && X.M ? X.M.rows.filter((r) => !r.bad.length).sort((x, y) => x.tc - y.tc) : []; if (ok.length < 4 || !strong(X.M)) continue;
+    if (!ok.some((r) => Math.abs(r.tc - (p.tmid + r.epoch * p.per)) > 0.2 * p.per)) continue;
+    const gaps = ok.slice(1).map((r, i) => r.tc - ok[i].tc).filter((g) => g > 0.5 * p.per && g < 1.5 * p.per).sort((x, y) => x - y); if (gaps.length < 3) continue;
+    const pl = gaps[gaps.length >> 1], E = [0]; for (let i = 1; i < ok.length; i++) E.push(E[i - 1] + Math.round((ok[i].tc - ok[i - 1].tc) / pl));
+    let sx = 0, sy = 0, sxx = 0, sxy = 0; ok.forEach((r, i) => { sx += E[i]; sy += r.tc; sxx += E[i] * E[i]; sxy += E[i] * r.tc; }); const n = ok.length, per = (n * sxy - sx * sy) / (n * sxx - sx * sx), t0 = (sy - per * sx) / n;
+    console.log(`  ${p.name}: the transits found run up to ${(Math.max(...ok.map((r) => Math.abs(r.tc - (p.tmid + r.epoch * p.per)))) / p.per).toFixed(2)} orbits from the ephemeris; a line through the ${n} times: P ${per.toFixed(6)} d (catalogue ${p.per}); measured again with it`);
+    p.catalogue = { per: p.per, tmid: p.tmid }; p.per = per; p.tmid = t0 + Math.round((p.tmid - t0) / per) * per; p.oc = null; p.found = []; p.refit = true; again = true; }
+  if (again) { measured.clear(); timeAll(); }
+  for (const p of todo) { const X = measured.get(p.name); if (X && X.M) write(p, X); }
+  function measure(p) {
     const wins = R.windows.filter((w) => w.planet === p.name).map((w) => {
       const seg = R.segment[w.idx[0]], part = parts[seg];
       return { t: Float64Array.from(w.idx, (i) => R.t[i]), f: Float64Array.from(w.f), e: Float64Array.from(w.idx, (i) => R.e[i]), tc: w.tc, epoch: w.epoch,
-        exptime: part.exptime / 86400, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps, sector: part.sector, author: part.authorLabel };
+        exptime: part.exptime / 86400, coverage: w.coverage, before: w.before, after: w.after, overlaps: w.overlaps, sector: part.sector, author: part.authorLabel, oc: w.oc || 0 };
     });
-    if (!wins.length) { console.log(`  ${p.name}: no transit in the data`); return; }
-    const M = measureTimes(wins, { ...p, ld });
+    if (!wins.length) { console.log(`  ${p.name}: no transit in the data`); return { M: null, settled: true }; }
+    return { M: measureTimes(wins, { ...p, ld }), wins };
+  }
+  function write(p, { M, wins, passes = 0 }) {
     const good = M.rows.filter((r) => !r.bad.length), med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
     const product = {
-      format: 'esl-tess-times', version: VERSION, built: new Date().toISOString().slice(0, 10), planet: p.name, host: h.host, tic: Number(h.tic),
+      format: 'esl-tess-times', version: VERSION, built: new Date().toISOString().slice(0, 10), planet: p.name, host: h.host, tic: Number(h.tic), mission: MS.name, ...(lcsTarget ? { target: lcsTarget } : {}),
       ...(p.candidate ? { candidate: true, disposition: p.disposition } : {}),
-      ephemeris: { per: p.per, tmid: p.tmid, shift_min: s6((p.shift || 0) * 1440), source: (p.candidate ? 'ExoFOP TOI table (Epoch (BJD), Period (days)), data-src/tess/toi/toi.csv' : 'NASA Exoplanet Archive snapshot (eph_* else pl_*), public/catalog-table/nea.json') + '; tmid moved by shift_min when the transits were found elsewhere (ephemerisOffset)' },
-      geometry_derived: p.derived || [],
+      ephemeris: { per: p.per, tmid: p.tmid, shift_min: s6((p.shift || 0) * 1440), ...(p.refit ? { refit: true, catalogue: p.catalogue } : {}), source: (p.candidate ? 'ExoFOP TOI table (Epoch (BJD), Period (days)), data-src/tess/toi/toi.csv' : 'NASA Exoplanet Archive snapshot (eph_* else pl_*), public/catalog-table/nea.json') + '; tmid moved by shift_min when the transits were found elsewhere (ephemerisOffset)' + (p.refit ? '; then replaced by a line through the times found (the catalogue\'s period ran the transits more than a fifth of an orbit off)' : '') },
+      geometry_derived: p.derived || [], ...(passes ? { placed_passes: passes } : {}),
       method: 'src/core/tesstimes.js measureTimes; preparation src/photometry/prep.js prepareParts (quality default, biweight 3 T14, windows ±3 T14)',
-      ld_prior: { law: 'quadratic', u: ld.map(s6), sigma: 0.1, table: 'src/data/ld_table.js TESS (approx.)' },
+      ld_prior: { law: 'quadratic', u: ld.map(s6), sigma: 0.1, table: `src/data/ld_table.js ${MS.band}` },
       shape: Object.fromEntries(Object.entries(M.shape).map(([k, v]) => [k, s6(v)])), files,
-      times: M.rows.map((r) => ({ epoch: r.epoch, bjd_tdb: r7(r.tc), err: s6(r.e), err_white: s6(r.eWhite), beta: s6(r.beta), chi2r: s6(r.chi2r), n: r.n, dchi2: s6(r.dchi2), ...(r.wide ? { wide: true } : {}), coverage: s6(r.coverage), sector: r.sector, author: r.author, exptime_s: Math.round(r.exptime * 86400), oc_min: s6((r.oc || 0) * 1440), flags: r.flags, bad: r.bad })),
+      times: M.rows.map((r) => ({ epoch: r.epoch, bjd_tdb: r7(r.tc), err: s6(r.e), err_white: s6(r.eWhite), beta: s6(r.beta), chi2r: s6(r.chi2r), n: r.n, dchi2: s6(r.dchi2), ...(r.wide ? { wide: true } : {}), ...(r.placed ? { placed_min: s6(r.placed * 1440) } : {}), coverage: s6(r.coverage), sector: r.sector, author: r.author, exptime_s: Math.round(r.exptime * 86400), oc_min: s6((r.oc || 0) * 1440), flags: r.flags, bad: r.bad })),
       windows: wins.map((w) => ({ epoch: w.epoch, sector: w.sector, t: Array.from(w.t, (x) => r7(x - 2457000)), f: Array.from(w.f, s6), e: Array.from(w.e, (x) => Number(x.toPrecision(3))) })),
     };
     const json = JSON.stringify(product), file = outFile(p.name);

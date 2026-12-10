@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "176082f2718e226a",
+ "sourceHash": "23040197dc8e55f5",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2031398,
-   "sha256": "6d52896faa6254c1d25ca090b890521d1f89947b88a8722844ea4c298a7922df"
+   "bytes": 2044194,
+   "sha256": "83fd04edd5fc05bd6267a81b404f1702053b6c6cdb66f19898de1e1bd158cd4a"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -645,6 +645,7 @@
   ],
   "k2": [
    "arclength",
+   "k2RollCorrect",
    "pcaColumns",
    "pldCorrect",
    "splineBasis",
@@ -672,6 +673,7 @@
    "looksLikeFits"
   ],
   "lcprep": [
+   "K2_SURVEY_QUALITY",
    "K2_THRUSTER_BITS",
    "QUALITY_BITMASKS",
    "aliasScan",
@@ -686,6 +688,7 @@
    "interp",
    "nanMedian",
    "nanStd",
+   "ocAt",
    "optimizeWindow",
    "phaseDistance",
    "qualityBitmask",
@@ -693,7 +696,9 @@
    "savgolFlatten",
    "sigmaClipKeep",
    "stitch",
+   "transitDistance",
    "transitMask",
+   "transitTime",
    "transitWindows",
    "trimAfterGaps"
   ],
@@ -1469,6 +1474,7 @@
    "localPeaks",
    "magnitudeCheck",
    "matchByTimes",
+   "mergeProducts",
    "packEphemerides",
    "planningEntry",
    "prominentDips",
@@ -1525,7 +1531,9 @@
    "fitShape",
    "flagTimes",
    "measureTimes",
-   "overlapping"
+   "ocTable",
+   "overlapping",
+   "seasonEphemeris"
   ],
   "timeformat": [
    "DISPLAY_SCALES",

@@ -2,6 +2,8 @@
 // nullcheck.mjs): the light curves from data-src/tess/lc/<tic>/ (fetched from MAST and kept there when missing), the
 // planets and TOIs of the catalogue tables with the mid-transit times the timing survey measured
 // (data-src/tess/out/<planet>.json), which is what residualSearch subtracts them at.
+import { K2_SURVEY_QUALITY, transitMask } from '../../src/core/lcprep.js';
+import { k2RollCorrect } from '../../src/core/k2.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,19 +37,27 @@ export function starFor(tic, survey = join(REPO, 'data-src/survey')) {
  * environment's ESL_LC_DIR): another folder of light curves. `survey`: the survey's folder (data-src/survey), for the
  * planets timed sector by sector or folded at one period (its shallow/; `skipShallow`: a planet's name whose file there
  * is not read). Times the timing survey left out (`bad`) are not passed on: a transit too faint to time has a
- * time that is noise, and the search then subtracts it at the ephemeris and fits the time itself. */
-export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR || null, survey = null, skipShallow = null } = {}) {
-  const K = knownTransits(readTables(), { tic }), rho = K.rho || 1, dir = join(lc || join(REPO, 'data-src/tess/lc'), String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
+ * time that is noise, and the search then subtracts it at the ephemeris and fits the time itself.
+ * `mission` ('tess' | 'kepler' | 'k2') and `products` (the folder of that mission's timing products): the same for the
+ * star's Kepler or K2 light curves, which must be on disk (the timing tool's --keep-raw). */
+export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR || null, survey = null, skipShallow = null, mission = 'tess', products = null } = {}) {
+  const tag = { tess: 'S', kepler: 'Q', k2: 'C' }[mission] || 'S', root = lc || join(REPO, 'data-src', mission, 'lc');
+  const K = knownTransits(readTables(), { tic }), rho = K.rho || 1, dir = join(root, String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
   let lcs;
   if (existsSync(listF)) lcs = JSON.parse(readFileSync(listF, 'utf8'));
+  else if (existsSync(join(root, `${tic}.json`))) lcs = JSON.parse(readFileSync(join(root, `${tic}.json`), 'utf8'));   // the timing tool's list (tess_times.mjs --keep-raw)
+  else if (mission !== 'tess') throw new Error(`no ${mission} light curves of TIC ${tic} in ${root}: run tools/tess/tess_times.mjs --mission ${mission} --keep-raw first`);
   else if (fetch) { mkdirSync(dir, { recursive: true }); lcs = await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs)); }
   else lcs = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.fits')).map((name) => ({ name, sector: +(name.match(/-s0*(\d+)/) || [])[1], author: 'SPOC' })) : [];
   for (const p of lcs) {
     const f = join(dir, p.name); if (!existsSync(f) && !fetch) continue;
     const buf = existsSync(f) ? readFileSync(f) : await downloadLightCurve(p); if (!existsSync(f)) writeFileSync(f, buf);
-    try { const part = await partFromLcFits(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), `S${p.sector} ${p.author}`, { quality: 'default' }); part.sector = p.sector; parts.push(part); } catch (e) { skipped.push(`sector ${p.sector} left out: ${e.message}`); }
+    try { const part = await partFromLcFits(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), `${tag}${p.sector} ${p.author}`, tag === 'C' ? { quality: K2_SURVEY_QUALITY, flux: 'sap' } : { quality: 'default' }); part.sector = p.sector;
+      // K2: the roll correction the timing tool applies (src/core/k2.js), the catalogue's transits left out of the relation
+      if (tag === 'C' && part.fluxColumn === 'SAP_FLUX') { const C = k2RollCorrect(part.t, part.f, part.e, part.x, part.y, { mask: transitMask(part.t, K.known.map((k) => ({ per: k.period, tmid: k.t0, t14: (k.duration_hours || 4) / 24 })), 2), maxDepth: Math.max(0.002, 1.5 * Math.max(...K.known.map((k) => (k.rprs > 0 ? k.rprs * k.rprs : 0.027)))) }); if (C) { part.t = C.t; part.f = C.f; part.e = C.e || part.e; part.x = part.y = null; } }
+      parts.push(part); } catch (e) { skipped.push(`sector ${p.sector} left out: ${e.message}`); }
   }
-  const dirP = join(REPO, 'data-src/tess/out');
+  const dirP = products || join(REPO, 'data-src', mission, 'out');
   // a planet timed sector by sector (tools/survey/shallow.mjs: too shallow to time transit by transit, and not keeping one
   // period): every transit at its sector's local time, which is where the search subtracts it
   const dirS = join(survey || join(REPO, 'data-src/survey'), 'shallow');

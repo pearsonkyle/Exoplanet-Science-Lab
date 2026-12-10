@@ -126,6 +126,16 @@ const t0ms = Date.now();
     `scatter in the windows ${(m.rms_in * 1e6).toFixed(0)} ppm against ${(m.rms_out * 1e6).toFixed(0)} ppm; ${res.length} residue peaks (${res.map((q) => `${q.per.toFixed(3)} d ${q.near_ratio.split(',')[0]}, SNR ${q.snr.toFixed(1)}`).join('; ')}); weaker planet SNR ${c ? c.snr.toFixed(1) : '—'}, ${c ? c.flag : ''}`);
 }
 
+// ---- 3c'. the known planet's occultation (a hot planet seen by Kepler: HAT-P-7 b): a dip of 400 ppm at phase 0.5 is
+// left in by the subtraction of the transits; the peaks at the planet's period and at half of it are its residue
+{
+  const L = lightCurve(0), dur = 0.11, f = L.f.map((v, i) => { const ph = (((L.t[i] - B.t0) / B.per) % 1 + 1) % 1; return Math.abs(ph - 0.5) * B.per < dur / 2 ? v - 4e-4 : v; });
+  const R = residualSearch({ t: L.t, f }, known(L.times), { pmin: 1, pmax: 12, rho: 1 }), harm = R.peaks.filter((q) => [1, 2, 3, 4].some((a) => [1, 2, 3, 4].some((b) => Math.abs((q.per * b) / (B.per * a) - 1) < 1e-3)));
+  check('the known planet\'s occultation: the dips at small ratios of its period are its residue, never listed, and the other planet still is',
+    harm.length >= 1 && harm.every((q) => q.flag === 'residue' || q.flag === null) && harm.some((q) => /occultation/.test(q.near_ratio || '')) && !listedDips(R).listed.some((q) => harm.includes(q)) && listedDips(R).listed.some((q) => Math.abs(q.per / C.per - 1) < 2e-3),
+    `${harm.map((q) => `${q.per.toFixed(4)} d SNR ${q.snr.toFixed(1)} ${q.flag}`).join('; ')}; listed: ${listedDips(R).listed.map((q) => q.per.toFixed(3)).join(', ') || 'none'}`);
+}
+
 // ---- 3d. the Hill sphere of a known planet (no second planet stays there: not searched), and the long periods of a
 // search over seasons years apart (drawn from the pair search's trains)
 {
