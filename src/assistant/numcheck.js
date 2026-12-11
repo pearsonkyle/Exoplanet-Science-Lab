@@ -56,7 +56,13 @@ export function checkNumbers(reply, sources) {
   // "6.8 × 10^5" and "6.8 x 10⁵" are the same number as 6.8e+5
   const sup = { '⁰': 0, '¹': 1, '²': 2, '³': 3, '⁴': 4, '⁵': 5, '⁶': 6, '⁷': 7, '⁸': 8, '⁹': 9, '⁻': '-', '⁺': '' };
   const text = String(reply || '').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+/g, (m) => '^' + [...m].map((c) => sup[c]).join('')).replace(/(\d)\s*[×x*]\s*10\s*\^\s*\{?\(?([-+−]?\d+)\)?\}?/g, '$1e$2'), nums = numbersIn(text), S = sourceValues(sources), unsupported = [], bare = [];
-  const grounded = (n) => { const a = Math.abs(n.value); if (S.exact.has(a)) return true; for (const v of S.list) if (Number(v.toFixed(Math.min(20, n.decimals))) === a && n.decimals > 0) return true; return false; };
+  // a number passes when a source value rounds to it at the precision written: within half a unit of its last digit
+  // (compared as numbers: 1.2205 is stored as 1.22049…, so toFixed(3) would call 1.221 wrong), in significant figures
+  // for scientific notation (9.96e-11 written 1e-10), and a percentage when it is a source fraction times 100
+  const unitOf = (raw, decimals) => { const m = /^[-+−]?\d[\d,]*(?:\.(\d+))?\s?[eE]([-+−]?\d+)$/.exec(raw.trim()); return m ? 10 ** (Number(m[2].replace('−', '-')) - (m[1] ? m[1].length : 0)) : decimals > 0 ? 10 ** -decimals : 0; };
+  const roundsTo = (a, unit) => { if (S.exact.has(a)) return true; if (!unit) return false; const tol = 0.5 * unit * (1 + 1e-9); for (const v of S.list) if (Math.abs(v - a) <= tol) return true; return false; };
+  const grounded = (n) => { const a = Math.abs(n.value), unit = unitOf(n.raw, n.decimals); if (roundsTo(a, unit)) return true;
+    return /^\s?%/.test(text.slice(n.index + n.raw.length)) && roundsTo(a / 100, unit / 100) && (unit > 0 || S.exact.has(a / 100)); };
   for (const n of nums) if (!grounded(n) && !unsupported.includes(n.raw)) unsupported.push(n.raw);
   const all = sources.join('\n'), seen = new Set();
   const near = (i, len, v) => [...text.slice(i + len, i + len + 70).matchAll(NUM)].some((m) => Math.abs(Number(clean(m[0]).replace(/^\+/, ''))) === v);

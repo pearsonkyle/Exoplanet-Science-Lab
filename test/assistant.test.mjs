@@ -210,6 +210,14 @@ function harness(script, extra = {}) {
   check('the request after that is sent with tool_choice "none": the model has to answer', h.f.seen.length >= 1 && h.f.seen[0].body.tool_choice === 'none');
 }
 {
+  // task 16 of the live run: refused repeats, an empty forced answer, then an answer that ends with a promise; the
+  // promise check must not ask for a tool call when tools are off (that ended the request empty)
+  const h = harness([toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), say(''), say('The filters did not apply. I\'ll apply them properly next.'), say('should not be asked for')]);
+  const end = await h.agent.send('find planets');
+  const fin = h.events.find((e) => e.type === 'assistant' && e.final), asks = h.f.seen.flatMap((x) => x.body.messages).filter((m) => m.role === 'user' && /Do it now with a tool call/.test(m.content || ''));
+  check('after the forced answer no check asks for a tool call: the answer with a promise is the answer', end === 'answered' && fin && /did not apply/.test(fin.text) && !asks.length && h.f.seen.length === 7, `${h.f.seen.length} requests; ${fin && fin.text}`);
+}
+{
   const h = harness([json({ error: 'socket hang up' }, 502), say('Back.')], { retryMs: 0 });
   const end = await h.agent.send('hello');
   const h2 = harness([json({ error: 'down' }, 502), json({ error: 'down' }, 502)], { retryMs: 0 });
@@ -290,6 +298,11 @@ function harness(script, extra = {}) {
   check('an answer that quotes the tool results exactly passes', good.ok, JSON.stringify(good));
   check('a value quoted without its uncertainty is caught', !bare.ok && bare.bare.length === 2 && bare.bare[0].full === '0.1487 +0.0011 -0.0010' && !bare.unsupported.length);
   check('an invented conversion is caught (hours from days, percent from a fraction); a rounded value is not', !conv.ok && conv.unsupported.join() === '3.11,2.21' && !conv.bare.length && round.unsupported.length === 0, conv.unsupported.join(' '));
+  // from the live run with Qwen: right roundings and conversions the check had flagged, and loose ones it must keep flagging
+  const live = [['wavelength 1.221 um and 4.756 um', '{"wl_um":1.2205},{"wl_um":4.7555}', true], ['scatter 0.4204%', '{"scatter":0.004204}', true], ['false-alarm probability 1e-10', '{"fap":9.96e-11}', true],
+    ['agrees at the ~1e-11 level', 'worst 3.1e-11', false], ['scatter 0.52%', '{"scatter":0.004204}', false], ['period 2.2049 d', '2.20473613', false]];
+  const liveWrong = live.filter(([t, src, want]) => checkNumbers(t, [src]).ok !== want).map(([t]) => t);
+  check('rounding at the written precision (1.2205 as 1.221), significant figures (9.96e-11 as 1e-10) and a fraction as a percentage pass; looser numbers do not', !liveWrong.length, liveWrong.join(' | '));
   const ap = appendix(conv, ['| Quantity | Value |\n|---|---|\n| rprs | 0.1487 +0.0011 -0.0010 |']);
   check('the appendix names the numbers and carries the tool table verbatim', /Checked by the app/.test(ap) && /3\.11, 2\.21 do not appear/.test(ap) && ap.includes('| rprs | 0.1487 +0.0011 -0.0010 |') && appendix(good, ['x']) === '');
 

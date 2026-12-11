@@ -354,13 +354,16 @@ import { withError as valueWithError } from './format.js';
         let sortNote = '';
         if (a.sort === 'mag' && a.descending === true && /\bbright/i.test(ctx.request || '') && !/\bfaint/i.test(ctx.request || '')) { a = { ...a, descending: false }; sortNote = 'brightest first means the smallest magnitude first: sorted ascending'; }
         if (a.clear) { S.q = ''; S.ranges = {}; S.method = ''; S.transit = 'any'; S.cats = 'any'; S.diffOnly = false; }
+        // "clear" alone shows the whole catalogue; a model that meant to clear and then filter is told it goes in this call
+        const clearOnly = a.clear && ['text', 'transiting', 'method', 'ranges'].every((k) => a[k] === undefined || (k === 'ranges' && !Object.keys(a[k] || {}).length));
         if (a.text !== undefined) S.q = String(a.text);
         if (a.transiting !== undefined) S.transit = a.transiting; if (a.method !== undefined) S.method = a.method;
         for (const [k, r] of Object.entries(a.ranges || {})) { if (!RANGES.includes(k)) throw new Error(`"${k}" is not a range filter: the keys are ${RANGES.join(', ')}`); const lo = r[0] ?? null, hi = r[1] ?? null; if (lo == null && hi == null) delete S.ranges[k]; else S.ranges[k] = [lo, hi]; }
         if (a.sort !== undefined) { if (!COLS[a.sort]) throw new Error(`"${a.sort}" is not a column: ${Object.keys(COLS).join(', ')}`); S.sort = { key: a.sort, dir: a.descending ? -1 : 1 }; } else if (a.descending !== undefined) S.sort = { ...S.sort, dir: a.descending ? -1 : 1 };
         $('s-q').value = S.q; save(); drawFilters(); refresh();
         if ($('s-nfilters').textContent && $('s-filters').hidden) $('s-filters-btn').click();
-        return { ...(sortNote ? { note: sortNote } : {}), matching: S.view.length, of: S.rows.length, filters: filters(), rows: S.view.slice(0, Math.min(30, a.limit || 8)).map(rowOf), next: S.view.length ? 'search_planet gives one planet in full with its references; search_open opens one in plan, analyze or observe.' : 'Nothing matches: loosen a filter.' };
+        const note = [sortNote, clearOnly ? 'every filter is cleared, so this is the whole catalogue: clear resets first and then applies the filters given in the same call (ranges, transiting, method, text, sort)' : ''].filter(Boolean).join('; ');
+        return { ...(note ? { note } : {}), matching: S.view.length, of: S.rows.length, filters: filters(), rows: S.view.slice(0, Math.min(30, a.limit || 8)).map(rowOf), next: S.view.length ? 'search_planet gives one planet in full with its references; search_open opens one in plan, analyze or observe.' : 'Nothing matches: loosen a filter.' };
       } },
     { name: 'search_planet', core: true, readOnly: true, description: 'One planet in full, as the catalogues give it: every quantity with its uncertainty, the catalogue it comes from and the reference. Its panel is opened on the page.',
       parameters: obj({ name: T('Planet name, e.g. "WASP-43 b".') }, ['name']),
