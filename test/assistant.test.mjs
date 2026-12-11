@@ -115,6 +115,10 @@ check('export_file: a single "kind" is understood; several at once report what w
 r = await call('explain_results'); const res0 = api.results(), t14 = res0.derived.t14.median, sent = r.data.sentences.join('\n');
 check('explain_results: the software writes the plain-language reading, conversions included', r.ok && sent.includes(`which is ${Number((t14 * 24).toPrecision(3))} `) && /hours/.test(sent) && /Earth radii/.test(sent) && /0 being through the centre/.test(sent) && /says nothing about whether the model is good/.test(sent) && /do not add conversions/.test(r.data.note), r.data.sentences.find((x) => /hours/.test(x)));
 files.add('lc.csv', files.get('hat_p_32_b_lightcurve.csv').text);
+r = await T.call('lookup_planet', { name: 'HAT-P-32 bb' });
+check('lookup_planet: a name with a typing slip is not loaded, and the error offers the closest catalogue names', !r.ok && /Closest catalogue names: [^.]*HAT-P-32 b/.test(r.text) && /Nothing was loaded/.test(r.text), r.text);
+r = await T.call('lookup_planet', { name: 'Vega-91482 b' });
+check('... a name near nothing gets no suggestion, and is pointed to search_catalog', !r.ok && !/Closest catalogue names/.test(r.text) && /search_catalog/.test(r.text), r.text);
 r = await call('lookup_planet', { name: 'HAT-P-32 b' });
 check('lookup_planet replaces a simulated light curve', r.ok && !r.data.kept_data);
 await call('load_light_curve', { file: 'lc.csv' }); r = await call('lookup_planet', { name: 'HAT-P-32' });
@@ -125,6 +129,25 @@ r = await call('load_light_curve', { file: 'lc.csv', planet: 'HAT-P-32 b' });
 check('load_light_curve with "planet" takes the system from the catalogue', r.ok && r.data.system.name === 'HAT-P-32' && api.state().name === 'HAT-P-32');
 await call('add_planet', { parameters: { per: 9 } }); const two = api.state().planets.join(); await call('set_limb_darkening', { law: 'linear' }); await call('remove_planet', { letter: 'c' });
 check('planets are added and removed, the law changed, through the session document', two === 'b,c' && api.state().planets.join() === 'b' && api.state().limbDarkening.law === 'linear');
+await call('lookup_planet', { name: 'WASP-12 b' });
+{
+  const before = JSON.stringify(api.state().parameters.map((p) => [p.key, p.value]));
+  const bad = [['rprs', 5], ['rprs', -0.1], ['inc', 200], ['ecc', 1.5], ['per', -3], ['ars', 0.5]], out = [];
+  for (const [k, v] of bad) { const x = await T.call('set_parameters', { values: { [k]: v } }); out.push(!x.ok && x.text.includes(`${k} = ${v}`) && /Nothing was set/.test(x.text)); }
+  check('set_parameters refuses values no system can have (Rp/R* of 5, e of 1.5, a period below zero, ...), names the range and changes nothing', out.every(Boolean) && JSON.stringify(api.state().parameters.map((p) => [p.key, p.value])) === before, out.join());
+  const mix = await T.call('set_parameters', { values: { rprs: 0.11, ecc: 2 } });
+  check('... one impossible value among good ones stops the whole call', !mix.ok && api.state().parameters.find((p) => p.key === 'rprs').value !== 0.11, mix.text);
+  const okv = await T.call('set_parameters', { values: { rprs: 0.11, inc: 85, ecc: 0.2 } });
+  check('... and values in range are set as before', okv.ok && api.state().parameters.find((p) => p.key === 'rprs').value === 0.11, okv.text);
+  const s0 = JSON.stringify(api.state().sampler), sb = [await T.call('set_sampler', { frac_remain: -1 }), await T.call('set_sampler', { max_calls: -5 }), await T.call('set_sampler', { max_seconds: 0 }), await T.call('set_sampler', { frac_remain: 1.5 })];
+  check('set_sampler refuses a budget or stopping fraction that cannot be (and leaves the settings alone)', sb.every((x) => !x.ok && /Nothing was set/.test(x.text)) && JSON.stringify(api.state().sampler) === s0, sb.map((x) => x.text).join(' | '));
+  files.add('lc_as_times.csv', 'time_bjd_tdb,flux,flux_err\n' + Array.from({ length: 30 }, (_, i) => `${(2458843 + i * 0.0014).toFixed(5)},${(1 - 0.001 * (i % 3)).toFixed(5)},0.0005`).join('\n'));
+  const lt = await T.call('set_timings', { file: 'lc_as_times.csv' });
+  check('set_timings given a light curve says so and names measure_transit_times (issue #61)', !lt.ok && /is a light curve/.test(lt.text) && /measure_transit_times with load true/.test(lt.text), lt.text);
+  const ne = await T.call('fit_ephemeris', {});
+  check('fit_ephemeris with no times names every way to load them', !ne.ok && /find_transit_times with load true/.test(ne.text) && /measure_transit_times with load true/.test(ne.text) && /set_timings/.test(ne.text), ne.text);
+  await call('lookup_planet', { name: 'WASP-12 b' });
+}
 files.add('t.csv', pub('examples/ephemeris/wasp12_decay_times.csv')); await call('lookup_planet', { name: 'WASP-12 b' }); await call('set_timings', { file: 't.csv' });
 { // a timing CSV's label may hold a year ("Ivshina 2022 · TESS"): it is not an epoch column, and rows without one still read
   const pv = ops.previewTimings('# bjd_tdb,err_days,source\n2459000.100000,0.000500,"Ivshina 2022 · TESS"\n2459001.191400,0.000500,"ESL TESS · TESS"\n2459002.282800,0.000500,"Wang 2024 · TESS"\n');

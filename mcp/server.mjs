@@ -31,10 +31,10 @@ import { fitSed } from '../src/core/sed.js';
 import { fetchXp } from '../src/core/xp.js';
 import { matchSpectrum } from '../src/core/specmatch.js';
 import { PASSBANDS } from '../src/core/passbands.js';
-import { normalizeArgs, atmosphereRequest, magnitudesOf, pairArg } from './normalize.mjs';
+import { normalizeArgs, atmosphereRequest, magnitudesOf, pairArg, argumentErrors, unknownArguments, createRepeatGuard } from './normalize.mjs';
 import { archiveVelocities, pickSets, velocityCsv } from '../src/core/rvarchive.js';
 import { RV_SOURCES } from '../src/core/rvsources.js';
-import { loadIndex, lookupHost } from '../src/core/catalog.js';
+import { loadIndex, lookupHost, normalizeName } from '../src/core/catalog.js';
 import { tallyTable, encyclopaediaStar } from '../src/core/archivetally.js';
 import { readTimingIndex, timingOf, timingCsv, TIMING_SOURCES, timingKey } from '../src/core/timesources.js';
 import { fetchTessProduct, tessWindows, tessWindowsCsv, TESS_PRODUCT_BASES, TESS_DATA_REPO, productOddEven } from '../src/core/tessproducts.js';
@@ -342,15 +342,20 @@ async function tessWindowsTool(args, { files, api, tools }) {
   const name = args.file || `tess/${slugOf(p.planet)}.csv`, written = await files.write(name, tessWindowsCsv(p, { good }));
   const out = { planet: p.planet, product_built: p.built, source: got.url, file: written.name, points: w.t.length, windows: w.windows, left_out_bad: w.left_out,
     sectors: p.files.map((f) => ({ sector: f.sector, pipeline: f.author, cadence_s: f.cadence, file: f.name })), shape: p.shape,
-    times: p.times.map((x) => ({ epoch: x.epoch, bjd_tdb: x.bjd_tdb, err_days: x.err, sector: x.sector, ...(x.bad && x.bad.length ? { bad: x.bad } : {}) })),
+    times_total: p.times.length,
+    times: ((rows) => (rows.length <= 40 ? rows : [...rows.slice(0, 20), `… ${rows.length - 40} more: find_transit_times lists every time of the survey (source esl-tess) and writes them to a file …`, ...rows.slice(-20)]))(p.times.map((x) => ({ epoch: x.epoch, bjd_tdb: x.bjd_tdb, err_days: x.err, sector: x.sector, ...(x.bad && x.bad.length ? { bad: x.bad } : {}) }))),
     bad_reasons: p.times.flatMap((x) => x.bad || []).reduce((a, k) => ({ ...a, [k]: (a[k] || 0) + 1 }), {}),
     odd_even: productOddEven(p),
     cite: 'TESS data from MAST (SPOC, TESS-SPOC or QLP light curves as listed); reduced by the ESL TESS timing survey (Exoplanet Science Lab)' };
   if (args.load) {
-    const r = await tools.call('load_light_curve', { file: written.name });
+    // a planet named here that the session does not hold is looked up with the load (as load_light_curve's "planet" does):
+    // loaded into another system, or the placeholder of a new session, the windows would be read with that system's period
+    const held = normalizeName(st.name), holds = [want, p.planet].some((n) => normalizeName(n) === held || normalizeName(n).replace(/[b-z]$/, '') === held);
+    const r = await tools.call('load_light_curve', { file: written.name, ...(args.name && !holds ? { planet: want } : {}) });
     if (!r.ok) throw new Error(`written to ${written.name}, but loading failed: ${r.text}`);
     out.load_result = JSON.parse(r.text);
-  }
+    out.next = 'The windows are the light curve now. For times and an ephemeris: find_transit_times with load true (the survey\'s times above and the published ones), then fit_ephemeris and timing_periodogram; measure_transit_times measures them again from these windows. For the transit shape: set_free, then run_fit.';
+  } else out.next = 'Nothing was loaded into the session: call again with load true to fit these windows, or find_transit_times with load true for the times.';
   return out;
 }
 // the survey's product of a planet for other tools (transit_residual_search): by any of its names, the ESL_TESS_PRODUCTS
@@ -536,7 +541,28 @@ export function createEslServer({ workspace, session } = {}) {
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [...tools.specs, ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SURVEY_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, TTV_ESTIMATE_TOOL, CLASSIFIER_TOOL].map((t) => ({ name: t.name, description: t.description, inputSchema: (LIST_V1 && SCHEMA_V1[t.name]) || t.parameters, annotations: { readOnlyHint: !!t.readOnly, destructiveHint: !!t.confirm, openWorldHint: false, title: t.name.replace(/_/g, ' ') } })),
   }));
+  // the server's own tools (the shared ones are checked by src/assistant/tools.js): arguments repaired and checked in one
+  // place, an argument a tool does not take named in its result, and every tool behind the guard against a repeated call
+  const OWN_TOOLS = [ATMOSPHERE_TOOL, RETRIEVE_TOOL, ...STAR_TOOLS, RV_TOOL, TALLY_TOOL, TIMES_TOOL, TESS_TOOL, SURVEY_TOOL, SEARCH_TOOL, CHARACTERIZE_TOOL, RESIDUAL_TOOL, DYNAMICS_TOOL, TTV_ESTIMATE_TOOL, CLASSIFIER_TOOL];
+  // these three read other spellings of their arguments themselves (atmosphereRequest, magnitudesOf) and say so in "warnings"
+  const OWN_ALIASES = new Set([ATMOSPHERE_TOOL.name, RETRIEVE_TOOL.name, ...STAR_TOOLS.map((t) => t.name)]);
+  const guard = createRepeatGuard({ readOnly: (n) => { const t = tools.specs.find((x) => x.name === n) || OWN_TOOLS.find((x) => x.name === n); return !!(t && t.readOnly); } });
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
+    const name = req.params.name, own = OWN_TOOLS.find((t) => t.name === name);
+    if (!own || OWN_ALIASES.has(name)) return guard(name, req.params.arguments, () => handle(req, extra));
+    const raw = req.params.arguments && typeof req.params.arguments === 'object' && !Array.isArray(req.params.arguments) ? req.params.arguments : {};
+    const args = normalizeArgs(raw, own.parameters), ignored = unknownArguments(args, own.parameters), takes = Object.keys(own.parameters.properties || {});
+    for (const k of ignored) delete args[k];
+    const errors = argumentErrors(args, own.parameters);
+    return guard(name, raw, async () => {
+      if (errors.length) return { content: [{ type: 'text', text: JSON.stringify({ error: `${errors.join('; ')}. ${name} takes ${takes.map((k) => ((own.parameters.required || []).includes(k) ? k + ' (required)' : k)).join(', ')}. Send the call again, corrected.` }) }], isError: true };
+      const res = await handle({ ...req, params: { ...req.params, arguments: args } }, extra);
+      if (!ignored.length || res.isError) return res;
+      try { const j = JSON.parse(res.content[0].text); if (j && typeof j === 'object' && !Array.isArray(j)) return { ...res, content: [{ type: 'text', text: JSON.stringify({ ...j, ignored_arguments: `${ignored.join(', ')} (${name} does not take ${ignored.length > 1 ? 'them' : 'it'}; it takes ${takes.join(', ')})` }) }, ...res.content.slice(1)] }; } catch { /* a result that is not JSON goes as it is */ }
+      return res;
+    });
+  });
+  const handle = async (req, extra) => {
     const { name, arguments: args } = req.params, token = req.params._meta && req.params._meta.progressToken;
     let last = 0;
     const onProgress = token === undefined ? undefined : (p) => {
@@ -606,7 +632,7 @@ export function createEslServer({ workspace, session } = {}) {
     const r = await tools.call(name, args || {}, { signal: extra.signal, onProgress });
     // the result as JSON for the model, and its table (when it has one) as Markdown the client can show verbatim
     return { content: [{ type: 'text', text: r.text }, ...(r.ok && r.table ? [{ type: 'text', text: r.table }] : [])], isError: !r.ok };
-  });
+  };
   return { server, tools, api, files };
 }
 
