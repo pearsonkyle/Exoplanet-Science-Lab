@@ -71,7 +71,7 @@ export function describeError(err, base) {
   const msg = String((err && err.message) || err);
   if (/failed to fetch|networkerror|load failed|fetch failed|ECONNREFUSED/i.test(msg)) {
     if (mixedContent(base)) return `Could not reach ${base}. ${MIXED_HELP}`;
-    return `Could not reach ${base}. Check that the server is running, that the address and port are right, and that it allows requests from web pages (CORS): LM Studio has an "Enable CORS" switch, Ollama needs OLLAMA_ORIGINS, llama.cpp and vLLM allow it by default or with --allowed-origins.`;
+    return `Could not reach ${base}. Check that the server is running, that the address and port are right, and that it allows requests from web pages (CORS): LM Studio has an "Enable CORS" switch, Ollama needs OLLAMA_ORIGINS, llama.cpp allows it by default, vLLM only with --allowed-origins.`;
   }
   return msg;
 }

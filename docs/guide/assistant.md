@@ -25,7 +25,7 @@ From an https page, Chrome asks once whether the site may "access devices on you
 
 Browsers block an https page from calling plain `http://` on another machine (mixed content). Three ways round it:
 
-1. **Give the server https.** With Tailscale on both machines: `tailscale serve --bg --https=443 http://localhost:8000` on the GPU box, then use `https://<box>.<tailnet>.ts.net/v1` as the Custom address. Or put Caddy/nginx with a certificate in front of it. The server must answer CORS (vLLM and llama.cpp do by default; Ollama needs `OLLAMA_ORIGINS`).
+1. **Give the server https.** With Tailscale on both machines: `tailscale serve --bg --https=443 http://localhost:8000` on the GPU box, then use `https://<box>.<tailnet>.ts.net/v1` as the Custom address. Or put Caddy/nginx with a certificate in front of it. The server must answer CORS: llama.cpp does by default, Ollama needs `OLLAMA_ORIGINS`, vLLM refuses browsers unless started with `--allowed-origins '["https://exoplanet.science"]'` (exact addresses only). To allow pages on this computer, on Tailscale addresses (`100.x.x.x`) and the site at once, run vLLM on another port and put `node tools/llm/cors_proxy.mjs --target http://127.0.0.1:8000 --port 1234` in front of it: it matches origins by pattern and refuses the rest.
 2. **Run the site locally** (`npm run dev`, [getting started](./getting-started)): an `http://localhost` page may call `http://` addresses on your network.
 3. **Use MCP instead**: a desktop client (Claude Desktop, Claude Code, an IDE agent with your local model) drives the same tools through the [MCP server](./mcp), with no browser limits.
 

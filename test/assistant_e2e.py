@@ -33,6 +33,7 @@ def js(pg, expr, arg=None, default=None):
     return default
 def on_done(req):
     if not req.url.endswith('/chat/completions') or req.method != 'POST': return
+    if 'Reply with the word ready.' in (req.post_data or '') and '"tools"' not in (req.post_data or ''): return   # configure()'s connection test, not a step
     rec = dict(at=time.time(), page=req.frame.url.split('/')[3] if req.frame else '', request_chars=len(req.post_data or ''), prompt_tokens=None, completion_tokens=None)
     try:
         body = json.loads(req.post_data or '{}'); rec['messages'] = len(body.get('messages', [])); rec['tools'] = len(body.get('tools', []) or [])
