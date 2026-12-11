@@ -23,6 +23,12 @@ const sig = (p) => 0.5 * (p.plus + p.minus);
 const bestOf = (doc) => Object.fromEntries(doc.result.parameters.map((p) => [p.key, p.key.split('@')[0] === 'tmid' ? p.best - (doc.time_reference || 0) : p.best]));
 const FULL = !!process.env.ESL_FULL, MJ = 317.828;   // Earth masses per Jupiter mass (IAU)
 
+// the analyzer fetches results/<id>.json for every example not marked result: false; the marks must match the folder
+{
+  const { EXAMPLES } = await import('../src/ui/examples.js'), wrong = EXAMPLES.filter((e) => existsSync(P(`results/${e.id}.json`)) === (e.result === false)).map((e) => e.id);
+  check('every worked example has a stored result exactly when it is not marked result: false', !wrong.length, wrong.join(' '));
+}
+
 /** 1 and 2: likelihood at the stored best point, and (when asked) a new run against the stored medians. */
 async function reproduce(id, rerun) {
   const doc = stored(id), r = doc.result, fresh = { ...doc, result: null };

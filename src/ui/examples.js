@@ -164,7 +164,7 @@ export const EXAMPLES = [
     },
   },
   {
-    id: 'decay', note: NOTES['decay'], kinds: ['ephemeris'], title: 'Orbital decay of WASP-12 b', sub: '457 mid-transit times over 15 years: is the period changing?',
+    id: 'decay', result: false, note: NOTES['decay'], kinds: ['ephemeris'], title: 'Orbital decay of WASP-12 b', sub: '457 mid-transit times over 15 years: is the period changing?',
     python: 'esl.fit_ephemeris(times, errors, period=1.0914, order=2)',
     async load(get, ctx) {
       // the system comes from the catalog snapshot (so its values carry their sources); the times from EXOTIC's sample data
@@ -176,7 +176,7 @@ export const EXAMPLES = [
     },
   },
   {
-    id: 'decay-archive', note: NOTES['decay-archive'], kinds: ['ephemeris'], title: 'Orbital decay of WASP-12 b from the published times', sub: 'every published mid-transit time, TESS and the literature, each transit once',
+    id: 'decay-archive', result: false, note: NOTES['decay-archive'], kinds: ['ephemeris'], title: 'Orbital decay of WASP-12 b from the published times', sub: 'every published mid-transit time, TESS and the literature, each transit once',
     python: 'esl.find_transit_times("WASP-12 b") then esl.fit_ephemeris(..., order=2)  (python/examples/09_wasp12_decay.py)',
     async load(get, ctx) {
       const sess = await ctx.catalogSession('WASP-12 b', ['ephemeris']);
@@ -187,7 +187,7 @@ export const EXAMPLES = [
     },
   },
   {
-    id: 'companion-table', note: NOTES['companion-table'], kinds: ['ephemeris'], title: 'A hidden companion from timing: table, search, fit (TOI-2202 b)', sub: 'real data: 18 TESS transit times; a look-up table of three-body simulations says where the N-body search should look',
+    id: 'companion-table', result: false, note: NOTES['companion-table'], kinds: ['ephemeris'], title: 'A hidden companion from timing: table, search, fit (TOI-2202 b)', sub: 'real data: 18 TESS transit times; a look-up table of three-body simulations says where the N-body search should look',
     python: 'esl.ttv_companion_estimate(t, err, per=11.9127, mstar=0.84)  (python/examples/14_companion_from_timing.py)',
     async load(get, ctx) {
       const sess = await ctx.catalogSession('TOI-2202 b', ['ephemeris']);
@@ -222,7 +222,7 @@ export const EXAMPLES = [
     },
   },
   {
-    id: 'ephemeris', note: NOTES['ephemeris'], kinds: ['ephemeris'], title: 'Ephemeris from 40 mid-transit times (simulated)', sub: 'an exercise list from EXOTIC’s sample data; O − C diagram',
+    id: 'ephemeris', result: false, note: NOTES['ephemeris'], kinds: ['ephemeris'], title: 'Ephemeris from 40 mid-transit times (simulated)', sub: 'an exercise list from EXOTIC’s sample data; O − C diagram',
     python: 'esl.fit_ephemeris(times, errors, period=2.7962868)',
     async load(get) {
       const rows = (await get('examples/ephemeris/transit_times.csv')).trim().split(/\r?\n/).slice(1).map((l) => l.split(','));

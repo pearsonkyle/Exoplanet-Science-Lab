@@ -2684,7 +2684,8 @@ An analysis is one JSON document (`docs/FORMAT.md`, `src/core/session.js`): syst
 when there is one, the posterior. "Save" keeps it in the browser (IndexedDB), the Results tab writes it as a
 file, and the same file runs headless (`runSession`), in the Python package and in the MCP server. Results
 also export as LaTeX, JSON, a Markdown report and a Python script that rebuilds the fit with every prior as an
-editable line (`src/core/exportScript.js`). Every worked example opens with a stored posterior
+editable line (`src/core/exportScript.js`). Every worked example except the four timing-only ones (marked
+`result: false` in `src/ui/examples.js`, checked against the folder by `test/examples_real.test.mjs`) opens with a stored posterior
 (`public/examples/results/`, sixteen of them: rebuilt by `tools/build_example_results.py` in the page, or by
 `tools/build_example_results_node.mjs` for the four whose sessions use blocks the page does not carry yet). The Fit tab's "Wide survey bounds" frees Rp/R★ in [0, 1.25 × value], i ± 5°, T mid within a
 quarter orbit and the airmass coefficient in [−3, 3]. "Methods paragraph" on the Results tab writes a methods

@@ -107,6 +107,8 @@ export function createAPI(app) {
   const bandNames = () => [...Object.keys(FILTERS), 'Custom range'];
 
   const api = {
+    // not a tool (the leading underscore): the analysis on screen was put back by autosave and not changed since, so its data are its system's
+    _restored: () => !!(app.restored && app.restored()),
     state() {
       const act = app.fitParams(), model = app.model();
       return { name: S.name, planets: S.planets.map((p) => p.letter), showing: letterOf(), kepler: S.kepler,

@@ -245,6 +245,8 @@ export function createTools(ctx) {
     async lookup_planet({ name, kinds = ['transit'], keep }) {
       // observations of this star outlive the look-up; a simulated stand-in is replaced, and so are another star's (issue #53).
       // keep (not an argument of the tool: load_light_curve passes it): kinds of data the caller knows are this planet's
+      // an analysis autosave put back on this page, untouched since, came with its system, like a session given at start-up
+      if (!chosen && typeof api._restored === 'function' && api._restored()) ownAll();
       const before = doc(false), L0 = before.data.light_curve, hadLC = !!(L0 && L0.time.length && !L0.synthetic), rvAll = before.data.radial_velocity || [], timAll = before.data.timing || [];
       if (fetchJson && !catalog) { try { catalog = await loadIndex(fetchJson); } catch { /* names are then compared as written */ } }
       try { await api.lookup(name, kinds); }

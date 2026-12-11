@@ -133,7 +133,7 @@ const SNAP_DEEP = ['phase', 'nbody', 'star', 'values', 'bandCustom', 'parseOpts'
 const SNAP_REF = ['data', 'raw', 'truth', 'fit', 'table', 'ldProfile', 'rv', 'sources'];
 function snapshot() { const o = {}; SNAP_COPY.forEach((k) => (o[k] = S[k])); SNAP_DEEP.forEach((k) => (o[k] = clone(S[k]))); SNAP_REF.forEach((k) => (o[k] = S[k])); return o; }
 function applySnapshot(o) { SNAP_COPY.forEach((k) => (S[k] = o[k])); SNAP_DEEP.forEach((k) => (S[k] = clone(o[k]))); SNAP_REF.forEach((k) => (S[k] = o[k])); S.live = null; buildPanels(); refresh(true); }
-function pushUndo() { UNDO.push(snapshot()); if (UNDO.length > 120) UNDO.shift(); REDO.length = 0; undoButtons(); if (autosave) autosave.schedule(); }
+function pushUndo() { restoredUntouched = false; UNDO.push(snapshot()); if (UNDO.length > 120) UNDO.shift(); REDO.length = 0; undoButtons(); if (autosave) autosave.schedule(); }
 function undo() { if (S.running || !UNDO.length) return; REDO.push(snapshot()); applySnapshot(UNDO.pop()); undoButtons(); flash('Undone'); if (autosave) autosave.schedule(); }
 function redo() { if (S.running || !REDO.length) return; UNDO.push(snapshot()); applySnapshot(REDO.pop()); undoButtons(); flash('Redone'); if (autosave) autosave.schedule(); }
 function undoButtons() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = !UNDO.length; r.disabled = !REDO.length; } }
@@ -746,7 +746,7 @@ function showExplain(id) {
 }
 async function loadExampleData(ex, fresh = false) {
   // a stored session with its posterior (tools/build_example_results.py) opens instantly and shows the whole workflow
-  if (!fresh) { try { const doc = JSON.parse(await fetchOr(new URL(`examples/results/${ex.id}.json`, ROOT).href, { what: 'stored result', as: 'text', quiet404: true })); importSession(doc, { title: exTitle(ex) }); const note = ex.note || (ex.preset ? `${ex.title}: ${ex.sub}.` : doc.notes || ''); S.note = (note ? note + ' ' : '') + 'This example opens with the posterior from a stored run; press Run on the Fit tab to sample it again here.'; buildPanels(); return; } catch { /* no stored result: build the example from its data */ } }
+  if (!fresh && ex.result !== false) { try { const doc = JSON.parse(await fetchOr(new URL(`examples/results/${ex.id}.json`, ROOT).href, { what: 'stored result', as: 'text', quiet404: true })); importSession(doc, { title: exTitle(ex) }); const note = ex.note || (ex.preset ? `${ex.title}: ${ex.sub}.` : doc.notes || ''); S.note = (note ? note + ' ' : '') + 'This example opens with the posterior from a stored run; press Run on the Fit tab to sample it again here.'; buildPanels(); return; } catch { /* no stored result: build the example from its data */ } }
   if (ex.sessionFile) { let doc = JSON.parse(await fetchText(ex.sessionFile)); if (ex.adjust) doc = ex.adjust(doc); importSession(doc, { title: ex.title }); showTab((doc.ui && doc.ui.tab) || 'fit'); return; }
   if (ex.load) { const sess = await ex.load(fetchText, { catalogSession }); applySession({ ...sess, title: exTitle(ex) }); return; }
   if (S.running) stopFit();
@@ -912,7 +912,7 @@ const downloadSession = async () => saveFile(slug(S.name) + '_session.json', JSO
 // ---- autosave: the analysis and its runs survive a page change or a reload in this tab (src/ui/autosave.js) --------
 const RUNS_KEPT = 8;   // the newest runs of the history are kept with their posteriors; older ones are lost on reload
 const runDocs = new Map();   // run id -> its session document (written when the run finished)
-let autosave = null, restoring = false;
+let autosave = null, restoring = false, restoredUntouched = false;   // the last: restored and not changed since (src/assistant/tools.js)
 function autosaveRecord() {
   if (S.running || !S.data) return null;
   const runs = S.runs.filter((r) => runDocs.has(r.id)).slice(-RUNS_KEPT).map((r) => ({ id: r.id, dataId: r.dataId, doc: runDocs.get(r.id) }));
@@ -935,6 +935,7 @@ function restoreAutosave(rec) {
     displayNorm = null; buildPanels(); refresh(true);
     showTab(rec.tab && document.querySelector(`.tabs [data-tab="${rec.tab}"]`) ? rec.tab : S.fit ? 'results' : 'fit');
     $('#pstat').textContent = S.fit ? `Restored from earlier in this tab: run #${S.fit.id} with its posterior.` : $('#pstat').textContent;
+    restoredUntouched = true;
     flash(S.runs.length ? `Analysis restored with ${S.runs.length} run${S.runs.length > 1 ? 's' : ''}` : 'Analysis restored');
     return true;
   } catch (err) {
@@ -955,7 +956,7 @@ function makeAPI() {
     changeLaw, setLDMode, estimateLD, resyncLD: () => { syncStarLD.key = null; },
     addPlanetWith, removePlanet, addPhase, removePhase, setPhaseMode, addMoon, removeMoon, setMoonValues, setNbody, addCompanion, dyn: dynamicsApp,
     startFit, stopFit, restoreRun, setupJointFit, readBayes, runAlarms, systemRows, figure,
-    exportSession, importSession, saveCurrent, listSaved: listExperiments, openSaved, deleteSaved: deleteExperiment,
+    exportSession, importSession, saveCurrent, listSaved: listExperiments, openSaved, deleteSaved: deleteExperiment, restored: () => restoredUntouched,
   });
 }
 

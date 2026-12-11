@@ -125,6 +125,14 @@ await call('load_light_curve', { file: 'lc.csv' }); r = await call('lookup_plane
 check('but keeps a light curve of the same star loaded from a file, moving T mid onto it', r.ok && r.data.kept_data && /259 points/.test(r.data.kept_data[0]) && /orbits/.test(r.data.tmid_note || '') && api.state().lightCurve.points === 259, r.data.tmid_note);
 r = await call('lookup_planet', { name: 'WASP-12 b' });
 check('and takes out the observations of another star, saying so (issue #53)', r.ok && !r.data.kept_data && /259 points/.test((r.data.cleared_data || [])[0]) && /observations of HAT-P-32, another star/.test(r.data.cleared_note) && api.state().lightCurve.points === 0, r.data.cleared_note);
+{
+  // the page: an analysis that autosave put back (api._restored) came with its system, so a look-up of another star takes
+  // its data out; data on a page that was not restored, or was changed by hand since, are the user's until named
+  const page = async (restored) => { const a = realApi(); await a.lookup('HAT-P-32 b', ['transit']); a.loadLightCurve(files.get('lc.csv').text, 'lc.csv'); a._restored = () => restored;
+    const t = createTools({ api: a, files, fetchJson, where: 'browser', blankSession }); return t.call('lookup_planet', { name: 'WASP-12 b' }); };
+  const back = await page(true), mine = await page(false);
+  check('lookup_planet on a page autosave restored: the restored star\'s observations go when another star is looked up; otherwise they stay the user\'s', back.ok && /259 points/.test((back.data.cleared_data || [])[0]) && mine.ok && /259 points/.test((mine.data.kept_data || [])[0]), JSON.stringify([back.data && back.data.cleared_data, mine.data && mine.data.kept_data]));
+}
 r = await call('load_light_curve', { file: 'lc.csv', planet: 'HAT-P-32 b' });
 check('load_light_curve with "planet" takes the system from the catalogue', r.ok && r.data.system.name === 'HAT-P-32' && api.state().name === 'HAT-P-32');
 await call('add_planet', { parameters: { per: 9 } }); const two = api.state().planets.join(); await call('set_limb_darkening', { law: 'linear' }); await call('remove_planet', { letter: 'c' });
