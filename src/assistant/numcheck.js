@@ -28,7 +28,7 @@ export function numbersIn(text) {
     const integer = !/[.eE]/.test(c), a = Math.abs(value);
     if (integer && a < 100) continue;
     if (integer && a >= 1900 && a <= 2100) continue;
-    if (integer && /(?:^|[\s(])[A-Z][A-Za-z0-9]*[- ]$/.test(before)) continue;   // HD 80606, WASP-43, TOI 700
+    if (integer && /(?:^|[\s(])[A-Z][A-Za-z0-9]*[- ]$/.test(before) && !/^\s?(?:\+\s?\d|±)/.test(after)) continue;   // HD 80606, WASP-43, TOI 700 (not "RVS 248 +249 -167")
     out.push({ raw, value, decimals: decimalsOf(c), index: i });
   }
   return out;
@@ -66,15 +66,20 @@ export function checkNumbers(reply, sources) {
   for (const n of nums) if (!grounded(n) && !unsupported.includes(n.raw)) unsupported.push(n.raw);
   const all = sources.join('\n'), seen = new Set();
   const near = (i, len, v) => [...text.slice(i + len, i + len + 70).matchAll(NUM)].some((m) => Math.abs(Number(clean(m[0]).replace(/^\+/, ''))) === v);
-  const visit = (full, value, errs) => {
+  // every interval the tools gave a value (a fitted mass and the derived mass may share a median, not their errors)
+  const intervals = [], byValue = new Map();
+  for (const m of all.matchAll(TRIPLE)) intervals.push([m[0], m[1], [m[2], m[3]]]);
+  for (const m of all.matchAll(PM)) intervals.push([m[0], m[1], [m[2]]]);
+  for (const [, value, errs] of intervals) { const k = `${Math.abs(Number(value))}|${decimalsOf(value)}`; if (!byValue.has(k)) byValue.set(k, []); byValue.get(k).push(errs); }
+  const visit = (full, value) => {
     if (seen.has(full)) return; seen.add(full);
     const v = Math.abs(Number(value)); if (!Number.isFinite(v)) return;
     const hits = nums.filter((n) => Math.abs(n.value) === v && n.decimals === decimalsOf(value)); if (!hits.length) return;
-    // quoted somewhere with its interval is enough: the same value may be mentioned again in passing
-    if (!hits.some((h) => errs.every((e) => near(h.index, h.raw.length, Math.abs(Number(e)))))) bare.push({ value: String(value), full });
+    // quoted somewhere with one of its intervals is enough: the same value may be mentioned again in passing
+    const sets = byValue.get(`${v}|${decimalsOf(value)}`);
+    if (!hits.some((h) => sets.some((errs) => errs.every((e) => near(h.index, h.raw.length, Math.abs(Number(e))))))) bare.push({ value: String(value), full });
   };
-  for (const m of all.matchAll(TRIPLE)) visit(m[0], m[1], [m[2], m[3]]);
-  for (const m of all.matchAll(PM)) visit(m[0], m[1], [m[2]]);
+  for (const [full, value] of intervals) visit(full, value);
   return { ok: !unsupported.length && !bare.length, unsupported, bare };
 }
 

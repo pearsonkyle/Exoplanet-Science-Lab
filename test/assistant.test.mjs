@@ -303,6 +303,11 @@ function harness(script, extra = {}) {
     ['agrees at the ~1e-11 level', 'worst 3.1e-11', false], ['scatter 0.52%', '{"scatter":0.004204}', false], ['period 2.2049 d', '2.20473613', false]];
   const liveWrong = live.filter(([t, src, want]) => checkNumbers(t, [src]).ok !== want).map(([t]) => t);
   check('rounding at the written precision (1.2205 as 1.221), significant figures (9.96e-11 as 1e-10) and a fraction as a percentage pass; looser numbers do not', !liveWrong.length, liveWrong.join(' | '));
+  // from the live run with qwen4 in LM Studio: a value the tools gave with two intervals (fitted and derived mass), and an
+  // instrument name before a number ("Gaia RVS 248 +249 -167") that is not a catalogue name
+  const two = ['mplanet 0.469 +0.021 -0.020 M Jup', 'mplanet 0.469 +0.044 -0.044 M_Jup', 'jit@rv1 248 +249 -167 m/s', 'chi-squared 209.95 for 248 points'];
+  const twoOk = checkNumbers('Planet mass 0.469 +0.044 -0.044 M_Jup. Jitters: Gaia RVS 248 +249 -167 m/s, over 248 points.', two), twoBare = checkNumbers('Planet mass 0.469 M_Jup.', two);
+  check('a value quoted with one of the intervals the tools gave it passes; an instrument before a number is not a name', twoOk.ok && !twoBare.ok && twoBare.bare.length === 2, JSON.stringify(twoOk));
   const ap = appendix(conv, ['| Quantity | Value |\n|---|---|\n| rprs | 0.1487 +0.0011 -0.0010 |']);
   check('the appendix names the numbers and carries the tool table verbatim', /Checked by the app/.test(ap) && /3\.11, 2\.21 do not appear/.test(ap) && ap.includes('| rprs | 0.1487 +0.0011 -0.0010 |') && appendix(good, ['x']) === '');
 
