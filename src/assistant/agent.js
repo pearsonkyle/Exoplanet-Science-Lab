@@ -378,6 +378,7 @@ export function createAgent(config) {
   }
   /** Ask the model once. Degrades (usage option, streaming, native tools) when the server refuses a feature, and remembers it. */
   async function complete(signal, maxTokens = cfg.maxTokens, answerOnly = false, noTools = false) {
+    let retriedGateway = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       const p = fitPrompt();
       // the answer's room: at most a quarter of a known context window (an 8k server gets 2k), never under 800
@@ -413,6 +414,8 @@ export function createAgent(config) {
         if (/context|too long|maximum.*tokens|exceed/.test(b) && limit() > 2048) { cfg.contextLimit = Math.floor(limit() * 0.6); emit({ type: 'note', text: `The server says the prompt is too long: the context budget is now ${cfg.contextLimit} tokens.` }); continue; }
         if (err.status === 400 && cap.usage && cap.stream) { cap.usage = false; continue; }
         if (err.status === 400 && cap.stream) { cap.stream = false; continue; }
+        // a gateway that dropped the connection or a server busy for a moment (502, 503, 504): once more after a pause
+        if ([502, 503, 504].includes(err.status) && !retriedGateway) { retriedGateway = true; emit({ type: 'note', text: `The model server answered HTTP ${err.status}; trying again once.` }); await new Promise((r) => setTimeout(r, cfg.retryMs ?? 2000)); continue; }
         if (err.status === 400 && cap.native && cfg.protocol !== 'native') { cap.native = false; emit({ type: 'note', text: 'The server refused the request with tool definitions; trying the JSON-in-text tool protocol.' }); continue; }
         throw new Error(describeError(err, cfg.base));
       }

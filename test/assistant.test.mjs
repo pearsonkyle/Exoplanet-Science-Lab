@@ -210,6 +210,14 @@ function harness(script, extra = {}) {
   check('the request after that is sent with tool_choice "none": the model has to answer', h.f.seen.length >= 1 && h.f.seen[0].body.tool_choice === 'none');
 }
 {
+  const h = harness([json({ error: 'socket hang up' }, 502), say('Back.')], { retryMs: 0 });
+  const end = await h.agent.send('hello');
+  const h2 = harness([json({ error: 'down' }, 502), json({ error: 'down' }, 502)], { retryMs: 0 });
+  let msg = ''; try { await h2.agent.send('hello'); } catch (e) { msg = e.message; }
+  const said = h2.events.find((e) => e.type === 'error');
+  check('a 502 from the model server is tried again once; a second one is reported', end === 'answered' && h.f.seen.length === 2 && h.events.some((e) => e.type === 'note' && /HTTP 502; trying again once/.test(e.text)) && h2.f.seen.length === 2 && /HTTP 502/.test(msg || (said && said.message) || ''), `${h.f.seen.length} / ${h2.f.seen.length} requests; ${msg || (said && said.message)}`);
+}
+{
   // a question changes nothing, but a question that also asks for a figure or a report must be let make them
   const cases = { 'What do these results mean? Explain the main numbers in plain words, then give me the light-curve figure and a Markdown report.': false, 'What is the period? Make a plot of the O-C.': false,
     'What do these results mean?': true, 'Explain the eccentricity result.': true, 'What does the report say about the depth?': true, 'Give me the equation for the transit duration': true };
