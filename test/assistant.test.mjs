@@ -3,7 +3,8 @@
 // No network. `node test/assistant.test.mjs` (about 15 s)
 import { readFileSync } from 'node:fs';
 import { TOOL_SPECS, toolsFor, openAITools, checkArgs, lintSpecs } from '../src/assistant/toolspec.js';
-import { createTools, memoryFiles } from '../src/assistant/tools.js';
+import { createTools, memoryFiles, exampleWords, exampleScore } from '../src/assistant/tools.js';
+import { EXAMPLES } from '../src/ui/examples.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
 import { createAgent, listModels, normalizeBase, parseTextCalls, slimSpecs, CORE_TOOLS, TINY_TOOLS, TIER_CHARS, HISTORY_BUDGET, PRIMER, mixedContent, MIXED_HELP, describeError, NOT_RUN, isQuestionOnly } from '../src/assistant/agent.js';
 import { PRESETS, DEFAULT_PRESET, presetOf, browserOf, diagnose, testConnection } from '../src/assistant/presets.js';
@@ -168,6 +169,12 @@ check('a simulation replaces the light curve and is described by handle', r.ok &
 r = await call('search_catalog', { query: 'trappist' }); check('the catalogue is searched by name', r.ok && r.data.matches.some((m) => /TRAPPIST-1/.test(m.name)));
 r = await call('undo'); check('undo steps back', r.ok && r.data.done === true);
 
+{ // load_example checks the model's choice against the user's words: whole words ("period" is not "periodogram"), hyphenated words apart
+  const ex = EXAMPLES.map((e) => ({ id: e.id, title: e.title, about: e.sub })), top = (q) => ex.map((e) => ({ id: e.id, s: exampleScore(e, exampleWords(q)) })).sort((a, b) => b.s - a.s);
+  const cases = [['Load the single-transit example and tell me the planet name and period.', 'single'], ['Open the example with 40 simulated mid-transit times, fit the ephemeris', 'ephemeris'], ['Load the TESS transit of HD 80606 b', 'hd80606-tess'], ['a hidden companion from timing on TOI-2202', 'companion-table']];
+  const got = cases.map(([q]) => top(q)), toi = got[0].find((x) => x.id === 'toi1873-oc'), single = got[0].find((x) => x.id === 'single');
+  check('example words: the user\'s description picks its example; "period" does not match "periodogram"', cases.every(([, id], i) => got[i][0].id === id) && toi.s < single.s + 3, cases.map(([, id], i) => `${id}: ${got[i][0].id} ${got[i][0].s}`).join('; '));
+}
 // ---- 4. the harness against a scripted endpoint ------------------------------------------------------------------
 const sse = (chunks) => new Response(new ReadableStream({ start(c) { const e = new TextEncoder(); for (const ch of chunks) c.enqueue(e.encode('data: ' + JSON.stringify(ch) + '\n\n')); c.enqueue(e.encode('data: [DONE]\n\n')); c.close(); } }), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
@@ -178,7 +185,7 @@ const say = (text, stream = true) => (stream ? sse([{ choices: [{ delta: { conte
 function endpoint(script) { const seen = []; const f = async (url, init) => { const body = init && init.body ? JSON.parse(init.body) : null; seen.push({ url, headers: init.headers, body }); if (init.signal && init.signal.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; throw e; } const next = script.length > 1 ? script.shift() : script[0]; return typeof next === 'function' ? next(body, init) : next; }; f.seen = seen; return f; }
 function harness(script, extra = {}) {
   const a = fakeApi(), fl = memoryFiles(), tl = createTools({ api: a, files: fl, where: 'browser' }), events = [], f = endpoint(script);
-  const agent = createAgent({ base: 'http://llm.test/v1', model: 'm', tools: tl, fetch: f, contextLimit: 32000, onEvent: (e) => events.push(e), ...extra });
+  const agent = createAgent({ base: 'http://llm.test/v1', model: 'm', tools: tl, fetch: f, contextLimit: 32000, onEvent: (e) => events.push(e), autoCompact: false, ...extra });
   return { agent, events, f, api: a, files: fl, tools: tl };
 }
 {
@@ -514,6 +521,25 @@ function fakePlan() {
   const histS = us.at(-1).estimate - us.at(-1).fixed, histB = ub.at(-1).estimate - ub.at(-1).fixed;
   check('history budget: past it the oldest requests are summarised by the app; the request stays within fixed + budget', /\[Earlier in this conversation, summarised by the app\]/.test(lastS[1].content) && /question 0/.test(lastS[1].content) && us.at(-1).estimate <= us.at(-1).budget && histS <= 1500 && !/summarised by the app/.test(JSON.stringify(lastB)) && histB > 1500, `history ${histS} tokens (budget 1500) against ${histB} without a budget; ${lastS.length} against ${lastB.length} messages`);
   check('every request reports its estimate and the server\'s prompt tokens', us.length === small.f.seen.length && us.every((u) => u.estimate > 0 && u.fixed > 0) && us.some((u) => u.prompt_tokens === 900));
+}
+{
+  // compaction: requests that no longer fit get the model's own summary (once each, numbers kept); "Compact now" folds them all
+  const isCompact = (b) => /You compact a conversation/.test(b.messages[0].content);
+  const reply = (b) => (isCompact(b) ? json({ choices: [{ message: { role: 'assistant', content: b.messages[1].content.split(/\n\n(?=\d+\. REQUEST)/).map((_, i) => `${i + 1}. The user asked for a fit; it gave K = 61.2 ± 1.4 m/s and ln Z = 12.30 ± 0.20.`).join('\n') } }] })
+    : b.messages.at(-1).role === 'tool' ? say('answer ' + 'words '.repeat(150)) : toolCall('get_state', {}));
+  const h = harness([reply], { contextLimit: 131072, historyBudget: 1500, autoCompact: true });
+  for (let i = 0; i < 6; i++) await h.agent.send(`question ${i} ` + 'context '.repeat(60));
+  const asks = h.f.seen.filter((x) => isCompact(x.body)), ce = h.events.filter((e) => e.type === 'compact'), done = h.agent.turns.filter((t) => t.compacted);
+  const normal = h.f.seen.filter((x) => !isCompact(x.body)), lastMsgs = normal.at(-1).body.messages, rep = h.agent.contextReport();
+  check('compaction: earlier requests that no longer fit are summarised by the model once each, and sent as that summary', asks.length >= 1 && ce.length === asks.length && ce.reduce((a, e) => a + e.requests, 0) === done.length && done.length >= 1 && asks.every((x) => !x.body.tools && !x.body.stream) && /Summary: The user asked for a fit; it gave K = 61\.2 ± 1\.4 m\/s/.test(lastMsgs[1].content) && /Tools used: get_state/.test(lastMsgs[1].content) && h.agent.turns[0].steps[0].results[0].text.length > 50, `${asks.length} compaction requests for ${done.length} requests over 6 questions`);
+  check('context report: the parts add up to the estimate, and each request says how it is carried', rep.parts.length === 4 && Math.abs(rep.parts.reduce((a, p) => a + p.tokens, 0) - rep.tokens) <= 4 && rep.turns.length === 6 && rep.turns[0].carried === 'compacted' && rep.turns[5].carried === 'whole' && rep.turns[0].summary.includes('K = 61.2'), JSON.stringify(rep.parts) + ' ' + rep.turns.map((t) => t.carried).join(', '));
+  const n = await h.agent.compactNow(), rep2 = h.agent.contextReport();
+  await h.agent.send('question 6');
+  const first = h.f.seen.filter((x) => !isCompact(x.body)).at(-2).body.messages;
+  check('Compact now: every finished request summarised and carried as its summary, whatever the room (the newest from the next request on)', n === 6 - done.length && h.agent.turns.slice(0, 6).every((t) => t.compacted && t.folded) && rep2.turns.slice(0, 5).every((t) => t.carried === 'compacted by hand') && (first[1].content.match(/Summary: /g) || []).length === 6 && /question 6$/.test(first[1].content.trim()), `${n} more summarised; ${rep2.turns.map((t) => t.carried).join(', ')}`);
+  const bad = harness([(b) => (isCompact(b) ? json({ error: { message: 'nope' } }, 500) : b.messages.at(-1).role === 'tool' ? say('answer ' + 'words '.repeat(150)) : toolCall('get_state', {}))], { contextLimit: 131072, historyBudget: 1500, autoCompact: true });
+  for (let i = 0; i < 5; i++) await bad.agent.send(`question ${i} ` + 'context '.repeat(60));
+  check('compaction that fails leaves the template summary and the requests answered', bad.events.some((e) => e.type === 'note' && /Compaction failed/.test(e.text)) && bad.agent.turns.every((t) => t.final && !t.compacted) && /summarised by the app/.test(bad.f.seen.at(-1).body.messages[1].content));
 }
 {
   // tool tiers: a long tool list shows the core and names the rest under more_tools; more_tools and a direct call add them

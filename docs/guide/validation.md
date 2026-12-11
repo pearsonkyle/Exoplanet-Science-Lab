@@ -2901,7 +2901,9 @@ it started; "do not run it" gets no fit.
 
 *Context.* Each request carries the primer, the current page's core tools (the rest by `more_tools`), the state
 card with the project record, and the conversation up to a history budget (default 6000 tokens, a setting);
-older turns are summarised, long tool results are cut and retrievable with `read_result`. On the owner's model
+older turns are summarised (by the model itself, once per request, when compaction is on: `compact` in
+`src/assistant/agent.js`), long tool results are cut and retrievable with `read_result`. The panel's Context view
+(`contextReport`) shows the parts of the next request and how each earlier request is carried. On the owner's model
 (gemma4-e4b) the mean prompt per request fell from 24.5k to 11–14.5k tokens in a long session.
 
 *Checked:* `node test/assistant.test.mjs` (126, scripted model, including a scan that fails on any address other

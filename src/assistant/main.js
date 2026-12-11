@@ -128,6 +128,7 @@ function build({ root, launcher }) {
   const ICON = {
     cog: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
     clock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 7.5V12l3 2"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   };
   // header: Actions, Settings (cog) and New (+); the model and the tools are chosen inside Settings
@@ -135,12 +136,14 @@ function build({ root, launcher }) {
   const logBtn = h('button', { class: 'ai-chip', type: 'button', title: 'What the assistant did, with undo', 'aria-expanded': 'false', onclick: () => toggleLog() }, 'Actions');
   const histBtn = h('button', { class: 'ai-chip ai-icon', type: 'button', title: 'History: past conversations, to open again or export (also as training data)', 'aria-label': 'Conversation history', 'aria-expanded': 'false', onclick: () => toggleHistory() }, h('span', { html: ICON.clock }));
   const histBox = h('div', { class: 'ai-log ai-history', hidden: true });
+  const ctxBtn = h('button', { class: 'ai-chip ai-icon ai-ctxbtn', type: 'button', title: 'Context: what each request to the model carries, and how the conversation is compacted', 'aria-label': 'Context of the next request', 'aria-expanded': 'false', onclick: () => toggleContext() }, h('span', { html: ICON.layers }));
+  const ctxBox = h('div', { class: 'ai-log ai-context', hidden: true });
   const importInput = h('input', { type: 'file', class: 'ai-import', accept: '.jsonl,.json,application/json', hidden: true, onchange: (e) => { importHistory(e.target.files[0]); e.target.value = ''; } });
   const root_ = h('section', { class: 'ai-panel', id: 'assistant', role: 'dialog', 'aria-label': 'Assistant', hidden: true },
-    el('div', 'ai-head', el('span', 'ai-title', 'Assistant'), h('span', { class: 'ai-page', title: 'The page the assistant is operating' }, page), el('span', 'ai-grow'), logBtn, histBtn, setBtn,
+    el('div', 'ai-head', el('span', 'ai-title', 'Assistant'), h('span', { class: 'ai-page', title: 'The page the assistant is operating' }, page), el('span', 'ai-grow'), logBtn, ctxBtn, histBtn, setBtn,
       h('button', { class: 'ai-chip ai-icon', type: 'button', title: 'New conversation (the page and the files are kept)', 'aria-label': 'New conversation', onclick: () => newChat() }, h('span', { html: ICON.plus })),
       h('button', { class: 'ai-chip ai-icon ai-close', type: 'button', 'aria-label': 'Close the assistant', title: 'Close (Esc)', onclick: () => hide() }, '✕')),
-    settings, logBox, histBox, importInput, msgs, status, filesRow,
+    settings, logBox, ctxBox, histBox, importInput, msgs, status, filesRow,
     el('div', 'ai-compose', input, el('div', 'ai-actions', attachBtn, fileInput, el('span', 'ai-grow'), stopBtn, sendBtn)));
   document.body.append(root_);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
@@ -163,11 +166,11 @@ function build({ root, launcher }) {
     const ctx = h('input', { type: 'number', class: 'ai-ctx', value: S.context || '', placeholder: 'from the server', min: 2000, step: 1000, 'aria-label': 'Context window in tokens' });
     const hist = h('input', { type: 'number', class: 'ai-hist', value: S.historyBudget || HISTORY_BUDGET, min: 1000, max: 200000, step: 500, 'aria-label': 'History budget in tokens', title: 'How many tokens the conversation itself may take in each request; older requests are summarised beyond it.' });
     const steps = h('input', { type: 'number', class: 'ai-steps', value: S.maxSteps, min: 1, max: 60, 'aria-label': 'Steps before asking to continue' });
-    const ask = h('input', { type: 'checkbox', checked: S.askConfirm !== false }), remember = h('input', { type: 'checkbox', checked: !!S.rememberKey });
+    const ask = h('input', { type: 'checkbox', checked: S.askConfirm !== false }), compactBox = h('input', { type: 'checkbox', checked: S.autoCompact !== false }), remember = h('input', { type: 'checkbox', checked: !!S.rememberKey });
     const out = h('p', { class: 'ai-test ' + cls, role: 'status' }, msg), pre = h('p', { class: 'ai-test bad ai-mixed', hidden: true });
     const testBtn = h('button', { class: 'ai-btn primary ai-testbtn', type: 'button', onclick: () => test() }, 'Test connection');
     const warn = () => { const d = diagnose(normalizeBase(base.value)); pre.hidden = !d.blocked || d.kind === 'invalid' || !base.value.trim(); pre.textContent = d.blocked ? d.message : ''; pre.dataset.kind = d.kind; };
-    const read = () => { S.preset = pick.value; S.base = normalizeBase(pick.value === CUSTOM ? base.value : presetById(pick.value).base); S.apiKey = key.value.trim(); S.model = sel.value || S.model; S.context = Number(ctx.value) > 0 ? Number(ctx.value) : null; S.historyBudget = Math.max(1000, Number(hist.value) || HISTORY_BUDGET); S.maxSteps = Math.max(1, Math.min(60, Number(steps.value) || 14)); S.askConfirm = ask.checked; S.rememberKey = remember.checked; };
+    const read = () => { S.preset = pick.value; S.base = normalizeBase(pick.value === CUSTOM ? base.value : presetById(pick.value).base); S.apiKey = key.value.trim(); S.model = sel.value || S.model; S.context = Number(ctx.value) > 0 ? Number(ctx.value) : null; S.historyBudget = Math.max(1000, Number(hist.value) || HISTORY_BUDGET); S.maxSteps = Math.max(1, Math.min(60, Number(steps.value) || 14)); S.askConfirm = ask.checked; S.autoCompact = compactBox.checked; S.rememberKey = remember.checked; };
     async function test() {
       if (testing) return; read(); warn();
       if (!S.base) { out.className = 'ai-test bad'; out.textContent = 'Type the address of your model server first: its OpenAI-compatible base URL, which usually ends in /v1.'; return; }
@@ -184,7 +187,7 @@ function build({ root, launcher }) {
     }
     pick.addEventListener('change', () => { const p = presetById(pick.value); models = []; S.preset = pick.value; if (p) { S.base = p.base; S.model = S.lastGood && S.lastGood.base === p.base ? S.lastGood.model : ''; } apply(); drawSettings(); if (p) test(); else setTimeout(() => settings.querySelector('.ai-base')?.focus(), 30); });
     sel.addEventListener('change', () => { read(); const m = models.find((x) => x.id === S.model); S.context = m && m.context ? m.context : null; if (S.lastGood && S.lastGood.base === S.base) S.lastGood = { ...S.lastGood, model: S.model }; apply(); drawSettings(); });
-    for (const x of [ctx, hist, steps, ask, remember, key]) x.addEventListener('change', () => { read(); apply(); });
+    for (const x of [ctx, hist, steps, ask, compactBox, remember, key]) x.addEventListener('change', () => { read(); apply(); });
     base.addEventListener('input', warn);
     base.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); test(); } });
     const good = S.lastGood && S.lastGood.base === S.base ? `Last worked ${new Date(S.lastGood.at).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} with ${S.lastGood.model}.` : '';
@@ -199,6 +202,7 @@ function build({ root, launcher }) {
       el('label', 'ai-field', el('span', '', 'Model'), sel),
       el('div', 'ai-row', el('label', 'ai-field small', el('span', '', 'Context (tokens)'), ctx), el('label', 'ai-field small', el('span', '', 'History budget'), hist), el('label', 'ai-field small', el('span', '', 'Steps per request'), steps)),
       el('label', 'ai-check', ask, ' ask me before the assistant replaces loaded data or deletes a saved analysis'),
+      el('label', 'ai-check', compactBox, ' when earlier requests no longer fit, have the model summarise them (one short extra request)'),
       h('p', { class: 'ai-note' }, 'A model with tool calling and a context of 16k tokens or more works best. The history budget is how much of each request the conversation may take before older requests are summarised (6000 suits a 16k to 32k model). The address and the key are kept in this browser only and are sent nowhere but to that server.'),
       toolsCard(),
       el('div', 'ai-row', h('button', { class: 'ai-btn ai-done', type: 'button', onclick: () => { read(); apply(); toggleSettings(false); } }, 'Done')));
@@ -230,7 +234,7 @@ function build({ root, launcher }) {
   function apply() {
     store.saveSettings(S);
     setBtn.classList.toggle('on', !S.model); setBtn.title = S.model ? `Settings · model ${S.model}` : 'Settings: choose a model first';
-    const conf = { base: S.base, model: S.model, apiKey: S.apiKey, contextLimit: S.context, maxSteps: S.maxSteps, historyBudget: S.historyBudget || HISTORY_BUDGET };
+    const conf = { base: S.base, model: S.model, apiKey: S.apiKey, contextLimit: S.context, maxSteps: S.maxSteps, historyBudget: S.historyBudget || HISTORY_BUDGET, autoCompact: S.autoCompact !== false };
     if (!agent) { agent = createAgent({ ...conf, tools: buildTools(), onEvent, confirm }); if (chat.turns.length) agent.restore(chat.turns); }
     else agent.configure(conf);
     drawEmpty();
@@ -339,11 +343,12 @@ function build({ root, launcher }) {
       persist();
     } else if (ev.type === 'figure') showFigure(ev.name);
     else if (ev.type === 'note') say('note', ev.text);
+    else if (ev.type === 'compact') { say('note ctx', ev.requests ? `${ev.manual ? 'Compacted' : 'Earlier requests no longer fit: the model summarised'} ${ev.requests} request${ev.requests > 1 ? 's' : ''}${ev.manual ? ' into its own summaries' : ''} (next request about ${ev.after} tokens, was ${ev.before}). The Context view (layers icon) shows them.` : `The model gave no usable summary${ev.empty ? (ev.finish === 'length' ? ' (its reply ran out of room while it was thinking)' : ' (an empty reply)') : ' (the numbered paragraphs were missing)'}: the earlier requests keep their short summaries.`); if (!ctxBox.hidden) drawContext(); }
     else if (ev.type === 'context' && ev.trimmed) say('note ctx', `To keep each request within ${ev.budget} tokens (history budget ${ev.history}): ${ev.trimmed}.`);
     else if (ev.type === 'error') say('note bad', ev.message);
     else if (ev.type === 'cap') { if (!replaying) add(el('div', 'ai-msg note cap', `The assistant has taken ${ev.steps} steps on this request. `, h('button', { class: 'ai-btn', type: 'button', onclick: (e) => { e.target.closest('.cap').remove(); go(() => agent.resume()); } }, 'Continue'), ' or send a new message.')); }
     else if (ev.type === 'halt' && ev.halt && ev.halt.reason === 'navigate') { if (!replaying) { navigateTo = ev.halt; pending = { at: Date.now(), page: ev.halt.page, after: ev.halt.after || null }; } say('note nav', `Going to the ${ev.halt.page} page to continue…`); }
-    else if (ev.type === 'done') { if (!replaying) { status.textContent = ev.reason === 'stopped' ? 'Stopped.' : ''; persist(); } }
+    else if (ev.type === 'done') { if (!replaying) { status.textContent = ev.reason === 'stopped' ? 'Stopped.' : ''; persist(); if (!ctxBox.hidden) drawContext(); } }
   }
   /** Ask the user before a call that replaces or deletes something. */
   function confirm({ id, name, reason }) {
@@ -402,7 +407,7 @@ function build({ root, launcher }) {
     for (const a of [...acts].reverse()) ol.append(h('li', { class: a.undone ? 'undone' : '' }, el('span', 'ai-apage', a.page), el('b', '', a.name.replace(/_/g, ' ')), a.summary ? el('span', 'ai-asum', a.summary) : null, el('time', '', new Date(a.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), a.undone ? el('em', '', 'undone') : null));
     logBox.append(ol);
   }
-  function toggleLog(on) { logBox.hidden = on === undefined ? !logBox.hidden : !on; logBtn.setAttribute('aria-expanded', String(!logBox.hidden)); if (!logBox.hidden) { settings.hidden = true; root_.classList.remove('setup'); toggleHistory(false); } drawLog(); }
+  function toggleLog(on) { logBox.hidden = on === undefined ? !logBox.hidden : !on; logBtn.setAttribute('aria-expanded', String(!logBox.hidden)); if (!logBox.hidden) { settings.hidden = true; root_.classList.remove('setup'); toggleHistory(false); toggleContext(false); } drawLog(); }
   function undoLast() {
     if (!site || working) return;
     const r = site.undoAction(); if (!r.action) return;
@@ -479,7 +484,40 @@ function build({ root, launcher }) {
   }
   function toggleHistory(on) {
     histBox.hidden = on === undefined ? !histBox.hidden : !on; histBtn.setAttribute('aria-expanded', String(!histBox.hidden));
-    if (!histBox.hidden) { logBox.hidden = true; logBtn.setAttribute('aria-expanded', 'false'); settings.hidden = true; root_.classList.remove('setup'); drawHistory(); }
+    if (!histBox.hidden) { logBox.hidden = true; logBtn.setAttribute('aria-expanded', 'false'); settings.hidden = true; root_.classList.remove('setup'); toggleContext(false); drawHistory(); }
+  }
+
+  // ---- the context view: what the next request to the model carries ---------------------------------------------
+  function toggleContext(on) {
+    ctxBox.hidden = on === undefined ? !ctxBox.hidden : !on; ctxBtn.setAttribute('aria-expanded', String(!ctxBox.hidden));
+    if (!ctxBox.hidden) { logBox.hidden = true; logBtn.setAttribute('aria-expanded', 'false'); histBox.hidden = true; histBtn.setAttribute('aria-expanded', 'false'); settings.hidden = true; root_.classList.remove('setup'); drawContext(); }
+  }
+  function drawContext() {
+    if (ctxBox.hidden) return;
+    ctxBox.innerHTML = '';
+    const close = h('button', { class: 'ai-chip', type: 'button', 'aria-label': 'Close the context view', onclick: () => toggleContext(false) }, '✕');
+    if (!agent) { ctxBox.append(el('div', 'ai-loghead', el('b', '', 'Context'), close), h('p', { class: 'ai-note' }, 'Choose a model first (Settings).')); return; }
+    try { buildTools(); } catch { /* the page may still be loading */ }
+    let r; try { r = agent.contextReport(); } catch (err) { ctxBox.append(el('div', 'ai-loghead', el('b', '', 'Context'), close), h('p', { class: 'ai-note bad' }, String(err.message || err))); return; }
+    const k = (n) => (n >= 10000 ? (n / 1000).toFixed(0) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n));
+    const compactBtn = h('button', { class: 'ai-btn ai-compact', type: 'button', disabled: working || !r.turns.some((t) => t.carried !== 'compacted by hand') || r.turns.length < 2, title: 'Have the model summarise every finished request now; from then on they are sent as those summaries', onclick: async () => { if (working) return; compactBtn.disabled = true; compactBtn.textContent = 'Compacting…'; try { await agent.compactNow(); persist(); } catch (err) { say('note bad', String(err.message || err)); } drawContext(); } }, 'Compact now');
+    const sentBtn = h('button', { class: 'ai-chip', type: 'button', title: 'Save the exact messages and tool definitions of the next request as JSON', onclick: () => { const p = agent.preview(); saveFile('assistant_next_request.json', JSON.stringify({ model: S.model, tokens_estimated: p.tokens, budget: p.budget, plan: p.plan, messages: p.msgs, tools: p.sp.map((t) => t.name) }, null, 1)); } }, 'Save what is sent');
+    ctxBox.append(el('div', 'ai-loghead', el('b', '', 'Context of the next request'), compactBtn, sentBtn, close));
+    const used = r.tokens, room = r.limit, pct = (n) => Math.max(0.5, (100 * n) / room);
+    const bar = el('div', 'ai-ctxbar'); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', `${used} of ${room} tokens: ` + r.parts.map((p) => `${p.part} ${p.tokens}`).join(', '));
+    r.parts.forEach((p, i) => { const s = h('span', { class: 'ai-ctxseg s' + i, title: `${p.part}: about ${p.tokens} tokens` }); s.style.width = pct(p.tokens) + '%'; bar.append(s); });
+    const ans = h('span', { class: 'ai-ctxseg ans', title: `room kept for the answer: ${r.answerRoom} tokens` }); ans.style.width = pct(r.answerRoom) + '%'; bar.append(ans);
+    ctxBox.append(bar, h('p', { class: 'ai-note' }, `About ${k(used)} of ${k(room)} tokens${r.known ? '' : ' (window size not reported: 8192 assumed)'}, of which the conversation may take ${k(r.historyBudget)} (history budget); the answer gets up to ${k(r.answerRoom)}. ${r.messages} messages, ${r.protocol}; ${r.charsPerToken} characters per token${r.lastUsage && r.lastUsage.prompt_tokens ? `, measured on the last request (${r.lastUsage.prompt_tokens} prompt tokens)` : ' (estimated)'}.`));
+    const tb = el('table', 'ai-ctxparts'); r.parts.forEach((p, i) => tb.append(el('tr', '', el('td', '', h('span', { class: 'ai-ctxkey s' + i })), el('td', '', p.part), el('td', 'num', k(p.tokens))))); ctxBox.append(tb);
+    if (!r.turns.length) { ctxBox.append(h('p', { class: 'ai-note' }, 'No requests yet: the first one carries the instructions, the tools and the page state.')); return; }
+    const how = { whole: 'sent whole', summarised: 'a short summary (template)', compacted: 'the model\'s own summary', 'compacted by hand': 'the model\'s own summary (Compact now)' };
+    const ol = el('ol', 'ai-ctxturns');
+    for (const t of r.turns) {
+      const li = el('li', '', el('span', 'ai-ctxq', t.user), el('span', 'ai-ctxc ' + (t.carried === 'whole' ? 'whole' : /compacted/.test(t.carried) ? 'compacted' : 'cut'), how[t.carried] || t.carried), el('span', 'ai-asum', `${t.steps} step${t.steps === 1 ? '' : 's'}, ${k(Math.round(t.chars / r.charsPerToken))} tokens of results and answer`));
+      if (t.summary) li.append(el('details', 'ai-ctxsum', h('summary', {}, 'what is sent'), h('p', {}, t.summary)));
+      ol.append(li);
+    }
+    ctxBox.append(el('b', '', 'Requests in this conversation'), ol, h('p', { class: 'ai-note' }, r.autoCompact ? 'When the conversation outgrows the history budget, the oldest requests are sent as summaries; the model writes each summary once (Settings, "have the model summarise them"). The full tool results stay here: the assistant can read them back, and the number check uses them.' : 'Automatic compaction is off (Settings): older requests that do not fit are sent as a template summary.'));
   }
 
   // ---- remembering ------------------------------------------------------------------------------------------------

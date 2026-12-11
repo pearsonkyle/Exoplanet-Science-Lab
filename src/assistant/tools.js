@@ -33,12 +33,16 @@ const priorText = (p) => (!p ? '' : p.type === 'normal' ? `normal(${sig(p.a, 9)}
 const REPO_RAW = 'https://raw.githubusercontent.com/pearsonkyle/Exoplanet-Science-Lab/main', REPO_BLOB = 'https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main';
 
 /** The words of a request or a query that can tell examples apart: numbers always count ("40"), filler does not. */
-export const exampleWords = (text) => String(text || '').toLowerCase().split(/[^a-z0-9+-]+/).map((w) => w.replace(/^-+|-+$/g, ''))
-  .filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !['the', 'and', 'example', 'examples', 'with', 'from', 'open', 'fit', 'then', 'tell', 'its', 'for', 'show', 'load', 'run', 'give'].includes(w));
+export const exampleWords = (text) => [...new Set(String(text || '').toLowerCase().split(/[^a-z0-9+-]+/).map((w) => w.replace(/^-+|-+$/g, ''))
+  // "single-transit" is also "single" and "transit" (titles write them apart)
+  .flatMap((w) => (/^[a-z]+(?:-[a-z]+)+$/.test(w) ? [w, ...w.split('-')] : [w]))
+  .filter((w) => (w.length > 2 || /^\d+$/.test(w)) && !['the', 'and', 'example', 'examples', 'with', 'from', 'open', 'fit', 'then', 'tell', 'its', 'for', 'show', 'load', 'run', 'give', 'what', 'name', 'planet', 'me'].includes(w)))];
+/** Whether a text holds the word: whole words only ("period" is not in "periodogram"), a plural either way. */
+const hasWord = (text, w) => { const r = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(`(?:^|[^a-z0-9])${r}(?:s|es)?(?![a-z0-9])`).test(text) || (/s$/.test(w) && w.length > 4 && hasWord(text, w.replace(/e?s$/, ''))); };
 /** How well an example matches those words: a word of the title counts 2, of its description 1, a number 3 more. */
 export function exampleScore(e, words) {
   const title = `${e.id} ${e.title}`.toLowerCase(), about = String(e.about || '').toLowerCase();
-  return words.reduce((a, w) => a + (title.includes(w) ? 2 : about.includes(w) ? 1 : 0) + ((title.includes(w) || about.includes(w)) && /^\d+$/.test(w) ? 3 : 0), 0);
+  return words.reduce((a, w) => { const t = hasWord(title, w), b = !t && hasWord(about, w); return a + (t ? 2 : b ? 1 : 0) + ((t || b) && /^\d+$/.test(w) ? 3 : 0); }, 0);
 }
 
 // what set_parameters refuses: values outside what the quantity can be at all (not a judgement of what is likely)

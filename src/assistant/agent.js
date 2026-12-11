@@ -330,8 +330,10 @@ export function createAgent(config) {
   const sizeOf = ({ msgs, sp }) => Math.ceil((msgs.reduce((a, m) => a + (m.content || '').length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0) + 12, 0) + (cap.native ? JSON.stringify(openAITools(sp)).length : 0)) / ratio);
   /** The prompt, cut down step by step until it fits the budget: older results to a line, then oldest turns to a summary, then older steps of this request. */
   function fitPrompt() {
-    const plan = { shrink: false, keepRecent: 2, dropTurns: 0, dropSteps: 0 };
-    let p = build(plan), n = sizeOf(p), how = '';
+    // requests compacted by hand ("Compact now") are carried as their summary whatever the room
+    let folded = 0; while (folded < turns.length - 1 && turns[folded].folded) folded++;
+    const plan = { shrink: false, keepRecent: 2, dropTurns: folded, dropSteps: 0 };
+    let p = build(plan), n = sizeOf(p), how = folded ? `${folded} earlier request${folded > 1 ? 's' : ''} compacted` : '';
     // the conversation may take historyBudget tokens besides the fixed part (primer, tools, state), and the whole must fit the context
     const fixed = Math.ceil(p.fixedChars / ratio), budget = Math.min(budgetTokens(), fixed + historyBudget());
     if (n > budget) { plan.shrink = true; p = build(plan); n = sizeOf(p); how = 'older tool results shortened'; }
@@ -341,6 +343,62 @@ export function createAgent(config) {
     if (how !== trimmedNote) emit({ type: 'context', tokens: n, limit: limit(), budget, history: historyBudget(), trimmed: how });
     trimmedNote = how;
     return { ...p, tokens: n, fixed, budget, plan };
+  }
+  const quietly = (fn) => { const e = cfg.onEvent; cfg.onEvent = null; try { return fn(); } finally { cfg.onEvent = e; } };
+
+  // ---- compaction ----------------------------------------------------------------------------------------------
+  // A request that no longer fits is carried as a summary. By default that summary is a template (the tools used and
+  // the first 260 characters of the answer); compaction asks the model once to write it instead, with the results and
+  // their numbers, and keeps it with the request (t.summary), so it is written once and saved with the conversation.
+  // The tool results themselves stay in `turns`: read_result and the number check still see them.
+  const toolsUsed = (t) => (t.steps.length ? `Tools used: ${t.steps.flatMap((s) => s.calls.map((c, i) => `${c.name}${(s.results[i] && /^(ERROR|DENIED)/.test(s.results[i].text)) ? ' (failed)' : ''}`)).join(', ')}. ` : '');
+  async function compact(signal, { all = false, current = null } = {}) {
+    // never the request being answered: only finished ones
+    const past = turns.filter((t) => t !== current).filter((t) => t.final !== null && t.final !== undefined);
+    let todo;
+    if (all) todo = past.filter((t) => !t.compacted);
+    else { const { plan } = quietly(fitPrompt); todo = turns.slice(0, plan.dropTurns).filter((t) => past.includes(t) && !t.compacted); }
+    // by hand, every finished request is then carried as its summary (a leading run of them: see fitPrompt)
+    const fold = () => { if (all) for (const t of past) if (t.compacted) t.folded = true; };
+    if (!todo.length) { fold(); return 0; }
+    const before = quietly(fitPrompt).tokens;
+    const block = todo.map((t, i) => `${i + 1}. REQUEST: ${cutShort(t.user, 600)}\n${t.steps.flatMap((s) => s.calls.map((c, k) => `   - ${c.name} ${cutShort(JSON.stringify(c.args), 160)} -> ${cutShort(s.results[k] ? s.results[k].text : '', 500)}`)).join('\n')}\n   ANSWER: ${cutShort(t.final, 1500)}`).join('\n\n');
+    const msgs = [{ role: 'system', content: 'You compact a conversation between a user and an assistant that operates an exoplanet analysis web app, for the assistant\'s own later use. For each numbered request write one paragraph of at most four sentences: what was asked, what was done (which data, models, files, runs, examples), and what was found, with every result number copied exactly as written, with its uncertainty and unit. Leave out greetings and advice. Reply only with the numbered paragraphs, in the same numbering.' }, { role: 'user', content: block }];
+    // room for a reasoning model's thinking as well as the paragraphs; once more with twice the room if it was cut off empty
+    let text = '', finish = '', room = Math.min(Math.max(1200, Math.floor(limit() / 4)), 400 * todo.length + 1500);
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const res = await post({ model: cfg.model, messages: msgs, temperature: 0, max_tokens: room }, signal), j = await res.json(), c = (j.choices && j.choices[0]) || {}, m = c.message || {};
+        if (j.error) { const e = new Error('http'); e.status = 400; e.body = j.error.message || ''; throw e; }
+        text = String(m.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); finish = c.finish_reason || '';
+        if (text || finish !== 'length') break;
+        room *= 2;
+      }
+    } catch (err) { if (err && err.name === 'AbortError') throw err; emit({ type: 'note', text: `Compaction failed (${err.status ? 'HTTP ' + err.status : String(err.message || err)}): the earlier requests keep their short summaries.` }); return 0; }
+    const parts = new Map(); let cur = null;
+    for (const line of text.split('\n')) { const m = /^\s*\**(\d+)[.)]\**\s*(.*)$/.exec(line); if (m) { cur = Number(m[1]); parts.set(cur, m[2]); } else if (cur && line.trim()) parts.set(cur, parts.get(cur) + ' ' + line.trim()); }
+    let n = 0;
+    todo.forEach((t, i) => { const s = (parts.get(i + 1) || '').replace(/\s+/g, ' ').trim(); if (s.length < 20) return; t.summary = `The user asked: "${cutShort(t.user, 200)}". ${toolsUsed(t)}Summary: ${cutShort(s, 1200)}`; t.compacted = { at: Date.now(), chars: s.length }; n++; });
+    fold();
+    const after = quietly(fitPrompt).tokens;
+    emit({ type: 'compact', requests: n, asked: todo.length, before, after, manual: all, finish, empty: !text });
+    return n;
+  }
+  /** How the next request is made up: the parts, their sizes, and how each earlier request is carried (the Context view). */
+  function contextReport() {
+    const p = quietly(fitPrompt), sys = p.msgs[0].content.length, toolChars = cap.native ? JSON.stringify(openAITools(p.sp)).length : textProtocol(p.sp).length + 2;
+    const total = p.msgs.reduce((a, m) => a + (m.content || '').length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0) + 12, 0) + (cap.native ? toolChars : 0);
+    const tok = (c) => Math.ceil(c / ratio), primerChars = sys - (cap.native ? 0 : toolChars);
+    const last = turns.length - 1;
+    return {
+      limit: limit(), known: !!cfg.contextLimit, budget: p.budget, historyBudget: historyBudget(), tokens: p.tokens, charsPerToken: Math.round(ratio * 100) / 100,
+      protocol: cap.native ? 'native tool calls' : 'JSON in text', messages: p.msgs.length, answerRoom: Math.min(cfg.maxTokens, Math.max(800, Math.floor(limit() / 4))),
+      parts: [{ part: 'instructions', tokens: tok(primerChars) }, { part: `tool definitions (${p.sp.length} shown${tiers().hidden.length ? `, ${tiers().hidden.length} behind more_tools` : ''})`, tokens: tok(toolChars) }, { part: 'page state', tokens: tok(cardChars) }, { part: 'conversation', tokens: Math.max(0, tok(total - primerChars - toolChars - cardChars)) }],
+      plan: p.plan, autoCompact: cfg.autoCompact !== false, lastUsage,
+      turns: turns.map((t, i) => ({ n: i + 1, user: cutShort(t.user, 120), steps: t.steps.length, chars: t.steps.reduce((a, s) => a + s.results.reduce((b, r) => b + r.text.length, 0), 0) + String(t.final || '').length,
+        carried: i < p.plan.dropTurns ? (t.compacted ? (t.folded ? 'compacted by hand' : 'compacted') : 'summarised') : i === last && p.plan.dropSteps ? `${p.plan.dropSteps} earlier step${p.plan.dropSteps > 1 ? 's' : ''} summarised` : p.plan.shrink && i < last ? 'whole, results shortened' : 'whole',
+        summary: i < p.plan.dropTurns ? turnSummary(t) : undefined })),
+    };
   }
 
   // ---- one request ---------------------------------------------------------------------------------------------
@@ -567,7 +625,12 @@ export function createAgent(config) {
   async function run(turn) {
     if (busy) throw new Error('the assistant is already working');
     busy = true; abort = new AbortController();
-    try { return await loop(turn); } finally { busy = false; abort = null; }
+    try {
+      // earlier requests that no longer fit get the model's own summary before the new one starts (once each)
+      if (cfg.autoCompact !== false && !turn.steps.length && turns.length > 1) await compact(abort.signal, { current: turn }).catch((err) => { if (err && err.name === 'AbortError') throw err; });
+      return await loop(turn);
+    } catch (err) { if ((err && err.name === 'AbortError') || (abort && abort.signal.aborted)) { emit({ type: 'done', steps: 0, seconds: 0, reason: 'stopped' }); return 'stopped'; } throw err; }
+    finally { busy = false; abort = null; }
   }
 
   return {
@@ -598,7 +661,15 @@ export function createAgent(config) {
     configure(patch) { Object.assign(cfg, patch); if (patch.protocol) cap.native = patch.protocol !== 'text'; if (patch.base || patch.model) { cap.native = cfg.protocol !== 'text'; cap.stream = cfg.stream !== false; cap.usage = true; } },
     info: () => ({ busy, native: cap.native, stream: cap.stream, contextLimit: limit(), known: !!cfg.contextLimit, historyBudget: historyBudget(), tools: specs().length, hidden: tiers().hidden.length, promptTokens: turns.length ? fitPromptQuiet() : 0, usage: lastUsage, resultCap: resultCap() }),
     /** The exact messages the next request would carry (for the panel's "what is sent" view and the tests). */
-    preview: () => fitPrompt(),
+    preview: () => quietly(fitPrompt),
+    /** How the next request is made up (the panel's Context view). */
+    contextReport,
+    /** Have the model summarise every finished request now; they are then carried as those summaries. Resolves with how many were summarised. */
+    async compactNow() {
+      if (busy) throw new Error('the assistant is working: compact after this request');
+      busy = true; abort = new AbortController();
+      try { return await compact(abort.signal, { all: true }); } finally { busy = false; abort = null; }
+    },
   };
   function fitPromptQuiet() { const e = cfg.onEvent; cfg.onEvent = null; try { return fitPrompt().tokens; } finally { cfg.onEvent = e; } }
 }

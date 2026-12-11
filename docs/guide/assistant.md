@@ -54,6 +54,21 @@ are not, so a result from twenty steps ago can still be quoted exactly. The list
 loaded. Numbers in an answer are checked against the tool results and the card; one that is in neither is pointed
 out under the answer.
 
+**Compaction.** When earlier requests no longer fit the history budget, the model is asked once, in a short extra
+request without tools, to summarise them: what was asked, what was done and the results with their numbers. Each
+summary is kept with its request (and in the saved conversation), so it is written once; without it, or if the
+model's reply is unusable, a request is carried as the list of tools it used and the start of its answer. The tool
+results themselves are never thrown away: `read_result` and the number check still see them. Settings, "have the
+model summarise them", turns this off. **Compact now** (in the Context view) summarises every finished request at
+once and sends them as summaries from then on, to start a long session's next part with a small prompt.
+
+**Context view** (the layers icon in the panel's header): what the next request carries, as a bar against the
+model's window and in tokens per part (instructions, tool definitions with how many are shown and how many wait
+behind `more_tools`, page state, conversation), the history budget and the room kept for the answer, the
+characters per token measured on the server's last reply, and each request of the conversation with how it is
+carried (whole, results shortened, a template summary, the model's summary) and, for a summary, its text.
+**Save what is sent** writes the exact messages of the next request as JSON.
+
 ## A timing analysis, start to finish
 
 Ask: *"Load TOI-2202 b with its published transit times. Is there a periodic timing variation, and what companion

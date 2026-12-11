@@ -192,3 +192,38 @@
   .ai-field input, .ai-field select { min-height: 40px; }
   .ai-panel input[type=checkbox] { width: 20px; height: 20px; min-height: 0; }
 }
+
+/* the context view: the next request's parts as one bar, then how each earlier request is carried */
+.ai-ctxbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: var(--ai-bg); border: 1px solid var(--ai-line2); margin: 6px 0 2px; }
+.ai-ctxseg { display: block; height: 100%; }
+.ai-ctxseg.s0, .ai-ctxkey.s0 { background: color-mix(in srgb, var(--ai-accent) 75%, transparent); }
+.ai-ctxseg.s1, .ai-ctxkey.s1 { background: color-mix(in srgb, var(--ai-ok) 70%, transparent); }
+.ai-ctxseg.s2, .ai-ctxkey.s2 { background: color-mix(in srgb, var(--ai-warn) 75%, transparent); }
+.ai-ctxseg.s3, .ai-ctxkey.s3 { background: color-mix(in srgb, var(--ai-text) 60%, transparent); }
+.ai-ctxseg.ans { background: repeating-linear-gradient(45deg, var(--ai-line2) 0 3px, transparent 3px 6px); }
+.ai-ctxkey { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.ai-ctxparts { border-collapse: collapse; font-size: 12px; margin: 4px 0 10px; }
+.ai-ctxparts td { padding: 1px 6px 1px 0; }
+.ai-ctxparts td.num { text-align: right; font-family: var(--mono, ui-monospace, monospace); color: var(--ai-dim); }
+.ai-ctxturns { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.ai-ctxturns li { min-width: 0; }
+.ai-ctxq { display: block; overflow-wrap: anywhere; }
+.ai-ctxc { display: inline-block; font-size: 11px; border-radius: 4px; padding: 0 5px; margin-right: 6px; border: 1px solid var(--ai-line2); }
+.ai-ctxc.whole { color: var(--ai-ok); }
+.ai-ctxc.compacted { color: var(--ai-accent); }
+.ai-ctxc.cut { color: var(--ai-warn); }
+.ai-ctxturns .ai-asum { white-space: normal; }
+.ai-ctxsum summary { cursor: pointer; color: var(--ai-dim); font-size: 11.5px; }
+.ai-ctxsum p { margin: 4px 0; color: var(--ai-dim); overflow-wrap: anywhere; }
+.ai-compact { margin-left: auto; }
+@media (max-width: 560px) { .ai-ctxturns, .ai-ctxparts { font-size: 13px; } .ai-ctxc { font-size: 12px; } }
+/* the open view keeps its own height (up to most of the panel); the conversation under it scrolls in what is left */
+.ai-context, .ai-log.ai-history { flex: 0 0 auto; max-height: 62%; }
+/* a narrow phone: the header's six buttons need the whole row (the page name is in the page itself) */
+@media (max-width: 430px) { .ai-head .ai-page { display: none; } .ai-head { gap: 3px; } }
+/* its heading: the title and ✕ on the first row, the two actions under them */
+.ai-context .ai-loghead b { flex: 1 1 calc(100% - 56px); order: 0; }
+.ai-context .ai-loghead > .ai-chip[aria-label] { order: 1; }
+.ai-context .ai-loghead > .ai-compact, .ai-context .ai-loghead > .ai-chip:not([aria-label]) { order: 2; margin-left: 0; }
+/* a touch screen wider than a phone (a tablet): 40 px buttons, so the header drops its title to keep ✕ inside the panel */
+@media (pointer: coarse) { .ai-head .ai-title { display: none; } .ai-head { gap: 4px; } }
