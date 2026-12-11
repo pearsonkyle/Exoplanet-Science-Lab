@@ -226,7 +226,9 @@ export function parseTextCalls(text, names) {
  * the analysis are refused for it. Asking words first, and no word of an action anywhere in it.
  */
 export const isQuestionOnly = (text) => /^\s*(how|what|why|which|where|when|who|whose|is|are|was|does|do|did|can you explain|explain|tell me|describe|derive|show me how|give me the (?:equation|formula))\b/i.test(text)
-  && !/\b(fit|load|run|set(?:\s+up)?|open|plan|simulate|add|remove|change|save|export|delete|try|compare|use|switch|free|fix|apply|search|find|look\s+(?:\w+\s+)?up|lookup|go to|navigate|attach)\b(?!\s+(?:by|from|in|with)\s+(?:the|this)\s+(?:site|code|model))/i.test(String(text).replace(/^\s*\S+/, ''));
+  && !/\b(fit|load|run|set(?:\s+up)?|open|plan|simulate|add|remove|change|save|export|delete|try|compare|use|switch|free|fix|apply|search|find|look\s+(?:\w+\s+)?up|lookup|go to|navigate|attach)\b(?!\s+(?:by|from|in|with)\s+(?:the|this)\s+(?:site|code|model))/i.test(String(text).replace(/^\s*\S+/, ''))
+  // a question that also asks for something made ("…, then give me the light-curve figure and a Markdown report")
+  && !/\b(?:make|write|generate|create|produce|draw|plot)\b|\bgive\s+me\s+(?:the\s+|a\s+|an\s+)?(?:[\w-]+\s+){0,3}(?:figure|plot|graph|chart|report|table|file|csv)s?\b/i.test(String(text).replace(/^\s*\S+/, ''));
 
 /** The analyzer's tools (toolspec.js): the ones a question must not use to change the analysis. */
 const ANALYSIS_TOOLS = new Set(TOOL_SPECS.map((t) => t.name));
@@ -375,14 +377,16 @@ export function createAgent(config) {
     return out;
   }
   /** Ask the model once. Degrades (usage option, streaming, native tools) when the server refuses a feature, and remembers it. */
-  async function complete(signal, maxTokens = cfg.maxTokens, answerOnly = false) {
+  async function complete(signal, maxTokens = cfg.maxTokens, answerOnly = false, noTools = false) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const p = fitPrompt();
       // the answer's room: at most a quarter of a known context window (an 8k server gets 2k), never under 800
       const room = limit() ? Math.min(maxTokens, Math.max(800, Math.floor(limit() / 4))) : maxTokens;
       const body = { model: cfg.model, messages: p.msgs, temperature: cfg.temperature, max_tokens: room };
       // answerOnly: the tools stay in the prompt (it stays cached) but the model may not call one: it must answer
-      if (cap.native) { body.tools = openAITools(p.sp); body.tool_choice = answerOnly ? 'none' : 'auto'; }
+      // noTools: some servers (vLLM with Qwen) still let the model write a call under "none" and drop it, leaving an
+      // empty reply; without the definitions it can only write words
+      if (cap.native && !noTools) { body.tools = openAITools(p.sp); body.tool_choice = answerOnly ? 'none' : 'auto'; }
       if (cap.stream) { body.stream = true; if (cap.usage) body.stream_options = { include_usage: true }; }
       try {
         const res = await post(body, signal);
@@ -425,13 +429,18 @@ export function createAgent(config) {
       for (;;) {
         if (signal.aborted) return end('stopped');
         if (steps >= cfg.maxSteps) { turn.capped = true; emit({ type: 'cap', steps }); return end('cap'); }
-        let out = await complete(signal, cfg.maxTokens, !!turn.forceAnswer);
+        let out = await complete(signal, cfg.maxTokens, !!turn.forceAnswer, !!turn.noTools);
         if (out.finish === 'length' && !out.content && !out.calls.length) out = await complete(signal, cfg.maxTokens * 2);   // it ran out of room while thinking
         steps++;
         let calls = out.calls.map((c) => { let args = {}; try { args = c.arguments ? JSON.parse(c.arguments) : {}; } catch { args = c.arguments; } return { name: c.name, args }; }), content = out.content || '';
         if (!calls.length && content) { const p = parseTextCalls(content, names()); if (p.calls.length) { calls = cap.native ? p.calls : p.calls.slice(0, 1); content = p.rest; } }
         if (!calls.length) {
-          if (!content.trim() && !emptyRetry) { emptyRetry = true; (turn.notes = turn.notes || []).push({ after: turn.steps.length, text: '[From the app, not the user] Your last reply was empty. Call a tool, or answer the user.' }); continue; }
+          if (!content.trim() && !emptyRetry) {
+            emptyRetry = true;
+            // asked for the answer and still empty: once more without the tool definitions, so words are all it can write
+            if (turn.forceAnswer && turn.steps.length) { turn.noTools = true; (turn.notes = turn.notes || []).push({ after: turn.steps.length, text: '[From the app, not the user] Your last reply was empty, and no tool can be called now. Answer the user in words from the tool results you already have: what was done, what was found, and what could not be done.' }); continue; }
+            (turn.notes = turn.notes || []).push({ after: turn.steps.length, text: '[From the app, not the user] Your last reply was empty. Call a tool, or answer the user.' }); continue;
+          }
           // a promise instead of an action ("I will now load…"): ask once for the action itself
           if (!nudged && !turn.steps.length && content.length < 600 && /\b(i will|i'll|let me|i am going to|i'm going to|first,? i)\b/i.test(content) && !/\?\s*$/.test(content.trim())) { nudged = true; (turn.notes = turn.notes || []).push({ after: 0, text: `[From the app, not the user] You wrote: "${cutShort(content, 200)}" but called no tool. Do it now: call the tool.` }); continue; }
           // an answer that ends by promising the next action ("I'll generate the figure next."): once, do it or stop promising

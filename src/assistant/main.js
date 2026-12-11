@@ -519,7 +519,14 @@ function build({ root, launcher }) {
     /** The open conversation as one training record (sft.js), or null when it is empty: for scripted checks and data collection. */
     trainingRecord: () => { const r = currentRecord(); return r ? trainingRecord(r) : null; }, send: (t) => { input.value = t; return submit(); }, undoLast, newChat, get working() { return working; },
     /** For scripted checks: use this server for the page's lifetime without typing it into the card. */
-    configure: async (o = {}) => { const was = S.base; Object.assign(S, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null))); S.base = normalizeBase(S.base); if (S.base !== normalizeBase(was) && !o.model) S.model = '';  /* another server: its own models */ S.preset = presetOf(S.base); if (!S.model && S.base) { models = await listModels(S.base, { apiKey: S.apiKey }); S.model = models[0].id; S.context = S.context || models[0].context; } apply(); toggleSettings(false); } };
+    configure: async (o = {}) => { const was = S.base; Object.assign(S, Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v !== undefined && v !== null))); S.base = normalizeBase(S.base); if (S.base !== normalizeBase(was) && !o.model) S.model = '';  /* another server: its own models */ S.preset = presetOf(S.base); if (S.base && (!S.model || o.base || o.model)) {
+      // the model and its context window as the set-up card's test finds them (LM Studio's own list included); a model named
+      // without this ran at the default context
+      const r = await testConnection(S.base, { apiKey: S.apiKey, model: S.model, listModels }).catch(() => null), list = (r && r.models) || [];
+      if (!S.model) { if (!list.length) throw new Error((r && r.message) || `no model listed at ${S.base}`); S.model = r.model || list[0].id; }
+      if (list.length) models = list;
+      const m = list.find((x) => x.id === S.model); if (!o.context) S.context = m && m.context ? m.context : null;   // as the card's model list does
+    } apply(); toggleSettings(false); } };
   window.__eslAssistant = handle;   // for scripted checks (test/assistant_live.py)
   return handle;
 }

@@ -814,7 +814,9 @@ start().catch((err) => { status('Could not load the catalogues: ' + err.message)
     if (P.depth > 0 && !(t.depth * 1000 >= P.depth)) why.push(`its depth (${fin(t.depth) ? (t.depth * 1000).toFixed(1) + ' ppt' : 'unknown'}) is under the limit of ${P.depth} ppt`);
     if (P.magMax != null && !(t.mag <= P.magMax)) why.push(`its magnitude (${fin(t.mag) ? t.mag.toFixed(1) : 'unknown'}) is fainter than the limit ${P.magMax}`);
     if (!(t.t14 > 0)) why.push('it has no transit duration');
-    return why.length ? `${t.name} is left out because ${why.join(' and ')}: change the limits with plan_set_limits.` : `${t.name} has no transit that meets the limits in these nights from this site: try more nights (plan_set_dates) or "show": "partial" (plan_set_limits).`;
+    return why.length ? `${t.name} is left out because ${why.join(' and ')}: change the limits with plan_set_limits.` : P.show === 'partial'
+      ? `${t.name} has no transit in these nights from this site with the limits as they are, not even a partial one (its ingress or egress and a quarter of the transit seen; partial transits are already included): it is not up in the dark above the altitude limit for long enough when it transits. Try other dates (plan_set_dates) or a lower altitude limit (plan_set_limits), or tell the user.`
+      : `${t.name} has no transit that meets the limits in these nights from this site: try more nights (plan_set_dates) or "show": "partial" (plan_set_limits).`;
   }
   const eventsText = () => kindsOn().map((k) => k === 'phase' ? `phase-curve windows (${P.phSpan} orbit centred on the ${P.phCenter}, P ≤ ${P.phMaxPer} d)` : k === 'custom' ? `phase window ${P.cFrom}–${P.cTo}` : k + 's').join(', ');
   /** Choose which events to plan; options of the phase windows may come with it. */

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { TOOL_SPECS, toolsFor, openAITools, checkArgs, lintSpecs } from '../src/assistant/toolspec.js';
 import { createTools, memoryFiles } from '../src/assistant/tools.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
-import { createAgent, listModels, normalizeBase, parseTextCalls, slimSpecs, CORE_TOOLS, TINY_TOOLS, TIER_CHARS, HISTORY_BUDGET, PRIMER, mixedContent, MIXED_HELP, describeError, NOT_RUN } from '../src/assistant/agent.js';
+import { createAgent, listModels, normalizeBase, parseTextCalls, slimSpecs, CORE_TOOLS, TINY_TOOLS, TIER_CHARS, HISTORY_BUDGET, PRIMER, mixedContent, MIXED_HELP, describeError, NOT_RUN, isQuestionOnly } from '../src/assistant/agent.js';
 import { PRESETS, DEFAULT_PRESET, presetOf, browserOf, diagnose, testConnection } from '../src/assistant/presets.js';
 import { emptyProject, updateProject, projectCard, capabilities } from '../src/assistant/project.js';
 import { createTools as createToolsX, describedTools, slim as slimValue } from '../src/assistant/tools.js';
@@ -208,6 +208,21 @@ function harness(script, extra = {}) {
   check('"continue" resumes the same request; a model that only repeats a refused call is told to answer', end2 === 'cap' && h.f.seen.length === 3 && h.f.seen[0].body.messages.filter((m) => m.role === 'tool').length === 3 && h.events.some((e) => e.type === 'note' && /asked to answer from what it has/.test(e.text)));
   h.f.seen.length = 0; await h.agent.resume();
   check('the request after that is sent with tool_choice "none": the model has to answer', h.f.seen.length >= 1 && h.f.seen[0].body.tool_choice === 'none');
+}
+{
+  // a question changes nothing, but a question that also asks for a figure or a report must be let make them
+  const cases = { 'What do these results mean? Explain the main numbers in plain words, then give me the light-curve figure and a Markdown report.': false, 'What is the period? Make a plot of the O-C.': false,
+    'What do these results mean?': true, 'Explain the eccentricity result.': true, 'What does the report say about the depth?': true, 'Give me the equation for the transit duration': true };
+  const wrong = Object.entries(cases).filter(([k, v]) => isQuestionOnly(k) !== v).map(([k]) => k);
+  check('a question that asks for a figure or a report is not read as a question only; plain questions still are', !wrong.length, wrong.join(' | '));
+}
+{
+  // vLLM with Qwen: under tool_choice "none" the model still writes a call, the server drops it and the reply is empty;
+  // the retry goes without the tool definitions and says that no tool can be called
+  const h = harness([toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), toolCall('get_state', {}), say(''), say('Nothing more to do: here is the state.')]);
+  const end = await h.agent.send('loop');
+  const forced = h.f.seen.findIndex((s) => s.body.tool_choice === 'none'), last = h.f.seen[h.f.seen.length - 1].body, note = last.messages.map((m) => m.content || '').join('\n');
+  check('an empty reply to the forced answer is asked again without tools, and the answer arrives', end === 'answered' && forced >= 0 && h.f.seen.length === forced + 2 && last.tools === undefined && last.tool_choice === undefined && /no tool can be called now/.test(note) && h.events.find((e) => e.type === 'assistant' && e.final).text === 'Nothing more to do: here is the state.', `${h.f.seen.length} requests, forced at ${forced}`);
 }
 {
   const asked = [];
