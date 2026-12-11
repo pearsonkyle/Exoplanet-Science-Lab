@@ -326,6 +326,27 @@ function followCard(S) {
       if (first) { const p = first.dip, Fd = p.fold.transit; kids.push(h('div', { style: 'margin-top:10px' }, figure('cvFold0', `The light curve of ${S.host} with the known planets subtracted, folded on ${p.per.toFixed(4)} days`, `${stem(S.host)}_${p.per.toFixed(3)}d_fold`, `${S.host}: folded on ${p.per.toFixed(4)} d, known planets subtracted (ESL survey)`, (ctx, W, H, print, title) => foldPanel(ctx, W, H, print ? PHOT_PRINT : PHOT_THEME, p, title), () => 'hours_from_mid_transit,flux,flux_err,points,model\n' + Fd.hours.map((x, i) => `${x},${Fd.flux[i]},${Fd.err[i]},${Fd.n[i]},${Fd.model[i]}`).join('\n') + '\n', 230))); }
     }
   } else kids.push(h('p', { class: 'hint' }, 'The search with the known planets subtracted has not been run for this star.'));
+  // ---- N-body fits of this star (tools/survey/nbody.mjs): our posterior, a published solution beside it, and the analysis itself ----
+  for (const [n, N] of ((F && F.nbody) || []).entries()) {
+    const q = (x) => (x ? { median: x.median, hi: x.median + x.plus, lo: x.median - x.minus } : null), P = N.parameters, Dv = N.derived || {}, pub = N.published || {};
+    const letters = N.model.planets, other = letters.slice(1), mass = (l) => Dv[l === letters[0] ? 'mplanet' : `mplanet@${l}`] || P[l === letters[0] ? 'mplanet' : `mplanet@${l}`];
+    const row = (what, ours, theirs) => h('tr', {}, h('th', { scope: 'row', style: 'text-align:left;font-weight:500' }, what), h('td', {}, ours), h('td', {}, theirs ?? '—'));
+    const rows = [];
+    for (const l of other) {
+      const k = (f) => P[`${f}@${l}`] || Dv[`${f}@${l}`], pp = (pub.planets || {})[l] || {};
+      rows.push(row(`Period, ${S.host} ${l} (d)`, pm(q(k('per'))), pp.per), row(`Mass, ${S.host} ${l} (M Jup)`, pm(q(mass(l))), pp.mplanet), row(`Eccentricity, ${S.host} ${l}`, k('ecc') ? pm(q(k('ecc'))) : 'held at 0', pp.ecc), row(`Argument of periastron, ${S.host} ${l} (°)`, k('omega') ? pm(q(k('omega'))) : '—', pp.omega));
+    }
+    if (mass(letters[0])) rows.push(row(`Mass, ${S.host} ${letters[0]} (M Jup)`, pm(q(mass(letters[0]))), ((pub.planets || {})[letters[0]] || {}).mplanet));
+    for (const [k, v] of Object.entries(P)) if (/^jit@/.test(k)) rows.push(row(`Jitter, ${v.label.replace(/^.*·\s*/, '')} (m/s)`, pm(q(v)), null));
+    const d = N.data, used = [d.times && `${d.times.n} mid-transit times`, ...d.rv.map((r) => `${r.points} velocities (${r.name}${r.reference ? `, ${r.reference}` : ''})`)].filter(Boolean).join(' and ');
+    const parts = N.chi2_parts ? Object.entries(N.chi2_parts).filter(([k2, v]) => fin(v) && (k2 !== 'light_curve' || d.light_curve) && (k2 !== 'timing' || d.times) && (k2 !== 'radial_velocity' || d.rv.length)).map(([k2, v]) => `${k2.replace('_', ' ')} ${v.toFixed(1)}`).join(', ') : '';
+    kids.push(h('h3', {}, n || /^N-body/i.test(N.label) ? N.label : `N-body fit: ${N.label}`),
+      h('p', { class: 'hint', id: `nbodyHow${n}` }, `Fitted to ${used}${d.light_curve ? ' and the light curve' : ''}, the planets' pull on each other integrated (N-body). ${N.converged ? 'Converged' : 'Not converged'}: ln Z = ${N.evidence.lnZ.toFixed(2)} ± ${N.evidence.err.toFixed(2)}, χ² = ${N.chi2.toFixed(1)} for ${N.n_data} points${parts ? ` (${parts})` : ''}. Medians with 68% intervals; ${pub.reference ? `beside them, the solution of ${pub.reference}` : 'no published solution beside them'}.`),
+      h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: `nbodyTable${n}`, class: 'kv' },
+        h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'This fit'), h('th', {}, pub.reference ? 'Published' : ''))), h('tbody', {}, rows)))),
+      pub.note ? h('p', { class: 'note', id: `nbodyNote${n}` }, pub.note) : null,
+      N.example ? h('p', {}, h('a', { class: 'btn', id: `nbodyOpen${n}`, href: `${ROOT}analyze/?example=${encodeURIComponent(N.example)}`, title: 'Opens this analysis in the analyzer: the same data, priors and posterior; Run on the Fit tab samples it again' }, 'Open this analysis in the analyzer')) : null);
+  }
   // ---- what there is to work with: published times per planet, velocities of the star ----
   const withA = S.planets.filter((P) => P.archive && !(P.catalogue && P.catalogue.transiting === false)), rv = D && D.rv && D.rv.sets && D.rv.sets.length ? D.rv.sets : null, a0 = withA[0] && withA[0].archive;
   if (withA.length || rv) {

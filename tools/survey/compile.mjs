@@ -9,7 +9,7 @@
 //     its windows folded and binned with the model, globalFold; null), catalogue (the NASA archive's values, named so),
 //     archive (what the archives hold: velocities, published transit times; archivetally) }],
 //   search (the signals found, which are not known, the periodogram; null when the star was not searched),
-//   followup ({ residual, dynamics } of tools/survey/residual.mjs and dynamics.mjs; null without) }.
+//   followup ({ residual, dynamics, nbody } of tools/survey/residual.mjs, dynamics.mjs and nbody.mjs; null without) }.
 // Also <to>/ephemerides.json: the ephemeris of every planet and candidate the timing stage has one for (all stars, whatever --tics).
 // Everything in it is ours: catalogue values appear only where a stage compared with them, and are named so.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
@@ -36,6 +36,8 @@ for (const f of ls('residual')) { const t = read(join(src, 'residual', f)); if (
   { const i0 = (rest.iterations || []).find((x) => x.step === 0); if (i0 && !i0.snr_clean) { const v = residualViews(rest); if (v.observed) i0.snr_clean = v.observed.snr_clean; } }   // the as-observed spectrum without aliases, for older files
   s.followup = { ...(s.followup || {}), residual: rest }; }
 for (const f of ls('dynamics')) { const t = read(join(src, 'dynamics', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; const s = at(tic, host); s.followup = { ...(s.followup || {}), dynamics: rest }; }
+// N-body fits of a star (tools/survey/nbody.mjs): the fitted session's posterior, shown on the Follow-up card with a link to the analysis
+for (const f of ls('nbody')) { const t = read(join(src, 'nbody', f)); if (!t || !keep(t.tic)) continue; const s = at(t.tic, t.host); s.followup = { ...(s.followup || {}), nbody: t.fits }; }
 for (const f of ls('search')) { const t = read(join(src, 'search', f)); if (!t || !keep(t.tic)) continue; const { format, version, host, tic, ...rest } = t; at(tic, host).search = rest; }
 
 // a planet whose timing is flagged: which outer companion would give that O − C (the look-up table of three-body
