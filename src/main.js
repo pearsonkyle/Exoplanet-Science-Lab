@@ -42,6 +42,7 @@ import { startJob } from './site/jobs.js';
 import { startTour } from './ui/tour.js';
 import { FORMAT, FORMAT_VERSION, validateSession } from './core/session.js';
 import { saveExperiment, listExperiments, getExperiment, deleteExperiment } from './ui/store.js';
+import { createAutosave, readAutosave, clearAutosave } from './ui/autosave.js';
 import { EXAMPLES } from './ui/examples.js';
 import { parseTimings } from './core/ephemeris.js';
 import { expandSpectral, bandTable } from './core/ldspec.js';
@@ -132,9 +133,9 @@ const SNAP_DEEP = ['phase', 'nbody', 'star', 'values', 'bandCustom', 'parseOpts'
 const SNAP_REF = ['data', 'raw', 'truth', 'fit', 'table', 'ldProfile', 'rv', 'sources'];
 function snapshot() { const o = {}; SNAP_COPY.forEach((k) => (o[k] = S[k])); SNAP_DEEP.forEach((k) => (o[k] = clone(S[k]))); SNAP_REF.forEach((k) => (o[k] = S[k])); return o; }
 function applySnapshot(o) { SNAP_COPY.forEach((k) => (S[k] = o[k])); SNAP_DEEP.forEach((k) => (S[k] = clone(o[k]))); SNAP_REF.forEach((k) => (S[k] = o[k])); S.live = null; buildPanels(); refresh(true); }
-function pushUndo() { UNDO.push(snapshot()); if (UNDO.length > 120) UNDO.shift(); REDO.length = 0; undoButtons(); }
-function undo() { if (S.running || !UNDO.length) return; REDO.push(snapshot()); applySnapshot(UNDO.pop()); undoButtons(); flash('Undone'); }
-function redo() { if (S.running || !REDO.length) return; UNDO.push(snapshot()); applySnapshot(REDO.pop()); undoButtons(); flash('Redone'); }
+function pushUndo() { UNDO.push(snapshot()); if (UNDO.length > 120) UNDO.shift(); REDO.length = 0; undoButtons(); if (autosave) autosave.schedule(); }
+function undo() { if (S.running || !UNDO.length) return; REDO.push(snapshot()); applySnapshot(UNDO.pop()); undoButtons(); flash('Undone'); if (autosave) autosave.schedule(); }
+function redo() { if (S.running || !REDO.length) return; UNDO.push(snapshot()); applySnapshot(REDO.pop()); undoButtons(); flash('Redone'); if (autosave) autosave.schedule(); }
 function undoButtons() { const u = $('#undo'), r = $('#redo'); if (u) { u.disabled = !UNDO.length; r.disabled = !REDO.length; } }
 function flash(t) { const e = $('#flash'); if (!e) return; e.textContent = t; clearTimeout(flash.t); flash.t = setTimeout(() => (e.textContent = ''), 1600); }
 
@@ -907,6 +908,39 @@ async function saveCurrent(name) {
 }
 async function openSaved(id) { const rec = await getExperiment(id); if (!rec) throw new Error('that saved analysis no longer exists'); importSession(rec.session, { title: rec.name }); flash('Opened ' + rec.name); }
 const downloadSession = async () => saveFile(slug(S.name) + '_session.json', JSON.stringify(exportSession(true)));
+
+// ---- autosave: the analysis and its runs survive a page change or a reload in this tab (src/ui/autosave.js) --------
+const RUNS_KEPT = 8;   // the newest runs of the history are kept with their posteriors; older ones are lost on reload
+const runDocs = new Map();   // run id -> its session document (written when the run finished)
+let autosave = null, restoring = false;
+function autosaveRecord() {
+  if (S.running || !S.data) return null;
+  const runs = S.runs.filter((r) => runDocs.has(r.id)).slice(-RUNS_KEPT).map((r) => ({ id: r.id, dataId: r.dataId, doc: runDocs.get(r.id) }));
+  for (const id of runDocs.keys()) if (!S.runs.some((r) => r.id === id)) runDocs.delete(id);   // runs cleared from the table
+  const tab = document.querySelector('.tabs [data-tab].on');
+  return { current: exportSession(false), dataId: S.dataId, fitRun: S.fit ? S.fit.id : null, runs, tab: tab ? tab.dataset.tab : null };
+}
+/** Put back what this tab had: each kept run in order (the comparison table), then the analysis as it was left. */
+function restoreAutosave(rec) {
+  autosave.pause(); restoring = true;
+  try {
+    const byId = new Map(), groups = new Map();
+    for (const r of rec.runs || []) { importSession(r.doc); const run = S.runs[S.runs.length - 1]; byId.set(r.id, run); run.origData = r.dataId; runDocs.set(run.id, r.doc); }
+    importSession(rec.current);
+    // runs on the data now loaded compare with each other; runs on earlier data keep apart from it and from each other
+    for (const run of byId.values()) { if (run.origData === rec.dataId) run.dataId = S.dataId; else { if (!groups.has(run.origData)) groups.set(run.origData, -1 - groups.size); run.dataId = groups.get(run.origData); } delete run.origData; }
+    const fitRun = rec.fitRun != null ? byId.get(rec.fitRun) : null;
+    S.fit = fitRun && fitRun.dataId === S.dataId ? fitRun.fit : null; if (S.fit) S.range = 'fit';
+    UNDO.length = 0; REDO.length = 0; undoButtons();
+    displayNorm = null; buildPanels(); refresh(true);
+    showTab(rec.tab && document.querySelector(`.tabs [data-tab="${rec.tab}"]`) ? rec.tab : S.fit ? 'results' : 'fit');
+    $('#pstat').textContent = S.fit ? `Restored from earlier in this tab: run #${S.fit.id} with its posterior.` : $('#pstat').textContent;
+    flash(S.runs.length ? `Analysis restored with ${S.runs.length} run${S.runs.length > 1 ? 's' : ''}` : 'Analysis restored');
+    return true;
+  } catch (err) {
+    console.warn('autosave: could not restore, starting fresh', err); clearAutosave(autosave.key); S.runs = []; runDocs.clear(); loadPreset('hatp32'); return false;
+  } finally { restoring = false; autosave.pause(false); autosave.schedule(); }
+}
 
 /**
  * What scripts, the guided tour and the assistant drive the analyzer through (src/ui/api.js): the same actions the
@@ -2299,6 +2333,8 @@ function finishFit(res, free, withLD, tie) {
   if (!res.restored) { try { const ph = projectHandle(); if (ph.get()) { const r = exportSession(true).result; delete r.samples; ph.addFit(fitRecord(r, { page: 'analyze', run: S.fit.id, use })); } } catch (err) { console.warn('project: fit not recorded', err); } }
   $('#pstat').textContent = `Finished: ${res.stopReason}. ${res.ncalls} likelihood calls in ${res.elapsed.toFixed(1)} s.`;
   buildSystemTab(); buildResultsTab(); buildTiming(); evNote(); showTab('results'); refresh();
+  // the run as a session document, so the run history outlives the page (autosave); written now, not at the next change
+  if (autosave && !restoring) { try { runDocs.set(S.fit.id, exportSession(true)); } catch (err) { console.warn('autosave: run not kept', err); } autosave.flush(); }
 }
 
 /** Bring back an earlier run from the comparison table: its posterior, tables and best-fit model. */
@@ -2854,7 +2890,7 @@ function setupResizer() {
 
 async function init() {
   lcPlot = new LightCurvePlot($('#lccanvas'));
-  window.__esl = { ...(window.__esl || {}), S, get viz() { return viz; }, lcPlot, undo, redo, api: makeAPI(), tour: runTour, setLayout, setLayoutSizes, layoutSizes: () => ({ ...layoutSizes }) };   // handle for tests, the guided tour, the assistant and console poking (keeps window.__esl.project, src/site/project.js)
+  window.__esl = { ...(window.__esl || {}), S, get viz() { return viz; }, get autosave() { return autosave; }, lcPlot, undo, redo, api: makeAPI(), tour: runTour, setLayout, setLayoutSizes, layoutSizes: () => ({ ...layoutSizes }) };   // handle for tests, the guided tour, the assistant and console poking (keeps window.__esl.project, src/site/project.js)
   if (!window.__esl.project) window.__esl.project = projectHandle();
   lcPlot.onScrub = (t) => { S.t = t; S.playing = false; $('#play').textContent = '▶'; };
   setupLCToolbar(); setupResizer();
@@ -2925,7 +2961,11 @@ async function init() {
   requestAnimationFrame(tick);
   // how the visitor arrived: with a light curve from the photometry page, with a planet to look up, or plainly
   const query = new URLSearchParams(location.search);
-  if (query.get('handoff')) {
+  autosave = createAutosave({ collect: autosaveRecord });
+  // a page opened plainly (no light curve handed over, no example or planet asked for) gets back what this tab had
+  const directive = query.get('handoff') || (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) || query.get('planet') || query.has('fresh');
+  const kept = directive ? null : await readAutosave(autosave.key);
+  if (kept && kept.current && restoreAutosave(kept)) { /* restored */ } else if (query.get('handoff')) {
     // a light curve produced on another page of the site (photometry), passed through local storage
     try { const hnd = JSON.parse(localStorage.getItem('esl.handoff') || 'null'); if (hnd && hnd.kind === 'lightcurve' && hnd.text) { S.parseOpts = { time: 'auto', flux: 'auto' }; loadHandoffText(hnd); handoffDetrend(hnd); handoffPlanet(hnd); if (hnd.exptimeDays > 0) { S.exptimeMin = Number((hnd.exptimeDays * 1440).toFixed(4)); refresh(); } showTab('data'); flash('Light curve received'); localStorage.removeItem('esl.handoff'); try { projectHandle().addFile({ kind: 'lightcurve', name: hnd.name || 'light curve', page: 'photometry', n: S.data.t.length }); } catch { /* no project */ } } } catch (err) { console.warn('hand-off failed', err); }
   } else if (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) {

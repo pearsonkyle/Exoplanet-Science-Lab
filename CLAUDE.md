@@ -36,7 +36,7 @@ Read `HANDOFF.md` first: it has the current state, what has never been run, and 
 - Report numbers with their check. If something could not be run or compared, say so in its section of `docs/guide/validation.md` (the detailed notes; README.md stays short).
 - a/R★ is never a sampled parameter (degenerate with inclination): it is fixed or follows from Kepler's law.
 - The likelihood is assembled in one place, `buildProblem` in `src/core/model.js`. Extend it; do not fork it.
-- State lives in the single `S` object in `src/main.js`; anything a user can change must go through `pushUndo()` first.
+- State lives in the single `S` object in `src/main.js`; anything a user can change must go through `pushUndo()` first (that also schedules the tab's autosave, `src/ui/autosave.js`: a plain visit to the analyzer restores the tab's analysis and runs; `?fresh` skips it; check `test/autosave_check.py`).
 - Data and fit results are replaced, never mutated in place (undo holds them by reference).
 - Plots are pure render functions taking a theme (`renderLightCurve`, `drawCorner`) so screen, export and movie share code.
 - Several planets: key suffix `@c`, first planet unscoped; RV datasets `jit@rv2`. Use `planetValues()` in main.js, never `S.values.per` directly.

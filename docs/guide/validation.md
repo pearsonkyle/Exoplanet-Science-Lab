@@ -2691,6 +2691,18 @@ quarter orbit and the airmass coefficient in [−3, 3]. "Methods paragraph" on t
 paragraph for a paper from the session (models, priors, sampler, limb-darkening source), the BibTeX of exactly
 the references it cites, and a list of what the author must still state (`src/core/methodsText.js`).
 
+**Autosave.** The analyzer keeps its state per browser tab (`src/ui/autosave.js`, its own IndexedDB database, the
+tab's key in sessionStorage): the analysis as a session document without its result, and each of the newest eight
+runs as its own document with its posterior, written when the run ends. Changes are written 1.2 s after the last
+one; when the page is hidden or left, the record also goes to sessionStorage at once (IndexedDB may drop a write
+started as the page unloads), without the runs. Opening the analyzer plainly in that tab (after the planner, a
+reload, the assistant moving between pages) puts back the runs in order, so the comparison table and
+`restoreRun` work, then the analysis as it was left, with the fit that was shown. A hand-off, `?example=`,
+`?planet=` or `?fresh` starts from what it asks for instead; a new tab starts clean. Checked by
+`test/autosave_check.py` (two runs, analyze → plan → analyze, a reload straight after switching runs, a new tab,
+`?fresh`: ten checks pass on the dev server). Not checked: Safari and Firefox, and a light curve too large for
+sessionStorage (about 5 MB), where a change made in the last 1.2 s before leaving rests on the IndexedDB write alone.
+
 **Radial velocities from archives.** On the Data tab, "Find radial velocities" asks, at the host's position:
 VizieR (CfA and IDIA mirrors, which allow requests from a browser) for Keck/HIRES (Butler et al. 2017; its
 correction by Tal-Or et al. 2019; the California Legacy Survey, Rosenthal et al. 2021, with APF and Lick), the
