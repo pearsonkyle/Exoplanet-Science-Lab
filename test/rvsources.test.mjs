@@ -43,6 +43,10 @@ const PEG = { ra: 344.36754, dec: 20.769096 }, H80606 = { ra: 140.6566, dec: 50.
   const nb = b.sets.reduce((x, s) => x + s.n, 0), bb = parseRVTable(fx('hd80606_butler_data.tsv'), butler, 'HD80606');
   check('HD 80606: Butler 2017 and Tal-Or 2019 hold the same 97 epochs', nb === 97 && bb.sets.reduce((x, s) => x + s.n, 0) === 97 && bb.sets[1].t.every((t, i) => t === b.sets[1].t[i]), `${nb} and ${bb.sets.reduce((x, s) => x + s.n, 0)}`);
   const c = parseRVTable(fx('51peg_rvbank_data.tsv'), bank, 'GJ882');
+  // TOI-2202 in RVBank 2024 (VizieR, December 2026): five of 26 exposures are failed spectra (CCF contrast 1.5 % against
+  // 55 %, FWHM 3.5 km/s against 7.3) with Flag 0 and velocities 43 km/s from the rest; they would wreck any fit
+  const toi = parseRVTable(fx('toi2202_rvbank2024_data.tsv'), sourceById('harps-rvbank2024'), 'TOI-2202'), tv = toi.sets.flatMap((s) => Array.from(s.v));
+  check('TOI-2202, RVBank 2024: the failed exposures (43 km/s off, not flagged) are left out, counted and kept known by time', toi.dropped.outlier === 5 && tv.length === 21 && Math.max(...tv) - Math.min(...tv) < 400 && toi.sets[0].rejectedT.length === 5 && toi.notes.some((n) => /5 velocities far from the rest/.test(n)), `${tv.length} kept; dropped ${JSON.stringify(toi.dropped)}`);
   const nc = c.sets.reduce((x, s) => x + s.n, 0);
   check('51 Peg, HARPS RVBank: NZP-corrected velocities, flagged points out', c.sets.length >= 1 && nc === 87 && c.dropped.flagged === 4 && c.sets.every((s) => s.medErr > 0.3 && s.medErr < 3), `${c.sets.map((s) => s.name + ' ' + s.n).join(', ')}; dropped ${JSON.stringify(c.dropped)}`);
   const d = parseRVTable(fx('51peg_lick_data.tsv'), lick, '217014');

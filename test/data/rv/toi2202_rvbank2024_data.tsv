@@ -1,0 +1,65 @@
+#
+#   VizieR Astronomical Server vizier.cfa.harvard.edu
+#    Date: 2026-12-11T16:45:33 [V7.6.1]
+#   In case of problem, please report to:	cds-question@unistra.fr
+#
+#
+#Coosys	J2000:	eq_FK5 J2000
+#INFO	service_protocol=ASU	  IVOID of the protocol through which the data was retrieved
+#INFO	request_date=2026-12-11T16:45:33	  Query execution date
+#INFO	request=https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=J%2FA%2BA%2F683%2FA125%2Ftable4&Target=TOI-2202&-out=Target%2CBJD%2CDRVmlcnzp%2Ce_DRVmlcnzp%2CFlag&-out.max=unlimited	  Full request URL
+#INFO	contact=cds-question@unistra.fr	  Email or URL to contact publisher
+#INFO	server_software=VizieR/7.6.1	  Software version
+#INFO	publisher=CDS	  Data centre that produced the VOTable
+
+#RESOURCE=yCat_36830125
+#Name: J/A+A/683/A125
+#Title: HARPS radial velocity database (Perdelwitz+, 2024)
+#INFO	ivoid=ivo://cds.vizier/j/a+a/683/a125	    IVOID of underlying data collection
+#INFO	data_ivoid=ivo://cds.vizier/j/a+a/683/a125	    IVOID of underlying data collection
+#INFO	creator=Perdelwitz V.	    First author or institution
+#INFO	cites=bibcode:2024A&A...683A.125P	    Article or Data origin sources
+#INFO	journal=A&A	    Journal name
+#INFO	original_date=2024	    Year of the article publication
+#INFO	reference_url=https://cdsarc.cds.unistra.fr/viz-bin/cat/J/A+A/683/A125	    Dataset landing page
+#INFO	citation=doi:10.26093/cds/vizier.36830125	    Dataset identifier that can be used for citation
+#INFO	publication_date=2026-04-20	    Date of first publication in the data centre
+#INFO	rights_uri=https://cds.unistra.fr/vizier-org/licences_vizier.html	    Licence URI
+#Table	J_A_A_683_A125_table4:
+#Name: J/A+A/683/A125/table4
+#Title: Individual radial velocity measurements and auxiliary data for all targets (corrected version, 20-Apr-2026)
+#Column	Target	(a14)	Target name (target)	[ucd=meta.id;meta.main]
+#Column	BJD	(F15.7)	Barycentric Lunian date (BJD)	[ucd=time.epoch]
+#Column	DRVmlcnzp	(D12.5)	? Differential RV from SERVAL corrected for BERV, SA, drift, NZP, NZPdrift, -pre and -post calculated separately) (RV_mlc_nzp)	[ucd=phys.veloc;arith.diff]
+#Column	e_DRVmlcnzp	(F10.6)	? Differential radial velocity error (e_RV_mlc_nzp)	[ucd=stat.error]
+#Column	Flag	(F5.1)	[0/128] SERVAL flag bitwise flag (f_RV) (1)	[ucd=meta.code.error]
+Target	BJD	DRVmlcnzp	e_DRVmlcnzp	Flag
+ 	d	m/s	m/s	
+--------------	---------------	------------	----------	-----
+TOI-2202      	2458762.8144832	-2.92958e+03	  3.654957	  0.0
+TOI-2202      	2458764.7474051	-2.85522e+03	  2.707733	  0.0
+TOI-2202      	2458772.7077018	 4.00040e+04	 15.131365	  0.0
+TOI-2202      	2458773.7776908	-3.05971e+03	  4.410455	  0.0
+TOI-2202      	2458774.7144862	-2.80854e+03	  3.357818	  0.0
+TOI-2202      	2458775.7271102	 3.99183e+04	  4.827556	  0.0
+TOI-2202      	2458777.6782437	-2.89414e+03	  4.415055	  0.0
+TOI-2202      	2458782.7169880	 3.99465e+04	  5.599125	  0.0
+TOI-2202      	2458793.7117035	-3.04400e+03	  3.234365	  0.0
+TOI-2202      	2458806.7031270	 4.00059e+04	  7.221621	  0.0
+TOI-2202      	2458807.7078759	-3.03213e+03	  2.905931	  0.0
+TOI-2202      	2458811.7422955	-2.88791e+03	  3.743793	  0.0
+TOI-2202      	2458813.7032314	-2.91438e+03	  3.805166	  0.0
+TOI-2202      	2458831.6523049	-3.02937e+03	  2.671743	  0.0
+TOI-2202      	2458834.7019479	-2.91004e+03	  3.517068	  0.0
+TOI-2202      	2458838.6934284	-2.99526e+03	  5.636819	  0.0
+TOI-2202      	2458840.7025316	-3.00779e+03	  3.229014	  0.0
+TOI-2202      	2458850.6085026	 3.98368e+04	  4.991430	  0.0
+TOI-2202      	2458852.6085194	-2.98860e+03	  2.316279	  0.0
+TOI-2202      	2458869.5996569	-2.92372e+03	  2.899425	  0.0
+TOI-2202      	2458883.5666349	-2.83848e+03	  3.455852	  0.0
+TOI-2202      	2458883.5872863	-2.83570e+03	  3.754778	  0.0
+TOI-2202      	2458886.5551804	-2.92253e+03	  3.857441	  0.0
+TOI-2202      	2458890.5357898	-3.04849e+03	  2.679852	  0.0
+TOI-2202      	2458898.5693482	-2.96231e+03	  4.325156	  0.0
+TOI-2202      	2458900.5619423	-3.01850e+03	  4.617289	  0.0
+

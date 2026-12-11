@@ -239,12 +239,14 @@ export function parseStarList(text, src) {
 /**
  * Velocities of one star from a data response: { sets: [{ name, instrument, t, v, e, n, span, medErr, era }], notes, dropped }.
  * Times are absolute days (the source's time offset added), velocities and errors in m/s. Rows of other stars, rows
- * without a velocity or a positive error, and flagged rows (HARPS RVBank) are left out and counted.
+ * without a velocity or a positive error, flagged rows (HARPS RVBank) and gross outliers of a set (robustKeep: failed
+ * spectra, such as five HARPS exposures of TOI-2202 in RVBank 2024 with a CCF contrast of 1.5 % and Flag 0, 43 km/s off)
+ * are left out and counted.
  */
 export function parseRVTable(text, src, starName, { ra, dec } = {}) {
   const r = parseASU(text);
   if (r.status === 'error') throw new Error(r.message);
-  const tb = r.tables[0], notes = [], dropped = { other: 0, missing: 0, flagged: 0 };
+  const tb = r.tables[0], notes = [], dropped = { other: 0, missing: 0, flagged: 0, outlier: 0 };
   if (!tb) return { sets: [], notes, dropped };
   const iN = col(tb, src.name), iT = col(tb, src.time), iV = col(tb, src.rv), iE = col(tb, src.err), iF = src.flag ? col(tb, src.flag) : -1, iG = src.group ? col(tb, src.group) : -1;
   if (iT < 0 || iV < 0 || iE < 0) throw new Error(`${src.data}: the response has no ${[iT < 0 && src.time, iV < 0 && src.rv, iE < 0 && src.err].filter(Boolean).join(', ')} column`);
@@ -267,9 +269,12 @@ export function parseRVTable(text, src, starName, { ra, dec } = {}) {
     groups.get(g).rows.push([t, v, e]);
   }
   const sets = [];
-  for (const [g, { inst, raw, rows, rej: rejT }] of groups) {
-    if (!rows.length) continue;
-    rows.sort((a, b) => a[0] - b[0]);
+  for (const [g, { inst, raw, rows: all, rej: rejT }] of groups) {
+    if (!all.length) continue;
+    all.sort((a, b) => a[0] - b[0]);
+    // gross outliers (from five points on, where a median means something): kept out, and known by time like flagged rows
+    let rows = all;
+    if (all.length >= 5) { const keep = new Set(robustKeep(all.map((x) => x[1]), all.map((x) => x[2]))); if (keep.size < all.length) { rows = all.filter((_, i) => keep.has(i)); for (let i = 0; i < all.length; i++) if (!keep.has(i)) rejT.push(all[i][0]); dropped.outlier += all.length - keep.size; } }
     const t = Float64Array.from(rows, (x) => x[0]), v = Float64Array.from(rows, (x) => x[1]), e = Float64Array.from(rows, (x) => x[2]);
     // exposures this reduction rejected stay known by time, so that another archive's copy of them is not let back in
     const rej = Float64Array.from(rejT);
@@ -281,6 +286,7 @@ export function parseRVTable(text, src, starName, { ra, dec } = {}) {
   if (src.timeFix && sets.length) notes.push(src.timeFix === 'butler-2017' && !(Number.isFinite(ra) && Number.isFinite(dec)) ? 'times converted from BJD_UTC to BJD_TDB; without the star’s position, the geocentric times after 2008 could not be made barycentric' : TIME_FIX_NOTE[src.timeFix]);
   if (dropped.flagged) notes.push(`${dropped.flagged} flagged point${dropped.flagged > 1 ? 's' : ''} left out`);
   if (dropped.missing) notes.push(`${dropped.missing} row${dropped.missing > 1 ? 's' : ''} without a velocity or error left out`);
+  if (dropped.outlier) notes.push(`${dropped.outlier} velocit${dropped.outlier > 1 ? 'ies' : 'y'} far from the rest of ${dropped.outlier > 1 ? 'their' : 'its'} set (failed spectra) left out`);
   if (src.split && sets.length > 1) notes.push(`split in two because ${src.split.why}: each part has its own zero point`);
   return { sets, notes, dropped };
 }
