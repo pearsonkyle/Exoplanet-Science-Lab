@@ -841,7 +841,7 @@ start().catch((err) => { status('Could not load the catalogues: ' + err.message)
       async run({ observatory, lat, lon, elev }) {
         if (observatory) {
           const k = key(observatory), all = A.obs.sites, hit = all.find((o) => key(o.name) === k || String(o.id).toLowerCase() === String(observatory).toLowerCase()) || (() => { const m = all.filter((o) => key(o.name).includes(k) || (o.listed && key(o.listed).includes(k))); if (m.length > 1 && m.length <= 12) throw new Error(`several observatories match "${observatory}": ${m.map((o) => o.name).join('; ')}. Give the full name.`); return m[0]; })();
-          if (!hit) throw new Error(`no observatory matches "${observatory}" among the ${all.length} listed. Give another name, or lat and lon.`);
+          if (!hit) throw new Error(`no observatory matches "${observatory}" among the ${all.length} listed. A city is not in the list: give its state or country (e.g. "Arizona", "Chile"), which lists the observatories there, and choose the one the user is nearest, or give lat and lon. Say which site you took.`);
           chooseSite(hit.id);
         } else if (fin(lat) && fin(lon)) { P.lat = lat; P.lon = lon > 180 ? lon - 360 : lon; P.elev = fin(elev) ? elev : 0; P.obs = 'custom'; P.chosen = true; if (P.tz === 'site') P.tz = 'lon'; }
         else throw new Error('give "observatory", or "lat" and "lon"');

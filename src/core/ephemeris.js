@@ -94,6 +94,60 @@ export function assignEpochs(times, per, tRef) {
 }
 
 /**
+ * The period near an approximate one that counts the orbits between the times best: every trial period from
+ * per/(1+width) to per*(1+width), in steps that move the last time by 1/50 of an orbit, counts whole orbits
+ * (assignEpochs from the first time), and the weighted straight line through those counts is scored by chi2.
+ * An approximate period a few per cent off otherwise gives wrong counts and a confident wrong line.
+ * Returns { per, chi2, trials } (per: the line's slope at the best count; chi2 of that line).
+ */
+export function refinePeriod(times, errs, per, { width = 0.15 } = {}) {
+  const r = scanPeriods(times, errs, per / (1 + width), per * (1 + width), per);
+  return { per: r.best.per, chi2: r.best.chi2, trials: r.trials };
+}
+
+/**
+ * The period of a list of mid-transit times with nothing else known: the longest period that puts every time on a
+ * whole orbit. Every trial from pmin to the shortest gap between two transits (times closer than pmin/2 are the same
+ * transit) is scored as in refinePeriod; P/2, P/3, ... fit as well as P by construction, so the longest period whose
+ * chi2 is within 5% (+10) of the best is taken, and the next shorter distinct solutions are listed.
+ * Returns { per, chi2, dof, maxPeriod, trials, shorter: [periods] }.
+ */
+export function periodFromTimes(times, errs, { pmin = 0.2 } = {}) {
+  const t = [...times], n = t.length; if (n < 3) throw new Error('at least 3 mid-transit times are needed to find a period from the times alone');
+  const gaps = []; for (let i = 1; i < n; i++) { const g = t[i] - t[i - 1]; if (g >= pmin / 2) gaps.push(g); }
+  if (!gaps.length) throw new Error('the times are all within one transit');
+  const pmax = Math.min(...gaps) * 1.02, all = [];
+  const r = scanPeriods(t, errs, pmin, pmax, null, all);
+  const cut = r.best.chi2 * 1.05 + 10, ok = all.filter((x) => x.chi2 <= cut).sort((a, b) => b.per - a.per);
+  const top = ok[0], distinct = [];
+  for (const x of ok) if (!distinct.some((y) => Math.abs(y / x.per - 1) < 1e-3)) distinct.push(x.per);
+  return { per: top.per, chi2: top.chi2, dof: n - 2, maxPeriod: pmax, trials: r.trials, shorter: distinct.slice(1, 4) };
+}
+
+function scanPeriods(times, errs, lo, hi, start, minima = null) {
+  const n = times.length, t0 = times[0], span = times[n - 1] - t0;
+  const w = Array.from(errs, (e) => 1 / (e > 0 ? e * e : 1)), y = Array.from(times, (t) => t - t0);
+  const line = (P) => {
+    let S = 0, Sx = 0, Sy = 0, Sxx = 0, Sxy = 0;
+    for (let i = 0; i < n; i++) { const x = Math.round(y[i] / P); S += w[i]; Sx += w[i] * x; Sy += w[i] * y[i]; Sxx += w[i] * x * x; Sxy += w[i] * x * y[i]; }
+    const D = S * Sxx - Sx * Sx; if (!(D > 0)) return { per: P, chi2: Infinity };
+    const b = (S * Sxy - Sx * Sy) / D, a = (Sy - b * Sx) / S;
+    let c = 0; for (let i = 0; i < n; i++) { const r = y[i] - a - b * Math.round(y[i] / P); c += w[i] * r * r; }
+    return { per: b, chi2: c };
+  };
+  let best = start ? line(start) : { per: NaN, chi2: Infinity }, trials = start ? 1 : 0;
+  if (!(span > 0) || n < 3) return { best, trials };
+  let prev = null, prev2 = null;   // local minima of chi2 along the scan (each solution and its aliases)
+  for (let P = lo; P <= hi; P += 0.02 * P * P / span) {
+    const r = line(P); trials++; if (r.chi2 < best.chi2 && r.per > 0) best = r;
+    if (minima && prev && prev.per > 0 && prev.chi2 <= r.chi2 && (!prev2 || prev.chi2 < prev2.chi2)) minima.push(prev);
+    prev2 = prev; prev = r;
+  }
+  if (minima && prev && prev.per > 0 && (!prev2 || prev.chi2 < prev2.chi2)) minima.push(prev);
+  return { best, trials };
+}
+
+/**
  * Read mid-transit times from text: one transit per line, columns separated by commas,
  * semicolons, tabs or spaces. Two columns are (time, uncertainty); with three, the
  * all-integer column is the epoch. A comma-separated row may end in a text label (where the time comes from).

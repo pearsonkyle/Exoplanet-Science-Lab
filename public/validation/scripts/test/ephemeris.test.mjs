@@ -1,7 +1,7 @@
 // Ephemeris fitting against an independent reference (exact rational arithmetic, cross-checked with numpy.polyfit; see make_ephemeris_reference.py),
 // exact recovery without noise, error-bar coverage by Monte Carlo, and published period-change rates.
 import { readFileSync } from 'node:fs';
-import { fitEphemeris, assignEpochs, parseTimings, MS_PER_YEAR } from '../src/core/ephemeris.js';
+import { fitEphemeris, assignEpochs, parseTimings, refinePeriod, periodFromTimes, MS_PER_YEAR } from '../src/core/ephemeris.js';
 import { makeRng } from '../src/core/stats.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const ref = JSON.parse(readFileSync(new URL('./ephemeris_reference.json', import.meta.url)));
@@ -85,4 +85,28 @@ check('predicted time and its uncertainty match', worst.pred < 1e-5 && worst.sig
 }
 { const p = parseTimings('# t, e, source\n2455000.1, 0.0004, Ivshina 2022 · TESS\n2455001.2,0.0005,"A, b: c"\n2455002 0.001\n');
   check('reader: a label after the numbers is kept as the source', p.rows.length === 3 && p.rows[0].src === 'Ivshina 2022 · TESS' && p.rows[1].src === 'A, b: c' && !p.rows[2].src); }
+// --- an approximate period (a guess, or a new session's 3 d placeholder) refined to the one that counts the orbits
+{
+  const rng = makeRng(7), P = 2.79628875, T0 = 2459161.8833, ep = [], t = [], e = [];
+  // seasons of a few transits each, years apart, 1-minute errors: counted with P = 3 d every season is off by whole orbits
+  for (const s0 of [0, 120, 365, 410, 730, 790, 1100, 1460, 1830, 2200, 2650]) for (let k = 0; k < 4; k++) { const E = Math.round(s0 / P) + k * 3; if (!ep.includes(E)) { ep.push(E); e.push(1 / 1440); t.push(T0 + E * P + rng.normal() / 1440); } }
+  const exact = fitEphemeris(ep, t, e, 1), wrong = fitEphemeris(assignEpochs(t, 3, t[0]).epochs, t, e, 1);
+  const r = refinePeriod(t, e, 3), r2 = refinePeriod(t, e, 2.6), same = refinePeriod(t, e, P);
+  check('refinePeriod: a period 7% off (3 d for 2.796 d) is refined to the fit with the true orbit counts; counted with 3 d the line is wrong',
+    Math.abs(r.per - exact.per) < 1e-9 && Math.abs(r2.per - exact.per) < 1e-9 && Math.abs(same.per - exact.per) < 1e-9 && Math.abs(r.chi2 - exact.chi2) < 1e-6 * Math.max(1, exact.chi2) && wrong.chi2 / wrong.dof > 1e4,
+    `P ${r.per.toFixed(8)} (exact counts ${exact.per.toFixed(8)}), chi2 ${r.chi2.toFixed(1)} for ${t.length} times against ${wrong.chi2.toExponential(1)} counted with 3 d; ${r.trials} trials`);
+  // the example's measured times (TTVs and all): from 3 d to the period the Timing tab finds with the catalogue's
+  const rows = parseTimings(readFileSync(new URL('../public/examples/ephemeris/transit_times.csv', import.meta.url), 'utf8')).rows, tt = rows.map((x) => x.t), ee = rows.map((x) => x.e);
+  const ex = refinePeriod(tt, ee, 3), tab = fitEphemeris(assignEpochs(tt, 2.796, tt[0]).epochs, tt, ee, 1);
+  check('refinePeriod on the example\'s 40 measured times: 3 d becomes the period counted from 2.796 d', Math.abs(ex.per - tab.per) < 1e-8, `${ex.per.toFixed(8)} against ${tab.per.toFixed(8)}`);
+}
+// --- the period from the times alone (a user who brings only times): the longest period that fits, aliases listed
+{
+  const rng = makeRng(11), P = 2.79628875, T0 = 2459161.8833, t = [], e = [];
+  for (const s0 of [0, 120, 365, 410, 730, 790, 1100, 1460, 1830, 2200, 2650]) for (let k = 0; k < 4; k++) { const E = Math.round(s0 / P) + k * 3 + (k === 3 ? 1 : 0); const tt = T0 + E * P + rng.normal() / 1440; if (!t.some((x) => Math.abs(x - tt) < 0.1)) { t.push(tt); e.push(1 / 1440); } }
+  t.sort((a, b) => a - b); const t1 = performance.now(), f = periodFromTimes(t, e), ms = performance.now() - t1;
+  const rows = parseTimings(readFileSync(new URL('../public/examples/ephemeris/transit_times.csv', import.meta.url), 'utf8')).rows, g = periodFromTimes(rows.map((x) => x.t), rows.map((x) => x.e));
+  check('periodFromTimes: the period of times alone is the longest that fits (synthetic 2.796 d seasons; the example\'s 40 measured times with their timing variations), found in under 2 s',
+    Math.abs(f.per - P) < 2e-6 && f.chi2 / f.dof < 2 && Math.abs(g.per - 2.79628875) < 1e-6 && ms < 2000, `${f.per.toFixed(8)} d (chi2/dof ${(f.chi2 / f.dof).toFixed(2)}, ${f.trials} trials, ${ms.toFixed(0)} ms, shorter: ${f.shorter.map((x) => x.toFixed(4)).join(', ')}); example ${g.per.toFixed(8)} d`);
+}
 process.exit(ok ? 0 : 1);

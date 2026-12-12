@@ -402,6 +402,15 @@ function makeSynthetic(keepRef = false) {
 const detrended = (d) => (d && d.columns ? applyDetrend(d, d.detrend || null) : d);
 function setData(d, keepEpoch) {
   d = detrended(d);
+  // mid-transit times are stored relative to the light curve's reference: a new light curve with another reference
+  // (a catalogue stand-in, then TESS data years later) must carry them over first, or the move by whole periods below
+  // lands a fraction of a period off and the fit's narrow T mid prior misses the transit
+  const ref0 = S.data && S.data.tRef > 0 ? S.data.tRef : 0, ref1 = d.tRef > 0 ? d.tRef : 0;
+  if (ref0 && ref1 && ref0 !== ref1) {
+    for (const k of Object.keys(S.values)) if (baseKey(k) === 'tmid') S.values[k] += ref0 - ref1;
+    // velocities are stored on the same reference (timing rows are absolute); replaced, not changed in place (undo holds them)
+    S.rv = S.rv.map((r) => ({ ...r, t: Float64Array.from(r.t, (x) => x + ref0 - ref1) }));
+  }
   S.data = d; S.dataId++; S.truth = null; S.fit = null; S.range = 'full'; S.fold = !!d.epoch;
   if (!keepEpoch) S.values[PK('tmid')] = nearestEpoch(cur(S.values).tmid, cur(S.values).per, d.t);
   if (!d.airmass) S.free.a2 = false;

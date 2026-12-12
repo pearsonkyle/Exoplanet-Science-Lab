@@ -29,7 +29,7 @@ import { makeRV, semiAmplitude, arsFromKepler, massFromK } from './rv.js';
 import { LD_LAWS, toClaret, checkProfile } from './limbdark.js';
 import { FILTERS, greyProfile, fitLaw, interpLDGrid, gridFromTable, makeLDTie } from './ldest.js';
 import { expandSpectral, bandTable } from './ldspec.js';
-import { fitEphemeris, assignEpochs } from './ephemeris.js';
+import { fitEphemeris, assignEpochs, refinePeriod, periodFromTimes } from './ephemeris.js';
 import { timingPeriodogram } from './periodogram.js';
 import { deriveSystem } from './derive.js';
 import { eventTimes } from './kepler.js';
@@ -37,6 +37,23 @@ import { loadIndex, lookupHost, searchNames, systemFromRows, encyclopaediaRows }
 import EU_SOURCE from './sources/eu.js';
 import { resampleIndices, makeRng } from './stats.js';
 import { pythonScriptFor, markdownReportFor, latexTablesFor } from './exportScript.js';
+
+/** Orbit numbers of mid-transit times: given, or counted with a period (given and refined, or found from the times). */
+function countOrbits(times, errs, opts) {
+  let epochs = opts.epochs, maxFrac = null, periodUsed = null, periodSource = null, shorter;
+  if (!epochs) {
+    // no period: the longest one that puts every time on a whole orbit; a period given: refined to the one near it
+    // (within 15%) that counts the orbits, when that fits clearly better (refinePeriod: false keeps it as given)
+    const o = Array.from(times, (_, i) => i).sort((i, j) => times[i] - times[j]), ts = o.map((i) => times[i]), es = o.map((i) => errs[i]);
+    if (!(opts.per > 0)) { if (opts.per !== undefined && opts.per !== null) throw new Error('period must be greater than zero'); const f = periodFromTimes(ts, es); periodUsed = f.per; periodSource = 'times'; shorter = f.shorter; }
+    else {
+      periodUsed = opts.per; periodSource = 'given';
+      if (opts.refinePeriod !== false && ts.length >= 3) { const g = refinePeriod(ts, es, opts.per), c0 = fitEphemeris(assignEpochs(ts, opts.per, ts[0]).epochs, ts, es, 1).chi2; if (g.chi2 < c0 - 10) { periodUsed = g.per; periodSource = 'refined'; } }
+    }
+    const a = assignEpochs(times, periodUsed, opts.tRef ?? ts[0]); epochs = a.epochs; maxFrac = a.maxFrac;
+  }
+  return { epochs, maxFrac, periodUsed, periodSource, shorter };
+}
 
 const isTime = (key) => key.split('@')[0] === 'tmid';
 const isTyped = (x) => ArrayBuffer.isView(x) && !(x instanceof DataView);
@@ -304,22 +321,21 @@ export function createApi({ modules, tables = {}, stamp = {} }) {
     },
 
     /**
-     * Ephemeris from mid-transit times. opts: { epochs (else counted with `per` from tRef or the first time), per, tRef,
-     * order: 1 | 2, predict: [epochs] }. Returns fitEphemeris's numbers plus epochs, residuals, maxFrac and predictions.
+     * Ephemeris from mid-transit times. opts: { epochs (else counted with `per` from tRef or the first time; with no
+     * `per`, the period is found from the times, periodFromTimes; a `per` given is refined, refinePeriod, unless refinePeriod: false),
+     * per, tRef, refinePeriod, order: 1 | 2, predict: [epochs] }. Returns fitEphemeris's numbers plus epochs, residuals, maxFrac and predictions.
      */
     fitEphemeris(times, errs, opts = {}) {
-      let epochs = opts.epochs, maxFrac = null;
-      if (!epochs) { if (!(opts.per > 0)) throw new Error('fit_ephemeris: give the epochs, or a period to count orbits with'); const a = assignEpochs(times, opts.per, opts.tRef ?? times[0]); epochs = a.epochs; maxFrac = a.maxFrac; }
+      const { epochs, maxFrac, periodUsed, periodSource, shorter } = countOrbits(times, errs, opts);
       const r = fitEphemeris(epochs, times, errs, opts.order || 1);
-      return { ...plain(r), epochs: Array.from(epochs), maxFrac, residuals: Array.from(times, (_, i) => r.residual(i)), model: Array.from(epochs, (E) => r.model(E)),
+      return { ...plain(r), epochs: Array.from(epochs), maxFrac, periodUsed, periodSource, ...(shorter ? { periodAliases: shorter } : {}), residuals: Array.from(times, (_, i) => r.residual(i)), model: Array.from(epochs, (E) => r.model(E)),
         predictions: (opts.predict || []).map((E) => ({ epoch: E, ...r.predict(E) })) };
     },
 
     /** Lomb-Scargle search of timing residuals (timingPeriodogram), with the O - C curves of each model. Same options, plus epochs / per / tRef as fitEphemeris. */
     periodogram(times, errs, opts = {}) {
-      let epochs = opts.epochs;
-      if (!epochs) { if (!(opts.per > 0)) throw new Error('periodogram: give the epochs, or a period to count orbits with'); epochs = assignEpochs(times, opts.per, opts.tRef ?? times[0]).epochs; }
-      const r = timingPeriodogram(epochs, times, errs, opts), out = plain(r);
+      const { epochs, periodUsed, periodSource } = countOrbits(times, errs, opts);
+      const r = timingPeriodogram(epochs, times, errs, opts), out = { ...plain(r), periodUsed, periodSource };
       out.curves = r.models.map((m, i) => (m ? plain(r.curve(i)) : null));
       for (const m of out.models) if (m) delete m.fit;
       return out;

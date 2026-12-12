@@ -6,7 +6,7 @@ import { TOOL_SPECS, toolsFor, openAITools, checkArgs, lintSpecs } from '../src/
 import { createTools, memoryFiles, exampleWords, exampleScore } from '../src/assistant/tools.js';
 import { EXAMPLES } from '../src/ui/examples.js';
 import { createDocApi, blankSession } from '../src/assistant/docApi.js';
-import { createAgent, listModels, normalizeBase, parseTextCalls, slimSpecs, CORE_TOOLS, TINY_TOOLS, TIER_CHARS, HISTORY_BUDGET, PRIMER, mixedContent, MIXED_HELP, describeError, NOT_RUN, isQuestionOnly } from '../src/assistant/agent.js';
+import { createAgent, listModels, normalizeBase, parseTextCalls, slimSpecs, CORE_TOOLS, TINY_TOOLS, TIER_CHARS, HISTORY_BUDGET, PRIMER, mixedContent, MIXED_HELP, describeError, NOT_RUN, isQuestionOnly, REQUEST_PARTS, unquoted } from '../src/assistant/agent.js';
 import { PRESETS, DEFAULT_PRESET, presetOf, browserOf, diagnose, testConnection } from '../src/assistant/presets.js';
 import { emptyProject, updateProject, projectCard, capabilities } from '../src/assistant/project.js';
 import { createTools as createToolsX, describedTools, slim as slimValue } from '../src/assistant/tools.js';
@@ -270,12 +270,12 @@ function harness(script, extra = {}) {
 }
 {
   const big = 'x'.repeat(30000);
-  const h = harness([toolCall('write_file', { name: 'a.txt', content: 'hello' }), say('first answer ' + 'lorem '.repeat(300)), toolCall('read_file', { name: 'big.txt', max_chars: 20000 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 5 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 9 }), say('second answer'), say('third answer')], { contextLimit: 5100, maxTokens: 300 });
+  const h = harness([toolCall('write_file', { name: 'a.txt', content: 'hello' }), say('first answer ' + 'lorem '.repeat(300)), toolCall('read_file', { name: 'big.txt', max_chars: 20000 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 5 }), toolCall('read_file', { name: 'big.txt', max_chars: 20000, offset: 9 }), say('second answer'), say('third answer')], { contextLimit: 5300, maxTokens: 300 });
   h.files.add('big.txt', big);
   await h.agent.send('write a file ' + 'and consider this '.repeat(100)); await h.agent.send('now read the big file three times'); await h.agent.send('thanks, what now?');
   const lastReq = h.f.seen.at(-1).body, chars = JSON.stringify(lastReq.messages).length, stored = h.agent.turns[1].steps[0].results[0].text;
   const ctx = h.events.filter((e) => e.type === 'context' && e.trimmed);
-  check('context: a long tool result is capped when stored, the whole kept for read_result', stored.length < 2400 && /more characters: read_result \{"id": "call_\d+"/.test(stored) && h.agent.turns[1].steps[0].results[0].full.length > 20000, `${stored.length} characters kept of ${big.length}`);
+  check('context: a long tool result is capped when stored, the whole kept for read_result', stored.length < 2400 && /more characters: read_result \{"id": "call_\d+"/.test(stored) && h.agent.turns[1].steps[0].results[0].full.length > 7500, `${stored.length} characters kept of ${big.length}`);
   if (process.env.DEBUG) console.log(ctx, h.agent.preview().tokens, lastReq.messages.map((m) => m.role + ':' + m.content.length + ':' + m.content.slice(0, 80)));
   check('context: near the limit, old results shrink and old requests become a summary; the prompt stays inside the budget', ctx.length > 0 && /summarised/.test(ctx.at(-1).trimmed) && /\[Earlier in this conversation, summarised by the app\]/.test(lastReq.messages[1].content) && /Tools used: write_file/.test(lastReq.messages[1].content) && lastReq.messages.at(-1).content.includes('thanks, what now?') && h.agent.preview().tokens <= ctx.at(-1).budget && lastReq.tools.length < h.tools.specs.length, `${ctx.at(-1).trimmed}; ${chars} characters sent; ${lastReq.tools.length} core tools with short descriptions`);
 }
@@ -468,6 +468,34 @@ function fakePlan() {
   check('derived quantities and the run history are read from the software', d.ok && (d.data.derived || d.data.planets) && lr.ok && lr.data.runs.length === 2 && /±/.test(lr.data.runs[0].lnZ));
 }
 {
+  // load_tess_windows: the ESL TESS survey's windows from the data repository (here its local copy, when this checkout has one)
+  const D = new URL('../../../../data-src/tess/products/', import.meta.url), local = (u, as) => { const f = new URL(String(u).replace(/^.*\/tess\/products\//, ''), D); const b = readFileSync(f); return as === 'json' ? JSON.parse(b.toString('utf8')) : new Uint8Array(b); };
+  let have = false; try { readFileSync(new URL('index.json', D)); have = true; } catch { /* no data repository here */ }
+  if (have) {
+    const api = realApi(), T = createTools({ api, files: memoryFiles(), where: 'browser', blankSession, external: local, siteJson: async (p) => JSON.parse(readFileSync(new URL('../public/' + p, import.meta.url), 'utf8')) });
+    await T.call('lookup_planet', { name: 'WASP-12 b' }); const r = await T.call('load_tess_windows', {}), n = api.state().lightCurve;
+    const none = await T.call('load_tess_windows', { name: 'Nonexistent-1 b' });
+    check('load_tess_windows loads WASP-12 b\'s TESS windows as the light curve; a planet the survey holds no product of is refused with the reason and what to do instead',
+      r.ok && /WASP-12 b: \d+ TESS transit windows/.test(r.data.loaded) && r.data.sectors.length > 3 && !none.ok && /signal-to-noise of 7/.test(none.text) && /find_transit_times/.test(none.text), r.ok ? r.data.loaded + ' sectors ' + r.data.sectors.join(',') : r.text.slice(0, 200));
+  } else console.log('skip load_tess_windows: no data repository in this checkout');
+}
+{
+  // a large result file read part by part: each reply and the file's total are capped, then the reply says where the findings are
+  const fl = memoryFiles(), T = createTools({ api: fakeApi(), files: fl, where: 'mcp' }); await fl.write('search/residual.json', JSON.stringify({ x: 'z'.repeat(50000) }), 'application/json');
+  const a = await T.call('read_file', { name: 'search/residual.json', max_chars: 20000 }), b = await T.call('read_file', { name: 'search/residual.json', max_chars: 20000, offset: 8000 }), c = await T.call('read_file', { name: 'search/residual.json', max_chars: 20000, offset: 30000 });
+  check('read_file gives at most 8000 characters a reply and 16000 of one file; then it says to answer from the reply of the tool that wrote the file',
+    a.ok && a.data.content.length === 8000 && b.ok && b.data.content.length === 8000 && !c.ok && /have been read already/.test(c.text) && /answer from that reply/.test(c.text), c.text.slice(0, 160));
+}
+{
+  const api = realApi(), fl = memoryFiles(), T = createTools({ api, files: fl, where: 'mcp', blankSession });
+  await T.call('load_example', { id: 'single', fresh: true }); await T.call('set_sampler', { nlive: 50 });
+  // add_companion frees only the companion's values: the "without" variant must still fit something (qwen, December 2026)
+  await T.call('add_planet', { letter: 'c', parameters: { per: 7.3, rprs: 0.01 } }); await T.call('set_free', { free: ['rprs@c'], fixed: api.state().parameters.filter((p) => p.free).map((p) => p.key) });
+  const two = await T.call('run_experiment', { kind: 'companion', report: 'comp.md' });
+  check('"with and without the companion" when only the companion\'s values are free: both variants fit the first planet\'s period and mid-time, neither fails',
+    two.ok && two.data.variants.length === 2 && two.data.variants.every((v) => v.run && !v.failed) && /free: per, tmid\b/.test(fl.get('comp.md').text), two.ok ? JSON.stringify(two.data.variants).slice(0, 200) : two.text);
+}
+{
   const calls = [], api = { ...fakeApi(), describe: () => [{ name: 'setFoo', description: 'Sets the foo of the analysis to a value, as the Foo panel does.', params: { value: 'number', mode: { type: 'string', description: 'how', enum: ['a', 'b'] } } }, { name: 'state', description: 'covered already' }, { name: 'ghost', description: 'described but not there' }, { name: 'setBar', description: 'Sets the bar of the analysis, in the form the analyzer itself describes its calls.', args: [{ name: 'key', required: true, schema: { type: 'string', description: 'which' } }, { name: 'options', required: false, schema: { type: 'object', description: 'how' } }], parameters: { type: 'object', properties: {} } }], setBar: (k, o) => { calls.push(['bar', k, o]); }, setFoo: (v, m) => { calls.push([v, m]); return { foo: v, big: Array.from({ length: 500 }, (_, i) => i) }; }, companionSearch: async () => ({ period: 9.1, mass: 0.2, significant: true }), addCompanion: async (c) => { calls.push(['add', c]); return 'c'; } };
   const T = createTools({ api, files: memoryFiles(), where: 'browser' }), dt = describedTools(api);
   const r = await T.call('api_set_foo', { value: '3', mode: 'b' }), cs = await T.call('companion_search', {}), ac = await T.call('add_companion', {}), bar = await T.call('api_set_bar', { key: 'k', options: { a: 1 } }), bar2 = await T.call('api_set_bar', {});
@@ -619,5 +647,11 @@ function fakePlan() {
   }
   check('the only model-server address is the LM Studio preset, written once in presets.js; no other address or key anywhere', bad.length === 0 && seen[LMS] === 1, bad.slice(0, 4).join('; ') || `${files.length} files read`);
   check('presets: LM Studio on this computer only (the default); any other server is Custom', PRESETS.length === 1 && PRESETS[0].base === LMS && DEFAULT_PRESET === PRESETS[0].id && /LM Studio/.test(PRESETS[0].label) && presetOf(LMS + '/') === 'lmstudio' && presetOf('http://other.test:1/v1') === 'custom');
+}
+{
+  const parts = (u) => REQUEST_PARTS.filter((r) => r.asked.test(unquoted(u))).map((r) => r.what);
+  const title = parts('Open the worked example "Kepler-88: weighing a hidden planet by transit timing (real data)" from its data, fit it, and explain the results.');
+  const asked = parts('Fit the times, then look for a hidden planet in the residuals.');
+  check('request parts: words inside a quoted title ask for nothing (an example named "…a hidden planet…" is not a search for one)', title.length === 1 && /explanation/.test(title[0]) && asked.some((w) => /another periodic/.test(w)), `title: ${title.join(', ')}; asked: ${asked.join(', ')}`);
 }
 process.exit(ok ? 0 : 1);

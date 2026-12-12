@@ -24,8 +24,12 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
   const S = fresh(), times = pub('examples/ephemeris/wasp12_decay_times.csv');
   S.files.add('times.csv', times);
   const set = await S.call('set_timings', { file: 'times.csv' }), eph = await S.call('fit_ephemeris', { upcoming: 5 }), pg = await S.call('timing_periodogram', {});
-  check('#40 set_timings with no planet loaded says so and points at lookup_planet; fit_ephemeris and timing_periodogram refuse instead of counting orbits with the placeholder\'s 3 days',
-    set.ok && /no planet is loaded/.test(set.data.no_planet_loaded) && /lookup_planet/.test(set.data.next) && !eph.ok && /no planet is loaded/.test(eph.text) && /lookup_planet/.test(eph.text) && /period/.test(eph.text) && !/period_d/.test(eph.text) && !pg.ok && /no planet is loaded/.test(pg.text), eph.text.slice(0, 150));
+  const perOf = (r) => Number(String(r.data.linear.period_d).split('±')[0]);
+  check('#40 set_timings with no planet loaded says so and offers lookup_planet or fit_ephemeris without a period; fit_ephemeris finds the period from the times (WASP-12 b\'s 457: 1.09142 d, never the placeholder\'s 3 d), keeps it, and timing_periodogram runs',
+    set.ok && /no planet is loaded/.test(set.data.no_planet_loaded) && /lookup_planet/.test(set.data.next) && /without a period/.test(set.data.next) && eph.ok && eph.data.period_source === 'times' && /found from the times themselves/.test(eph.data.epoch_note) && Math.abs(perOf(eph) - 1.09142) < 2e-5 && /now the planet's period/.test(eph.data.period_kept || '') && pg.ok, eph.ok ? eph.data.epoch_note.slice(0, 260) : eph.text.slice(0, 150));
+  // two times cannot give a period: refused as before
+  const S0 = fresh(); S0.files.add('two.csv', times.split('\n').slice(0, 3).join('\n')); await S0.call('set_timings', { file: 'two.csv' }); const e0 = await S0.call('fit_ephemeris', {});
+  check('#40 with two times and no planet, fit_ephemeris refuses and points at lookup_planet or a period', !e0.ok && /no planet is loaded/.test(e0.text) && /lookup_planet/.test(e0.text), e0.text.slice(0, 120));
   const withP = await S.call('fit_ephemeris', { period: 1.0914 }), look = await S.call('lookup_planet', { name: 'WASP-12 b' }), after = await S.call('fit_ephemeris', { upcoming: 5 });
   const per = (r) => Number(String(r.data.linear.period_d).split('±')[0]);
   // the catalogue's period of WASP-12 b is 1.0914 d; the linear fit of these 457 times must agree to 2e-5 d either way
@@ -37,9 +41,38 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
   const off = await S2.call('fit_ephemeris', { period: 3 }), bad = await S2.call('fit_ephemeris', { period: -1 });
   check('#40 a period that does not fit the times is flagged and no transits are predicted from it; a period of zero or less is refused',
     off.ok && /orbit count may be wrong/.test(off.data.epoch_note) && off.data.next_transits === undefined && /No transits are predicted/.test(off.data.next_note) && !bad.ok, off.ok ? off.data.epoch_note.slice(0, 120) : off.text);
+  // a user who brings only times: the period given to fit_ephemeris becomes the planet's, so the periodogram follows (not when the count is in doubt)
+  const S4 = fresh(); S4.files.add('times.csv', times); await S4.call('set_timings', { file: 'times.csv' });
+  const e4 = await S4.call('fit_ephemeris', { period: 1.0914 }), pg4 = await S4.call('timing_periodogram', {}), st4 = await S4.call('get_state', {}), p4 = st4.data.parameters.find((q) => q.key === 'per').value;
+  const S5 = fresh(); S5.files.add('times.csv', times); await S5.call('set_timings', { file: 'times.csv' }); const e5 = await S5.call('fit_ephemeris', { period: 3 }), pg5 = await S5.call('timing_periodogram', {});
+  check('#40 times only: the period given and fitted is kept as the planet\'s, and timing_periodogram then runs; a period that does not fit the times is not kept (the periodogram then counts with the times\' own period)',
+    e4.ok && /now the planet's period/.test(e4.data.period_kept) && Math.abs(p4 - 1.09142) < 2e-5 && pg4.ok && pg4.data.peaks.length > 0 && e5.ok && e5.data.period_kept === undefined && /from_times|times themselves/.test(JSON.stringify(e5.data)) && pg5.ok && Math.abs(Number(String(pg5.data.peaks.length >= 0 && (S5.api.state().parameters.find((q) => q.key === 'per') || {}).value)) - 3) < 1e-9, `P kept ${p4}; periodogram ${pg4.ok}`);
+  // the 3 d placeholder passed back for times of a 2.796 d planet: refined to the period that counts the orbits, kept, and the periodogram runs on it
+  const S6 = fresh(); S6.files.add('mine.csv', pub('examples/ephemeris/transit_times.csv')); await S6.call('set_timings', { file: 'mine.csv' });
+  const e6 = await S6.call('fit_ephemeris', { period: 3 }), pg6 = await S6.call('timing_periodogram', {}), p6 = per(e6);
+  check('#40 a period a few per cent off (the 3 d placeholder for the example\'s 2.796 d times) is refined, said so, kept, and the periodogram runs with it',
+    e6.ok && /does not count the orbits/.test(e6.data.epoch_note) && Math.abs(p6 - 2.79628875) < 1e-6 && /now the planet's period/.test(e6.data.period_kept || '') && pg6.ok, e6.ok ? `${e6.data.linear.period_d}; ${e6.data.epoch_note.slice(0, 160)}` : e6.text);
   const S3 = fresh(); await S3.call('new_session', { name: 'My planet' }); await S3.call('set_parameters', { values: { per: 1.0914 } }); S3.files.add('times.csv', times);
   const set3 = await S3.call('set_timings', { file: 'times.csv' }), eph3 = await S3.call('fit_ephemeris', {});
   check('#40 a new session whose period was set is not a placeholder: set_timings and fit_ephemeris work as before', set3.ok && set3.data.no_planet_loaded === undefined && eph3.ok && Math.abs(per(eph3) - 1.09142) < 2e-5);
+}
+
+// ---- a file of an earlier request: a times list is not a light curve, and a worked example's simulation is not "a stand-in" ----
+{
+  const S = fresh(); S.files.add('times_with_note.csv', pub('examples/ephemeris/transit_times.csv'));
+  const lc = await S.call('load_light_curve', { file: 'times_with_note.csv' });
+  check('load_light_curve refuses a list of mid-transit times and names set_timings', !lc.ok && /not a light curve/.test(lc.text) && /set_timings/.test(lc.text), lc.text.slice(0, 160));
+  await S.call('load_example', { id: 'single', fresh: true }); await S.call('set_sampler', { nlive: 40 });
+  const fit = await S.call('run_fit', {});
+  check('the single-transit example fits with an unrelated times file attached (the guard is for a light curve the user brought, not any file)', fit.ok, fit.text.slice(0, 160));
+}
+
+// ---- every worked example of the analyzer is open to MCP too ------------------------------------------------------------
+{
+  const { EXAMPLES } = await import('../src/ui/examples.js');
+  const S = fresh(), list = (await S.call('list_examples', {})).data.examples.map((e) => e.id), missing = EXAMPLES.map((e) => e.id).filter((id) => !list.includes(id)), bad = [];
+  for (const id of list) { const r = await S.call('load_example', { id, fresh: true }); if (!r.ok) bad.push(`${id}: ${r.text.slice(0, 80)}`); }
+  check('every worked example of the analyzer page is in list_examples over MCP, and each opens from its data', missing.length === 0 && bad.length === 0, `${list.length} examples${missing.length ? '; missing ' + missing.join(', ') : ''}${bad.length ? '; ' + bad.join(' | ') : ''}`);
 }
 
 // ---- #44: get_derived on catalogue systems ----------------------------------------------------------------------------

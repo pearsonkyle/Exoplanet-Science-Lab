@@ -21,6 +21,7 @@ import { projectReport } from '../core/report.js';
 import { explainMethod, extractSymbol, SOURCE_FILE } from './knowledge.js';
 import { readTtvTable } from '../core/ttvtable.js';
 import { readTimingIndex, timingOf } from '../core/timesources.js';
+import { fetchTessProduct, tessWindows, tessWindowsCsv } from '../core/tessproducts.js';
 
 let ttvTable = null, ttvEcc = null, ttvInner = null;   // the look-up table, read once
 
@@ -103,7 +104,7 @@ export function createTools(ctx) {
   // (an example, a session file, a saved analysis) or were loaded after this conversation chose the system belong to
   // that star (owner[kind] is its name) and go when the star changes. A file loaded before any system was chosen is the
   // user's (null): the next look-up names its star. Data loaded in the page by hand are not known here and stay null.
-  const owner = { lc: null, rv: null, timing: null }; let chosen = false;
+  const owner = { lc: null, rv: null, timing: null, example: null }; let chosen = false;   // example: the system a worked example opened
   const hostKey = (name) => { const s = String(name || '').replace(/\([^)]*\)/g, ' ').trim(); let hit = null; if (catalog) { try { hit = resolveName(catalog, s); } catch { hit = null; } } return normalizeName(hit ? hit.host : s.replace(/\s+[b-z]$|\.\d\d$/, '')); };
   const hasKind = (d, k) => (k === 'lc' ? !!(d.data.light_curve && d.data.light_curve.time.length && !d.data.light_curve.synthetic) : k === 'rv' ? (d.data.radial_velocity || []).length > 0 : (d.data.timing || []).length > 0);
   /** The data now loaded came with the system now loaded (an example, a session file). */
@@ -237,14 +238,14 @@ export function createTools(ctx) {
         if (best && best.e !== hit && best.s >= sc(hit) + 3) { switched = `the request describes "${best.e.title}", not "${hit.title}": that example was opened`; hit = best.e; }
       }
       await api.loadExample(hit.id, { fresh: !!fresh }); ownAll();
-      const s = api.state(); if (s.hasResult) recordRun('stored example result');
+      const s = api.state(); owner.example = s.name; if (s.hasResult) recordRun('stored example result');
       return { ...(switched ? { note: switched } : {}), opened: hit.title, system: s.name, data: dataLines(), free: s.parameters.filter((p) => p.free).map((p) => p.key), has_result: s.hasResult, next: (hit.kinds || []).length === 1 && hit.kinds[0] === 'ephemeris' ? 'This example is a list of mid-transit times: fit_ephemeris fits a linear and a quadratic ephemeris (period, T0, dP/dt, BIC of each); timing_periodogram searches the O − C residuals for a periodic signal. run_fit is not needed for those.' : s.hasResult ? 'It opened with a stored result (get_results). run_fit samples it again.' : 'Choose free parameters (set_free) and call run_fit.' };
     },
     async search_catalog({ query, limit = 8 }) {
       if (!fetchJson) throw new Error('the catalogue is not available here');
       if (!catalog) catalog = await loadIndex(fetchJson);
       const hits = searchNames(catalog, query, limit);
-      return { snapshot: catalog.date, matches: hits.map((h) => ({ name: h.label, type: h.type, host: h.host, has_transit: h.transit, has_rv: h.rv })), note: hits.length ? undefined : `nothing matches "${query}" among ${catalog.nplanets} planets` };
+      return { snapshot: catalog.date, matches: hits.map((h) => ({ name: h.label, type: h.type, host: h.host, has_transit: h.transit, has_rv: h.rv })), note: hits.length ? undefined : `nothing matches "${query}" among ${catalog.nplanets} planets. lookup_planet also tries the Exoplanet Encyclopaedia and names the closest catalogue planets. If it is not found there either, tell the user so: do not fit another planet or another data file and report it under this name.` };
     },
     async lookup_planet({ name, kinds = ['transit'], keep }) {
       // observations of this star outlive the look-up; a simulated stand-in is replaced, and so are another star's (issue #53).
@@ -420,9 +421,25 @@ export function createTools(ctx) {
 
     // ---- data -----------------------------------------------------------------------------------------------
     describe_data() { const s = api.state(), d = ops.describeData(doc(false)); return { data: d, in_fit: { light_curve: s.lightCurve.inFit, radial_velocity: s.rvInFit, timing: s.timing.inFit }, time_reference: s.lightCurve.timeReference, note: d.length ? undefined : 'No data are loaded.' }; },
+    async load_tess_windows({ name, good = true }) {
+      if (!ctx.external) throw new Error('this page cannot reach the data repository');
+      const s0 = api.state(), names = name ? [name] : s0.planets.map((l) => `${s0.name} ${l}`).sort((a, b) => (b.endsWith(' ' + s0.showing) ? 1 : 0) - (a.endsWith(' ' + s0.showing) ? 1 : 0));
+      // the survey may hold the planet under another of its names (a TOI's): the timing index knows them
+      let alias = []; try { const ix = readTimingIndex(await ctx.siteJson('timing/index.json')), te = names.map((n) => ix.find(n)).find(Boolean); if (te && te.tessProduct) alias = [te.tessProduct]; } catch { /* the names as given */ }
+      const got = await fetchTessProduct([...alias, ...names], (url, as) => ctx.external(url, as));
+      if (!got) throw new Error(`the ESL TESS survey has no light curve of ${names[0]}: it measures planets whose single transits reach a signal-to-noise of 7 in TESS. Ask the user for a light curve file, or use find_transit_times for its published times.`);
+      const p = got.product, w = tessWindows(p, { good }), all = good && !w.t.length;
+      api.loadLightCurve(tessWindowsCsv(p, { good: good && !all }), `${p.planet} · TESS windows (ESL)`); owner.lc = ownerNow();
+      const W = all ? tessWindows(p, { good: false }) : w;
+      return { loaded: `${p.planet}: ${W.windows} TESS transit windows, ${W.t.length} points`, sectors: [...new Set(p.files.map((f) => f.sector))], left_out: W.left_out || 0, product_built: p.built,
+        ...(all ? { note: 'every transit was marked bad by the survey (flares, gaps or low signal), so all are loaded: look at them before fitting' } : {}), next: 'run_fit fits the transit shape on these windows (free rprs, inc, tmid; per is measured well by the many transits).' };
+    },
     async load_light_curve(args) {
       const { text, name } = await sourceText(args, 'Light curve'), pv = ops.previewLightCurve(text, name);
       if (pv.points < 5) throw new Error(`only ${pv.points} usable rows were found in ${name}`);
+      // a list of mid-transit times read as a light curve gives a meaningless fit (it happened: 40 times, ln Z -15)
+      const head = (String(text).split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || '').toLowerCase();
+      if (/\b(tmid|t_mid|mid[-_ ]?transit|epoch|o-c|o_c)\b/.test(head) || (!/flux|mag|rel|count|norm/.test(head) && pv.points < 300 && Number(pv.span_days) / pv.points > 1)) throw new Error(`${name} is not a light curve: ${pv.points} rows over ${pv.span_days} d${/tmid|mid|epoch/.test(head) ? ` with the header "${head.slice(0, 60)}"` : ''} look like a list of mid-transit times. Load it with set_timings, then fit_ephemeris and timing_periodogram.`);
       const before = api.state(), tm0 = (before.parameters.find((p) => p.key === 'tmid') || {}).value + before.lightCurve.timeReference;
       let epochs = 1;
       if (args.add_epoch) epochs = api.addLightCurveEpoch(text, name).epochs; else { api.loadLightCurve(text, name); const nm = api.state().name; owner.lc = nm !== before.name ? nm : ownerNow(); }   // a file that names its planet renames the system
@@ -490,7 +507,7 @@ export function createTools(ctx) {
       const none = ops.isPlaceholderSystem(doc(false));
       return { times: pv.times, skipped_lines: pv.skipped_lines, from: pv.from, to: pv.to, median_error_min: pv.median_error_min, planet: api.state().showing,
         ...(none ? { no_planet_loaded: 'The times are stored, but no planet is loaded: the system is a placeholder with P = 3 d, which is not this planet\'s period.' } : {}),
-        next: none ? 'Call lookup_planet with the planet\'s name now (the times are kept), then fit_ephemeris. For a planet not in the catalogue, give fit_ephemeris its approximate "period" in days.' : 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
+        next: none ? (pv.times >= 3 ? 'If you know the planet, call lookup_planet with its name (the times are kept). If not, call fit_ephemeris without a period: it finds the period from the times themselves and keeps it, and timing_periodogram then works.' : 'Call lookup_planet with the planet\'s name now (the times are kept), then fit_ephemeris. For a planet not in the catalogue, give fit_ephemeris its approximate "period" in days.') : 'fit_ephemeris gives the period and T0; timing_periodogram searches for variations; choose_data {timing: true} adds them to the fit.' };
     },
     simulate_light_curve(args) {
       const night = args.mid_transit !== undefined ? nightOf(args.mid_transit) : null, at = () => { const t = tmidNow(); return night ? { mid_transit: sig(t.abs, 12), time_reference: t.tr || undefined, tmid_note: night.note } : {}; };
@@ -561,7 +578,9 @@ export function createTools(ctx) {
       if (!free.length) throw new Error('nothing is free. Choose what to fit with set_free, e.g. {"free": ["rprs", "inc", "tmid"]}.');
       // a simulated stand-in in the fit while the user attached their own data: fitting it would report on fake data
       if (s.lightCurve.inFit && s.lightCurve.synthetic) {
-        const att = files.list().filter((f) => f.origin === 'attached' && !/\.fits?$|\.fz$|\.json$/i.test(f.name));
+        // only a file no tool has read yet, that looks like a light curve or velocities (a table of 100 rows or more), and
+        // not when the light curve is a worked example's own simulation (a file of another request must not replace it)
+        const att = owner.example && owner.example === s.name ? [] : files.list().filter((f) => f.origin === 'attached' && !usedFiles.has(f.name) && !/\.fits?$|\.fz$|\.json$/i.test(f.name) && !(/(\d+) rows/.test(f.about || '') && Number(/(\d+) rows/.exec(f.about)[1]) < 100));
         if (att.length) throw new Error(`the light curve in the fit is the simulated stand-in, but the user attached ${att.map((f) => f.name).join(', ')}. Load the user's data first: load_light_curve {"file": "${att[0].name}"} (or load_radial_velocities for velocities), then run_fit.`);
       }
       // parameters no data in the fit can measure would only return their priors, and a small model reports them as results
@@ -619,7 +638,12 @@ export function createTools(ctx) {
       else if (kind === 'companion') {
         if (s0.planets.length < 2) throw new Error('the system has one planet. Add the companion first (add_planet, or companion_search and add_companion), set its values and free what the data can measure; then run this experiment.');
         const L = planet ? sfxOf(planet).letter : s0.planets[s0.planets.length - 1];
-        plan = [{ name: `without planet ${L}`, setup: [{ tool: 'remove_planet', args: { letter: L } }] }, { name: `with planet ${L}` }];
+        // both variants fit what the planets other than L share; when only L's values are free (add_companion frees
+        // just the companion's), that is the first planet's period and mid-time, which the times measure in either model
+        const own = (k) => (k.split('@')[1] || s0.planets[0]) === L;
+        let base = s0.parameters.filter((p) => p.free && !own(p.key)).map((p) => p.key);
+        if (!base.length) base = ['per', 'tmid'].filter((k) => P[k]);
+        plan = [{ name: `without planet ${L}`, setup: [{ tool: 'remove_planet', args: { letter: L } }], free: base }, { name: `with planet ${L}`, free: base }];
       }
       else { if (!variants || variants.length < 2) throw new Error('kind "custom" needs "variants": at least two, each { name, free: [keys], fixed: { key: value }, setup: [{ tool, args }] }'); plan = variants.map((v) => ({ name: v.name, free: v.free || [], fixed: v.fixed || {}, setup: v.setup || [] })); }
       const SETUP = ['set_parameters', 'set_prior', 'set_kepler', 'set_limb_darkening', 'add_planet', 'remove_planet', 'set_phase_curve', 'set_moon', 'set_nbody', 'choose_data'];
@@ -661,7 +685,14 @@ export function createTools(ctx) {
     },
 
     // ---- timing ---------------------------------------------------------------------------------------------
-    fit_ephemeris({ planet, upcoming, period }) { return ops.ephemerisOf(doc(false), { planet, upcoming: upcoming ?? 3, period }); },
+    fit_ephemeris({ planet, upcoming, period }) {
+      const d0 = doc(false), out = ops.ephemerisOf(d0, { planet, upcoming: upcoming ?? 3, period });
+      // a timing list with no planet behind it (a new session): the period given and fitted becomes the planet's, so the
+      // periodogram and every later step count orbits with it instead of refusing (a user who brings only times)
+      const P = parseFloat(String((out.linear || {}).period_d || ''));
+      if ((period > 0 || out.period_source === 'times') && P > 0 && ops.isPlaceholderSystem(d0) && !/orbit count may be wrong/.test(out.epoch_note || '')) { api.setValue('per', P); out.period_kept = `No planet was loaded, so the fitted period, P = ${P} d, is now the planet's period: timing_periodogram and later fits count orbits with it.`; }
+      return out;
+    },
     // no bootstrap unless asked for: the analytic false-alarm probability answers in about a second (issue #54)
     timing_periodogram({ planet, bootstrap }) { return ops.periodogramOf(doc(false), { planet, bootstrap: bootstrap || 0 }); },
     async compute_model({ file }) {
@@ -737,6 +768,7 @@ export function createTools(ctx) {
   }
 
   /** Run a tool. Never throws: a failure comes back as { ok: false, text: 'ERROR: …' } for the model to read and correct. */
+  const usedFiles = new Set();
   async function call(name, rawArgs, opts = {}) {
     const spec = specs.find((t) => t.name === name);
     if (!spec) { const guess = specs.map((t) => t.name).filter((n) => n.includes(String(name).replace(/^.*[.:]/, '')) || String(name).includes(n)); return { ok: false, text: `ERROR: there is no tool "${name}".${guess.length ? ' Did you mean ' + guess.slice(0, 3).join(' or ') + '?' : ''} The tools are: ${specs.map((t) => t.name).join(', ')}.` }; }
@@ -753,6 +785,7 @@ export function createTools(ctx) {
       if (ignored.length && data && typeof data === 'object' && !Array.isArray(data)) data = { ...data, ignored_arguments: `${ignored.join(', ')} (${name} does not take ${ignored.length > 1 ? 'them' : 'it'})` };
       let table = ''; try { table = ops.tableFor(name, data); } catch { table = ''; }
       try { noteFinding(name, data); } catch { /* the log is a convenience */ }
+      if (args && typeof args.file === 'string') usedFiles.add(args.file);   // read by a tool: no longer "attached but not loaded"
       return { ok: true, args, data, table, text: JSON.stringify(data, (k, v) => (v === undefined || v === null ? undefined : typeof v === 'number' && !Number.isFinite(v) ? undefined : v)) };
     } catch (err) { return { ok: false, args, text: 'ERROR: ' + String((err && err.message) || err).replace(/★/g, '*') }; }
   }
@@ -841,6 +874,7 @@ export const KNOWLEDGE_TOOLS = ['explain_method', 'read_source'];
 
 /** list_files, read_file and write_file on a file store: the same on every page of the site and in the MCP server. */
 export function fileHandlers(files, where = 'browser', readSourceTool = null) {
+  const readSoFar = new Map();   // characters read_file has returned per file (name and length)
   return {
     list_files() { const all = files.list(); return { files: all.map((f) => ({ name: f.name, size_bytes: f.size, origin: f.origin, about: f.about })), note: all.length ? undefined : (where === 'browser' ? 'No files yet. The user can attach files with the paperclip or by dropping them on the chat.' : 'The workspace is empty.') }; },
     async read_file({ name, max_chars = 2000, offset = 0 }) {
@@ -848,7 +882,14 @@ export function fileHandlers(files, where = 'browser', readSourceTool = null) {
       if (readSourceTool && SOURCE_FILE.test(String(name || '').replace(/^\.?\//, '')) && !files.list().some((f) => f.name === name)) return readSourceTool({ file: name });
       const text = await files.readText(name), about = ops.describeText(text, name);
       if (offset >= text.length && text.length) throw new Error(`offset ${offset} is past the end of ${name} (${text.length} characters)`);
+      // a large file read part by part fills the conversation until the model's window overflows (qwen read a residual
+      // search's 112 kB JSON in 20 kB parts, December 2026): one read gives at most READ_MAX characters, and a file
+      // gives at most READ_TOTAL in all; past that the reply says where its contents already are
+      const key = `${name}:${text.length}`, had = readSoFar.get(key) || 0;
+      if (had >= READ_TOTAL && text.length > READ_TOTAL) throw new Error(`${had} characters of ${name} (${text.length} in all) have been read already; more will not fit the conversation. ${about.columns ? 'It is a data table: its columns and ranges are above, and the load tools read it whole.' : 'The tool that wrote it returned its findings: answer from that reply, which is the summary of this file.'}`);
+      max_chars = Math.max(1, Math.min(max_chars, READ_MAX, READ_TOTAL - had > 0 ? READ_TOTAL - had : READ_MAX));
       const part = text.slice(offset, offset + max_chars), whole = offset === 0 && text.length <= max_chars;
+      readSoFar.set(key, had + part.length);
       return { name, ...about, content: part, ...(whole ? {} : { showing: `characters ${offset} to ${offset + part.length} of ${text.length}`, read_on: offset + part.length < text.length ? `read_file with offset ${offset + part.length}` : undefined, advice: about.columns ? 'This is a data table: do not read it all. Pass the file name to load_light_curve, load_radial_velocities or set_timings (on the analyze page).' : undefined }) };
     },
     async write_file({ name, content }) {
@@ -860,6 +901,9 @@ export function fileHandlers(files, where = 'browser', readSourceTool = null) {
 }
 
 /** A value cut down to what a model should read: no long arrays, no draws, strings and depth capped. */
+/** read_file's limits: characters in one reply, and in all replies about one file. */
+export const READ_MAX = 8000, READ_TOTAL = 16000;
+
 export function slim(v, budget = 2000, depth = 0) {
   const walk = (x, d) => {
     if (x === null || x === undefined) return x;

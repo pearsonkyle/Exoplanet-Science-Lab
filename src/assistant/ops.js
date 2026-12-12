@@ -3,7 +3,7 @@
 // (which holds the document itself). No DOM. Everything returned here is small: counts, key numbers and
 // sentences, never the data arrays.
 
-import { fitEphemeris, assignEpochs, parseTimings, MS_PER_YEAR } from '../core/ephemeris.js';
+import { fitEphemeris, assignEpochs, refinePeriod, periodFromTimes, parseTimings, MS_PER_YEAR } from '../core/ephemeris.js';
 import { timingPeriodogram, lombScargle, falseAlarmProbability, falseAlarmLevel } from '../core/periodogram.js';
 import { synthesize, parseLightCurve, parseRV, combineEpochs, removeEpoch, nearestEpoch } from '../core/data.js';
 import { buildProblem, PLANET_FIELDS, planetKey } from '../core/model.js';
@@ -228,12 +228,24 @@ function timingOf(doc, letter, period) {
   const i = letterIndex(doc, letter), pl = doc.planets[i], first = doc.planets[0].letter;
   if (period !== undefined && !(period > 0)) throw new Error('period must be a number of days greater than zero');
   // epochs counted with the placeholder's 3 days would give a complete-looking, wrong ephemeris (issue #40)
-  if (!(period > 0) && isPlaceholderSystem(doc)) throw new Error(`${NO_PLANET}. Call lookup_planet with the planet's name first (the timing list is kept), or pass the approximate period in days ("period"; set_parameters {"values": {"per": <days>}} also works).`);
+  const placeholder = !(period > 0) && isPlaceholderSystem(doc);
   const rows = ((doc.data || {}).timing || []).filter((r) => (r.kind || 'transit') === 'transit' && (r.planet || first) === pl.letter).sort((a, b) => a.time - b.time);
   const t = rows.map((r) => r.time), e = rows.map((r) => r.err), per = period > 0 ? period : pl.parameters.per;
   if (t.length < 2) throw new Error(`planet ${pl.letter} has ${t.length} mid-transit time(s): at least 2 are needed. Load them first: find_transit_times with load true (published times), measure_transit_times with load true (the loaded light curve's transits), or set_timings (the user's own list). Calling this again before that gives the same error.`);
-  const { epochs, maxFrac } = assignEpochs(t, per, t[0]);
-  return { letter: pl.letter, t, e, per, epochs, maxFrac, given: period > 0 };
+  // a period given is an approximation (a guess, a paper's rounded value): a few per cent off it counts whole orbits
+  // wrongly between seasons and gives a confident wrong line (qwen passed the 3 d placeholder for 2.796 d, December
+  // 2026). Counted with the period near it that fits the times best when that fits clearly better (delta chi2 > 10).
+  let useP = per, refined = null, found = null;
+  // no planet loaded and no period given: the period is found from the times themselves (three or more), else refused
+  if (placeholder) { if (t.length < 3) throw new Error(`${NO_PLANET}. Call lookup_planet with the planet's name first (the timing list is kept), or pass the approximate period in days ("period"; set_parameters {"values": {"per": <days>}} also works).`); found = periodFromTimes(t, e); useP = found.per; }
+  if (period > 0 && t.length >= 3) {
+    const r = refinePeriod(t, e, period), a0 = assignEpochs(t, period, t[0]).epochs, a1 = assignEpochs(t, r.per, t[0]).epochs;
+    if (a1.some((x, i) => x !== a0[i])) { const c0 = fitEphemeris(a0, t, e, 1).chi2; if (r.chi2 < c0 - 10) { useP = r.per; refined = { from: period, chi2_given: c0, chi2: r.chi2 }; } }
+  }
+  const { epochs, maxFrac } = assignEpochs(t, useP, t[0]);
+  // a period that cannot count these times (a wrong planet, a guess far off): what the times themselves say
+  let fromTimes = null; if (!found && maxFrac > 0.2 && t.length >= 3) { try { fromTimes = periodFromTimes(t, e); } catch { /* all within one transit */ } }
+  return { letter: pl.letter, t, e, per: useP, epochs, maxFrac, given: period > 0, refined, found, fromTimes };
 }
 const dgFor = (e) => Math.min(10, Math.max(0, 1 - Math.floor(Math.log10(Math.max(1e-12, e)))));
 const pm2 = (v, e) => { const d = dgFor(e); return `${v.toFixed(d)} ± ${e.toFixed(d)}`; };
@@ -244,7 +256,7 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now(), perio
   let quad = null; if (T.t.length >= 4) { try { quad = fitEphemeris(T.epochs, T.t, T.e, 2); } catch { /* not enough distinct epochs */ } }
   const row = (m) => ({ t0: pm2(m.t0, m.err.t0), period_d: pm2(m.per, m.err.per), chi2: sig(m.chi2, 4), dof: m.dof, bic: sig(m.bic, 5) });
   const out = { planet: T.letter, times: T.t.length, span_days: sig(T.t[T.t.length - 1] - T.t[0], 6), epochs_spanned: T.epochs[T.epochs.length - 1] - T.epochs[0],
-    epoch_note: `Epochs are counted from the first time using ${T.given ? 'the period given' : 'the system period'}, P = ${T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong and the fit below with it: load the planet (lookup_planet) or pass a better "period", then fit again.` : ''),
+    epoch_note: (T.found ? `No planet is loaded and no period was given, so the period was found from the times themselves: P = ${sig(T.per, 9)} d, the longest period that puts every time on a whole orbit${T.found.shorter.length ? ` (${T.found.shorter.map((x) => sig(x, 6)).join(', ')} d, its fractions, fit as well: times alone cannot rule them out; a light curve or the catalogue can)` : ''}. ` : '') + (T.refined ? `The period given, ${T.refined.from} d, does not count the orbits between these times (chi2 ${sig(T.refined.chi2_given, 3)} with its counts); the period near it that does, P = ${sig(T.per, 9)} d (chi2 ${sig(T.refined.chi2, 3)}), was used to count them. ` : '') + `Epochs are counted from the first time using ${T.found || T.refined ? 'that period' : T.given ? 'the period given' : 'the system period'}, P = ${T.found || T.refined ? sig(T.per, 9) : T.per} d.` + (T.maxFrac > 0.2 ? ` One time sits ${T.maxFrac.toFixed(2)} of a period away from a whole number of orbits, so the orbit count may be wrong and the fit below with it: load the planet (lookup_planet) or pass a better "period", then fit again.` : ''),
     linear: row(lin), residual_rms_min: sig(Math.sqrt(T.t.reduce((s, _, i) => s + lin.residual(i) ** 2, 0) / T.t.length) * 1440, 3) };
   if (lin.chi2 / Math.max(1, lin.dof) > 2) out.caution = `chi2/dof = ${(lin.chi2 / Math.max(1, lin.dof)).toFixed(1)} for the linear ephemeris: the timing errors are too small or the times vary; the quoted uncertainties are then too small.`;
   if (quad) {
@@ -260,6 +272,8 @@ export function ephemerisOf(doc, { planet, upcoming = 3, now = Date.now(), perio
     out.next_transits = Array.from({ length: upcoming }, (_, i) => { const p = lin.predict(E0 + i); return { epoch: E0 + i, time: Number(p.t.toFixed(dgFor(p.sigma))), sigma_min: sig(p.sigma * 1440, 3), utc: jdToUTC(p.t) }; });
     out.next_note = 'Predicted with the linear ephemeris; UTC is the calendar reading of the listed date and is not corrected between time systems (BJD_TDB is about a minute from UTC).';
   }
+  if (T.found) out.period_source = 'times';
+  if (T.fromTimes) out.period_from_times = `These times do not follow P = ${sig(T.per, 9)} d, so the fit above is not to be read. The times themselves fit P = ${sig(T.fromTimes.per, 9)} d (chi2/dof ${sig(T.fromTimes.chi2 / Math.max(1, T.fromTimes.dof), 3)}; the longest period that puts every time on a whole orbit${T.fromTimes.shorter.length ? `, or one of its fractions ${T.fromTimes.shorter.map((x) => sig(x, 6)).join(', ')} d` : ''}). ${T.given ? 'Call fit_ephemeris again with that period.' : 'If the times are not this planet\'s, the loaded system is the wrong one: say so and ask, or look up the right planet; to count them with that period, pass it as "period".'}`;
   return out;
 }
 /** The periodogram of the timing residuals and the model comparison, with the page's own verdict and notes. */
@@ -394,7 +408,7 @@ export function modelOf(doc, { wantCurve = false } = {}) {
     const q = planetValuesOf(values, sx, doc.kepler); let d = null;
     try { d = deriveSystem(q, { ...(doc.star || {}), mplanet: q.mplanet > 0 ? q.mplanet : null }); } catch { /* impossible geometry */ }
     if (doc.planets[i].transiting === false) { out.planets[doc.planets[i].letter] = { transits: false, period_d: sig(q.per, 9), a_over_rstar: sig(q.ars ?? (d && d.ars), 5), K_ms: d ? sig(d.K, 4) : null, eccentricity: sig(q.ecc || 0, 4), time_of_conjunction: sig(q.tmid + tRef, 12), note: NOT_TRANSITING([doc.planets[i].letter]) }; return; }
-    out.planets[doc.planets[i].letter] = d ? { depth_ppm: Math.round((d.depth ?? q.rprs ** 2) * 1e6), t14_hours: sig(d.t14 * 24, 4), impact_parameter: sig(d.b, 4), a_over_rstar: sig(q.ars ?? d.ars, 5), rp_jup: sig(d.rpJup, 4), K_ms: sig(d.K, 4), mid_transit: sig(q.tmid + tRef, 12) } : { error: 'these values do not describe a transiting orbit' };
+    out.planets[doc.planets[i].letter] = d ? { depth_ppm: Math.round((d.depth ?? q.rprs ** 2) * 1e6), t14_hours: sig(d.t14 * 24, 4), impact_parameter: sig(d.b, 4), a_over_rstar: sig(q.ars ?? d.ars, 5), rp_jup: sig(d.rpJup, 4), K_ms: sig(d.K, 4), ...(q.mplanet > 0 ? { mplanet_jup: sig(q.mplanet, 4), ...(Number.isFinite(d.rhoPlanet) ? { density_g_cm3: sig(d.rhoPlanet, 3) } : {}) } : {}), mid_transit: sig(q.tmid + tRef, 12) } : { error: 'these values do not describe a transiting orbit' };
   });
   if (!det) { out.error = 'The model cannot be evaluated at these values (an impossible geometry or limb darkening).'; return out; }
   out.chi2 = sig(det.chi2, 6); out.n_data = prob.ntotal; out.chi2_per_point = sig(det.chi2 / Math.max(1, prob.ntotal), 3);

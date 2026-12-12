@@ -80,6 +80,16 @@ eccentric companions. It passes the estimate's `search_options` to
 `run_fit` give the masses with uncertainties. The ranges from the table are starting bounds; the assistant is told
 to report them as such.
 
+Times alone are enough: with no planet loaded, `fit_ephemeris` finds the period from the times themselves (the
+longest period that puts every time on a whole orbit; its fractions fit as well and are named), keeps it, and
+`timing_periodogram` follows. A period you give is taken as an approximation: the period within 15% of it that
+counts the orbits is used, and the result says so. When the loaded planet's period does not fit the times (another
+planet's times), the result gives the period they do follow. The same holds in Python (`esl.fit_ephemeris` with
+no period; `refine_period=False` keeps a period as given).
+
+To fit a planet's TESS transits without a file of your own, `load_tess_windows` loads the ESL TESS survey's
+windows around every transit it timed (the Timing tab's "Load our TESS transit windows"; MCP: `tess_windows`).
+
 ## A system of the survey as a short paper
 
 On a survey system page (`survey/<system>/`), **Report (Markdown)** saves everything the page shows as a short

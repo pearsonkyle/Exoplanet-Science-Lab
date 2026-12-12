@@ -8,7 +8,7 @@
 //
 // This file is the DOM. The loop is agent.js, the tools are pages.js and tools.js, what is remembered is store.js.
 
-import { siteJson } from '../site/net.js';
+import { siteJson, fetchOr } from '../site/net.js';
 import './assistant.css';
 import { createTools, memoryFiles } from './tools.js';
 import { createSiteTools, pageOf, PAGES } from './pages.js';
@@ -97,7 +97,7 @@ function build({ root, launcher }) {
     const E = window.__esl || {}, api = page === 'analyze' ? E.api || null : null, pageApi = page !== 'analyze' && page !== 'home' ? E[page] || null : null;
     const key = (api ? 'a' : '-') + (pageApi ? 'p' + (pageApi.tools || []).length : '-'), offKey = (S.disabledTools || []).join(',');
     if (site && key === toolsKey) { if (site.offKey !== offKey) { site = gate(site.raw); if (agent) agent.setTools(site); } return site; }
-    const analyzer = api ? createTools({ api, files, page: hooks, fetchJson, siteBytes, siteJson: (path) => siteJson(new URL(path, root), 'The site\'s data'), where: 'browser', blobFromDataUrl, planned: () => project.planned && project.planned.mid_bjd_tdb, siteProject: () => { try { return (window.__esl && window.__esl.project && window.__esl.project.get()) || null; } catch { return null; } }, reduction: () => { try { return JSON.parse(localStorage.getItem('esl.reduction.last') || 'null'); } catch { return null; } } }) : null;
+    const analyzer = api ? createTools({ api, files, page: hooks, fetchJson, siteBytes, siteJson: (path) => siteJson(new URL(path, root), 'The site\'s data'), where: 'browser', external: (url, as) => fetchOr(url, { what: 'the ESL data repository (GitHub)', as: as === 'json' ? 'json' : 'arrayBuffer', timeout: 60000 }), blobFromDataUrl, planned: () => project.planned && project.planned.mid_bjd_tdb, siteProject: () => { try { return (window.__esl && window.__esl.project && window.__esl.project.get()) || null; } catch { return null; } }, reduction: () => { try { return JSON.parse(localStorage.getItem('esl.reduction.last') || 'null'); } catch { return null; } } }) : null;
     site = gate(createSiteTools({ page, root: root.href, analyzer, analyzerApi: api, pageApi, files, project: () => project, pageProblem: () => pageErrors[0] || '' })); toolsKey = key; seenAction = 0;
     if (site.problems.length) console.warn('assistant: tool declarations of this page', site.problems);
     if (agent) agent.setTools(site);
@@ -170,7 +170,7 @@ function build({ root, launcher }) {
     const out = h('p', { class: 'ai-test ' + cls, role: 'status' }, msg), pre = h('p', { class: 'ai-test bad ai-mixed', hidden: true });
     const testBtn = h('button', { class: 'ai-btn primary ai-testbtn', type: 'button', onclick: () => test() }, 'Test connection');
     const warn = () => { const d = diagnose(normalizeBase(base.value)); pre.hidden = !d.blocked || d.kind === 'invalid' || !base.value.trim(); pre.textContent = d.blocked ? d.message : ''; pre.dataset.kind = d.kind; };
-    const read = () => { S.preset = pick.value; S.base = normalizeBase(pick.value === CUSTOM ? base.value : presetById(pick.value).base); S.apiKey = key.value.trim(); S.model = sel.value || S.model; S.context = Number(ctx.value) > 0 ? Number(ctx.value) : null; S.historyBudget = Math.max(1000, Number(hist.value) || HISTORY_BUDGET); S.maxSteps = Math.max(1, Math.min(60, Number(steps.value) || 14)); S.askConfirm = ask.checked; S.autoCompact = compactBox.checked; S.rememberKey = remember.checked; };
+    const read = () => { S.preset = pick.value; S.base = normalizeBase(pick.value === CUSTOM ? base.value : presetById(pick.value).base); S.apiKey = key.value.trim(); S.model = sel.value || S.model; S.context = Number(ctx.value) > 0 ? Number(ctx.value) : null; S.historyBudget = Math.max(1000, Number(hist.value) || HISTORY_BUDGET); S.maxSteps = Math.max(1, Math.min(60, Number(steps.value) || 24)); S.askConfirm = ask.checked; S.autoCompact = compactBox.checked; S.rememberKey = remember.checked; };
     async function test() {
       if (testing) return; read(); warn();
       if (!S.base) { out.className = 'ai-test bad'; out.textContent = 'Type the address of your model server first: its OpenAI-compatible base URL, which usually ends in /v1.'; return; }

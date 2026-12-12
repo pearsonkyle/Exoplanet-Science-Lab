@@ -130,6 +130,9 @@ class EphemerisFit(Model):
     residuals: Array = Field(description="observed minus fitted, days")
     model: Array
     maxFrac: Optional[float] = Field(None, description="largest distance of a time from a whole orbit, in periods, when epochs were counted")
+    periodUsed: Optional[float] = Field(None, description="the period the epochs were counted with (days), when they were counted")
+    periodSource: Optional[str] = Field(None, description="given, refined (near the period given) or times (found from the times alone)")
+    periodAliases: List[float] = Field(default_factory=list, description="shorter periods that fit as well, when the period was found from the times")
     predictions: List[Dict[str, float]] = Field(default_factory=list)
 
     @property
@@ -160,13 +163,17 @@ class EphemerisFit(Model):
 
 
 def fit_ephemeris(times: Any, errors: Any, epochs: Any = None, period: Optional[float] = None, t_ref: Optional[float] = None,
-                  order: int = 1, predict: Optional[Sequence[int]] = None) -> EphemerisFit:
+                  order: int = 1, predict: Optional[Sequence[int]] = None, refine_period: bool = True) -> EphemerisFit:
     """Linear (``order=1``) or quadratic (``order=2``) ephemeris from mid-transit times.
 
     Give the orbit numbers as ``epochs``, or a ``period`` to count them with (from ``t_ref``, default the first time).
+    A period given is an approximation: the period within 15% of it that counts the orbits best is used when it fits
+    clearly better (``refine_period=False`` keeps it as given). With neither, the period is found from the times
+    themselves (three or more): the longest that puts every time on a whole orbit; its fractions fit as well and are
+    listed in ``periodAliases``. ``periodUsed`` and ``periodSource`` (given, refined, times) say which was used.
     ``predict``: epochs at which to return the predicted time and its 1-sigma uncertainty.
     """
-    opts = {"epochs": None if epochs is None else np.asarray(epochs).astype(int), "per": period, "tRef": t_ref, "order": order, "predict": list(predict) if predict is not None else []}
+    opts = {"epochs": None if epochs is None else np.asarray(epochs).astype(int), "per": period, "tRef": t_ref, "order": order, "refinePeriod": refine_period, "predict": list(predict) if predict is not None else []}
     return EphemerisFit.model_validate(_runtime.call("fitEphemeris", np.asarray(times, dtype=float), np.asarray(errors, dtype=float), opts))
 
 

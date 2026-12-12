@@ -14,6 +14,7 @@ import { LD_LAWS } from '../core/limbdark.js';
 import { validatePrior } from '../core/priors.js';
 import { parseLightCurve, parseRV, combineEpochs, nearestEpoch } from '../core/data.js';
 import { parseTimings } from '../core/ephemeris.js';
+import { readTimingIndex, timingOf, timingRows } from '../core/timesources.js';
 import { arsFromKepler } from '../core/rv.js';
 import { deriveSystem } from '../core/derive.js';
 import { FORMAT, FORMAT_VERSION, validateSession, valuesFromSession, planetValuesOf, runSession, specFromSession } from '../core/session.js';
@@ -47,7 +48,20 @@ export const EXAMPLE_LIST = [
   { id: 'kepler88', title: 'Kepler-88: weighing a hidden planet by transit timing (real data)', about: 'Kepler mid-transit times and an N-body fit', kinds: ['ephemeris', 'nbody'] },
   { id: 'ttvpair', title: 'Masses from timing alone (simulated)', about: 'two planets near resonance, masses from their timing variations', kinds: ['ephemeris', 'nbody'] },
   { id: 'nbody', title: 'Timing variations from an unseen companion (simulated)', about: 'a transiting planet pulled by a planet that does not transit', kinds: ['ephemeris', 'nbody'] },
+  { id: 'toi2202', title: 'TOI-2202: the hidden planet c from timing and velocities (N-body, real data)', about: '18 TESS transit times of b and HARPS velocities in one N-body fit', kinds: ['ephemeris', 'rv', 'nbody'] },
+  // the analyzer's examples built from mid-transit times (no stored session): the catalogue's planet and the times, timing in the fit
+  { id: 'decay', title: 'Orbital decay of WASP-12 b', about: '457 mid-transit times over 15 years: is the period changing? (fit_ephemeris, then timing_periodogram)', kinds: ['ephemeris'] },
+  { id: 'decay-archive', title: 'Orbital decay of WASP-12 b from the published times', about: 'every published mid-transit time the site keeps, each transit once (fit_ephemeris)', kinds: ['ephemeris'] },
+  { id: 'companion-table', title: 'A hidden companion from timing (TOI-2202 b)', about: '18 TESS transit times; companion_estimate, then companion_search', kinds: ['ephemeris'] },
+  { id: 'ephemeris', title: 'Ephemeris from 40 mid-transit times (simulated)', about: 'an exercise list from EXOTIC\'s sample data: fit_ephemeris and timing_periodogram', kinds: ['ephemeris'] },
 ];
+// how the timing examples are built: the planet from the catalogue (none: a simulated planet at that period) and its times
+const TIMING_EXAMPLES = {
+  decay: { planet: 'WASP-12 b', file: 'examples/ephemeris/wasp12_decay_times.csv' },
+  'decay-archive': { planet: 'WASP-12 b', archive: true },
+  'companion-table': { planet: 'TOI-2202 b', archive: true },
+  ephemeris: { planet: null, per: 2.7962868, file: 'examples/ephemeris/transit_times.csv' },
+};
 
 /** An empty session to start from. */
 export function blankSession(name = 'New system') {
@@ -220,6 +234,20 @@ export function createDocApi({ session, fetchText, fetchJson, store, ldTable = n
     async loadExample(id, { fresh = false } = {}) {
       if (!EXAMPLE_LIST.some((e) => e.id === id)) throw new Error(`no example "${id}"`);
       if (!fetchText) throw new Error('examples are not available here');
+      const X = TIMING_EXAMPLES[id];
+      if (X) {
+        let rows;
+        if (X.file) rows = parseTimings(await fetchText(X.file)).rows.map((r) => ({ t: r.t, e: r.e, src: r.src || 'example' }));
+        else { const raw = JSON.parse(await fetchText('timing/index.json')), e = readTimingIndex(raw).find(X.planet); rows = timingRows(timingOf(raw, JSON.parse(await fetchText(`timing/s${e.shard}.json`)), e.name).filter((r) => r.source !== 'nea-ps')).map((r) => ({ t: r.t, e: r.e, src: r.src })); }
+        if (X.planet) await api.lookup(X.planet, ['ephemeris']);
+        else { push(); doc = blankSession('Simulated planet'); const t0 = rows[0].t; doc.time_reference = Math.floor(t0); Object.assign(doc.planets[0].parameters, { per: X.per, tmid: t0 - doc.time_reference }); fillPriors(); }
+        const L = doc.planets[0].letter;
+        doc.data.timing = rows.map((r) => ({ planet: L, kind: 'transit', time: r.t, err: r.e, source: r.src }));
+        doc.fit.use = { lc: false, rv: false, timing: true }; doc.result = null;
+        doc.title = doc.name; doc.notes = `Worked example "${id}": ${rows.length} mid-transit times of ${X.planet || 'a simulated planet'}. fit_ephemeris gives the linear and quadratic ephemeris; timing_periodogram searches the O − C.`;
+        for (const k of ['per', 'tmid']) api.setFree(k, true);
+        return true;
+      }
       const d = JSON.parse(await fetchText(`examples/results/${id}.json`)); if (fresh) d.result = null;
       api.importSession(d); return true;
     },

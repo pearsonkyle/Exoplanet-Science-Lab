@@ -58,8 +58,24 @@ def test_ephemeris_against_numpy(exotic_ref):
     assert pred["t"] == pytest.approx(fit.t0 + fit.per * (ep.max() + 500), abs=1e-6) and pred["sigma"] > fit.err["t0"]
     quad = esl.fit_ephemeris(t, e, epochs=fit.epochs, order=2)
     assert quad.order == 2 and quad.dPdt is not None and quad.chi2 <= fit.chi2
+    # no period: found from the times (the longest that fits; a whole multiple of the true one only if no two transits are one orbit apart)
+    found = esl.fit_ephemeris(t, e)
+    k = found.per / fit.per
+    assert found.periodSource == "times" and abs(k - round(k)) < 1e-6 and round(k) >= 1
     with pytest.raises(esl.CoreError, match="period"):
-        esl.fit_ephemeris(t, e)
+        esl.fit_ephemeris(t, e, period=-1)
+
+
+def test_ephemeris_period_from_the_times_and_refined():
+    a = csv(EXAMPLES / "ephemeris" / "transit_times.csv")
+    found = esl.fit_ephemeris(a["tmid"], a["err"])
+    near = esl.fit_ephemeris(a["tmid"], a["err"], period=3.0)
+    kept = esl.fit_ephemeris(a["tmid"], a["err"], period=3.0, refine_period=False)
+    assert found.periodSource == "times" and found.per == pytest.approx(2.79628875, abs=1e-7) and found.periodAliases
+    assert near.periodSource == "refined" and near.per == pytest.approx(found.per, abs=1e-9)
+    assert kept.periodSource == "given" and kept.periodUsed == 3.0 and kept.reduced_chi2 > 1e4
+    pg = esl.periodogram(a["tmid"], a["err"])
+    assert pg.n == 40 and pg.periodSource == "times"
 
 
 def test_periodogram_on_exotics_example(repo):

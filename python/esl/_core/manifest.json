@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "f09c6daa77e5012c",
+ "sourceHash": "3c08927a62cc811c",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2047728,
-   "sha256": "9e5edac444eb915134638cbf4fc66b5156c89c4bf0c946c3b0271f12342125b9"
+   "bytes": 2051539,
+   "sha256": "29e35e634f73bf57b3880fcce8b9f455167ffd16746805de13d81f0fecd41535"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -460,7 +460,9 @@
    "MS_PER_YEAR",
    "assignEpochs",
    "fitEphemeris",
-   "parseTimings"
+   "parseTimings",
+   "periodFromTimes",
+   "refinePeriod"
   ],
   "escape": [
    "ATOM",

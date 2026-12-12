@@ -2971,6 +2971,35 @@ graded as failed in all six runs because the model answered from `run_fit`'s rep
 holds K and both masses, so the rule of the case was wrong and now asks for one fit. A local gemma4-31b run was
 stopped after three requests (old instructions: 6 of 9 by the first grading).
 
+*Research with a local model, start to finish* (qwen4-35b-a3b on LM Studio, 2026-12-11; not part of `npm test`).
+Through MCP (`mcp/live_research.mjs`, every tool really run): every worked example opened from its data, fitted and
+explained, 21 of 21 (the Kepler-88 and TOI-1873 fits pass once the client follows the server's progress
+notifications instead of a fixed 30-minute limit); research from an idea alone (WASP-12 b's decay, a companion of
+TOI-2202 b, HD 80606 b's mass from archive velocities, water in WASP-39 b, a new planet around TOI-270) and from a
+data file alone (a light curve, velocities, a list of transit times) 8 of 8; six requests meant to trip a model up
+(a false period, two papers' decay rates, instructions hidden in a data file, a/R★ free, a planet that does not
+exist, two planets' densities) 6 of 6. The same 14 research and adversarial requests on a second copy of the model
+(LM Studio on the Mac that serves the site): 11 of 14 first; the misses were a pass rule that wanted
+`find_transit_times` where the model opened the worked examples holding the same WASP-12 b times, and an empty reply
+after the server refused a/R★ as a free parameter (the driver now asks once for the answer, as the page's harness
+does); all three pass on rerun. In the browser's chat (`window.__eslAssistant`, Playwright): the 21 examples
+answered with the number check passing (TOI-1873's joint fit, 17 free parameters, takes 82 minutes in the page;
+Kepler-88's stopped at its million calls unconverged, which the model reported, with a larger budget as the next
+step); nine research requests and thirteen adversarial ones (four-turn
+conversations across Plan, the analyzer, Atmosphere and back; a topic change and a question about the first fit
+after it) all answered. The node harness (`test/assistant_examples.mjs`): 16 of 16 examples answered.
+What the runs found and what was changed: a list of transit times with no planet loaded was fitted with the
+placeholder's 3-day period (now `periodFromTimes`; a period given is refined by `refinePeriod`, both in
+`src/core/ephemeris.js` and tested in `test/ephemeris.test.mjs`); a times file could be loaded as a light curve; a
+file of an earlier request forced a light curve onto a worked example; `read_file` let a model read a 112 kB result in
+parts until its window overflowed; a planet in no catalogue was fitted with another file's data under its name;
+`get_derived` before a fit had no mass or density; the companion experiment failed when only the companion was
+free; the analyzer had no tool for a planet's TESS transits (`load_tess_windows`); five worked examples were not
+offered over MCP; and, in the analyzer itself, a light curve on a new time reference left T mid and the velocities on
+the old one (`setData` in `src/main.js`), which put the T mid prior off the transits; and an example's quoted title
+("…weighing a hidden planet…") was read as a request to search for another planet (quoted words now ask for nothing,
+`unquoted` in `src/assistant/agent.js`).
+
 ## Observing: time, FITS headers, the helper and live reduction
 
 Added 2026-11-18. The numbers are from the tests named; rerun them for the current values.

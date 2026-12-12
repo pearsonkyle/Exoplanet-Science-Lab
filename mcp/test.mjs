@@ -102,8 +102,9 @@ const fresh = await call('new_session', { name: 'My target' });
 check('a blank session can be started', !fresh.isError && fresh.data.started === 'My target');
 { // issue #40: times set with no planet loaded are not fitted against the placeholder's 3-day period
   const st0 = await call('set_timings', { file: 'times.csv' }), e0 = await call('fit_ephemeris', { upcoming: 5 }), e1 = await call('fit_ephemeris', { period: 1.0914 });
-  check('set_timings with no planet loaded says so; fit_ephemeris refuses and names lookup_planet and "period"; with a period it fits',
-    !st0.isError && /no planet is loaded/.test(st0.data.no_planet_loaded) && e0.isError && /lookup_planet/.test(e0.text) && /"period"/.test(e0.text) && !e1.isError && /^1\.09141/.test(e1.data.linear.period_d), e0.text.slice(0, 110));
+  const P = (r) => Number(String(r.data.linear.period_d).split('±')[0]);
+  check('set_timings with no planet loaded says so; fit_ephemeris finds the period from the times (never the placeholder\'s 3 days); with a period it fits',
+    !st0.isError && /no planet is loaded/.test(st0.data.no_planet_loaded) && !e0.isError && e0.data.period_source === 'times' && Math.abs(P(e0) - 1.09142) < 2e-5 && !e1.isError && /^1\.09141/.test(e1.data.linear.period_d), e0.isError ? e0.text.slice(0, 120) : e0.data.epoch_note.slice(0, 160));
 }
 const look = await call('lookup_planet', { name: 'WASP-12 b' });
 check('a planet is found in the catalogue snapshot', !look.isError && look.data.loaded === 'WASP-12' && Math.abs(look.data.period_d - 1.0914) < 1e-3, look.text.slice(0, 120));

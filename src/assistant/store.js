@@ -21,7 +21,7 @@ import { emptyProject } from './project.js';
 
 export const KEYS = { settings: 'esl.assistant.v2', chat: 'esl.assistant.chat.v1', key: 'esl.assistant.key', project: 'esl.assistant.project.v1' };
 const MAX_CHAT = 1.2e6, MAX_LOG = 400, PENDING_MAX_AGE = 3 * 60 * 1000;
-const DEFAULTS = { preset: DEFAULT_PRESET, base: presetById(DEFAULT_PRESET).base, model: '', context: null, maxSteps: 14, askConfirm: true, rememberKey: false, apiKey: '', historyBudget: HISTORY_BUDGET, lastGood: null };
+const DEFAULTS = { preset: DEFAULT_PRESET, base: presetById(DEFAULT_PRESET).base, model: '', context: null, maxSteps: 24, askConfirm: true, rememberKey: false, apiKey: '', historyBudget: HISTORY_BUDGET, lastGood: null };
 export { PRESETS };
 
 const read = (st, k) => { try { return JSON.parse(st.getItem(k)); } catch { return null; } };
