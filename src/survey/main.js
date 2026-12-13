@@ -153,7 +153,24 @@ export function parameterRows(S, P) {
     if (c.inc) add('Catalogue', 'Inclination i', '$i$', null, '', '', `${cv(c.inc)}°`);
     if (fin(c.ecc)) add('Catalogue', 'Eccentricity e', '$e$', null, '', '', cv(c.ecc));
   }
+  // transits with the archives' velocities in one fit (tools/survey/joint.mjs): a K under 3σ is an upper limit
+  const j = P.joint && P.joint.status === 'ok' ? P.joint : null;
+  if (j) { const G = 'Transits and velocities', p = j.parameters, cj = j.catalogue || {}, det = j.rv.detected, sets = `${j.rv.points} velocities: ${j.used.map((v) => `${v.name} (${v.n})`).join(', ')}${j.left.length ? `; too coarse for this planet: ${j.left.join(', ')}` : ''}${j.converged ? '' : '; the sampler did not converge, the uncertainties are approximate'}`;
+    const eOk = p.ecc && p.ecc.median > 2.45 * 0.5 * (p.ecc.hi - p.ecc.lo), w = p.omega && p.omega.median < 0 ? { median: p.omega.median + 360, lo: p.omega.lo + 360, hi: p.omega.hi + 360 } : p.omega;
+    add(G, 'Velocity amplitude K', '$K$', det ? p.k_ms : `< ${num(p.k_ms.upper95, 1)} m/s (95%)`, det ? ' m/s' : '', det ? 'm\\,s$^{-1}$' : '', cv(cj.k_ms), sets);
+    add(G, 'Mass Mp', '$M_p$', det ? (p.mplanet.median >= 0.1 ? p.mplanet : p.mplanet_earth) : `< ${p.mplanet.upper95 >= 0.1 ? `${num(p.mplanet.upper95, 3)} MJ` : `${num(p.mplanet_earth.upper95, 1)} M⊕`} (95%)`, det ? (p.mplanet.median >= 0.1 ? ' MJ' : ' M⊕') : '', det ? (p.mplanet.median >= 0.1 ? '$M_{\\rm J}$' : '$M_\\oplus$') : '', cj.mass_mjup > 0 ? `${+cj.mass_mjup.toPrecision(3)} MJ` : '', 'with the inclination of the same fit');
+    if (p.ecc) add(G, 'Eccentricity e', '$e$', eOk ? p.ecc : `< ${num(p.ecc.upper95, 3)} (95%)`, '', '', cv(cj.ecc), eOk ? '' : 'consistent with a circular orbit');
+    if (eOk && w) add(G, 'Argument of periastron ω', '$\\omega$', w, '°', 'deg', cv(cj.omega));
+    if (j.rv.others_left_out) add(G, 'Other planets not in the velocity model', '', String(j.rv.others_left_out), '', '', '', 'too few velocities to place them: their signal is left in the jitter');
+    for (const o of j.rv.others || []) add(G, `Amplitude of ${o.name}`, `$K_{\\rm ${o.suffix}}$`, { median: o.k_ms, lo: NaN, hi: NaN }, ' m/s', 'm\\,s$^{-1}$', '', `a velocity signal only (${num(o.k_sigma, 1)}σ), at ${num(o.per, 3)} d`);
+    if (j.in_transit_left_out) add(G, 'Velocities during a transit', '', `${j.in_transit_left_out} left out`, '', '', '', 'the Rossiter-McLaughlin effect is not modelled'); }
   const one = (v, e) => ({ median: v, lo: v - e, hi: v + e });
+  // every mission's times with the literature's (tools/survey/baseline.mjs): a flag is a candidate, never a detection
+  const bl = P.baseline;
+  if (bl && bl.quadratic) { const G = 'All published times', Q = bl.quadratic, flag = bl.flags && bl.flags.length ? bl.flags.join(', ') : null;
+    add(G, 'Period P', '$P$', one(bl.linear.per, bl.linear.per_err), ' d', 'd', '', `${bl.n} times over ${num(bl.span_years, 1)} yr (${Object.entries(bl.groups).map(([k, v]) => `${k} ${v}`).join(', ')})`);
+    add(G, 'Change of period dP/dt', '$\\dot P$', one(Q.dPdt_ms_yr, Q.err_ms_yr), ' ms/yr', 'ms\\,yr$^{-1}$', '', `ΔBIC ${num(Q.d_bic, 1)}${flag ? `; ${flag}: a candidate, not a detection (precession, a companion or the star's acceleration give the same curve)` : '; no flag'}`);
+    if (bl.tide && bl.tide.q_star) add(G, 'Tidal quality factor Q′★', '$Q\'_\\star$', (() => { const [m, x] = bl.tide.q_star.toExponential(1).split('e'); return `${m} × 10^${+x}`; })(), '', '', '', 'if the change is orbital decay (mass ratio and a/R★ of these fits)'); }
   if (t) {
     const e = t.ephemeris, q = t.quadratic, pr = t.periodic;
     add('Transit times', 'Period P', '$P$', one(e.per, e.per_err), ' d', 'd', '', `${t.n} transits timed one by one, ${t.sectors} sectors`);
@@ -274,6 +291,24 @@ function planetCard(S, P, k) {
     kids.push(h('h3', {}, 'Transit times, sector by sector'), ...figure(`cvOc${k}`, `Observed minus calculated mid-times of ${P.name}, one per TESS sector, against time and orbit number`, `${stem(P.name)}_oc`, `${P.name}: sector mid-times against the linear ephemeris (ESL survey, TESS)`, render, () => 'sector,epoch,bjd_tdb,oc_min,err_min,sinusoid_min,local_period_days,snr,above_control\n' + oc.map((r) => [r.sector, r.epoch, r.t, r.oc_min, r.err_min, r.model_min, r.local_period, r.snr, r.detected ? 1 : 0].join(',')).join('\n') + '\n', 300),
       e.ambiguous ? h('p', { class: 'note' }, 'The number of orbits across the gaps between seasons is not settled: another count fits nearly as well.') : null);
   } else if (t) kids.push(h('p', { class: 'hint' }, `${t.n} transit time${t.n === 1 ? '' : 's'} kept: too few for an ephemeris of our own.`));
+  // every mission's times with the literature's (tools/survey/baseline.mjs), against the line through all of them; the
+  // parabola is drawn whether or not it is flagged, and a flag is a candidate, never a detection
+  const bl = P.baseline;
+  if (bl && bl.oc && bl.oc.length && bl.linear) {
+    const oc = bl.oc, Q = bl.quadratic, x = oc.map((r) => r.t - 2457000), kinds = [...new Set(oc.map((r) => r.data))].sort((a, b) => (a === 'literature') - (b === 'literature') || a.localeCompare(b));
+    const key = { literature: 'data', TESS: 'model', Kepler: 'ok', K2: 'warn' }, lab = (d) => (d === 'literature' ? 'published times' : `${d} (this survey)`);
+    // the parabola is exact through three of its own values (it is a quadratic in the orbit number)
+    const withC = oc.filter((r) => fin(r.curve_min)).sort((a, b) => a.epoch - b.epoch), three = withC.length >= 3 && withC[withC.length - 1].epoch > withC[0].epoch ? [withC[0], withC[withC.length >> 1], withC[withC.length - 1]] : null;
+    const eA = Math.min(...oc.map((r) => r.epoch)), eB = Math.max(...oc.map((r) => r.epoch)), xOf = (E) => bl.linear.t0 + (E - bl.linear.epoch0) * bl.linear.per - 2457000;
+    const es = Array.from({ length: 300 }, (_, i) => eA + ((eB - eA) * i) / 299), lag = three && three[0].epoch < three[1].epoch && three[1].epoch < three[2].epoch ? (E) => three.reduce((a, p, i) => a + p.curve_min * three.reduce((m, q, j) => (j === i ? m : (m * (E - q.epoch)) / (p.epoch - q.epoch)), 1), 0) : null;
+    const flag = bl.flags && bl.flags.length ? bl.flags.join(', ') : null;
+    const render = (ctx, W, H, print, title) => { const th = print ? PHOT_PRINT : PHOT_THEME; renderPanel(ctx, W, H, { x, series: [{ y: oc.map(() => 0), color: th.text, kind: 'line', size: 1, label: 'linear ephemeris' },
+      ...(lag && Q ? [{ x: es.map(xOf), y: es.map(lag), color: th.bad, kind: 'line', size: 1.3, label: `changing period, ${num(Q.dPdt_ms_yr, 1)} ± ${num(Q.err_ms_yr, 1)} ms/yr${flag ? '' : ' (not flagged)'}` }] : []),
+      ...kinds.map((d) => ({ y: oc.map((r) => (r.data === d ? r.oc_min : NaN)), err: oc.map((r) => r.err_min), color: th[key[d] || 'post'], kind: 'dots', size: d === 'literature' ? 2.8 : 2.2, label: lab(d) }))], xLabel: axisLabel('Time (BJD_TDB − 2457000)'), yLabel: axisLabel('O−C (min)'), xTop: epochTicks(eA, eB, xOf), title: title || '' }, th); };
+    kids.push(h('h3', {}, 'All published times'), ...figure(`cvBase${k}`, `Observed minus calculated transit times of ${P.name} over ${num(bl.span_years, 1)} years: published times and this survey's, with the curve of a changing period`, `${stem(P.name)}_baseline`, `${P.name}: all transit times against one linear ephemeris (ESL survey and the literature)`, render,
+      () => 'epoch,bjd_tdb,oc_min,err_min,data,reference,changing_period_min\n' + oc.map((r) => [r.epoch, r.t, r.oc_min, r.err_min, r.data, `"${r.ref || ''}"`, fin(r.curve_min) ? r.curve_min : ''].join(',')).join('\n') + '\n', 280),
+      h('p', { class: 'hint', id: `base${k}` }, `${bl.n} times over ${num(bl.span_years, 1)} yr against the line through all of them. ${flag ? `Flagged ${flag}: a candidate, not a detection (precession, a companion or the star's acceleration give the same curve).` : 'The curve is not flagged: the line describes the times.'}`));
+  }
   const noTransit = P.catalogue && P.catalogue.transiting === false;
   if (!t && !f && !sh) kids.push(h('p', { class: 'hint' }, noTransit ? 'Not known to transit (the catalogue\'s values, from radial velocities): no TESS result.' : 'No result of our own yet: the transits are too shallow to time one by one.'));
   kids.push(useLinks(P, t, noTransit));

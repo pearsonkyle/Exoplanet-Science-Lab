@@ -3,16 +3,18 @@
 // an SED fit (src/core/sed.js: Teff, angular diameter, radius and luminosity with Gaia's parallax), and over the
 // sample the bands' residuals (is a band off the others' scale?) and our radii and temperatures against the catalogue's.
 //
-//   node tools/survey/stars.mjs --tics a,b | --all [--planets-only] [--sample N] [--shard k/n] [--limit N] [--redo] [--holdout]
+//   node tools/survey/stars.mjs --tics a,b | --all [--every] [--planets-only] [--sample N] [--shard k/n] [--limit N] [--redo] [--holdout]
+//        [--more: also APASS, Pan-STARRS1, GALEX and Gaia's synthetic photometry, listed with the model's value] [--fit-more: and fitted]
 //
 // Writes data-src/survey/stars/<tic>.json, data-src/survey/stars.csv and data-src/survey/stars_calibration.json.
 // VizieR's answers are kept in data-src/survey/vizier/<tic>.json, so a second run asks nothing. Resumable.
 // --holdout fits Gaia + 2MASS only and predicts the other bands (WISE, Tycho): a check no fit can absorb.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv } from '../../src/core/starcat.js';
+import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv, MORE_CATALOGUES } from '../../src/core/starcat.js';
 import { fitSed, prepareSed, sedMagnitudes } from '../../src/core/sed.js';
 import { parseStellar } from '../../src/core/stellarspec.js';
+import { PASSBANDS } from '../../src/core/passbands.js';
 import { fetchRetry } from '../../src/core/retry.js';
 import { SURVEY_VERSION, STAR_LIMITS, bandOffsets, magnitudeCheck, robustStats } from '../../src/core/survey.js';
 
@@ -37,6 +39,10 @@ let tics;
 if (arg('--tics')) tics = arg('--tics').split(',').map((s) => s.trim());
 else {
   const seen = new Set(); for (const l of readFileSync(join(out, 'timing.csv'), 'utf8').split('\n').slice(1)) { const m = l.match(/^"[^"]*","[^"]*",(\d+),(\d)/); if (m && !(has('--planets-only') && m[2] === '1')) seen.add(m[1]); }
+  // --every: also the hosts whose transits are all too shallow to time alone (a product, but no row in timing.csv):
+  // the global fit folds them, and needs their star. By host name through the catalogue tables.
+  if (has('--every')) { const byName = new Map([...hosts.values()].map((h) => [h.host, h.tic])), idx = JSON.parse(readFileSync('data-src/tess/products/index.json', 'utf8'));
+    for (const [name, host] of idx.planets) { const toi = /^TOI-\d+\.\d+$/.test(name); if (has('--planets-only') && toi) continue; const t = byName.get(host); if (t) seen.add(t); } }
   tics = [...seen].filter((t) => hosts.has(t)).sort((a, b) => a - b);
   if (arg('--sample')) { const n = +arg('--sample'), step = tics.length / n; tics = Array.from({ length: Math.min(n, tics.length) }, (_, k) => tics[Math.floor(k * step)]); }
   if (arg('--shard')) { const [k, n] = arg('--shard').split('/').map(Number); tics = tics.filter((_, i) => i % n === k - 1); }
@@ -54,7 +60,11 @@ async function vizier(which, target, radius) {
   throw last;
 }
 async function lookup(h) {
-  const f = join(dirV, `${h.tic}.json`); if (existsSync(f)) return JSON.parse(readFileSync(f, 'utf8'));
+  const f = join(dirV, `${h.tic}.json`);
+  // a kept answer from before the further catalogues were asked is topped up (--more; a catalogue that fails stays unasked)
+  const more = async (rec) => { if (!has('--more')) return rec; const miss = MORE_CATALOGUES.filter((k) => rec[k] === undefined); if (!miss.length) return rec;
+    for (const k of miss) { try { rec[k] = await vizier(k, positionAt(rec.gaia, k)); } catch { /* asked again next time */ } } writeFileSync(f, JSON.stringify(rec)); return rec; };
+  if (existsSync(f)) return more(JSON.parse(readFileSync(f, 'utf8')));
   if (h.ra == null || h.dec == null) throw new Error('no position');
   const g = await vizier('gaia', { ra: h.ra, dec: h.dec }, 30);
   // the star: the catalogue's Gaia id; else nearest in G to the catalogue's G; for a TOI, within 15" and nearest to T + 0.5
@@ -65,14 +75,17 @@ async function lookup(h) {
   if (!gaia) throw new Error('no Gaia DR3 source');
   const neighbours = g.filter((r) => r !== gaia && Number.isFinite(r.Gmag) && r.Gmag < gaia.Gmag + 4).map((r) => ({ sep: r._r, dG: +(r.Gmag - gaia.Gmag).toFixed(2) }));
   const [tmass, wise, tycho] = await Promise.all(['tmass', 'wise', 'tycho'].map((k) => vizier(k, positionAt(gaia, k)).catch(() => null)));
-  const rec = { gaia, how, neighbours, tmass, wise, tycho }; writeFileSync(f, JSON.stringify(rec)); return rec;
+  const rec = { gaia, how, neighbours, tmass, wise, tycho }; writeFileSync(f, JSON.stringify(rec)); return more(rec);
 }
 
 // ---- one star -------------------------------------------------------------------------------------------------------
 const gb = readFileSync('public/stellar/phoenix.esls'), grid = parseStellar(gb.buffer.slice(gb.byteOffset, gb.byteOffset + gb.byteLength));
 const P3 = (p) => (p ? { median: +p.median.toPrecision(6), lo: +p.lo.toPrecision(6), hi: +p.hi.toPrecision(6) } : null);
 function fitStar(h, v) {
-  const ph = photometryFrom({ gaia: v.gaia, tmass: v.tmass || [], wise: v.wise || [], tycho: v.tycho || [] }), notes = [...ph.notes];
+  const ph = photometryFrom({ gaia: v.gaia, tmass: v.tmass || [], wise: v.wise || [], tycho: v.tycho || [], ...(has('--more') ? Object.fromEntries(MORE_CATALOGUES.map((k) => [k, v[k] || []])) : {}) }), notes = [...ph.notes];
+  // the further catalogues are listed with the model's value beside them but fitted only with --fit-more: a band enters
+  // the survey's fits after its residuals over the calibration sample are known (bandOffsets, --holdout)
+  for (const o of ph.obs) if (o.use && /^(APASS|PS1|GALEX)/.test(o.band) && !has('--fit-more')) { o.use = false; o.why = /^GALEX/.test(o.band) ? 'not fitted: the model atmospheres have no chromosphere, which shines in the near ultraviolet' : 'not fitted until its residuals over the calibration sample are known'; }
   // the survey's rule, from its calibration sample (docs/guide/validation.md, "The survey"): W3 lies 0.04 mag from the models and W4 scatters by 0.2 mag
   for (const o of ph.obs) if (o.use && /^WISE W[34]$/.test(o.band) && !has('--with-w34')) { o.use = false; o.why = 'not fitted in the survey (W3 is 0.04 mag off the models over the calibration sample; W4 scatters by 0.2 mag)'; }
   const check = magnitudeCheck(ph.obs, h.cat);
@@ -87,7 +100,12 @@ function fitStar(h, v) {
     const inFit = use.filter((o) => /^(Gaia|2MASS)/.test(o.band)), rest = use.filter((o) => !/^(Gaia|2MASS)/.test(o.band));
     if (inFit.length >= 5 && rest.length) { const b = fitSed(grid, inFit, { priors, nlive: 200 }).parameters, m = sedMagnitudes(prepareSed(grid, rest), { teff: b.teff.best, logg: b.logg.best, feh: b.feh.best, theta: b.theta_mas.best, av: b.av.best }).mags; held = rest.map((o, j) => ({ band: o.band, mag: o.mag, err: o.err, model: +m[j].toFixed(4), residual: +(o.mag - m[j]).toFixed(4) })); }
   }
-  return { status: 'ok', ids: ph.ids, obs: ph.obs, plx: ph.plx, priors, check, notes, warnings: r.warnings.filter((x) => !/not constrained by the data/.test(x)), converged: r.converged, chi2: +r.chi2.toFixed(2),
+  // the bands that were not fitted but could be (not saturated, not flagged by their own catalogue), with the fitted model's value: the
+  // calibration of a band before it enters a fit, and for the synthetic photometry a check of the fit itself
+  let listed = null;
+  { const rest = ph.obs.filter((o) => !o.use && PASSBANDS[o.band] && /not fitted|a check/.test(o.why || '') && !/W[34]/.test(o.band));
+    if (rest.length) { const m = sedMagnitudes(prepareSed(grid, rest), { teff: p.teff.best, logg: p.logg.best, feh: p.feh.best, theta: p.theta_mas.best, av: p.av.best }).mags; listed = rest.map((o, j) => ({ band: o.band, mag: o.mag, err: o.err, model: +m[j].toFixed(4), residual: +(o.mag - m[j]).toFixed(4) })); } }
+  return { status: 'ok', ...(listed ? { listed } : {}), ids: ph.ids, obs: ph.obs, plx: ph.plx, priors, check, notes, warnings: r.warnings.filter((x) => !/not constrained by the data/.test(x)), converged: r.converged, chi2: +r.chi2.toFixed(2),
     parameters: Object.fromEntries(Object.entries(p).map(([k, x]) => [k, P3(x)])), bands: r.bands.map((b) => ({ band: b.band, pivot: b.pivot, mag: b.mag, err: b.err, model: +b.model.toFixed(4), residual: +b.residual.toFixed(4) })), ...(held ? { held_out: held } : {}),
     spectrum: (() => { const k = Math.max(1, Math.ceil(r.spectrum.wl.length / 2500)), wl = [], fl = []; for (let i = 0; i < r.spectrum.wl.length; i += k) { wl.push(+r.spectrum.wl[i].toPrecision(5)); fl.push(+r.spectrum.flux[i].toPrecision(4)); } return { wl, flux: fl }; })(),
     gaia_estimates: ph.gaia, catalogue: { from: h.from, teff: h.teff, rad: h.rad, logg: h.logg, feh: h.feh, dist: h.dist } };
@@ -119,7 +137,7 @@ const magd = {}; for (const s of ok) for (const c of s.check.checks) (magd[c.ban
 const cal = { format: 'esl-survey-star-calibration', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), limits: STAR_LIMITS,
   stars: { fitted: ok.length, other: all.length - ok.length, magnitudes_differ: ok.filter((s) => s.check.ok === false).map((s) => ({ host: s.host, tic: s.tic, checks: s.check.checks })), scatter_above_0_1: ok.filter((s) => s.parameters.scatter_mag.median >= 0.1).length, clean: clean.length },
   magnitudes_against_catalogue: Object.fromEntries(Object.entries(magd).map(([b, v]) => [b, { ...robustStats(v), beyond_limit: v.filter((d) => Math.abs(d) > STAR_LIMITS.magDiff).length }])),
-  band_residuals: bandOffsets(clean), held_out: bandOffsets(clean.filter((s) => s.held_out).map((s) => ({ bands: s.held_out })), { limit: STAR_LIMITS.heldOut }),
+  band_residuals: bandOffsets(clean), listed: bandOffsets(clean.filter((s) => s.listed).map((s) => ({ bands: s.listed }))), held_out: bandOffsets(clean.filter((s) => s.held_out).map((s) => ({ bands: s.held_out })), { limit: STAR_LIMITS.heldOut }),
   against_catalogue: { radius: ratio('rstar', 'rad'), teff: ratio('teff', 'teff') },
   against_gaia: { teff: robustStats(clean.filter((s) => s.gaia_estimates?.teff > 0).map((s) => s.parameters.teff.median / s.gaia_estimates.teff - 1)) } };
 writeFileSync(join(out, has('--with-w34') ? 'stars_calibration_w34.json' : 'stars_calibration.json'), JSON.stringify(cal, null, 1));

@@ -16,8 +16,18 @@ const TABLES = {
   tmass: ['II/246/out', '2MASS,Jmag,e_Jmag,Hmag,e_Hmag,Kmag,e_Kmag,Qflg'],
   wise: ['II/328/allwise', 'AllWISE,W1mag,e_W1mag,W2mag,e_W2mag,W3mag,e_W3mag,W4mag,e_W4mag,qph,ccf'],
   tycho: ['I/259/tyc2', 'TYC1,TYC2,TYC3,BTmag,e_BTmag,VTmag,e_VTmag'],
+  // further surveys (columns checked at VizieR on 2026-12-12): APASS DR9, Pan-STARRS1 DR1, GALEX's all-sky survey, and
+  // the photometry Gaia DR3 synthesised from its own BP/RP spectra in other systems (GSPC)
+  apass: ['II/336/apass9', "nobs,Bmag,e_Bmag,Vmag,e_Vmag,g'mag,e_g'mag,r'mag,e_r'mag,i'mag,e_i'mag"],
+  ps1: ['II/349/ps1', 'objID,Qual,gmag,e_gmag,rmag,e_rmag,imag,e_imag,zmag,e_zmag,ymag,e_ymag'],
+  galex: ['II/335/galex_ais', 'NUVmag,e_NUVmag,Nafl,Nexf'],
+  synt: ['I/360/syntphot', 'Source,FB,e_FB,Bmag,FV,e_FV,Vmag,Fu,e_Fu,umag,Fg,e_Fg,gmag,Fr,e_Fr,rmag,Fi,e_Fi,imag,Fz,e_Fz,zmag'],
 };
-const EPOCH = { tmass: 1999.5, wise: 2010.5, tycho: 2000.0 }, GAIA_EPOCH = 2016.0;
+/** The catalogues beyond Gaia, 2MASS, AllWISE and Tycho-2 that photometryFrom reads. */
+export const MORE_CATALOGUES = ['apass', 'ps1', 'galex', 'synt'];
+/** Where each of them stops being linear (magnitudes brighter than this are not used), and the smallest error taken. */
+export const BRIGHT_LIMITS = { apass: 10, ps1: 13.5, galex: 13.9 }, ERROR_FLOORS = { apass: 0.03, ps1: 0.02, galex: 0.05 };
+const EPOCH = { tmass: 1999.5, wise: 2010.5, tycho: 2000.0, apass: 2012.0, ps1: 2012.5, galex: 2007.0, synt: 2016.0 }, GAIA_EPOCH = 2016.0;
 
 /** The query for one catalogue: by name (Gaia) or at a position { ra, dec } in degrees. base: one of VIZIER. */
 export function catalogueUrl(base, which, target, radiusArcsec = which === 'gaia' ? 30 : 8) {
@@ -31,7 +41,7 @@ export function parseTsv(text) {
   const lines = String(text).split(/\r?\n/).filter((l) => l && !l.startsWith('#')), i = lines.findIndex((l) => /^-[-\t ]*$/.test(l));
   if (i < 2) return [];
   const head = lines[i - 2].split('\t').map((s) => s.trim());
-  return lines.slice(i + 1).filter((l) => l.trim()).map((l) => { const c = l.split('\t'), o = {}; head.forEach((h, k) => { const v = (c[k] ?? '').trim(); o[h] = v !== '' && Number.isFinite(Number(v)) && !/^(Source|2MASS|AllWISE|Qflg|qph|ccf)$/.test(h) ? Number(v) : v; }); return o; });
+  return lines.slice(i + 1).filter((l) => l.trim()).map((l) => { const c = l.split('\t'), o = {}; head.forEach((h, k) => { const v = (c[k] ?? '').trim(); o[h] = v !== '' && Number.isFinite(Number(v)) && !/^(Source|2MASS|AllWISE|Qflg|qph|ccf|objID)$/.test(h) ? Number(v) : v; }); return o; });
 }
 
 /** The star among Gaia's sources near the position asked: the one closest to a known G magnitude (`gmag`, from a catalogue) when given, else the brightest in G. null if none. */
@@ -47,8 +57,12 @@ export function positionAt(gaia, which) {
  * Magnitudes for the fit from the catalogues' rows (each: parseTsv's rows, nearest first; gaia: the row picked).
  * Returns { obs: [{ band, mag, err, use, why? }], plx: [mas, err] | null, gaia: { teff, logg, feh } (Gaia's own
  *           estimates where given, for comparison only), notes: [string], ids: { gaia, tmass, wise, tycho } }.
+ * Further catalogues, each optional: apass (B, V, g, r, i; used from two observations on and fainter than 10, where it
+ * is linear), ps1 (g to y, fainter than 13.5), galex (NUV, fainter than 13.9) and synt, Gaia's synthetic photometry of
+ * the same source (Johnson B, V and SDSS u to z). The synthetic magnitudes are the light of BP and RP counted again,
+ * so they are listed as a check and never fitted.
  */
-export function photometryFrom({ gaia = null, tmass = [], wise = [], tycho = [] }) {
+export function photometryFrom({ gaia = null, tmass = [], wise = [], tycho = [], apass = [], ps1 = [], galex = [], synt = [] }) {
   const obs = [], notes = [], ids = {}, num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
   const add = (band, mag, err, why = null, floor = 0.01) => { if (Number.isFinite(num(mag))) obs.push({ band, mag: num(mag), err: Number.isFinite(num(err)) && num(err) > 0 ? num(err) : floor, use: !why, ...(why ? { why } : {}) }); };
   if (gaia) {
@@ -62,6 +76,14 @@ export function photometryFrom({ gaia = null, tmass = [], wise = [], tycho = [] 
     ids.wise = String(w.AllWISE || ''); const q = String(w.qph || '    '), cc = String(w.ccf || '0000'), sat = [8.1, 6.7, 3.8, -0.4];
     [1, 2, 3, 4].forEach((b, k) => { const mag = num(w[`W${b}mag`]); add(`WISE W${b}`, mag, w[`e_W${b}mag`], q[k] === 'U' || q[k] === 'X' ? 'an upper limit' : mag < sat[k] ? `saturated (brighter than ${sat[k]})` : cc[k] && cc[k] !== '0' ? `contamination flag ${cc[k]}` : null); });
   }
+  const lim = (k, mag) => (num(mag) < BRIGHT_LIMITS[k] ? `brighter than ${BRIGHT_LIMITS[k]}: not linear in this survey` : null);
+  const a = apass && apass[0]; if (a) { const few = num(a.nobs) < 2 ? 'one observation only in APASS' : null;
+    for (const [col, band] of [['B', 'APASS B'], ['V', 'APASS V'], ["g'", 'APASS g'], ["r'", 'APASS r'], ["i'", 'APASS i']]) { const e = num(a[`e_${col}mag`]); add(band, a[`${col}mag`], Math.max(e > 0 ? e : 0, ERROR_FLOORS.apass), few || lim('apass', a[`${col}mag`]) || (e > 0.15 ? 'error above 0.15 mag' : null)); } }
+  const p1 = ps1 && ps1[0]; if (p1) { ids.ps1 = String(p1.objID || ''); for (const b of ['g', 'r', 'i', 'z', 'y']) { const e = num(p1[`e_${b}mag`]); add(`PS1 ${b}`, p1[`${b}mag`], Math.max(e > 0 ? e : 0, ERROR_FLOORS.ps1), lim('ps1', p1[`${b}mag`])); } }
+  const gx = galex && galex[0]; if (gx) { const e = num(gx.e_NUVmag); add('GALEX NUV', gx.NUVmag, Math.max(e > 0 ? e : 0, ERROR_FLOORS.galex), lim('galex', gx.NUVmag) || (num(gx.Nafl) > 0 ? `GALEX artifact flag ${gx.Nafl}` : null) || (e > 0.3 ? 'error above 0.3 mag' : null)); }
+  const sy = gaia && synt ? synt.find((r) => String(r.Source) === String(gaia.Source)) : null;
+  if (sy) for (const [c, band] of [['B', 'Johnson B'], ['V', 'Johnson V'], ['u', 'SDSS u'], ['g', 'SDSS g'], ['r', 'SDSS r'], ['i', 'SDSS i'], ['z', 'SDSS z']]) { const f = num(sy[`F${c}`]), e = num(sy[`e_F${c}`]);
+    add(band, sy[`${c}mag`], f > 0 && e > 0 ? Math.max(1.0857 * e / f, 0.01) : 0.02, 'Gaia\'s synthetic photometry (the light of BP and RP again): a check, not fitted'); }
   const plx = gaia && num(gaia.Plx) > 0 && num(gaia.e_Plx) > 0 ? [gaia.Plx, gaia.e_Plx] : null;
   if (plx) { const d = 1000 / plx[0]; notes.push(`Distance ${d.toFixed(d < 100 ? 1 : 0)} pc: ${d < 70 ? 'inside the local cavity, where there is almost no dust; the extinction is set to zero' : `some dust is likely; extinction up to ${suggestAv(d).toFixed(2)} mag is allowed (about 1 mag per kpc beyond 70 pc; a dust map would do better)`}.`); }
   return { obs, plx, gaia: gaia ? { teff: num(gaia.Teff), logg: num(gaia.logg), feh: num(gaia['[Fe/H]']) } : null, notes, ids };

@@ -1,7 +1,7 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { mergeProducts, timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent } from '../src/core/survey.js';
+import { mergeProducts, timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent, baselineAnalysis, tidalQuality, BASELINE_LIMITS } from '../src/core/survey.js';
 import { residualViews } from '../src/core/searchapi.js';
 import { surveySummary, surveySystem } from '../src/core/surveyapi.js';
 import { nbody } from '../src/core/nbody.js';
@@ -194,6 +194,25 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
     P0.fit.all_transits.rprs.value === 0.1 && P0.fit.single_transits.rprs.median === 0.101 && P0.fit.single_transits.n === 9 && P0.fit.t0_latest_transit.value === 2459300.1 && P0.ephemeris.t0_latest === 2459300.1 && P0.oc[1].epoch === 0
     && sm.followup.prominent.length === 1 && sm.followup.prominent[0].open.params.signal.startsWith('7.500000,2459001.200000,2.400,') && /latest transit/.test(sm.facts) && /fitted on its own/.test(sm.facts)
     && a && a.host === 'Test-1' && !a.unreviewed && b && b.host === 'Other' && b.unreviewed && none === null);
+}
+
+// ---- the long baseline: WASP-12 b's decay against numpy and the published values; injections; one offset set ----
+{
+  const fx = fixture('wasp12_baseline_times'), ref = JSON.parse(readFileSync(new URL('./baseline_reference.json', import.meta.url), 'utf8')), B = baselineAnalysis(fx.times, fx.ephemeris), Q = B.quadratic, pub = ref.published;
+  const qs = tidalQuality(Q.dPdt_ms_yr / (365.25 * 86400e3), 1.47 * 9.5458e-4 / 1.434, 3.039), yee = tidalQuality(-29e-3 / (365.25 * 86400), 1.47 * 9.5458e-4 / 1.434, 3.039);
+  check('WASP-12 b, TESS and literature times together: dP/dt, its error and ΔBIC equal numpy\'s weighted least squares; within 2σ of Yee et al. 2020 and Wong et al. 2022; flagged as a decay candidate also without any one paper; Q′★ from Yee et al.\'s rate is their 1.75e5',
+    B.status === 'ok' && B.n === ref.n && Math.abs(Q.dPdt_ms_yr - ref.quadratic.dPdt_ms_yr) < 1e-3 && Math.abs(Q.err_ms_yr / ref.quadratic.err_ms_yr - 1) < 1e-3 && Math.abs(Q.d_bic - ref.quadratic.d_bic) < 0.05 && Math.abs(B.linear.per - ref.linear.per) < 1e-10
+      && Math.abs(Q.dPdt_ms_yr - pub.yee2020.dPdt_ms_yr) < 2 * Math.hypot(Q.err_ms_yr, pub.yee2020.err) && Math.abs(Q.dPdt_ms_yr - pub.wong2022.dPdt_ms_yr) < 2 * Math.hypot(Q.err_ms_yr, pub.wong2022.err)
+      && B.flags.includes('decay candidate') && Q.sigma_min > 5 && Q.without.length >= 5 && Math.abs(yee / pub.yee2020.q_star - 1) < 0.02,
+    `${B.n} times over ${B.span_years.toFixed(1)} yr (${Object.entries(B.groups).map(([k, v]) => `${k} ${v}`).join(', ')}): dP/dt ${Q.dPdt_ms_yr.toFixed(2)} ± ${Q.err_ms_yr.toFixed(2)} ms/yr (numpy ${ref.quadratic.dPdt_ms_yr.toFixed(2)} ± ${ref.quadratic.err_ms_yr.toFixed(2)}; Yee et al. 2020 ${pub.yee2020.dPdt_ms_yr} ± ${pub.yee2020.err}; Wong et al. 2022 ${pub.wong2022.dPdt_ms_yr} ± ${pub.wong2022.err}), ΔBIC ${Q.d_bic.toFixed(0)}, at least ${Q.sigma_min.toFixed(1)}σ without any one of ${Q.without.length} papers; P/|dP/dt| ${Q.timescale_myr.toFixed(2)} Myr; Q′★ ${qs.toExponential(2)} (${yee.toExponential(2)} at Yee et al.'s rate)`);
+  // injections: three sets over 12 years, a constant period or a shrinking one; and one set with a clock offset of 2 min
+  const R = rng(7), g = () => Math.sqrt(-2 * Math.log(R() + 1e-12)) * Math.cos(2 * Math.PI * R()), per = 1.3, sim = (dPdt, offset = 0) => { const out = []; for (const [lo, hi, data, ref2, off] of [[0, 400, 'literature', 'Paper A', 0], [1200, 1700, 'literature', 'Paper B', offset], [3000, 3370, 'TESS', 'ESL TESS survey', 0]]) for (let E = lo; E < hi; E += 9) out.push({ t: 2455000 + per * E + 0.5 * dPdt * per * E * E + off + 0.0004 * g(), err: 0.0004, data, ref: ref2 }); return out; };
+  const rate = -50e-3 / (365.25 * 86400), flat = baselineAnalysis(sim(0), { t0: 2455000, per }), dec = baselineAnalysis(sim(rate), { t0: 2455000, per }), off = baselineAnalysis(sim(0, 2 / 1440), { t0: 2455000, per });
+  const out1 = sim(0); out1[5].t += 0.02; const clip = baselineAnalysis(out1, { t0: 2455000, per });
+  check('injections over 12 years in three sets: a constant period is not flagged; −50 ms/yr is recovered within 2σ and flagged; a 2-minute clock offset of the middle set bends the times but is not flagged, because the curvature does not stay without that set; a 29-minute outlier is left out',
+    !flat.flags.length && Math.abs(flat.quadratic.sigma) < 3 && dec.flags.includes('decay candidate') && Math.abs(dec.quadratic.dPdt_ms_yr + 50) < 2 * dec.quadratic.err_ms_yr && off.quadratic.sigma > BASELINE_LIMITS.sigma && !off.flags.length && off.notes.some((x) => /not flagged/.test(x)) && clip.n_clipped === 1 && !clip.flags.length
+      && baselineAnalysis(sim(0).slice(0, 2), { t0: 2455000, per }).status === 'too few' && tidalQuality(1e-10, 1e-3, 3) === null,
+    `constant: ${flat.quadratic.dPdt_ms_yr.toFixed(1)} ± ${flat.quadratic.err_ms_yr.toFixed(1)} ms/yr; −50 injected: ${dec.quadratic.dPdt_ms_yr.toFixed(1)} ± ${dec.quadratic.err_ms_yr.toFixed(1)}; offset set: ${off.quadratic.dPdt_ms_yr.toFixed(1)} ± ${off.quadratic.err_ms_yr.toFixed(1)} (${off.quadratic.sigma.toFixed(1)}σ, ${off.quadratic.sigma_min.toFixed(1)}σ without it)`);
 }
 
 // ---- the peaks of a periodogram above its own local level (localPeaks) ----

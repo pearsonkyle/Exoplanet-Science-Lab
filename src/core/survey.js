@@ -86,8 +86,8 @@ export const isProminent = (p, floor = NaN) => !!p && !(p.snr <= (Number.isFinit
   && ((p.flag === 'threshold' && !(p.snr_robust < 7.1)) || (p.flag === 'candidate' && !!p.repeats));
 
 const fin = Number.isFinite;
-export const SURVEY_VERSION = 'esl-survey 0.1';
-export const SURVEY_LIMITS = { minLinear: 3, minPeriodic: 10, minQuadratic: 8, minSectors: 2, fap: 1e-3, dBic: 10, sigma: 3 };
+export const SURVEY_VERSION = 'esl-survey 0.2';
+export const SURVEY_LIMITS = { minLinear: 3, minPeriodic: 10, firmPeriodic: 15, minQuadratic: 8, minSectors: 2, fap: 1e-3, dBic: 10, sigma: 3 };
 
 /** Upper tail of chi-square with k degrees of freedom at x (regularised incomplete gamma, series / continued fraction). */
 export function chi2Tail(x, k) {
@@ -196,6 +196,7 @@ export function timingAnalysis(product, opts = {}) {
         const strong = term.amp >= L.sigma * term.ampErr && pg.deltaBic[1] < -L.dBic;
         if (pg.significant && strong) out.flags.push('periodic candidate');
         if (pg.significant && strong && alias) out.notes.push('the period is close to a gap between sectors or to the span: it may be an alias');
+        if (pg.significant && strong && n < L.firmPeriodic) out.notes.push(`a period from ${n} times: under ${L.firmPeriodic}, it is a reason to look, and its period and amplitude are provisional`);
       }
       for (const s of pg.notes || []) if (!/^Transits sample whole orbits|^False-alarm probabilities use/.test(s)) out.notes.push(s);   // the two notes every series gets are in the method text
     } catch (err) { out.notes.push('periodogram: ' + String(err.message || err)); }
@@ -203,6 +204,78 @@ export function timingAnalysis(product, opts = {}) {
   // any of the three is a reason to look: a period found, a curvature, or times that do not lie on a line at all
   // (too few transits for a period to be significant, as for long-period planets with large TTVs)
   out.candidate = out.flags.length > 0;
+  return out;
+}
+
+// ---- the long baseline: our TESS times with Kepler's and the literature's, a constant period against a changing one ---
+/** A changing period is fitted from `minTimes` over `minYears`; a candidate lowers the BIC by `dBic`, is `sigma` from zero and stays so without any one paper. */
+export const BASELINE_LIMITS = { minTimes: 8, minYears: 3, clip: 5, dBic: 10, sigma: 3, robustSigma: 2, seasonGap: 120, decayMaxPeriod: 5, decayMinMyr: 0.1 };
+
+/**
+ * The modified tidal quality factor of the star that a period change dP/dt (days per day, negative) means for a planet
+ * of mass ratio q = Mp/M★ at a/R★, with the equilibrium tide of a slowly rotating star (Goldreich & Soter 1966):
+ * Q′★ = −(27π/2) q (R★/a)⁵ / (dP/dt). Null unless the period shrinks.
+ */
+export const tidalQuality = (dPdt, q, ars) => (dPdt < 0 && q > 0 && ars > 1 ? (-13.5 * Math.PI * q) / (ars ** 5 * dPdt) : null);
+
+/**
+ * Every time of one planet on one line, and on a parabola. times: [{ t (BJD_TDB), err (days), data ('TESS' | 'Kepler' |
+ * 'literature'), ref (the paper or catalogue it is from) }], each transit once; eph: { t0, per } to count the orbits with.
+ * Times further than `clip` σ from the line (errors grown to χ²r = 1; at least 5 are kept) are left out and counted.
+ * Returns { status: 'ok' | 'too few' | 'epochs uncertain', n, n_clipped, span_years, groups: { name: n }, per data kind,
+ *   linear: { t0, per, t0_err, per_err, epoch0, chi2, dof, chi2r },
+ *   quadratic: { dPdt_ms_yr, err_ms_yr, sigma, d_bic, t0, per, dPdE, epoch0, timescale_myr (P / |dP/dt|),
+ *     without: [{ ref, n, dPdt_ms_yr, sigma }] (the same fit without each paper or catalogue in turn; with fewer than three, without each season), without_by, sigma_min } | null,
+ *   oc: [{ t, epoch, oc_min, err_min, data, ref, curve_min (the parabola minus the line there) }],
+ *   flags: ['decay candidate' (the period shrinks, P under 5 d, lasting 0.1 Myr or more) | 'period change candidate'], notes }.
+ * The errors of both fits are scaled by sqrt(χ²r) of their own fit when it is above 1.
+ */
+export function baselineAnalysis(times, eph, opts = {}) {
+  const L = { ...BASELINE_LIMITS, ...(opts.limits || {}) }, yr = 365.25;
+  let K = (times || []).filter((r) => fin(r.t) && r.err > 0).map((r) => ({ ...r, epoch: Math.round((r.t - eph.t0) / eph.per), frac: Math.abs((r.t - eph.t0) / eph.per - Math.round((r.t - eph.t0) / eph.per)) })).sort((a, b) => a.t - b.t);
+  const out = { status: 'ok', n: K.length, n_clipped: 0, span_years: K.length ? (K[K.length - 1].t - K[0].t) / yr : 0, groups: {}, linear: null, quadratic: null, oc: [], flags: [], notes: [] };
+  if (K.length < 3) { out.status = 'too few'; return out; }
+  if (K.some((r) => r.frac > 0.25)) { const bad = K.filter((r) => r.frac > 0.25).length; out.notes.push(`${bad} time${bad > 1 ? 's' : ''} more than a quarter of an orbit from the ephemeris left out`); K = K.filter((r) => r.frac <= 0.25); out.n_clipped += bad; }
+  const fit = (R, order) => { let sw = 0, se = 0; for (const r of R) { const w = 1 / (r.err * r.err); sw += w; se += w * r.epoch; } const e0 = Math.round(se / sw), f = fitEphemeris(R.map((r) => r.epoch - e0), R.map((r) => r.t), R.map((r) => r.err), order); return { f, e0, scale: f.dof > 0 && f.chi2 / f.dof > 1 ? Math.sqrt(f.chi2 / f.dof) : 1 }; };
+  // outliers: against the line, with the errors grown to the scatter; one pass at a time, the worst first
+  let lin;
+  try {
+    for (let pass = 0; pass < 20; pass++) {
+      lin = fit(K, 1); if (K.length <= 5) break;
+      let worst = -1, wz = L.clip; K.forEach((r, i) => { const z = Math.abs(r.t - lin.f.model(r.epoch - lin.e0)) / (r.err * lin.scale); if (z > wz) { wz = z; worst = i; } });
+      if (worst < 0) break; K.splice(worst, 1); out.n_clipped++;
+    }
+  } catch (err) { out.status = 'too few'; out.notes.push(String(err.message || err)); return out; }
+  out.n = K.length; out.span_years = (K[K.length - 1].t - K[0].t) / yr;
+  for (const r of K) out.groups[r.data || 'literature'] = (out.groups[r.data || 'literature'] || 0) + 1;
+  const lf = lin.f;
+  out.linear = { t0: lf.t0, per: lf.per, t0_err: lf.err.t0 * lin.scale, per_err: lf.err.per * lin.scale, epoch0: lin.e0, chi2: lf.chi2, dof: lf.dof, chi2r: lf.dof > 0 ? lf.chi2 / lf.dof : null };
+  const line = (r) => lf.model(r.epoch - lin.e0);
+  let quad = null;
+  if (out.n >= L.minTimes && out.span_years >= L.minYears) {
+    try {
+      quad = fit(K, 2); const q = quad.f, ms = yr * 86400e3, sig = Math.abs(q.dPdt) / (q.dPdtErr * quad.scale);
+      // the same without each paper or catalogue: one set with an offset clock must not carry the curvature
+      // (times of fewer than three sources: without each season instead, seasons being runs with no gap of `seasonGap` days)
+      let key = (r) => r.ref || r.data || 'literature', refs = [...new Set(K.map(key))]; const without = [], bySeason = refs.length < 3;
+      if (bySeason) { let k = 0; const season = new Map(); K.forEach((r, i) => { if (i && r.t - K[i - 1].t > L.seasonGap) k++; season.set(r, `season ${k + 1}`); }); key = (r) => season.get(r); refs = [...new Set(K.map(key))]; }
+      if (refs.length >= 3) for (const ref of refs) { const R = K.filter((r) => key(r) !== ref); if (R.length < Math.max(L.minTimes, 4) || R.length === K.length) continue;
+        try { const w = fit(R, 2); if ((R[R.length - 1].t - R[0].t) / yr >= L.minYears) without.push({ ref, n: K.length - R.length, dPdt_ms_yr: w.f.dPdt * ms, sigma: Math.abs(w.f.dPdt) / (w.f.dPdtErr * w.scale), same_sign: Math.sign(w.f.dPdt) === Math.sign(q.dPdt) }); } catch { /* the rest cannot hold a curvature */ } }
+      const sMin = without.length ? Math.min(...without.map((w) => (w.same_sign ? w.sigma : 0))) : null;
+      // BIC with both fits' errors on the scale of the parabola's scatter, so excess scatter does not pass for curvature
+      const s2 = quad.scale * quad.scale, dBic = (q.chi2 - lf.chi2) / s2 + Math.log(out.n);
+      out.quadratic = { dPdt_ms_yr: q.dPdt * ms, err_ms_yr: q.dPdtErr * quad.scale * ms, sigma: sig, d_bic: dBic, chi2r: q.dof > 0 ? q.chi2 / q.dof : null, t0: q.t0, per: q.per, dPdE: q.dPdE, epoch0: quad.e0,
+        timescale_myr: Math.abs(q.dPdt) > 0 ? q.per / Math.abs(q.dPdt) / yr / 1e6 : null, without, without_by: bySeason ? 'season' : 'source', sigma_min: sMin };
+      // a candidate must hold without any one source or season (with fewer than three of them it cannot be checked: no flag).
+      // "Decay" only where tides could do it: a close-in planet and a period that would last longer than `decayMinMyr`;
+      // a faster or wider change is a period change (a companion's pull, most often).
+      const firm = dBic < -L.dBic && sig >= L.sigma, robust = sMin != null && sMin >= L.robustSigma, tau = out.quadratic.timescale_myr;
+      if (firm && robust) out.flags.push(q.dPdt < 0 && q.per < L.decayMaxPeriod && tau >= L.decayMinMyr ? 'decay candidate' : 'period change candidate');
+      else if (firm && sMin == null) out.notes.push(`a changing period is preferred (${(q.dPdt * ms).toFixed(1)} ms/yr, ${sig.toFixed(1)}σ) but the times are of fewer than three sources or seasons, so it could not be checked without each: not flagged`);
+      else if (firm && sMin != null) out.notes.push(`a changing period is preferred (${(q.dPdt * ms).toFixed(1)} ms/yr, ${sig.toFixed(1)}σ) but not without ${without.filter((w) => !w.same_sign || w.sigma < L.robustSigma).map((w) => w.ref).slice(0, 3).join(', ')}: not flagged`);
+    } catch (err) { out.notes.push('quadratic: ' + String(err.message || err)); }
+  } else out.notes.push(`a changing period is fitted from ${L.minTimes} times over ${L.minYears} years; here ${out.n} over ${out.span_years.toFixed(1)}`);
+  out.oc = K.map((r) => ({ t: r.t, epoch: r.epoch, oc_min: (r.t - line(r)) * 1440, err_min: r.err * 1440, data: r.data || 'literature', ref: r.ref || null, ...(quad ? { curve_min: (quad.f.model(r.epoch - quad.e0) - line(r)) * 1440 } : {}) }));
   return out;
 }
 

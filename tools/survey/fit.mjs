@@ -8,15 +8,16 @@
 // star's, no neighbour or poor astrometry suggests a blend and the scatter about the model is under 0.05 mag; a floor
 // of 3% on the error) else the catalogue's; its mass from the catalogue (the TOI
 // table has none: from log g and the radius, 15%). The ephemeris prior: the timing stage's (data-src/survey/timing/).
-// A planet the timing stage flagged has its measured O-C taken out of the windows first (`shifted`), so the shape is
-// not smeared. Then each window is fitted on its own (windowFits: `individual`, the median and scatter of the
+// A planet the timing stage flagged has its timing variations taken out of the windows first (`shifted`: the measured
+// O-C where it is well known, else the two-sinusoid curve through the measured ones, timingShifts), so the shape is
+// not smeared. Limb darkening in the mission's band: from the survey's own star when its SED radius is used. Then each window is fitted on its own (windowFits: `individual`, the median and scatter of the
 // single-transit fits, every parameter but the times). Writes data-src/survey/fit/<planet>.json and data-src/survey/fit.csv. Resumable; one planet per thread.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { globalFit, windowFits } from '../../src/core/surveyfit.js';
+import { globalFit, windowFits, timingShifts } from '../../src/core/surveyfit.js';
 import { SURVEY_VERSION } from '../../src/core/survey.js';
 import { planetFile } from '../../src/core/tessproducts.js';
 import { starFor } from './starlc.mjs';
@@ -25,10 +26,12 @@ const has = (k) => process.argv.includes(k), arg = (k, d = null) => { const i = 
 const dirIn = arg('--in', 'data-src/tess/out'), out = arg('--out', 'data-src/survey'), dirF = join(out, 'fit');
 
 if (!isMainThread) {
-  parentPort.on('message', ({ file, star, how }) => {
+  parentPort.on('message', ({ file, star, how, ld }) => {
     try {
-      const p = JSON.parse(readFileSync(join(dirIn, file), 'utf8')); let eph = null, shifts = null, flags = [];
-      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) { shifts = new Map(t.oc.map((x) => [x.product_epoch ?? x.epoch, x.oc_min / 1440]));
+      const p = JSON.parse(readFileSync(join(dirIn, file), 'utf8')); let eph = null, shifts = null, flags = [], shiftInfo = null;
+      // limb darkening of the survey's own star, in this mission's band
+      if (ld) p.ld_prior = { ...(p.ld_prior || {}), law: 'quadratic', u: ld.u, sigma: (p.ld_prior && p.ld_prior.sigma) || 0.1 };
+      try { const t = JSON.parse(readFileSync(join(out, 'timing', file), 'utf8')); if (t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; flags = t.flags || []; if (t.candidate && t.oc) { const S = timingShifts(t.oc, p.windows.map((w) => w.epoch)); shifts = S.shifts; shiftInfo = { measured: S.measured, curve: S.curve, unshifted: S.unshifted, terms: S.terms, rms_curve_min: S.rms_curve_min };
           // the windows are then on the line itself: its errors as fitted, not scaled up by the scatter the shifts took out
           // (Kepler-9 c: scaled, T0 was free over ±2 d and the sampler found the likelihood flat)
           const k = t.ephemeris.scaled && t.ephemeris.chi2r > 1 ? Math.sqrt(t.ephemeris.chi2r) : 1; eph.t0_err /= k; eph.per_err /= k; } } } catch { /* no timing analysis: the product's ephemeris */ }
@@ -39,7 +42,7 @@ if (!isMainThread) {
         const q = (v) => (Number.isFinite(v) ? +v.toPrecision(7) : null);
         r.individual = { status: W.status, n: W.n, parameters: W.parameters && Object.fromEntries(Object.entries(W.parameters).map(([k, v]) => [k, { median: q(v.median), scatter: q(v.scatter), err: q(v.err), single_err: q(v.single_err), n: v.n }])), windows: W.windows, failed: W.failed };
       }
-      const rec = { format: 'esl-survey-fit', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), planet: p.planet, host: p.host, tic: p.tic, star: { ...star, from: how }, ephemeris_prior: eph ? 'timing stage' : 'catalogue', timing_flags: flags, ...r };
+      const rec = { format: 'esl-survey-fit', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), planet: p.planet, host: p.host, tic: p.tic, star: { ...star, from: how }, ld_from: ld ? { teff: ld.teff, logg: ld.logg, feh: ld.feh, band: ld.band, from: ld.from } : { from: 'the timing product\'s (the catalogue\'s temperature, log g and metallicity)' }, ...(shiftInfo ? { shifts: shiftInfo } : {}), ephemeris_prior: eph ? 'timing stage' : 'catalogue', timing_flags: flags, ...r };
       if (r.status === 'ok') for (const v of Object.values(rec.parameters)) for (const k of Object.keys(v)) v[k] = +v[k].toPrecision(12);
       writeFileSync(join(dirF, file), JSON.stringify(rec)); parentPort.postMessage({ file, rec: { ...rec, parameters: rec.parameters } });
     } catch (e) { parentPort.postMessage({ file, error: e.message }); }
@@ -67,7 +70,7 @@ if (!isMainThread) {
   await new Promise((resolve) => {
     let live = nT;
     const next = (w) => {
-      while (k < todo.length) { const file = todo[k++], p = JSON.parse(readFileSync(join(dirIn, file), 'utf8').replace(/,"windows":[\s\S]*$/, '}')), s = starFor(p.tic, out);
+      while (k < todo.length) { const file = todo[k++], p = JSON.parse(readFileSync(join(dirIn, file), 'utf8').replace(/,"windows":[\s\S]*$/, '}')), s = starFor(p.tic, out, /kepler|k2/i.test(p.mission || '') ? 'Kepler (approx.)' : 'TESS (approx.)');
         if (!s) { failed++; writeFileSync(join(dirF, file), JSON.stringify({ format: 'esl-survey-fit', version: SURVEY_VERSION, planet: p.planet, host: p.host, tic: p.tic, status: 'no star', warnings: ['No stellar mass and radius in the catalogue tables.'] })); console.log(`${p.planet}: no stellar mass and radius`); continue; }
         w.postMessage({ file, ...s }); return; }
       w.terminate(); if (--live === 0) resolve();

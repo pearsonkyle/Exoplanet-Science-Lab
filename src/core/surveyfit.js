@@ -8,15 +8,50 @@
 // limb-darkening coefficients (Gaussian prior from the TESS-band table), M★, R★ (Gaussian priors). Each window has its
 // own baseline (a level and a slope in time, solved inside the likelihood). Each window's error bars are scaled by its
 // own sqrt(χ²/dof) and red-noise factor β from the timing stage, so the uncertainties carry the correlated noise.
+//
+// With radial velocities (opts.rv, the joint fit: jointFit) the same model also draws the star's velocity: the planet's
+// mass, √e cos ω and √e sin ω are sampled (the eccentricity then enters the transit's duration and timing too), every
+// velocity set has its own zero point (solved inside the likelihood) and jitter, and K, e, ω and the mass are reported
+// with 95% upper limits. Which archive sets are worth fitting is usefulSets' rule.
 // No DOM, no network.
-import { buildProblem } from './model.js';
+import { buildProblem, jitterKey } from './model.js';
 import { MiniNest } from './nested.js';
-import { arsFromKepler } from './rv.js';
+import { arsFromKepler, semiAmplitude, massFromK } from './rv.js';
 import { impactParameter, transitDuration, rhoFromMR } from './catalog.js';
 import { robustStats } from './survey.js';
+import { twoTermFit } from './ttvtable.js';
 
 const TREF = 2457000, fin = Number.isFinite, DEG = Math.PI / 180;
 export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000, binAbove: 20000, binSeconds: 300, binCadence: 60 };
+/** The joint fit: e is free from `minForEcc` velocities beyond one zero point a set, and below `eccMax`; a set enters from `minSetPoints`. */
+export const JOINT_FIT_DEFAULTS = { eccMax: 0.97, minForEcc: 10, minSetPoints: 3, useful: 1, maxCalls: 2000000, aroundSigma: 10, maxPoints: 20000, minForTimed: 5, minForUntimed: 15 };
+const MEARTH_PER_MJUP = 317.83;
+
+/**
+ * The mass (M Jup) a radius alone suggests, for choosing velocity sets only (never reported as a mass): rocky below
+ * 1.6 R⊕ (R³), 2.7 R^1.3 M⊕ to 9 R⊕, and 0.5 M Jup above, where the radius no longer tells the mass.
+ */
+export const massGuess = (rEarth) => (!(rEarth > 0) ? null : (rEarth < 1.6 ? rEarth ** 3 : rEarth < 9 ? 2.7 * rEarth ** 1.3 : 0.5 * MEARTH_PER_MJUP) / MEARTH_PER_MJUP);
+
+/**
+ * Which velocity sets can say something about this planet (the survey's rule): a set of N points with median error σ
+ * enters when K_expected √(N/2) / σ ≥ `useful` (1: the set alone would see the expected amplitude at 1σ), so a coarse
+ * set counts for a massive close-in planet and is left out for a small one. sets: [{ name, t, v, e }];
+ * Returns { used: [set], left: [{ name, n, median_error, score, why }], scores: [{ name, n, median_error, score }] }.
+ */
+export function usefulSets(sets, kExpected, { useful = JOINT_FIT_DEFAULTS.useful, minSetPoints = JOINT_FIT_DEFAULTS.minSetPoints } = {}) {
+  const used = [], left = [], scores = [];
+  for (const s of sets || []) {
+    const n = s.t.length, es = Array.from(s.e).filter((x) => x > 0).sort((a, b) => a - b), med = es.length ? es[es.length >> 1] : NaN, score = kExpected > 0 && med > 0 ? kExpected * Math.sqrt(n / 2) / med : NaN;
+    const row = { name: s.name, n, median_error: fin(med) ? +med.toPrecision(4) : null, score: fin(score) ? +score.toPrecision(3) : null };
+    scores.push(row);
+    if (n < minSetPoints) left.push({ ...row, why: `fewer than ${minSetPoints} points` });
+    else if (!(med > 0)) left.push({ ...row, why: 'no errors' });
+    else if (fin(score) && score < useful) left.push({ ...row, why: `too coarse for an amplitude of ${kExpected.toPrecision(2)} m/s` });
+    else used.push(s);
+  }
+  return { used, left, scores };
+}
 
 /** The windows of the transits with a good time, as buildProblem's data (times relative to BJD 2457000). */
 export function globalData(product, { shifts = null, maxPoints = GLOBAL_FIT_DEFAULTS.maxPoints, binAbove = GLOBAL_FIT_DEFAULTS.binAbove, binSeconds = GLOBAL_FIT_DEFAULTS.binSeconds, binCadence = GLOBAL_FIT_DEFAULTS.binCadence } = {}) {
@@ -85,28 +120,84 @@ export function globalFit(product, star, opts = {}) {
     { key: 'mstar', prior: { type: 'truncnormal', a: M, b: sM, lo: Math.max(0.05, M - 5 * sM), hi: M + 5 * sM } },
     { key: 'rstar', prior: { type: 'truncnormal', a: R, b: sR, lo: Math.max(0.05, R - 5 * sR), hi: R + 5 * sR } },
   ];
+  // bounds from an earlier fit of the same windows (opts.around: { rprs, per, t0 (BJD): [lo, hi] }): the sampler then starts
+  // near the transit's answer and spends its calls on what the velocities add
+  if (o.around) for (const f of free) { const r = o.around[f.key === 'tmid' ? 't0' : f.key]; if (!r || !(r[1] > r[0]) || f.prior.type !== 'uniform') continue;
+    const sh0 = f.key === 'tmid' ? Math.round((t0 - 0.5 * (r[0] + r[1])) / eph.per) * eph.per - TREF : 0, lo = Math.max(f.prior.a, r[0] + sh0), hi = Math.min(f.prior.b, r[1] + sh0); if (hi > lo) { f.prior.a = lo; f.prior.b = hi; } }
   const values = { rprs: k0, inc: Math.max(incLo + 1, Math.min(90, sh.inc ?? 88)), per: eph.per, tmid: t0 - TREF, ecc, omega, ld0: u[0], ld1: u[1], mstar: M, rstar: R, mplanet: 0 };
   for (const s of G.data.segments) s.supersample = supersampleFor(s.exptime, eph.per, k0, ars0);
-  const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free });
+  // ---- radial velocities: the mass, the eccentricity, a jitter per set
+  const sets = (o.rv || []).filter((s) => s && s.t && s.t.length >= 2), joint = sets.length > 0, J = { ...JOINT_FIT_DEFAULTS, ...opts };
+  const nRv = sets.reduce((a, s) => a + s.t.length, 0), eccFree = joint && o.circular !== true && nRv - sets.length >= J.minForEcc;
+  // the other planets that the velocities can hold: three parameters each, and at least five velocities left over
+  let others = joint ? (o.others || []).filter((p) => p && p.per > 0 && p.suffix).slice(0, 4) : [];
+  while (others.length && nRv - sets.length - 3 - 3 * others.length < 5) others = others.slice(0, -1);
+  // and enough velocities to place each: a planet with a conjunction time needs minForTimed of its own beyond the
+  // transiting planet's minForEcc, one without (its phase is searched over the whole orbit) minForUntimed. Without
+  // that, 21 velocities and an untimed neighbour near the 2:1 resonance gave a fit that did not converge (TOI-2202 b)
+  const needs = (L) => J.minForEcc + L.reduce((a, p) => a + (fin(p.tmid) ? J.minForTimed : J.minForUntimed), 0), offered = others.length;
+  while (others.length && nRv - sets.length < needs(others)) { const i = others.map((p) => fin(p.tmid)).lastIndexOf(false); others = others.filter((_, j) => j !== (i >= 0 ? i : others.length - 1)); }
+  let rvData = null, mHi = 0;
+  if (joint) {
+    rvData = sets.map((s) => ({ name: s.name, t: Float64Array.from(s.t, (x) => x - TREF), v: Float64Array.from(s.v), e: Float64Array.from(s.e) }));
+    // the amplitude cannot exceed the widest spread a set shows (and the mass, what that amplitude means on a circular orbit)
+    let range = 0; const spread = rvData.map((s) => { let lo = Infinity, hi = -Infinity, se = 0; for (let i = 0; i < s.v.length; i++) { if (s.v[i] < lo) lo = s.v[i]; if (s.v[i] > hi) hi = s.v[i]; se += s.e[i]; } const w = Math.max(hi - lo, 5 * se / s.v.length); range = Math.max(range, w); return w; });
+    mHi = massFromK(range, eph.per, 0, 90, M);
+    free.push({ key: 'mplanet', prior: { type: 'uniform', a: 0, b: mHi } });
+    values.mplanet = o.mplanet > 0 && o.mplanet < mHi ? o.mplanet : 0.25 * mHi;
+    if (eccFree) { const q = Math.sqrt(J.eccMax), e0 = Math.min(ecc, 0.9 * J.eccMax);
+      free.push({ key: 'secosw', prior: { type: 'uniform', a: -q, b: q } }, { key: 'sesinw', prior: { type: 'uniform', a: -q, b: q } });
+      values.secosw = Math.sqrt(e0) * Math.cos(omega * DEG); values.sesinw = Math.sqrt(e0) * Math.sin(omega * DEG); }
+    rvData.forEach((s, i) => { free.push({ key: jitterKey(i), prior: { type: 'uniform', a: 0, b: spread[i] } }); values[jitterKey(i)] = 0; });
+    values.rvlin = 0; values.rvquad = 0;
+    // the star's other planets, as velocity signals only (they are given no transit: a grazing-free inclination and a
+    // vanishing radius): K free, the period within its catalogue error (or 2%), the conjunction time within a tenth of
+    // an orbit of the catalogue's when it has one, else anywhere in one orbit. Circular unless the catalogue says otherwise.
+    for (const p of others) { const sfx = p.suffix, dP = Math.max(5 * (p.per_err || 0), p.per_err > 0 ? 0 : 0.02 * p.per, 1e-6 * p.per), tc = fin(p.tmid) ? p.tmid + Math.round((t0 - p.tmid) / p.per) * p.per : t0, half = (fin(p.tmid) ? 0.1 : 0.5) * p.per;
+      Object.assign(values, { [`rprs@${sfx}`]: 1e-4, [`inc@${sfx}`]: 30, [`per@${sfx}`]: p.per, [`tmid@${sfx}`]: tc - TREF, [`ecc@${sfx}`]: p.ecc > 0 ? Math.min(p.ecc, 0.9) : 0, [`omega@${sfx}`]: p.omega ?? 90, [`K@${sfx}`]: Math.min(p.k > 0 ? p.k : 0.1 * range, 0.9 * range) });
+      free.push({ key: `K@${sfx}`, prior: { type: 'uniform', a: 0, b: range } }, { key: `per@${sfx}`, prior: { type: 'uniform', a: p.per - dP, b: p.per + dP } }, { key: `tmid@${sfx}`, prior: { type: 'uniform', a: tc - TREF - half, b: tc - TREF + half } }); }
+    if (o.trend) free.push({ key: 'rvlin', prior: { type: 'uniform', a: -range / Math.max(1, o.trendSpan || 1), b: range / Math.max(1, o.trendSpan || 1) } });
+  }
+  const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free, ...(joint ? { rv: rvData, rvTref: t0 - TREF, ...(others.length ? { planets: ['', ...others.map((p) => p.suffix)] } : {}) } : {}) });
   const keys = prob.keys, ix = Object.fromEntries(keys.map((k, i) => [k, i])), d = prob.ndim, start = Date.now();
-  const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 ? -1e300 : prob.loglike(th));    // the star darkens to the limb
+  const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 || (eccFree && th[ix.secosw] ** 2 + th[ix.sesinw] ** 2 >= J.eccMax) ? -1e300 : prob.loglike(th));    // the star darkens to the limb; e inside its bound
   const ns = new MiniNest({ ndim: d, loglike, transform: prob.transform, nlive: o.nlive, seed: o.seed ?? 42, maxCalls: o.maxCalls, maxSeconds: o.maxSeconds, names: keys });
   while (!ns.step(100)) { /* to its end or its budget */ }
   const res = ns.result(), n = res.n, best = res.maxPoint;
   const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0, kq = 0; const q = [0.16, 0.5, 0.84], out = []; for (const i of idx) { c += res.weights[i]; while (kq < 3 && c >= q[kq]) { out.push(v[i]); kq++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
-  const ars = (t) => arsFromKepler(t[ix.per], t[ix.mstar], 0, t[ix.rstar]);
+  const mp = joint ? (t) => t[ix.mplanet] : () => 0, eOf = eccFree ? (t) => t[ix.secosw] ** 2 + t[ix.sesinw] ** 2 : () => ecc, wOf = eccFree ? (t) => Math.atan2(t[ix.sesinw], t[ix.secosw]) / DEG : () => omega;
+  const ars = (t) => arsFromKepler(t[ix.per], t[ix.mstar], mp(t), t[ix.rstar]);
   const defs = {
     rprs: (t) => t[ix.rprs], inc: (t) => t[ix.inc], per: (t) => t[ix.per], t0: (t) => t[ix.tmid] + TREF, t0_last: (t) => t[ix.tmid] + TREF + (nL - nE) * t[ix.per], ld0: (t) => t[ix.ld0], ld1: (t) => t[ix.ld1], mstar: (t) => t[ix.mstar], rstar: (t) => t[ix.rstar],
-    ars, b: (t) => impactParameter(ars(t), t[ix.inc], ecc, omega), t14_h: (t) => 24 * transitDuration(t[ix.per], ars(t), t[ix.inc], t[ix.rprs], ecc, omega),
+    ars, b: (t) => impactParameter(ars(t), t[ix.inc], eOf(t), wOf(t)), t14_h: (t) => 24 * transitDuration(t[ix.per], ars(t), t[ix.inc], t[ix.rprs], eOf(t), wOf(t)),
     depth_ppm: (t) => 1e6 * t[ix.rprs] ** 2, rho_star: (t) => rhoFromMR(t[ix.mstar], t[ix.rstar]),
   };
+  if (joint) {
+    Object.assign(defs, { mplanet: mp, mplanet_earth: (t) => MEARTH_PER_MJUP * mp(t), k_ms: (t) => semiAmplitude(t[ix.per], eOf(t), t[ix.inc], mp(t), t[ix.mstar]) });
+    if (eccFree) Object.assign(defs, { ecc: eOf, omega: wOf, secosw: (t) => t[ix.secosw], sesinw: (t) => t[ix.sesinw] });
+    rvData.forEach((_, i) => { defs[`jitter_${i + 1}`] = (t) => t[ix[jitterKey(i)]]; });
+    if (o.trend) defs.rvlin = (t) => t[ix.rvlin];
+    for (const p of others) { defs[`k_ms@${p.suffix}`] = (t) => t[ix[`K@${p.suffix}`]]; defs[`per@${p.suffix}`] = (t) => t[ix[`per@${p.suffix}`]]; defs[`tconj@${p.suffix}`] = (t) => t[ix[`tmid@${p.suffix}`]] + TREF; }
+  }
+  const q95 = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0; for (const i of idx) { c += res.weights[i]; if (c >= 0.95) return v[i]; } return v[idx[n - 1]]; };
   const parameters = {};
-  for (const [k, f] of Object.entries(defs)) { const v = new Float64Array(n); for (let i = 0; i < n; i++) v[i] = f(res.samples.subarray(i * d, i * d + d)); const [lo, median, hi] = quant(v); parameters[k] = { median, lo, hi, best: f(best) }; }
+  for (const [k, f] of Object.entries(defs)) { const v = new Float64Array(n); for (let i = 0; i < n; i++) v[i] = f(res.samples.subarray(i * d, i * d + d)); const [lo, median, hi] = quant(v); parameters[k] = { median, lo, hi, best: f(best) }; if (k === 'mplanet' || k === 'mplanet_earth' || k === 'k_ms' || k === 'ecc') parameters[k].upper95 = q95(v); }
   const det = prob.detail(best);
+  let rvOut = null;
+  if (joint) {
+    // is the amplitude measured? K over its own half-interval; under 3 the mass is an upper limit
+    const K = parameters.k_ms, kSig = K.median / Math.max(1e-12, 0.5 * (K.hi - K.lo)), detected = kSig >= 3;
+    if (!detected) warnings.push(`The velocity amplitude is not measured (${kSig.toFixed(1)}σ): the mass is an upper limit, ${parameters.mplanet.upper95.toPrecision(3)} M Jup at 95%.`);
+    if (eccFree && parameters.ecc.median < 2.45 * 0.5 * (parameters.ecc.hi - parameters.ecc.lo)) warnings.push(`The eccentricity is consistent with zero (under ${parameters.ecc.upper95.toFixed(3)} at 95%); ω is then not defined.`);
+    if (offered > others.length) warnings.push(`${offered - others.length} of the star's other planets ${offered - others.length === 1 ? 'is' : 'are'} not in the velocity model: ${nRv} velocities are too few to place ${offered - others.length === 1 ? 'it' : 'them'}. The signal is then left in the scatter and the jitter.`);
+    if (parameters.mplanet.upper95 > 0.9 * mHi) warnings.push('The mass runs into the upper edge of its prior (the widest spread of the velocities): other signals or outliers dominate them.');
+    rvOut = { points: nRv, ecc_free: eccFree, detected, others_left_out: offered - others.length, others: others.map((p) => { const K2 = parameters[`k_ms@${p.suffix}`]; return { name: p.name || p.suffix, suffix: p.suffix, k_ms: K2.median, k_sigma: +(K2.median / Math.max(1e-12, 0.5 * (K2.hi - K2.lo))).toFixed(2), per: parameters[`per@${p.suffix}`].median, ecc_held: p.ecc > 0 ? Math.min(p.ecc, 0.9) : 0 }; }), k_sigma: +kSig.toFixed(2), mass_prior_max: mHi,
+      sets: rvData.map((s, i) => { const r = det && det.rv && det.rv[i]; let ss = 0; if (r) for (let j = 0; j < s.v.length; j++) ss += (s.v[j] - r.gamma - r.model[j]) ** 2; return { name: s.name, n: s.v.length, gamma: r ? r.gamma : null, chi2: r ? r.chi2 : null, rms: r ? Math.sqrt(ss / s.v.length) : null, jitter: parameters[`jitter_${i + 1}`].median }; }) };
+  }
   if (!res.converged) warnings.push(`The sampler stopped before it converged (${res.stopReason || 'budget'}): the uncertainties are approximate.`);
   for (const [k, p] of [['rprs', free[0].prior], ['inc', free[1].prior], ['per', free[2].prior]]) { const m = k === 'inc' ? parameters.inc : parameters[k], w = p.b - p.a; if ((m.median - p.a < 0.02 * w && !(k === 'inc')) || (p.b - m.median < 0.02 * w && k !== 'inc')) warnings.push(`${k} sits at the edge of its prior.`); }
   if (parameters.b.median > 1 - parameters.rprs.median) warnings.push('A grazing transit: Rp/R★ and the inclination are degenerate, and the radius ratio is a lower limit.');
-  return { status: 'ok', parameters, epoch0: nE, epochs_to_last: nL - nE, ecc, omega, chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
+  return { status: 'ok', parameters, epoch0: nE, epochs_to_last: nL - nE, ecc: eccFree ? parameters.ecc.median : ecc, omega: eccFree ? parameters.omega.median : omega, ...(joint ? { rv: rvOut, ...(det ? { chi2_lc: det.chi2lc, chi2_rv: det.chi2rv } : {}) } : {}), chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
     priors: { ld: { u, sigma: sig }, mstar: [M, sM], rstar: [R, sR] }, shifted: !!o.shifts, warnings };
 }
 
@@ -136,6 +227,36 @@ export function globalFold(product, star, fit, opts = {}) {
   const B = bin(opts.bins || 61), F = bin(Math.max(120, 4 * (opts.bins || 61))), r6 = (v) => +v.toFixed(6), r4 = (v) => +v.toFixed(4);
   const res = B.flux.map((v, i) => v - B.model[i]), rms = Math.sqrt(res.reduce((a, v) => a + v * v, 0) / Math.max(1, res.length));
   return { hours: B.hours.map(r4), flux: B.flux.map(r6), err: B.err.map(r6), n: B.n, binned_model: B.model.map(r6), model: { hours: F.hours.map(r4), flux: F.model.map(r6) }, rms_ppm: +(rms * 1e6).toFixed(1), half_hours: r4(half), windows: G.windows, points: n };
+}
+
+/**
+ * The mid-time shift of each transit of a planet with timing variations, to take them out before the shape is fitted.
+ * oc: the measured O − C, [{ product_epoch, oc_min, err_min }] (timingAnalysis); epochs: every window's epoch.
+ * A transit with a time of its own keeps its measured O − C when that is better known than the curve (its error under
+ * the scatter of the times about the curve); every other transit, those too shallow to time among them, takes the
+ * curve: a line and two sinusoids fitted to the measured O − C (twoTermFit, the terms the timing table is made of),
+ * used when it explains half the variance or more, only inside the span of the measured times and never beyond
+ * the largest measured O − C; no period shorter than twice the usual spacing of the times is fitted. The curve has
+ * eight numbers, so it is fitted from SHIFT_CURVE_MIN times on and its scatter is counted per degree of freedom
+ * (WASP-148 b's 12 times once gave a curve 0.9 min from every one of them, and no transit kept its own time).
+ * Returns { shifts: Map(epoch -> days), measured, curve (numbers of each), unshifted, terms: [{ period_epochs, amp_min }] | null, rms_curve_min }.
+ */
+export const SHIFT_CURVE_MIN = 20;
+export function timingShifts(oc, epochs, { minExplained = 0.5 } = {}) {
+  const M = new Map((oc || []).filter((r) => fin(r.oc_min)).map((r) => [r.product_epoch ?? r.epoch, r])), shifts = new Map(); let F = null, rms = Infinity;
+  const rows = [...M.entries()].sort((a, b) => a[0] - b[0]);
+  if (rows.length >= SHIFT_CURVE_MIN) { try { const gaps = rows.slice(1).map((r, i) => r[0] - rows[i][0]).sort((x, y) => x - y), step = gaps[gaps.length >> 1];   // no period under twice the usual spacing of the times: it could not be told from its alias
+    const f = twoTermFit(rows.map((r) => r[0]), rows.map((r) => r[1].oc_min / 1440), rows.map((r) => Math.max(r[1].err_min, 1e-3) / 1440), { minPeriod: Math.max(2, 2 * step) }); if (f.terms.length && f.explained >= minExplained) { F = f; rms = f.rms * 1440 * Math.sqrt(rows.length / (rows.length - 8)); } } catch { /* too few times for two terms */ } }
+  const lo = rows.length ? rows[0][0] : 0, hi = rows.length ? rows[rows.length - 1][0] : 0; let measured = 0, curve = 0, unshifted = 0;
+  // the curve's value at E is the model's O − C: twoTermFit's model is about its own line, fitted to the O − C given
+  let vLo = Infinity, vHi = -Infinity; for (const [, r] of rows) { vLo = Math.min(vLo, r.oc_min / 1440); vHi = Math.max(vHi, r.oc_min / 1440); }
+  const at = (E) => Math.min(vHi, Math.max(vLo, F.model(E) + (F.t0 + F.per * E)));   // never beyond what was measured
+  for (const E of new Set(epochs)) { const r = M.get(E);
+    if (r && (!F || r.err_min <= rms)) { shifts.set(E, r.oc_min / 1440); measured++; }
+    else if (F && E >= lo && E <= hi) { shifts.set(E, at(E)); curve++; }
+    else if (r) { shifts.set(E, r.oc_min / 1440); measured++; }
+    else unshifted++; }
+  return { shifts, measured, curve, unshifted, terms: F ? F.terms.map((t) => ({ period_epochs: t.period, amp_min: t.amp * 1440 })) : null, rms_curve_min: F ? rms : null };
 }
 
 /** What the individual fits report: every parameter but the times (T0 and P are the ephemeris's, not a window's). */
@@ -170,4 +291,21 @@ export function windowFits(product, star, opts = {}) {
   });
   const parameters = Object.fromEntries(WINDOW_KEYS.map((k) => { const st = robustStats(out.map((x) => x.values[k])), e1 = robustStats(out.map((x) => x.errors[k])).median; return [k, { median: st.median, scatter: st.scatter, err: st.err, single_err: e1, n: st.n }]; }));
   return { status: out.length ? 'ok' : 'no windows', n: out.length, parameters, windows: out, failed };
+}
+
+/**
+ * The joint fit of one planet: the global fit's windows with radial velocities (the example hd80606-joint, for the
+ * survey). rv: [{ name, t (BJD_TDB), v, e (m/s) }], already chosen (usefulSets). opts as globalFit's, and { circular
+ * (hold e at opts.ecc), mplanet (a starting mass, M Jup), trend (a linear drift, with trendSpan days), around (bounds of
+ * rprs, per and t0 from the transit-only fit, [lo, hi] each) }.
+ * Returns globalFit's record with parameters.mplanet (M Jup), mplanet_earth, k_ms (each with upper95), ecc, omega (when
+ * e is free), jitter_<i>, and rv: { points, ecc_free, detected (K at 3σ or more), k_sigma, sets: [{ name, n, gamma, rms, jitter }],
+ * others: [{ name, k_ms, k_sigma, per }] }. opts.others: the star's other planets as velocity signals, [{ suffix ('c'), name, per,
+ * per_err, tmid (BJD of a conjunction, or null), ecc, omega, k (a starting amplitude) }], as many as the velocities can hold.
+ */
+export function jointFit(product, star, rv, opts = {}) {
+  if (!(rv && rv.some((s) => s && s.t && s.t.length >= 2))) return { status: 'no velocities', warnings: [] };
+  // fewer windows than the transit-only fit (maxPoints): the shape is already bounded by that fit (`around`), and the
+  // velocities' parameters do not gain from every transit, while the sampler's time goes with the points
+  return globalFit(product, star, { maxCalls: JOINT_FIT_DEFAULTS.maxCalls, maxPoints: JOINT_FIT_DEFAULTS.maxPoints, ...opts, rv });
 }

@@ -11,6 +11,9 @@ import { hostLightCurves, downloadLightCurve } from '../tess/mast.mjs';
 import { partFromLcFits } from '../../src/photometry/prep.js';
 import { knownTransits } from '../../src/core/searchapi.js';
 import { planetFile } from '../../src/core/tessproducts.js';
+import { expandLDTable, gridFromTable, interpLDGrid } from '../../src/core/ldest.js';
+import { LD_TABLE_COMPACT } from '../../src/data/ld_table.js';
+let LDG = null;
 
 export const REPO = fileURLToPath(new URL('../../', import.meta.url));
 let tables = null, starCat = null;
@@ -20,16 +23,22 @@ const cell = (x) => (Array.isArray(x) ? x[0] : x), errOf = (x) => (Array.isArray
 /** The star's mass and radius for a fit of its planets (fit.mjs, shallow.mjs): { star: { mstar: [M☉, σ], rstar: [R☉, σ] },
  * how } or null. The archive's default set by TIC, else the TOI table (mass from log g and R); the radius from the
  * survey's SED fit (<survey>/stars/<tic>.json) only when the star is not a blend (a neighbour in the 2MASS and WISE
- * beams, a poor astrometric fit), not saturated, and the models fit. */
-export function starFor(tic, survey = join(REPO, 'data-src/survey')) {
+ * beams, a poor astrometric fit), not saturated, and the models fit; then `ld` is the quadratic limb
+ * darkening of that star in `band` (a band of src/data/ld_table.js) ({ u, teff, logg, feh, from }; null otherwise: the timing product's prior stands). */
+/** The star for a fit: mass from the catalogue, radius (and the limb-darkening prior) from the survey's SED fit when it
+ * is clean, read from <survey>/stars or the environment's ESL_STARS_DIR (a host's own folder, tools/survey/system.mjs). */
+export function starFor(tic, survey = join(REPO, 'data-src/survey'), band = 'TESS (approx.)') {
   if (!starCat) { starCat = new Map(); const T = readTables();
     { const C = T.nea.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
       for (const r of T.nea.rows) { const id = (String(cell(g(r, 'tic_id')) || '').match(/\d+/) || [])[0]; if (!id || starCat.has(id)) continue; const M = pos(cell(g(r, 'st_mass'))), R = pos(cell(g(r, 'st_rad'))); starCat.set(id, { M, sM: M ? errOf(g(r, 'st_mass')) || 0.1 * M : null, R, sR: R ? errOf(g(r, 'st_rad')) || 0.05 * R : null, how: 'archive' }); } }
     { const C = T.toi.columns.map((c) => c[0]), g = (r, k) => r[C.indexOf(k)];
       for (const r of T.toi.rows) { const id = String(cell(g(r, 'tid'))); if (starCat.has(id) && starCat.get(id).M) continue; const R = pos(cell(g(r, 'st_rad'))), lg = pos(cell(g(r, 'st_logg'))), M = R && lg ? 10 ** (lg - 4.438) * R * R : null; if (R && M) starCat.set(id, { M, sM: 0.15 * M, R, sR: errOf(g(r, 'st_rad')) || 0.05 * R, how: 'TOI table (mass from log g and R)' }); } } }
-  const c = starCat.get(String(tic)); if (!c || !c.M) return null; let R = c.R, sR = c.sR, how = c.how;
-  try { const s = JSON.parse(readFileSync(join(survey, 'stars', `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.05 && !(s.notes || []).some((n) => /within 6"|RUWE|saturation/.test(n))) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`; } } catch { /* no SED fit */ }
-  return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how } : null;
+  const c = starCat.get(String(tic)); if (!c || !c.M) return null; let R = c.R, sR = c.sR, how = c.how, ld = null;
+  try { const s = JSON.parse(readFileSync(join(process.env.ESL_STARS_DIR || join(survey, 'stars'), `${tic}.json`), 'utf8')), r = s.parameters && s.parameters.rstar; if (s.status === 'ok' && s.check.ok !== false && r && s.parameters.scatter_mag.median < 0.05 && !(s.notes || []).some((n) => /within 6"|RUWE|saturation/.test(n))) { R = r.median; sR = Math.hypot(0.5 * (r.hi - r.lo), 0.03 * R); how = `radius from the survey's SED fit, mass: ${c.how}`;
+      // limb darkening for the same star: the SED's temperature, log g from the mass and this radius, the metallicity the SED fit was given
+      const te = s.parameters.teff && s.parameters.teff.median, lg = 4.438 + Math.log10(c.M / (R * R)), fe = s.priors && s.priors.feh ? s.priors.feh[0] : 0;
+      if (te > 0 && Number.isFinite(lg)) { LDG = LDG || gridFromTable(expandLDTable(LD_TABLE_COMPACT), 'quadratic'); const u = interpLDGrid(LDG, te, lg, fe, band).coeffs.slice(0, 2); if (u.every(Number.isFinite)) ld = { u: u.map((x) => +x.toFixed(6)), teff: Math.round(te), logg: +lg.toFixed(3), feh: fe, band, from: 'the survey\'s SED temperature, log g from M★ and R★' }; } } } catch { /* no SED fit */ }
+  return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how, ld } : null;
 }
 
 /** { K (knownTransits), rho, parts (one per sector, with `sector`), known ([{ ...planet, times }]), skipped (messages) }.

@@ -51,7 +51,7 @@ if (!has('--no-rv')) {
   rec.rv.published_amplitudes = planets.filter((p) => p.K > 0).map((p) => ({ name: p.name, k_ms: p.K }));
   if (n) { mkdirSync(join(out, 'rv'), { recursive: true }); writeFileSync(join(out, 'rv', `${tic}.csv`), velocityCsv(found, picked)); rec.rv.file = `rv/${tic}.csv`; }
   console.log(`radial velocities: ${n} unique points in ${picked.length} sets over ${span.toFixed(0)} d: ${rec.rv.sets.map((s) => `${s.id} ${s.unique}/${s.points} (σ ${s.median_error} m/s)`).join('; ') || 'none'}`);
-  for (const s of rec.rv.sources.filter((x) => x.status !== 'ok' && x.status !== 'none')) console.log(`  ${s.source}: ${s.status} ${s.message || ''}`);
+  for (const s of rec.rv.sources.filter((x) => x.status === 'error')) console.log(`  ${s.source}: ${s.status} ${s.message || ''}`);
 }
 
 // ---- do the catalogued planets explain the measured times? could a planet at each residual peak stay? -----------------

@@ -1023,6 +1023,66 @@ its own timeout; 408, 425, 429 and 5xx are tried again, for MAST also 404 and an
 other status is final at once. Checked with a stand-in fetch (failures then success, a status that is final, the
 limit reached, the waits). Not checked against a real outage.
 
+**Added on 2026-12-12: the star first, velocities, the long baseline** (`tools/survey/system.mjs`; plan in
+`docs/ARCHIVE.md`).
+
+*Joint transit + velocity fit* (`jointFit`, `src/core/surveyfit.js`; `test/surveyfit.test.mjs`, reference
+`test/make_jointfit_reference.py`: batman, radvel and scipy's least squares on the same simulated data, 12 transits
+and 60 velocities in two sets of an e = 0.3 planet). Every parameter lies within 0.17σ of the reference and every
+uncertainty within 12% of its (Rp/R★, i, P, mass, √e cos ω, √e sin ω, e, ω, K); the truth lies within 2.5σ; with
+noise only the mass is an upper limit (K < 26 m/s at 95%). 557,379 likelihood calls, 15 min. Rp/R★, P and T0 are
+bounded at 10σ of the transit-only fit; without those bounds the same fit stopped at its 600,000 calls unconverged.
+
+Real hosts through `system.mjs` (TESS only; the catalogue's values are the NASA archive's default rows, not a
+literature review):
+
+| Planet | Velocities used | K (m/s) | Mass (M Jup) | e | Catalogue | Converged |
+|---|---|---|---|---|---|---|
+| HD 80606 b | 248 in nine sets (Gaia's 19 among them), 38 in transit left out; one TESS transit | 468.7 ± 1.1 | 4.14 ± 0.21 | 0.9312 ± 0.0003, ω 301.3 ± 0.1° | K 469.2, 4.164, e 0.93183 | yes, 11.5 min |
+| WASP-148 b | 114 (SOPHIE), 2 in transit left out; c as a velocity signal, K 23.8 m/s | 29.2 ± 1.8 | 0.281 ± 0.020 | 0.13 ± 0.04 | K 30.1, 0.287, e 0.208 | yes, 15 min |
+| WASP-12 b | 46 in three sets (SOPHIE, ESPRESSO), 61 in transit left out; 31 of 121 transits | 225.0 ± 4.4 | 1.399 ± 0.033 | < 0.028 (95%) | K 219.9, 1.47, e 0.0447 | yes, 28.5 min |
+| WASP-4 b | 111 in four sets (CORALIE, HARPS), 23 in transit left out; 43 of 127 transits | 232.4 ± 2.5 | 1.187 ± 0.024 | < 0.015 (95%) | K 234.6, 1.2, e 0.0053 | yes, 28.5 min |
+| TOI-2202 b | 21 (HARPS); c left out by the rule (21 velocities, no conjunction time) | 92.3 ± 12.7 | 0.93 ± 0.13 | < 0.11 (95%) | K 90.7, 0.904 | yes (12 min); with c as a velocity signal (the earlier rule): 102.6 +7.5 −29, not converged in 30 min |
+
+With all 121 and 127 transits the joint fits of WASP-12 b and WASP-4 b stopped at 30 min unconverged; the joint fit
+now takes at most 20,000 light-curve points (`JOINT_FIT_DEFAULTS.maxPoints`), the transit-only fit keeps them all.
+The velocities taken during a transit are left out (no Rossiter-McLaughlin model). WASP-4's three CORALIE sets
+scatter by 67 to 141 m/s about the fit (HARPS: 7.7 m/s) and are absorbed by their jitters; why is not looked at.
+
+Gaia's epoch velocities were left out for WASP-148, TOI-2202, WASP-12 and WASP-4 by the rule (K_expected √(N/2) /
+σ under 1) and entered for HD 80606. Not checked: HD 80606 b's e is 2σ under the catalogue's with one TESS transit and
+no Spitzer or ground-based transit; a companion as a velocity signal with 21 velocities leaves the fit unconverged
+(TOI-2202), so the rule for when a companion enters (five velocities left over) was too generous. Since 2026-12-13 a companion also needs velocities of its own beyond the ten for the transiting planet's eccentricity: 5 with a conjunction time, 15 without (`minForTimed`, `minForUntimed`); one left out is counted in `rv.others_left_out` and named in the warnings. Its signal then sits in the jitter, so the transiting planet's K is not corrected for it. The thresholds are a choice checked on this one system, not calibrated on a sample.
+
+*Long baseline* (`baselineAnalysis`; `test/survey.test.mjs`, reference `test/make_baseline_reference.py`, numpy).
+WASP-12 b, 121 TESS times and 106 from eleven papers over 14.9 yr: dP/dt −30.96 ± 0.89 ms/yr, equal to numpy's
+weighted least squares (−30.96 ± 0.89, ΔBIC −1202), within 2σ of Yee et al. 2020 (−29 ± 2) and Wong et al. 2022
+(−29.81 ± 0.94), at least 10.4σ without any one paper; Q′★ 1.7 × 10⁵ (Yee et al.'s rate gives their 1.75 × 10⁵).
+WASP-4 b, 127 TESS and 75 literature times over 18.9 yr: −4.94 ± 0.40 ms/yr (ΔBIC −148), flagged; not compared with a
+published rate here, and for this star the acceleration along the line of sight has been proposed as the cause, which
+the times alone cannot tell from decay. Injections over 12 years in three sets: a constant period gives −0.4 ± 1.5
+ms/yr and no flag; −50 ms/yr is recovered as −48.3 ± 1.5; a 2-minute clock offset of one set bends the times by 17.5σ
+and is not flagged, because the curvature is gone without that set. Over the pilot's 4,645 planets and candidates (183
+with times beyond TESS) 30 are flagged, 8 of them as decay candidates; none but WASP-12 b and WASP-4 b has been looked
+at.
+
+*Timing shifts* (`timingShifts`; same test): every third transit timed, two sinusoids of 12 and 3 min injected, a
+third of the times poor: periods 36.95 and 11.01 epochs recovered (37 and 11), the worst error of the curve at an
+untimed transit 1.2 min. Under 20 times no curve is fitted (eight numbers; WASP-148 b's 12 times were over-fitted).
+
+*The star in the fit.* The per-host fits now take the SED radius and a limb-darkening prior from the SED temperature
+(WASP-148: R★ 0.916 ± 0.029 against the catalogue's 0.912; u = 0.415, 0.141 in the TESS band in place of 0.35, 0.25).
+The effect on Rp/R★ over a sample has not been measured.
+
+*Further photometry* (`stars.mjs --more`, 200 hosts, 197 clean fits). Observed minus the fitted model, median
+(scatter) in mag: APASS B −0.056 (0.083), V −0.050 (0.037), g −0.063 (0.053), r −0.035 (0.042), i −0.066 (0.045);
+Gaia's synthetic Johnson B −0.053 (0.039), V +0.017 (0.014), SDSS u +0.003 (0.125), g −0.053 (0.018), r −0.025
+(0.019), i −0.035 (0.010), z −0.044 (0.011); GALEX NUV +0.22 (0.60, 72 stars). The fitted bands are within 0.022.
+None of the new bands is fitted: the offsets of 0.04 to 0.05 mag with a scatter of 0.01 to 0.02 in the synthetic g, i
+and z are a difference of scale that is not understood (our passbands and zero points, or the models' blue flux).
+The rules of the catalogues are checked in `test/sed.test.mjs` (the synthetic V of HD 209458 equals Tycho-2's V
+within 0.03 mag). Pan-STARRS1 was not tested (no star faint enough).
+
 ### Transit search (periodogram)
 
 `transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`; for scripts and pages

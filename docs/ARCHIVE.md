@@ -1,6 +1,6 @@
 # The archive tally and the ESL survey: plan
 
-Status as of 2026-12-06 (TESS measured and the timing pipeline started the same day). What exists, and how to extend it from counting what the archives hold to a self-consistent
+Status as of 2026-12-06 (TESS measured and the timing pipeline started the same day); the survey was audited on 2026-12-12 ("Audit and run plan"). What exists, and how to extend it from counting what the archives hold to a self-consistent
 survey of our own fits.
 
 ## What exists
@@ -231,6 +231,109 @@ Still to decide or build:
   than G = 6. They keep the catalogue's radius in the global fit, and the page says which was used.
 - **Gaia XP spectra** in the survey's SED fits (`fitSed`'s `xp`): not used yet (one DataLink request per star).
 - The survey table as a catalogue on the Search page, and its release with a DOI (steps 3 and 4 above).
+
+## Audit and run plan (2026-12-12)
+
+The pipeline is one command per host, `tools/survey/system.mjs` (every mission; `systems.mjs --all` is the batch,
+`publish_systems.mjs` the publication). The per-stage folders under `data-src/survey/` are the TESS-only pilot and
+stay as they are; new work goes through the per-host run. A first version of this section was written from a
+checkout 30 commits behind `main` and called the Kepler and K2 stages, the fold of shallow planets and the
+publication "not built": they are built. This is the state after the fast-forward.
+
+### State
+
+| What | State on 2026-12-12 |
+|---|---|
+| Hosts of transiting planets | 3,703 in the batch's list (`systems.mjs --list`) |
+| Per-host run (times, ephemeris, shallow fold, global fit, residual search; TESS, Kepler, K2) | 998 hosts packed in `data-src/systems/`, 15 without data; the batch stopped when the machine restarted on 2026-12-11 and is resumable |
+| Published (`systems/` of the data repository) | 762 hosts; 236 packed and not yet published |
+| TESS-only pilot (`data-src/survey/`) | timing of 9,505 products redone as `esl-survey 0.2` (4,645 analysed, 284 flagged); 1,131 global fits; residual search of 1,209 hosts; SED fits of 5,049 stars, the rest of the 3,391 known hosts running |
+| TOI transit search | stopped at 7,215 of 8,331 stars (same restart); TOI global fits and follow-up not run |
+| N-body fit | WASP-148, TOI-2202 |
+
+### Added on 2026-12-12 (in the working tree, not yet in a batch)
+
+1. **Star first.** `system.mjs` runs `stars.mjs` for the host before any fit (`<host>/stars/`, `vizier/`); the fits
+   take the SED radius (when the fit is clean) and a limb-darkening prior from the SED temperature, log g from M★ and
+   R★, in the mission's band (`starFor`, `ld_from` in the fit record). Before, a per-host fit had the catalogue's
+   radius and the fixed prior (0.35, 0.25).
+2. **More photometry** (`stars.mjs --more`): APASS DR9, Pan-STARRS1, GALEX NUV and Gaia's synthetic photometry
+   (Johnson B, V, SDSS u to z) are fetched and listed with the fitted model's value beside them (`listed` in the
+   star's record). None is fitted yet: a band enters the survey's fits after its residuals over the calibration
+   sample are known (`stars_calibration.json`, `listed`); the synthetic photometry is BP and RP counted again and
+   stays a check. Looked at and not usable for these stars: SPHEREx (no source catalogue before 2027; forced
+   photometry on hundreds of cut-outs per star through IRSA is possible and not built), DESI (DR1's stars are
+   fainter than G 11.2 with sparse coverage; a spectroscopic prior for a few), Roman (every survey star saturates;
+   no survey data yet), SDSS and VISTA (saturated). TESS's own magnitude is derived from Gaia's and is never fitted.
+   Still to add, each needing its passband from the SVO: Hipparcos Hp, Strömgren uvby, SkyMapper u and v. Gaia's XP
+   spectra (`fitSed`'s `xp`) stay out of the batch: the archive's DataLink answered with errors on 2026-12-12.
+3. **Joint transit + velocity fit** (`joint.mjs`, `jointFit` in `src/core/surveyfit.js`, through `buildProblem`):
+   the global fit's windows with the archives' velocities (`velocities.mjs`: every archive of `rvsources.js`, Gaia
+   DR4 and DACE included, each exposure once, kept as `<host>/rv/<tic>.csv`), each set with its own zero point and
+   jitter. A set enters when K_expected √(N/2) / σ_median is 1 or more (`usefulSets`), so Gaia's velocities count
+   for a hot Jupiter and are left out for a small planet; the record names the sets used and left out. e is free
+   from 10 velocities beyond the zero points; the star's other catalogued planets enter as velocity signals; a K
+   under 3σ gives the mass as an upper limit. In `system.mjs` each planet is fitted once, on the mission whose
+   transit fit holds Rp/R★ best (`<host>/joint/`).
+4. **Long baseline** (`baseline.mjs`, `baselineAnalysis` and `tidalQuality` in `src/core/survey.js`): every
+   mission's times with the literature's of other data (`public/timing/`), a constant period against a changing
+   one, robust to leaving out any one paper or season; a shrinking period under 5 d is a decay candidate with the
+   Q′★ it would mean, any other curvature a period-change candidate (`<host>/baseline/`).
+5. **Timing variations in the global fit** (`timingShifts`): each window is moved by its measured O−C where that is
+   better than the smooth curve's scatter, else by a line plus two sinusoids fitted to the measured times (the terms
+   of the timing table), never outside the measured span.
+6. **A period from fewer than 15 times** is flagged as before (from 10) and marked provisional
+   (`SURVEY_LIMITS.firmPeriodic`).
+
+Checks: `test/surveyfit.test.mjs` (the joint fit against batman + radvel + scipy), `test/survey.test.mjs` (WASP-12 b's
+decay against numpy and the published rates; injections), `test/sed.test.mjs` (the catalogues' rules); numbers in
+`docs/guide/validation.md`, "The survey".
+
+Since 2026-12-13 `systems.mjs --all --threads 4` is running again on the 2,690 hosts still to do, with these stages
+(log: `data-src/survey/logs/systems_batch.log`). The 998 hosts packed before have no star, joint fit or baseline in
+their folders: `--redo` for them after the batch. On the page: the parameter table of a planet has the groups
+"Transits and velocities" and "All published times" (`parameterRows`; `compile.mjs` reads `joint/` and `baseline/`);
+the pilot files of WASP-12, WASP-148 and TOI-2202 in `public/survey/` carry them. Under the TESS O−C a second
+figure, "All published times" (2026-12-13), draws every time of the baseline record against the line through all of
+them, published times and each mission's apart, with the parabola of a changing period (labelled "not flagged" when it
+is not); `compile.mjs` writes the record's `oc` rows for it. Seen in the browser on WASP-12 (227 times over 14.9 yr).
+The per-host report (`figures.mjs`) does not draw it yet. The pilot's SED batch finished on 2026-12-13: 2,146 more
+hosts fitted, 31 failed, 7,135 stars in the table; fits of crowded or reddened stars (OGLE-TR-56: 3,931 K against 6,050 K,
+scatter 0.40 mag) are kept in the record but not used by the fits (`starFor` takes a radius only under 0.05 mag scatter).
+Companions in the joint fit (2026-12-13): one enters as a velocity signal only with velocities of its own, 5 with a
+conjunction time and 15 without (`JOINT_FIT_DEFAULTS`); TOI-2202 b then converges (K 92.3 ± 12.7 m/s, c left out and
+said so). The batch's hosts from the 34th on use this rule; the 33 before were Kepler hosts, to be fitted again with the `--redo` pass.
+
+### Still to build
+
+- **Search at the predicted companion**: the residuals folded at the periods of `ttvSearchGrid`'s groups, with the
+  companion's own timing variation from the table; a dip there is still a candidate.
+- **Several planets of one star in one light-curve fit** (now: each planet with the others' transits divided out).
+- **A joint fit across missions** (now: per mission; band, dilution and limb darkening differ).
+- **Planning with timing variations**: a fitted N-body session's `predictTransitTimes` for the survey's systems;
+  the periodic term of O−C is not extrapolated without one.
+- **The system page from `systems/<host>/`**: the page `survey/` reads the pilot's compiled files; the joint fit,
+  the long baseline and the listed photometry are in `system.json` and `report.md` and not yet on the page.
+- **Release**: the survey table as a catalogue on the Search page; a tagged release of the data repository with a DOI.
+
+### Order of the run
+
+1. The new bands over 200 hosts (`stars.mjs --more`, 2026-12-12, `data-src/survey/stars_calibration_more.json`; 197
+   clean fits): none enters the fits. Observed minus model, median and scatter in mag: APASS B −0.056 (0.083),
+   V −0.050 (0.037), g −0.063 (0.053), r −0.035 (0.042), i −0.066 (0.045); Gaia's synthetic Johnson B −0.053 (0.039),
+   V +0.017 (0.014), SDSS u +0.003 (0.125), g −0.053 (0.018), r −0.025 (0.019), i −0.035 (0.010), z −0.044 (0.011);
+   GALEX NUV +0.22 (0.60; 72 stars). The fitted bands lie within 0.022 mag. The synthetic g, i and z sit 0.04 to
+   0.05 mag from the models with a scatter of 0.01 to 0.02: an offset of the scale (ours or theirs), not noise, and not
+   understood yet; APASS repeats it with three times the scatter. Until it is, they are listed on the page and in
+   the products with the model's value, and the star's parameters come from Gaia, 2MASS, WISE W1 and W2 and Tycho-2
+   as before. Pan-STARRS1 had no star faint enough in the sample.
+2. Benchmarks in `docs/guide/validation.md` against published values: WASP-12 b and WASP-4 b (decay), HD 80606 b
+   (eccentric), WASP-148 and TOI-2202 (velocities, timing), Kepler-9 and HAT-P-7 (Kepler).
+3. `systems.mjs --all --redo` over the 3,703 hosts (2 to 40 min a host, six at a time: about two weeks; the joint fit
+   adds up to 30 min for a host with useful velocities), then `--index` and `publish_systems.mjs`.
+4. The flagged systems by hand: table estimate, the search at the predicted companion, an N-body fit.
+5. The page, the planner, the release.
+6. TOIs with the same command (`--toi` products; candidates stay marked as candidates).
 
 ## Next steps
 

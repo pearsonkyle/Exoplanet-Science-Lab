@@ -2,7 +2,7 @@
 // simulated product of 15 transits in three sectors, fitted here by nested sampling and there by least squares with
 // the same priors. a/R★ is not sampled in either: it follows from Kepler's law with M★ and R★.
 import { readFileSync } from 'node:fs';
-import { globalFit, globalData, windowFits } from '../src/core/surveyfit.js';
+import { globalFit, globalData, windowFits, jointFit, usefulSets, massGuess } from '../src/core/surveyfit.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -61,5 +61,51 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
     `Rp/R★ ${P.rprs.median.toFixed(4)} (scatter ${P.rprs.scatter.toFixed(4)}, one fit ± ${e1.toFixed(4)}; global ${p.rprs.median.toFixed(4)}, true ${t.rprs}); i ${P.inc.median.toFixed(2)}° (scatter ${P.inc.scatter.toFixed(2)}°, one fit ± ${P.inc.single_err.toFixed(2)}°, true ${t.inc}°); ${W.windows.filter((w) => w.converged).length} of ${W.n} converged`);
   const none = windowFits({ ...q, times: q.times.map((row) => ({ ...row, bad: ['x'] })) }, { mstar: [1, 0.1], rstar: [1, 0.1] });
   check('no usable window, no individual fits', none.status === 'no windows' && none.n === 0);
+}
+// ---- 4. the joint fit: transits and radial velocities of an eccentric planet, against batman + radvel + scipy ----
+{
+  const jr = JSON.parse(readFileSync(new URL('./jointfit_reference.json', import.meta.url), 'utf8')), jp = JSON.parse(readFileSync(new URL('./fixtures/survey/joint_simulated.json', import.meta.url), 'utf8'));
+  const E = Object.fromEntries(jr.names.map((k, i) => [k, { v: jr.estimate[i], s: jr.sigma[i] }]));
+  // as the survey's tool runs it: Rp/R★, P and T0 bounded at ±10σ of a transit-only fit (here the reference's)
+  const wide = (x) => [x.v - 10 * x.s, x.v + 10 * x.s];
+  const J = jointFit(jp, { mstar: jr.prior.mstar, rstar: jr.prior.rstar }, jp.rv, { around: { rprs: wide(E.rprs), per: wide(E.per), t0: wide(E.t0) } }), q = J.parameters, T = jr.true;
+  const D = Object.fromEntries(jr.derived.names.map((k, i) => [k, { v: jr.derived.estimate[i], s: jr.derived.sigma[i] }]));
+  const t0 = q.t0.median + Math.round((E.t0.v - q.t0.median) / q.per.median) * q.per.median;
+  const rows = [['rprs', q.rprs, E.rprs], ['inc', q.inc, E.inc], ['per', q.per, E.per], ['mplanet', q.mplanet, E.mplanet], ['secosw', q.secosw, E.secosw], ['sesinw', q.sesinw, E.sesinw], ['ecc', q.ecc, D.ecc], ['omega', q.omega, D.omega], ['k_ms', q.k_ms, D.k_ms]]
+    .map(([k, o, r]) => ({ k, d: (o.median - r.v) / r.s, ratio: 0.5 * (o.hi - o.lo) / r.s }));
+  const worst = rows.reduce((a, b) => (Math.abs(b.d) > Math.abs(a.d) ? b : a)), rmin = Math.min(...rows.map((x) => x.ratio)), rmax = Math.max(...rows.map((x) => x.ratio));
+  check('joint fit of 12 simulated transits and 60 velocities (e = 0.3): every parameter within 0.5σ of scipy\'s least squares with batman and radvel, uncertainties within 35% of its',
+    J.status === 'ok' && J.converged && J.rv.ecc_free && J.rv.detected && Math.abs(worst.d) < 0.5 && rmin > 0.65 && rmax < 1.35 && Math.abs(t0 - E.t0.v) < 3 * Math.hypot(E.t0.s, Math.abs(Math.round((E.t0.v - q.t0.median) / q.per.median)) * E.per.s),
+    `${rows.map((x) => `${x.k} ${x.d >= 0 ? '+' : ''}${x.d.toFixed(2)}σ (σ ratio ${x.ratio.toFixed(2)})`).join(', ')}; ${J.points} points, ${J.rv.points} velocities, ${J.ncalls} likelihood calls, ${J.seconds.toFixed(0)} s`);
+  const g = J.rv.sets.map((s2, i) => s2.gamma - jr.gammas[i]);
+  check('the truth lies within 2.5σ (mass, e, ω, K); the zero points of both sets are recovered; χ² of the light curve equals the reference\'s and that of the velocities is at or just below it (the fitted jitter is in its errors)',
+    [['mplanet', T.mplanet], ['ecc', T.ecc], ['omega', T.omega], ['k_ms', T.k_ms]].every(([k, v]) => Math.abs(v - q[k].median) < 2.5 * 0.5 * (q[k].hi - q[k].lo)) && Math.abs(g[0]) < 5 && Math.abs(g[1]) < 15 && Math.abs(J.chi2_lc - jr.chi2_lc) < 4 && J.chi2_rv - jr.chi2_rv < 4 && J.chi2_rv - jr.chi2_rv > -8,   // ours counts the fitted jitter in the errors (the reference has none), so it lies at or below the reference's
+    `Mp ${q.mplanet.median.toFixed(3)} +${(q.mplanet.hi - q.mplanet.median).toFixed(3)} −${(q.mplanet.median - q.mplanet.lo).toFixed(3)} MJ (true ${T.mplanet}); e ${q.ecc.median.toFixed(3)} ± ${(0.5 * (q.ecc.hi - q.ecc.lo)).toFixed(3)} (${T.ecc}); ω ${q.omega.median.toFixed(1)} ± ${(0.5 * (q.omega.hi - q.omega.lo)).toFixed(1)}° (${T.omega}); K ${q.k_ms.median.toFixed(1)} ± ${(0.5 * (q.k_ms.hi - q.k_ms.lo)).toFixed(1)} m/s (${T.k_ms.toFixed(1)}); zero points off by ${g.map((x) => x.toFixed(1)).join(', ')} m/s; χ² light curve ${J.chi2_lc.toFixed(1)} (${jr.chi2_lc.toFixed(1)}), velocities ${J.chi2_rv.toFixed(1)} (${jr.chi2_rv.toFixed(1)})`);
+  // ---- 5. no signal: the mass is an upper limit; and which sets are worth fitting ----
+  const rnd = (() => { let s3 = 12345; return () => { s3 = (s3 * 1103515245 + 12345) % 2147483648; return s3 / 2147483648; }; })(), gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const flat = [{ name: 'Noise', t: jp.rv[0].t, v: jp.rv[0].t.map(() => 30 * gauss()), e: jp.rv[0].t.map(() => 30) }];
+  const N = jointFit(jp, { mstar: jr.prior.mstar, rstar: jr.prior.rstar }, flat, { nlive: 100, maxCalls: 250000 });
+  check('velocities of pure noise (35 points of 30 m/s): the amplitude is not detected, the mass is reported as a 95% upper limit above zero and below the planet\'s that was left out, and the transit parameters stay',
+    N.status === 'ok' && !N.rv.detected && N.parameters.mplanet.upper95 > 0 && N.parameters.k_ms.upper95 < 40 && Math.abs(N.parameters.rprs.median - q.rprs.median) < 3 * E.rprs.s && N.warnings.some((w) => /upper limit/.test(w)),
+    `K < ${N.parameters.k_ms.upper95.toFixed(1)} m/s, Mp < ${N.parameters.mplanet.upper95.toFixed(3)} MJ at 95% (${N.rv.k_sigma}σ); Rp/R★ ${N.parameters.rprs.median.toFixed(4)}`);
+  const sets = [{ name: 'fine', t: new Array(40).fill(0), e: new Array(40).fill(3) }, { name: 'gaia', t: new Array(30).fill(0), e: new Array(30).fill(900) }, { name: 'two', t: [0, 1], e: [2, 2] }];
+  const hot = usefulSets(sets, 250), small = usefulSets(sets, 3);
+  check('which sets enter: K √(N/2) / σ of 1 or more, three points or more; a coarse set counts for a hot Jupiter and not for a small planet; the mass guessed from a radius is only for this choice',
+    hot.used.map((x) => x.name).join() === 'fine,gaia' && small.used.map((x) => x.name).join() === 'fine' && small.left.length === 2 && /coarse/.test(small.left[0].why) && /fewer/.test(small.left[1].why)
+      && Math.abs(hot.scores[1].score - 250 * Math.sqrt(15) / 900) < 0.01 && Math.abs(massGuess(1) * 317.83 - 1) < 1e-9 && Math.abs(massGuess(4) * 317.83 - 2.7 * 4 ** 1.3) < 1e-9 && massGuess(12) === 0.5 && massGuess(null) === null && jointFit(jp, { mstar: [1, 0.05], rstar: [1, 0.03] }, []).status === 'no velocities',
+    `K 250 m/s: ${hot.scores.map((x) => `${x.name} ${x.score}`).join(', ')}; K 3 m/s: ${small.scores.map((x) => `${x.name} ${x.score}`).join(', ')}`);
+}
+// ---- 6. the shifts of a planet with timing variations: measured times, and a smooth curve for the transits without one ----
+{
+  const { timingShifts, SHIFT_CURVE_MIN } = await import('../src/core/surveyfit.js');
+  let sd = 7; const r = () => { sd = (sd * 1103515245 + 12345) % 2147483648; return sd / 2147483648; }, g = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+  const truth = (E) => 12 * Math.sin(2 * Math.PI * E / 37 + 0.4) + 3 * Math.sin(2 * Math.PI * E / 11 + 1), oc = [];
+  for (let E = 0; E < 120; E += 3) { const err = E % 9 === 0 ? 6 : 0.8; oc.push({ product_epoch: E, oc_min: truth(E) + err * g(), err_min: err }); }
+  const S = timingShifts(oc, Array.from({ length: 130 }, (_, i) => i - 5)); let worst = 0;
+  for (const [E, v] of S.shifts) if (E % 3 !== 0) worst = Math.max(worst, Math.abs(v * 1440 - truth(E)));
+  const few = timingShifts(oc.slice(0, SHIFT_CURVE_MIN - 1), Array.from({ length: 60 }, (_, i) => i));
+  check('timing shifts: every third transit timed (two sinusoids of 12 and 3 min injected, a third of the times poor): the good times are kept, the poor ones and the untimed transits take the curve, within 2 min of the truth; nothing outside the measured span is shifted; under 20 times no curve is fitted',
+    S.terms && Math.abs(S.terms[0].period_epochs / 37 - 1) < 0.03 && worst < 2 && S.measured >= 20 && S.curve >= 80 && S.unshifted === 12 && few.terms === null && few.curve === 0 && few.measured === SHIFT_CURVE_MIN - 1,
+    `${S.measured} measured, ${S.curve} from the curve, ${S.unshifted} unshifted; periods ${S.terms ? S.terms.map((t) => t.period_epochs.toFixed(2)).join(' and ') : '-'} epochs (37 and 11 injected); worst error of the curve at an untimed transit ${worst.toFixed(2)} min`);
 }
 process.exit(ok ? 0 : 1);
