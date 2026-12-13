@@ -2982,7 +2982,10 @@ exist, two planets' densities) 6 of 6. The same 14 research and adversarial requ
 (LM Studio on the Mac that serves the site): 11 of 14 first; the misses were a pass rule that wanted
 `find_transit_times` where the model opened the worked examples holding the same WASP-12 b times, and an empty reply
 after the server refused a/R★ as a free parameter (the driver now asks once for the answer, as the page's harness
-does); all three pass on rerun. In the browser's chat (`window.__eslAssistant`, Playwright): the 21 examples
+does); all three pass on rerun. The 21 worked examples again over MCP with the model on another machine of the
+local network (2026-12-12): 21 of 21, the fits at the lowest CPU priority on the efficiency cores (TOI-1873 2.1 h,
+Kepler-88 2.5 h, TOI-2202 2.2 h; the rest under 3 minutes each); the model server dropped off the network once
+during the run, so the driver now tries a request that gets no connection again for up to 30 minutes. In the browser's chat (`window.__eslAssistant`, Playwright): the 21 examples
 answered with the number check passing (TOI-1873's joint fit, 17 free parameters, takes 82 minutes in the page;
 Kepler-88's stopped at its million calls unconverged, which the model reported, with a larger budget as the next
 step); nine research requests and thirteen adversarial ones (four-turn

@@ -61,9 +61,23 @@ const RESEARCH = [
 ];
 
 let served = null;
+// a server on another machine can drop off the network for a while (a reboot, Wi-Fi): a request that gets no
+// connection is tried again for up to 30 minutes before the case fails; an answer with an error status is not retried
+async function post(body) {
+  const until = Date.now() + 1800e3;
+  for (let wait = 5e3; ; wait = Math.min(wait * 2, 120e3)) {
+    try {
+      return await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.ESL_LLM_KEY ? { authorization: 'Bearer ' + process.env.ESL_LLM_KEY } : {}) },
+        body, signal: AbortSignal.timeout(1800e3) });
+    } catch (e) {
+      if (Date.now() + wait > until) throw e;
+      console.log(`   (the model server did not answer: ${e.cause?.code || e.name}; trying again in ${wait / 1e3} s)`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
 async function chat(model, messages, tools) {
-  const r = await fetch(base + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.ESL_LLM_KEY ? { authorization: 'Bearer ' + process.env.ESL_LLM_KEY } : {}) },
-    body: JSON.stringify({ model, messages, tools, temperature: 0.2, max_tokens: 4000, stream: true }), signal: AbortSignal.timeout(1800e3) });
+  const r = await post(JSON.stringify({ model, messages, tools, temperature: 0.2, max_tokens: 4000, stream: true }));
   if (!r.ok) throw new Error(`model: ${r.status} ${(await r.text()).slice(0, 200)}`);
   const msg = { content: '', tool_calls: [] }, dec = new TextDecoder(); let buf = '';
   for await (const chunk of r.body) {
