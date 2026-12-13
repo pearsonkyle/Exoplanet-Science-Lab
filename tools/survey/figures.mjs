@@ -25,6 +25,22 @@ export function ocFigure(planet, rows, T) {
   return frame(`${planet}: mid-transit times less the line through them (${rows.length} transits)`, 'Year', 'O − C (min)', A.t + zero + `<g clip-path="url(#plot)">${pts}</g>`, ms.map((k) => ({ label: k, color: COL[k] || '#555' })));
 }
 
+/** Every mission's times with the literature's against the line through all of them, with the parabola of a changing
+ * period: B is baselineAnalysis's record (its oc rows and quadratic). The curve is drawn whether or not it is flagged. */
+export function baselineFigure(planet, B) {
+  const rows = B.oc, yr = (t) => 2000 + (t - 2451544.5) / 365.25, xs = rows.map((r) => yr(r.t)), lo = Math.min(...rows.map((r) => r.oc_min - r.err_min)), hi = Math.max(...rows.map((r) => r.oc_min + r.err_min)), pad = 0.08 * (hi - lo || 1), px = 0.03 * (Math.max(...xs) - Math.min(...xs) || 1);
+  const A = axes(Math.min(...xs) - px, Math.max(...xs) + px, lo - pad, hi + pad, (v) => String(+v.toFixed(2))), col = (d) => COL[d] || '#555';
+  const pts = rows.map((r) => { const x = A.X(yr(r.t)).toFixed(1), c = col(r.data); return `<line x1="${x}" x2="${x}" y1="${A.Y(r.oc_min - r.err_min).toFixed(1)}" y2="${A.Y(r.oc_min + r.err_min).toFixed(1)}" stroke="${c}" stroke-opacity="0.55"/><circle cx="${x}" cy="${A.Y(r.oc_min).toFixed(1)}" r="2.6" fill="${c}"/>`; }).join('');
+  const zero = `<line x1="${m.l}" x2="${W - m.r}" y1="${A.Y(0)}" y2="${A.Y(0)}" stroke="#888" stroke-dasharray="4 3"/>`, kinds = [...new Set(rows.map((r) => r.data))];
+  // the parabola is a quadratic in the orbit number: exact through three of its own values
+  const c = rows.filter((r) => fin(r.curve_min)).sort((a, b) => a.epoch - b.epoch), three = c.length >= 3 ? [c[0], c[c.length >> 1], c[c.length - 1]] : null, ok = three && three[0].epoch < three[1].epoch && three[1].epoch < three[2].epoch;
+  const at = (E) => three.reduce((s, p, i) => s + p.curve_min * three.reduce((q, o, j) => (j === i ? q : (q * (E - o.epoch)) / (p.epoch - o.epoch)), 1), 0), tOf = (E) => B.linear.t0 + (E - B.linear.epoch0) * B.linear.per;
+  const curve = ok ? `<polyline fill="none" stroke="#111" stroke-width="1.6" points="${Array.from({ length: 200 }, (_, i) => { const E = c[0].epoch + ((c[c.length - 1].epoch - c[0].epoch) * i) / 199; return `${A.X(yr(tOf(E))).toFixed(1)},${A.Y(at(E)).toFixed(1)}`; }).join(' ')}"/>` : '';
+  const Q = B.quadratic, flagged = B.flags && B.flags.length;
+  return frame(`${planet}: all transit times less one line (${rows.length} times over ${B.span_years.toFixed(1)} yr)`, 'Year', 'O − C (min)', A.t + zero + `<g clip-path="url(#plot)">${curve}${pts}</g>`,
+    [...kinds.map((k) => ({ label: k === 'literature' ? 'published times' : `${k} (this survey)`, color: col(k) })), ...(ok && Q ? [{ label: `changing period, ${Q.dPdt_ms_yr.toFixed(1)} ± ${Q.err_ms_yr.toFixed(1)} ms/yr${flagged ? '' : ' (not flagged)'}`, color: '#111', line: true }] : [])]);
+}
+
 /** One planet's windows folded and binned with the fit's model (surveyfit.js globalFold). */
 export function foldFigure(title, F) {
   const ppm = (v) => (v - 1) * 1e6, nMed = F.n ? [...F.n].sort((a, b) => a - b)[F.n.length >> 1] : 0, keep = F.hours.map((_, i) => !F.n || F.n[i] >= 0.2 * nMed), ys = F.flux.map(ppm), shown = ys.filter((_, i) => keep[i]), lo = Math.min(...shown, ...F.model.flux.map(ppm)), hi = Math.max(...shown), pad = 0.12 * (hi - lo || 1), A = axes(-F.half_hours, F.half_hours, lo - pad, hi + pad);

@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { toiCandidates } from '../tess/toi.mjs';
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const STORE = arg('--store', join(REPO, 'data-src/systems')), WORK = arg('--work', '/tmp/esl-systems'), LOG = join(STORE, '_log'), slug = (h) => h.replace(/[^\w.-]+/g, '_');
 const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -26,8 +27,18 @@ export function transitHosts() {
   for (const r of nea.rows) { if (!cell(r[ix('tran_flag')])) continue; const h = cell(r[ix('hostname')]); if (!h) continue; const o = H.get(h) || { host: h, planets: 0, tmag: cell(r[ix('sy_tmag')]) }; o.planets++; H.set(h, o); }
   return [...H.values()].sort((a, b) => (a.host < b.host ? -1 : 1));
 }
+/** Stars with open TESS candidates (ExoFOP's table kept in data-src/tess/toi/toi.csv; tools/tess/toi.mjs): { fresh: hosts
+ * named after the TOI, no confirmed transiting planet; known: hosts of the archive that carry a candidate too }. */
+export function toiHosts() {
+  const nea = JSON.parse(readFileSync(join(REPO, 'public/catalog-table/nea.json'), 'utf8')), C = nea.columns.map((c) => c[0]), ix = (k) => C.indexOf(k), cell = (v) => (Array.isArray(v) ? v[0] : v), per = new Map(), name = new Map();
+  for (const r of nea.rows) { const tic = (String(cell(r[ix('tic_id')]) || '').match(/\d+/) || [])[0]; if (!tic) continue; name.set(tic, cell(r[ix('hostname')])); const P = cell(r[ix('pl_orbper')]); if (P > 0) per.set(tic, [...(per.get(tic) || []), P]); }
+  const { candidates } = toiCandidates(readFileSync(join(REPO, 'data-src/tess/toi/toi.csv'), 'utf8'), per), fresh = new Set(), known = new Set();
+  for (const k of candidates) (name.has(k.tic) ? known.add(name.get(k.tic)) : fresh.add(k.host));
+  return { fresh: [...fresh].sort(), known: [...known].sort(), candidates: candidates.length };
+}
 const state = (h) => (existsSync(join(STORE, slug(h), 'system.json')) ? 'done' : existsSync(join(LOG, slug(h) + '.json')) ? (read(join(LOG, slug(h) + '.json')) || {}).status || 'failed' : 'to do');
 
+if (has('--list') && (has('--toi') || has('--toi-known'))) { const T = toiHosts(); for (const h of has('--toi') ? T.fresh : T.known) console.log([h, state(h)].join('\t')); console.error(`${T.candidates} open candidates: ${T.fresh.length} stars without a confirmed transiting planet, ${T.known.length} hosts of the archive`); process.exit(0); }
 if (has('--list')) { for (const h of transitHosts()) console.log([h.host, h.planets, h.tmag ?? '', state(h.host)].join('\t')); process.exit(0); }
 
 if (has('--index')) {
@@ -39,8 +50,9 @@ if (has('--index')) {
   console.log(`${rows.length} systems in ${join(STORE, 'index.json')}`); process.exit(0);
 }
 
-if (!has('--all') && !arg('--hosts')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
-let hosts = transitHosts().map((h) => h.host);
+if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
+// --toi: the stars with open TESS candidates and no confirmed transiting planet (--toi-known: the archive's hosts that carry one, to run again with --redo)
+let hosts = has('--toi') ? toiHosts().fresh : has('--toi-known') ? toiHosts().known : transitHosts().map((h) => h.host);
 if (arg('--hosts')) { const want = arg('--hosts').split(',').map((s) => s.trim()); hosts = want; }
 if (!has('--redo')) hosts = hosts.filter((h) => state(h) === 'to do');
 if (arg('--shard')) { const [k, n] = arg('--shard').split('/').map(Number); hosts = hosts.filter((_, i) => i % n === k - 1); }
@@ -49,7 +61,7 @@ mkdirSync(LOG, { recursive: true }); mkdirSync(WORK, { recursive: true });
 const nT = Math.max(1, +arg('--threads', 6)), t0 = Date.now(), count = { done: 0, 'no data': 0, failed: 0 }; let next = 0;
 console.log(`${hosts.length} hosts, ${nT} at a time; store ${STORE}, work ${WORK}`);
 const one = (host) => new Promise((res) => {
-  const t = Date.now(), args = [join(REPO, 'tools/survey/system.mjs'), '--host', host, '--out', WORK, '--pack', STORE, '--max-seconds', arg('--max-seconds', '900'), ...(has('--no-null') ? ['--no-null'] : [])];
+  const t = Date.now(), args = [join(REPO, 'tools/survey/system.mjs'), '--host', host, '--out', WORK, '--pack', STORE, '--max-seconds', arg('--max-seconds', '900'), ...(has('--no-null') ? ['--no-null'] : []), ...(has('--toi') || has('--toi-known') ? ['--toi'] : [])];
   const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
   c.on('close', (code) => {
     const ok = code === 0 && existsSync(join(STORE, slug(host), 'system.json')), none = /no mission has a light curve/.test(out), status = ok ? 'done' : none ? 'no data' : 'failed';

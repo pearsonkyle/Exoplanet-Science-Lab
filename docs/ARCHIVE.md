@@ -303,6 +303,15 @@ scatter 0.40 mag) are kept in the record but not used by the fits (`starFor` tak
 Companions in the joint fit (2026-12-13): one enters as a velocity signal only with velocities of its own, 5 with a
 conjunction time and 15 without (`JOINT_FIT_DEFAULTS`); TOI-2202 b then converges (K 92.3 ± 12.7 m/s, c left out and
 said so). The batch's hosts from the 34th on use this rule; the 33 before were Kepler hosts, to be fitted again with the `--redo` pass.
+The TOI pass per host (2026-12-13): `system.mjs --toi` measures ExoFOP's open candidates of the star with the planets
+(the kept table `data-src/tess/toi/toi.csv` is copied into the host's folder, so no host fetches it again); the record and
+the report mark each as a TESS candidate, not a confirmed planet. `systems.mjs --toi` runs the stars with open
+candidates and no confirmed transiting planet (4,911 of the 5,064 candidates' stars; `--list --toi`), `--toi-known
+--redo` the 42 hosts of the archive that carry one. Trial on TOI-1703 (three light curves): every stage ran, 1.9 min;
+its 1,970 ppm transit went to the folded treatment, the fit is flagged grazing, no velocities. Not run on the sample:
+after the confirmed hosts, about two weeks on four workers at the Kepler hosts' rate (TESS-only stars should be faster).
+The per-host report now carries the long-baseline figure with its CSV (`baselineFigure`; drawn for WASP-12 b from the
+stored record, not yet through a whole host with literature times).
 
 ### Still to build
 
