@@ -312,6 +312,12 @@ its 1,970 ppm transit went to the folded treatment, the fit is flagged grazing, 
 after the confirmed hosts, about two weeks on four workers at the Kepler hosts' rate (TESS-only stars should be faster).
 The per-host report now carries the long-baseline figure with its CSV (`baselineFigure`; drawn for WASP-12 b from the
 stored record, not yet through a whole host with literature times).
+The catalogue (2026-12-13): `tools/survey/catalogue.mjs` writes `data-src/systems/catalogue.csv` (66 columns, a row per
+planet: ephemeris and where it comes from, the quoted fit, the star, K, mass and e or their upper limits, dP/dt, flags),
+`catalogue.json` and `CATALOGUE.md`. On the hosts packed so far: 1,432 planets of 1,123 hosts, 1,292 with an ephemeris
+(894 from measured times), 1,179 with a fit, 217 with a timing flag; 994 of the hosts are still version 0.1 (no star, no
+velocities, no baseline), so those columns fill as the batch and the `--redo` pass go on. Run it after `--index` and
+before publishing.
 
 ### Still to build
 
