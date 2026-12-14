@@ -2,7 +2,7 @@
 // (TESS, Kepler and K2 light curves from MAST, every transit timed, the global fits, the joint O−C, the search with
 // the known planets subtracted), resumable, several hosts at a time.
 //
-//   node tools/survey/systems.mjs --all [--threads 6] [--shard k/n] [--limit N] [--hosts "A,B"] [--redo]
+//   node tools/survey/systems.mjs --all [--threads 6] [--shard k/n] [--limit N] [--hosts "A,B"] [--redo | --stale]
 //        [--store data-src/systems] [--work /tmp/esl-systems] [--max-seconds 900] [--no-null] [--keep-work]
 //   node tools/survey/systems.mjs --list            the hosts and what is done (tab-separated)
 //   node tools/survey/systems.mjs --index           write <store>/index.json from the hosts done
@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { toiCandidates } from '../tess/toi.mjs';
+import { SURVEY_VERSION } from '../../src/core/survey.js';
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const STORE = arg('--store', join(REPO, 'data-src/systems')), WORK = arg('--work', '/tmp/esl-systems'), LOG = join(STORE, '_log'), slug = (h) => h.replace(/[^\w.-]+/g, '_');
 const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
@@ -36,10 +37,12 @@ export function toiHosts() {
   for (const k of candidates) (name.has(k.tic) ? known.add(name.get(k.tic)) : fresh.add(k.host));
   return { fresh: [...fresh].sort(), known: [...known].sort(), candidates: candidates.length };
 }
-const state = (h) => (existsSync(join(STORE, slug(h), 'system.json')) ? 'done' : existsSync(join(LOG, slug(h) + '.json')) ? (read(join(LOG, slug(h) + '.json')) || {}).status || 'failed' : 'to do');
+// a host packed by an older version of the survey is "old (<version>)": --stale runs those again
+const state = (h) => { const S = existsSync(join(STORE, slug(h), 'system.json')) ? read(join(STORE, slug(h), 'system.json')) : null; return S ? (S.version === SURVEY_VERSION ? 'done' : `old (${S.version || 'no version'})`) : state0(h); };
+const state0 = (h) => ( existsSync(join(LOG, slug(h) + '.json')) ? (read(join(LOG, slug(h) + '.json')) || {}).status || 'failed' : 'to do');
 
 if (has('--list') && (has('--toi') || has('--toi-known'))) { const T = toiHosts(); for (const h of has('--toi') ? T.fresh : T.known) console.log([h, state(h)].join('\t')); console.error(`${T.candidates} open candidates: ${T.fresh.length} stars without a confirmed transiting planet, ${T.known.length} hosts of the archive`); process.exit(0); }
-if (has('--list')) { for (const h of transitHosts()) console.log([h.host, h.planets, h.tmag ?? '', state(h.host)].join('\t')); process.exit(0); }
+if (has('--list')) { const n = {}; for (const h of transitHosts()) { const st = state(h.host); n[st] = (n[st] || 0) + 1; console.log([h.host, h.planets, h.tmag ?? '', st].join('\t')); } console.error(`${SURVEY_VERSION}: ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(', ')}`); process.exit(0); }
 
 if (has('--index')) {
   const rows = [];
@@ -54,7 +57,8 @@ if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known')) { 
 // --toi: the stars with open TESS candidates and no confirmed transiting planet (--toi-known: the archive's hosts that carry one, to run again with --redo)
 let hosts = has('--toi') ? toiHosts().fresh : has('--toi-known') ? toiHosts().known : transitHosts().map((h) => h.host);
 if (arg('--hosts')) { const want = arg('--hosts').split(',').map((s) => s.trim()); hosts = want; }
-if (!has('--redo')) hosts = hosts.filter((h) => state(h) === 'to do');
+if (has('--stale')) hosts = hosts.filter((h) => state(h).startsWith('old'));
+else if (!has('--redo')) hosts = hosts.filter((h) => state(h) === 'to do');
 if (arg('--shard')) { const [k, n] = arg('--shard').split('/').map(Number); hosts = hosts.filter((_, i) => i % n === k - 1); }
 if (arg('--limit')) hosts = hosts.slice(0, +arg('--limit'));
 mkdirSync(LOG, { recursive: true }); mkdirSync(WORK, { recursive: true });
