@@ -318,6 +318,18 @@ planet: ephemeris and where it comes from, the quoted fit, the star, K, mass and
 (894 from measured times), 1,179 with a fit, 217 with a timing flag; 994 of the hosts are still version 0.1 (no star, no
 velocities, no baseline), so those columns fill as the batch and the `--redo` pass go on. Run it after `--index` and
 before publishing.
+A page for every host (2026-12-14): `tools/survey/hostpage.mjs` writes `systems/<host>/page.json.gz` (about 50 kB), the
+record the survey page reads, built by `compile.mjs` itself from the host's packed folder, so the pilot and the batch
+share one mapping; `system.mjs --pack` writes it (`--skip page`), `hostpage.mjs --all` fills the hosts packed before.
+The page shows one mission per host, the one with the most timed transits (`mission`), names the others and links the
+host's folder; the long baseline carries every mission's times. `survey/?system=<host>` looks in the site's pilot
+files, then in `systems/` of the data repository (`systems/index.json`), then in the pilot's `survey/site/`.
+`&systemsbase=/data-src/systems/` reads the local copy on the dev server. Photometry of single transits is not fetched
+for these hosts (it is in the host's archive). A shallow planet's fold is the one the host's report drew from the
+stacked windows (`reportFold`); folding the few transits that could be timed gave twice the fitted depth (Kepler-1388
+b: seven timed transits, −3,000 ppm against −1,545 in the fit) and is not done. From now on the pack keeps the shallow
+records and stacked windows (`<mission>/shallow/`). Seen in the browser on Kepler-1388 from the local copy; not seen
+from the data repository, which does not hold the page files until they are published.
 
 ### Still to build
 

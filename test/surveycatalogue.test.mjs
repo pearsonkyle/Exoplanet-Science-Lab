@@ -49,4 +49,16 @@ check('a planet not recovered has no ephemeris and no numbers, only why', d.peri
   check('WASP-12 b from its record: the cells are the record\'s numbers', r.planet === 'WASP-12 b' && r.period === P.timing.per && r.rprs === P.missions[0].fit.rprs.value && r.k === P.joint.k_ms.value && r.mass === P.joint.mplanet.value && r.ecc === null && r.ecc_upper95 === P.joint.ecc.upper95 && r.dpdt === P.baseline.quadratic.dPdt_ms_yr && r.baseline_flags === 'decay candidate',
     `P ${r.period} d, Rp/R★ ${r.rprs}, K ${r.k} m/s, ${r.mass} MJ, e < ${r.ecc_upper95}, dP/dt ${r.dpdt} ± ${r.dpdt_err} ms/yr`); }
 
+{ // the host's page file (tools/survey/hostpage.mjs): which mission the cards show, and the fold of a report's figure
+  const { pageMission, reportFold } = await import('../tools/survey/hostpage.mjs'), { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
+  const d = mkdtempSync(join(tmpdir(), 'esl-hostpage-test-')); mkdirSync(join(d, 'tess')); mkdirSync(join(d, 'kepler'));
+  const H = { planets: [{ planet: 'b', missions: [{ mission: 'TESS', timed: 8, transits: 10 }, { mission: 'Kepler', timed: 390, transits: 400 }, { mission: 'K2', timed: 900, transits: 900 }] }] };
+  check('the page shows the mission with the most timed transits among those with files (K2 has none here)', pageMission(H, d) === 'kepler' && pageMission({ planets: [{ planet: 'b', missions: [{ mission: 'K2', timed: 3 }] }] }, d) === null);
+  // a transit of 1000 ppm with residuals of +100 and -100 ppm in turn: rms 100 ppm
+  const hrs = [-2, -1, 0, 1, 2], mod = [1, 0.9995, 0.999, 0.9995, 1], f = mod.map((v, i) => v + (i % 2 ? -1e-4 : 1e-4));
+  writeFileSync(join(d, 'fold.csv'), 'hours_from_mid_transit,flux,flux_err,model\n' + hrs.map((h, i) => `${h},${f[i]},0.0001,${mod[i]}`).join('\n') + '\n');
+  const F = reportFold(join(d, 'fold.csv'), { windows: 41 });
+  check('a report\'s fold is read into the figure\'s shape: bins, model in the same bins, rms of the residuals, the fit\'s number of windows; no file, no fold', F && F.hours.join() === hrs.join() && F.binned_model[2] === 0.999 && F.model.flux[2] === 0.999 && Math.abs(F.rms_ppm - 100) < 0.1 && F.windows === 41 && F.half_hours === 2 && F.from_report === true && reportFold(join(d, 'none.csv'), {}) === null, `rms ${F && F.rms_ppm} ppm`);
+  rmSync(d, { recursive: true, force: true }); }
+
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

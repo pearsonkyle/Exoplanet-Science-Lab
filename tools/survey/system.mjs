@@ -37,6 +37,7 @@ import { globalFold } from '../../src/core/surveyfit.js';
 import { planetFile, transitSnr } from '../../src/core/tessproducts.js';
 import { loadStar } from './starlc.mjs';
 import { ocFigure, foldFigure, periodogramFigure, baselineFigure } from './figures.mjs';
+import { buildHostPage } from './hostpage.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const host = arg('--host'); if (!host) { console.error('--host "NAME"'); process.exit(2); }
@@ -192,8 +193,13 @@ if (arg('--pack')) {
   for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
     for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));
       for (const d of ['fit', 'timing']) if (existsSync(join(x.sv, d, f))) cpSync(join(x.sv, d, f), join(md, d, f)); }
+    // a shallow planet's record and its stacked windows (what its fit and fold were made from)
+    for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.sv, 'shallow', f))) { mkdirSync(join(md, 'shallow'), { recursive: true }); cpSync(join(x.sv, 'shallow', f), join(md, 'shallow', f)); }
+      if (existsSync(join(x.sv, 'shallow', 'products', f))) { mkdirSync(join(md, 'shallow', 'products'), { recursive: true }); writeFileSync(join(md, 'shallow', 'products', f + '.gz'), gzipSync(readFileSync(join(x.sv, 'shallow', 'products', f)))); } }
     if (x.tic && existsSync(join(x.sv, 'residual', `${x.tic}.json`))) cpSync(join(x.sv, 'residual', `${x.tic}.json`), join(md, 'residual.json'));
     if (x.lc && existsSync(join(x.dir, 'lightcurve.csv.gz'))) cpSync(join(x.dir, 'lightcurve.csv.gz'), join(md, 'lightcurve.csv.gz')); }
   const size = (d) => readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? size(join(d, e.name)) : statSync(join(d, e.name)).size), 0);
+  // the page file of this host (tools/survey/hostpage.mjs): what survey/?system=<host> shows
+  if (!skip.has('page')) { const r = buildHostPage(dest); console.log(r.ok ? `  page.json.gz: ${(r.bytes / 1e3).toFixed(1)} kB (${r.mission})` : `  no page file: ${r.why}`); }
   console.log(`  packed ${dest}: ${(size(dest) / 1e6).toFixed(1)} MB`);
 }

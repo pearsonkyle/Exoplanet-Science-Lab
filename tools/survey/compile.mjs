@@ -99,7 +99,9 @@ const archiveOf = (name) => { if (!tallyRaw) return null; try { const r = tallyT
 // none), the fold at one period, and for one timed sector by sector its sector ephemerides and O − C; not the list of every transit
 const shallowOf = (name) => { const t = read(join(src, 'shallow', fileOf(name))); if (!t || !t.mode) return null; const { format, version, host, tic, planet, transits, sectors, ...rest } = t; return { ...rest, n_sectors: sectors.length, ...(t.mode === 'sectors' ? { sectors } : {}), transits: (transits || []).length }; };
 const foldOf = (P) => { const f = P.fit; if (!f || f.status !== 'ok') return null;
-  if (f.stacked) { const sp = read(join(src, 'shallow', 'products', fileOf(P.name))); if (!sp || !sp.windows) return null; try { return globalFold(sp, null, f, { shifts: new Map(sp.shifts || []) }); } catch { return null; } }
+  if (f.stacked) { const sp = read(join(src, 'shallow', 'products', fileOf(P.name)));
+    if (!sp || !sp.windows) return null;
+    try { return globalFold(sp, null, f, { shifts: new Map(sp.shifts || []) }); } catch { return null; } }
   const prod = read(join(dirProd, fileOf(P.name))); if (!prod || !prod.windows) return null;
   const t = P.timing, shifts = f.shifted && t && t.oc ? new Map(t.oc.map((x) => [x.product_epoch ?? x.epoch, x.oc_min / 1440])) : null;
   try { return globalFold(prod, null, f, { shifts }); } catch { return null; } };

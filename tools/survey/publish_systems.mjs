@@ -26,7 +26,7 @@ const sh = (cmd, args, opts = {}) => { const r = spawnSync(cmd, args, { encoding
 /** The release a host's archive is in: a hash of its folder name, so the answer never depends on the other hosts. */
 export const releaseOf = (folder) => `systems-${parseInt(createHash('sha256').update(folder).digest('hex').slice(0, 8), 16) % RELEASES}`;
 /** What goes into the archive (large) and what stays in git. */
-export const isLarge = (rel) => /^[^/]+\/products\//.test(rel) || /^[^/]+\/lightcurve\.csv\.gz$/.test(rel) || /^[^/]+\/residual\.json$/.test(rel);
+export const isLarge = (rel) => /^[^/]+\/products\//.test(rel) || /^[^/]+\/shallow\/products\//.test(rel) || /^[^/]+\/lightcurve\.csv\.gz$/.test(rel) || /^[^/]+\/residual\.json$/.test(rel);
 const walk = (d, base = '') => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name), base + e.name + '/') : [base + e.name])).sort();
 const sha256 = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 const assetsF = join(STORE, 'assets.json'), A = read(assetsF) || { format: 'esl-systems-assets', repository: GH, hosts: {} };
@@ -66,7 +66,7 @@ A.built = new Date().toISOString().slice(0, 10); writeFileSync(assetsF, JSON.str
 
 // ---- the small files: index, README, ignore rules, one commit of systems/ only ----
 sh(process.execPath, [join(REPO, 'tools/survey/systems.mjs'), '--index', '--store', STORE]);
-writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n');
+writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n');
 writeFileSync(join(STORE, 'README.md'), `# ESL survey: one folder per host, every mission
 
 Each host of a known transiting planet through the ESL survey on its TESS, Kepler and K2 light curves
