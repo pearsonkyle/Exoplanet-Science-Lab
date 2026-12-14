@@ -40,9 +40,9 @@ export function buildHostPage(dir) {
   const m = pageMission(S, dir); if (!m) return { ok: false, why: 'no mission folder' };
   const T = mkdtempSync(join(tmpdir(), 'esl-hostpage-')), md = join(dir, m);
   try {
-    // the stage layout compile.mjs reads: that mission's timing, fits, shallow records and residual search; the host's star, joint fits and baseline
+    // the stage layout compile.mjs reads: that mission's timing, fits, shallow records and residual search; the host's star, joint fits, fits of several missions and baseline
     for (const d of ['timing', 'fit', 'shallow']) if (existsSync(join(md, d))) cpSync(join(md, d), join(T, d), { recursive: true });
-    for (const d of ['stars', 'joint', 'baseline']) if (existsSync(join(dir, d))) cpSync(join(dir, d), join(T, d), { recursive: true });
+    for (const d of ['stars', 'joint', 'baseline', 'multi']) if (existsSync(join(dir, d))) cpSync(join(dir, d), join(T, d), { recursive: true });
     if (existsSync(join(md, 'residual.json'))) { mkdirSync(join(T, 'residual'), { recursive: true }); cpSync(join(md, 'residual.json'), join(T, 'residual', `${S.tic}.json`)); }
     // the stacked windows of shallow planets, where the folder keeps them (gzipped)
     if (existsSync(join(T, 'shallow', 'products'))) for (const f of readdirSync(join(T, 'shallow', 'products')).filter((x) => x.endsWith('.json.gz'))) { writeFileSync(join(T, 'shallow', 'products', f.replace(/\.gz$/, '')), gunzipSync(readFileSync(join(T, 'shallow', 'products', f)))); rmSync(join(T, 'shallow', 'products', f)); }

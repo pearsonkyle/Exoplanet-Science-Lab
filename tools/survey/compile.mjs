@@ -33,6 +33,12 @@ for (const f of ls('fit')) { const t = read(join(src, 'fit', f)); if (!t || !kee
 const planetOf = (t) => { const s = at(t.tic, t.host); if (!s.planets.has(t.planet)) s.planets.set(t.planet, { name: t.planet, candidate_of_tess: /^TOI-\d+\.\d+$/.test(t.planet), timing: null, fit: null }); return s.planets.get(t.planet); };
 for (const f of ls('joint')) { const t = read(join(src, 'joint', f)); if (!t || !keep(t.tic) || t.status !== 'ok') continue; const p = t.parameters, pick = Object.fromEntries(['k_ms', 'mplanet', 'mplanet_earth', 'ecc', 'omega', 'rprs', 'inc'].filter((k) => p[k]).map((k) => [k, p[k]]));
   planetOf(t).joint = { status: 'ok', built: t.built, converged: !!t.converged, parameters: pick, rv: t.rv, used: (t.velocities.used || []).map((v) => ({ name: v.name, n: v.n })), left: (t.velocities.left || []).map((v) => v.name), in_transit_left_out: t.in_transit_left_out || 0, catalogue: t.catalogue || null, windows: t.windows, warnings: t.warnings || [] }; }
+// one planet's transits of several missions in one fit, limb darkening per band (multifit.mjs)
+for (const f of ls('multi')) { const t = read(join(src, 'multi', f)); if (!t || !keep(t.tic) || t.status !== 'ok') continue; const p = t.parameters;
+  planetOf(t).multi = { status: 'ok', built: t.built, missions: t.missions, converged: !!t.converged, shifted: !!t.shifted, chi2: t.chi2, points: t.points,
+    parameters: Object.fromEntries(Object.keys(p).filter((k) => /^(rprs|depth_ppm|b|inc|ars|t14_h|per|t0|t0_last|ld[01](_band\d+)?)$/.test(k)).map((k) => [k, p[k]])),
+    bands: (t.bands || []).map((b) => ({ label: b.label, windows: b.windows, points: b.points, chi2: b.chi2 })), single: (t.single || []).map((x) => ({ mission: x.mission, rprs: x.rprs })),
+    rprs_between_missions_sigma: t.rprs_between_missions_sigma ?? null, warnings: t.warnings || [] }; }
 for (const f of ls('baseline')) { const t = read(join(src, 'baseline', f)); if (!t || !keep(t.tic) || t.status !== 'ok' || !t.quadratic || Object.keys(t.groups).length < 2) continue;
   planetOf(t).baseline = { n: t.n, span_years: t.span_years, groups: t.groups, n_clipped: t.n_clipped, linear: t.linear, quadratic: t.quadratic, flags: t.flags, notes: t.notes, tide: t.tide || null,
     // the times of the page's long-baseline figure (minutes to 0.001)

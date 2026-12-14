@@ -342,7 +342,7 @@ when its Rp/R★ interval is the narrowest). One Rp/R★ for all bands: each mis
 difference over 3σ is a warning (another star's light in one aperture, spots). Checks in docs/guide/validation.md;
 K2-237 b: K2 0.1193 ± 0.0010 and TESS 0.1174 ± 0.0011 alone (1.3σ apart), together 0.11899 +0.00090 −0.00085,
 P ± 2.1e-7 d, converged in 14 min. Among the hosts packed so far 41 planets qualify; they get it in the `--redo` pass.
-Not built: the survey page does not show the multi-mission fit yet (the host's report and the catalogue do).
+The survey page shows it as a group of the planet's parameter table, "K2 and TESS in one fit" (`parameterRows`; `compile.mjs` reads `multi/`, `hostpage.mjs` copies it): period, T0, the common Rp/R★ with each mission's own beside it and their distance in σ, b, i, a/R★, T14 and limb darkening per band. Checked in the browser on K2-237 b's page file (2026-12-13); page files packed before this lack the group until the `--redo` pass.
 
 ### Still to build
 

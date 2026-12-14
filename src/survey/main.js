@@ -166,6 +166,18 @@ export function parameterRows(S, P) {
     if (j.rv.others_left_out) add(G, 'Other planets not in the velocity model', '', String(j.rv.others_left_out), '', '', '', 'too few velocities to place them: their signal is left in the jitter');
     for (const o of j.rv.others || []) add(G, `Amplitude of ${o.name}`, `$K_{\\rm ${o.suffix}}$`, { median: o.k_ms, lo: NaN, hi: NaN }, ' m/s', 'm\\,s$^{-1}$', '', `a velocity signal only (${num(o.k_sigma, 1)}σ), at ${num(o.per, 3)} d`);
     if (j.in_transit_left_out) add(G, 'Velocities during a transit', '', `${j.in_transit_left_out} left out`, '', '', '', 'the Rossiter-McLaughlin effect is not modelled'); }
+  // the planet's transits of several missions in one fit (tools/survey/multifit.mjs): one Rp/R★, limb darkening per band
+  const mu = P.multi && P.multi.status === 'ok' ? P.multi : null;
+  if (mu) { const G = `${mu.missions.join(' and ')} in one fit`, p = mu.parameters, T0 = p.t0_last && fin(p.t0_last.median) ? p.t0_last : p.t0;
+    add(G, 'Period P', '$P$', p.per, ' d', 'd', '', `${mu.bands.map((b) => `${b.label}: ${b.windows} transits, ${b.points} points, χ² ${num(b.chi2, 0)}`).join('; ')}${mu.converged ? '' : '; the sampler did not converge, the uncertainties are approximate'}`);
+    add(G, 'Mid-transit T0', '$T_0$', T0, ' BJD_TDB', 'BJD$_{\\rm TDB}$', '', T0 === p.t0 ? 'middle of the data' : 'latest transit');
+    add(G, 'Rp/R★', '$R_p/R_\\star$', p.rprs, '', '', '', 'one value for all missions: light of another star that differs between their apertures is not modelled');
+    for (const x of mu.single) add(G, `Rp/R★, ${x.mission} alone`, `$R_p/R_\\star$ (${x.mission})`, x.rprs, '', '', '', mu.single.length === 2 && x === mu.single[1] && fin(mu.rprs_between_missions_sigma) ? `${num(mu.rprs_between_missions_sigma, 1)}σ from ${mu.single[0].mission}'s` : '');
+    add(G, 'Impact parameter b', '$b$', p.b);
+    add(G, 'Inclination i', '$i$', p.inc, '°', 'deg');
+    add(G, 'a/R★', '$a/R_\\star$', p.ars, '', '', '', 'Kepler\'s law with M★ and R★');
+    add(G, 'Duration T14', '$T_{14}$', p.t14_h, ' h', 'h');
+    mu.bands.forEach((b, i) => { const s = i ? `_band${i + 1}` : ''; add(G, `Limb darkening u1, ${b.label}`, `$u_1$ (${b.label})`, p[`ld0${s}`]); add(G, `Limb darkening u2, ${b.label}`, `$u_2$ (${b.label})`, p[`ld1${s}`]); }); }
   const one = (v, e) => ({ median: v, lo: v - e, hi: v + e });
   // every mission's times with the literature's (tools/survey/baseline.mjs): a flag is a candidate, never a detection
   const bl = P.baseline;
