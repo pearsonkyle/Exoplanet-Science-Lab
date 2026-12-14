@@ -1,13 +1,15 @@
 // Search page: the catalogues as one table. State is the object S below; everything on screen is redrawn from it.
 import { siteRoot } from '../site/nav.js';
 import { fetchJsonProgress, progressText } from '../site/load.js';
-import { siteJson } from '../site/net.js';
+import { siteJson, fetchOr } from '../site/net.js';
 import { SOURCES, loadSources, buildTable, FIELDS } from '../core/sources/index.js';
 import { RELATIONS } from '../core/relations.js';
 import { esc, display, unitOf, shown, unitText } from './format.js';
 import { createTable } from './table.js';
 import { renderDetail } from './detail.js';
 import { readTally, rvSummary } from '../core/archivetally.js';
+import { readCatalogue } from '../core/surveycatalogue.js';
+import { TESS_DATA_REPO } from '../core/tessproducts.js';
 
 const $ = (id) => document.getElementById(id);
 const fetchJson = (file) => siteJson(new URL(file, siteRoot()), `The catalogue file ${file}`);
@@ -203,13 +205,21 @@ function drawLegend() {
     (S.eph === 'eu' ? `<span class="k-fb">† no usable exoplanet.eu ephemeris: the archive's best-timed one is shown (${(S.rows || []).filter((r) => r.eph && r.eph.fallback).length.toLocaleString('en')} rows)</span>` : '') +
     '<span>Hover a column title for its unit.</span><span>Select a row for every value, where it comes from, which relation an estimate uses, and the consistency checks.</span>';
 }
+// the ESL survey's catalogue (the data repository's systems/catalogue.json), asked for when a row is first opened;
+// without it the detail simply has no survey block
+function surveyOf(row) {
+  if (S.survey === undefined) { S.survey = null;
+    fetchOr(`https://raw.githubusercontent.com/${TESS_DATA_REPO}/main/systems/catalogue.json`, { what: 'the ESL data repository (GitHub)', as: 'json', fallback: null })
+      .then((c) => { S.survey = readCatalogue(c); if (S.survey && S.selected && S.survey.of(S.selected.name)) { const el = $('s-detail'), top = el.scrollTop; selectRow(S.selected); el.scrollTop = top; } }, () => {}); }
+  return S.survey ? S.survey.of(row.name) : null;
+}
 function selectRow(row) {
   S.selected = row;
   vt.select(row);
   const el = $('s-detail');
   if (!row) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
-  renderDetail(el, row, { units: S.units, eph: S.eph, now: S.now, fetchJson, onClose: () => selectRow(null), archive: archiveOf(row), archiveLabels: S.tallyLabels || {}, archiveBuilt: S.tally ? S.tally.built : null });
+  renderDetail(el, row, { units: S.units, eph: S.eph, now: S.now, fetchJson, onClose: () => selectRow(null), archive: archiveOf(row), archiveLabels: S.tallyLabels || {}, archiveBuilt: S.tally ? S.tally.built : null, survey: surveyOf(row), surveyBuilt: S.survey ? S.survey.built : null });
   el.scrollTop = 0;
 }
 

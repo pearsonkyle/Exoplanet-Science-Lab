@@ -106,3 +106,38 @@ export function catalogueReadme() {
   const rows = CATALOGUE_COLUMNS.map(([k, u, d]) => `| \`${k}\` | ${u} | ${d || (k.endsWith('_lo') ? '16th percentile' : k.endsWith('_hi') ? '84th percentile' : k.endsWith('_err') ? '1σ error' : '')} |`);
   return ['| Column | Unit | Meaning |', '|---|---|---|', ...rows].join('\n') + '\n';
 }
+
+/** The key a planet is found by: its name without regard to case and spacing. */
+export const catalogueKey = (name) => String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** catalogue.json read for look-ups: { built, planets, of(name) → the planet's row as an object keyed by column, or null }.
+ * An empty cell stays null: not measured is never a value. */
+export function readCatalogue(c) {
+  if (!c || c.format !== 'esl-survey-catalogue' || !Array.isArray(c.rows) || !Array.isArray(c.columns)) return null;
+  const keys = c.columns.map((x) => x.key), by = new Map();
+  for (const r of c.rows) { const o = Object.fromEntries(keys.map((k, i) => [k, r[i] === '' ? null : r[i] ?? null])); if (o.planet) by.set(catalogueKey(o.planet), o); }
+  return { built: c.built || null, planets: by.size, of: (name) => by.get(catalogueKey(name)) || null };
+}
+/** A value with its error at the error's two leading digits ("0.73654645 ± 0.00000014"); with lo and hi, the two sides. */
+export function valueWithError(v, a, b) {
+  if (!Number.isFinite(v)) return '';
+  const two = b !== undefined && Number.isFinite(a) && Number.isFinite(b), up = two ? b - v : a, dn = two ? v - a : a;
+  if (!(up > 0) || !(dn > 0)) return String(+v.toPrecision(6));
+  const d = Math.min(12, Math.max(0, 1 - Math.floor(Math.log10(Math.min(up, dn))))), U = up.toFixed(d), D = dn.toFixed(d);
+  return U === D ? `${v.toFixed(d)} ± ${U}` : `${v.toFixed(d)} +${U} −${D}`;
+}
+/** What the survey measured for one planet, as rows { label, text, note } for a short table: copied from the catalogue's
+ * row, nothing derived. Flags are candidates, never detections; an upper limit is given as one. */
+export function catalogueSummary(o) {
+  if (!o) return []; const rows = [], add = (label, text, note = '') => { if (text) rows.push({ label, text, note }); };
+  add('Transits', o.transits != null ? `${o.timed ?? 0} of ${o.transits} timed` : '', String(o.missions || '').replace(/;/g, ', '));
+  add('Period (d)', valueWithError(o.period, o.period_err), o.ephemeris_from ? `from ${o.ephemeris_from}` : '');
+  add('Mid-transit (BJD_TDB)', valueWithError(o.t0_bjd_tdb, o.t0_err));
+  add('Rp/R★', valueWithError(o.rprs, o.rprs_lo, o.rprs_hi), [o.fit_mission, o.fit_converged === 0 ? 'the sampler did not converge: uncertainties approximate' : ''].filter(Boolean).join('; '));
+  add('Inclination (°)', valueWithError(o.inc, o.inc_lo, o.inc_hi));
+  add('Duration (h)', valueWithError(o.t14, o.t14_lo, o.t14_hi));
+  if (o.rv_detected) { add('Velocity amplitude K (m/s)', valueWithError(o.k, o.k_lo, o.k_hi), `${o.rv_points} archive velocities`); add('Mass (MJ)', valueWithError(o.mass, o.mass_lo, o.mass_hi)); }
+  else if (Number.isFinite(o.k_upper95)) { add('Velocity amplitude K (m/s)', `< ${+o.k_upper95.toPrecision(3)} (95%)`, `${o.rv_points} archive velocities: not detected`); if (Number.isFinite(o.mass_upper95)) add('Mass (MJ)', `< ${+o.mass_upper95.toPrecision(3)} (95%)`); }
+  if (Number.isFinite(o.dpdt)) add('Period change (ms/yr)', valueWithError(o.dpdt, o.dpdt_err), `${o.baseline_n} times over ${o.baseline_years} yr${o.baseline_flags ? `; ${o.baseline_flags}: a candidate, not a detection` : ''}`);
+  if (o.timing_flags) add('Timing flags', String(o.timing_flags).replace(/;/g, ', '), 'candidates, not detections');
+  return rows;
+}

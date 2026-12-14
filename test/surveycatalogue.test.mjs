@@ -53,6 +53,17 @@ check('a planet not recovered has no ephemeris and no numbers, only why', d.peri
   check('WASP-12 b from its record: the cells are the record\'s numbers', r.planet === 'WASP-12 b' && r.period === P.timing.per && r.rprs === P.missions[0].fit.rprs.value && r.k === P.joint.k_ms.value && r.mass === P.joint.mplanet.value && r.ecc === null && r.ecc_upper95 === P.joint.ecc.upper95 && r.dpdt === P.baseline.quadratic.dPdt_ms_yr && r.baseline_flags === 'decay candidate',
     `P ${r.period} d, Rp/R★ ${r.rprs}, K ${r.k} m/s, ${r.mass} MJ, e < ${r.ecc_upper95}, dP/dt ${r.dpdt} ± ${r.dpdt_err} ms/yr`); }
 
+{ // the catalogue read back for look-ups (the Search page's survey block), with the numbers written by hand
+  const { readCatalogue, valueWithError, catalogueSummary, catalogueKey } = await import('../src/core/surveycatalogue.js');
+  const W = JSON.parse(readFileSync(new URL('./fixtures/survey/system_WASP-12.json', import.meta.url), 'utf8')), rows = catalogueRows(W);
+  const J = JSON.parse(JSON.stringify({ format: 'esl-survey-catalogue', built: '2026-12-13', columns: CATALOGUE_COLUMNS.map(([key, unit, meaning]) => ({ key, unit, meaning })), rows: rows.map((r) => CATALOGUE_COLUMNS.map(([k]) => r[k] ?? null)) }));
+  const C = readCatalogue(J), o = C.of('  wasp-12   B ');
+  check('the catalogue file reads back by planet name without regard to case and spacing; another format or a missing planet gives null', C.planets === rows.length && o && o.planet === 'WASP-12 b' && o.period === rows[0].period && C.of('WASP-12 c') === null && readCatalogue({ rows: [] }) === null && catalogueKey(' A  b') === 'a b');
+  check('a value is written at its error\'s two leading digits, two-sided where the sides differ', valueWithError(1.09141892, 0.00000031) === '1.09141892 ± 0.00000031' && valueWithError(0.1174, 0.1164, 0.1185) === '0.1174 +0.0011 −0.0010' && valueWithError(226.4, 4.1) === '226.4 ± 4.1' && valueWithError(NaN, 1) === '' && valueWithError(3.5, null) === '3.5');
+  const T = catalogueSummary(o), at = (l) => T.find((x) => x.label.startsWith(l));
+  check('the summary copies the row: period, Rp/R★, K and mass where detected, the period change with its flag as a candidate', at('Period').text === valueWithError(o.period, o.period_err) && at('Velocity amplitude').text === valueWithError(o.k, o.k_lo, o.k_hi) && at('Mass') && (!o.baseline_flags || /candidate, not a detection/.test(at('Period change').note)), T.map((x) => `${x.label}: ${x.text}`).slice(0, 4).join('; '));
+  const U = catalogueSummary({ ...o, rv_detected: 0, k: null, mass: null, k_upper95: 12.34, mass_upper95: 0.0567, timing_flags: 'periodic candidate' }), ua = (l) => U.find((x) => x.label.startsWith(l));
+  check('an undetected amplitude is an upper limit, never a value; timing flags are named as candidates; no row, no summary', ua('Velocity amplitude').text === '< 12.3 (95%)' && ua('Mass').text === '< 0.0567 (95%)' && ua('Timing flags').note === 'candidates, not detections' && catalogueSummary(null).length === 0); }
 { // the host's page file (tools/survey/hostpage.mjs): which mission the cards show, and the fold of a report's figure
   const { pageMission, reportFold } = await import('../tools/survey/hostpage.mjs'), { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
   const d = mkdtempSync(join(tmpdir(), 'esl-hostpage-test-')); mkdirSync(join(d, 'tess')); mkdirSync(join(d, 'kepler'));

@@ -4,6 +4,7 @@ import { SOURCES, FIELDS, timingSigma } from '../core/sources/index.js';
 import { RELATIONS } from '../core/relations.js';
 import { loadIndex, lookupHost, chooseParameters, runChecks } from '../core/catalog.js';
 import { readEslCatalog } from '../core/sources/eslcatalog.js';
+import { catalogueSummary } from '../core/surveycatalogue.js';
 import { esc, display, withError, unitOf, hms, dms, minutes, UNIT_NAMES } from './format.js';
 
 // the drawer's comparison table, in groups; position and brightness share one
@@ -123,9 +124,16 @@ function archiveBlock(row, a, labels, built) {
   }
   return h + (built ? `<p class="d-note small">Counted ${esc(built)}; recounted monthly.</p>` : '');
 }
+/** Our own results for the planet (the ESL survey's catalogue, src/core/surveycatalogue.js), with the link to its page. */
+function surveyBlock(o, built) {
+  const rows = catalogueSummary(o); if (!rows.length) return '';
+  return `<h3>ESL survey</h3><p class="d-note">Measured here from the archival light curves${o.candidate ? ' (a TESS candidate, not a confirmed planet)' : ''}. <a href="../survey/?system=${encodeURIComponent(o.host)}">Open the system's page</a></p>` +
+    `<div class="d-tablewrap"><table class="d-arch"><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td>${esc(r.text)}</td><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table></div>` +
+    `<p class="d-note small">${esc(o.version || '')}${built ? `, catalogue of ${esc(built)}` : ''}.</p>`;
+}
 const jdYear = (jd) => Math.floor(2000 + (jd - 2451544.5) / 365.25);
 
-export function renderDetail(el, row, { units, eph = 'best', now = Date.now() / 86400000 + 2440587.5, fetchJson, onClose, archive = null, archiveLabels = {}, archiveBuilt = null }) {
+export function renderDetail(el, row, { units, eph = 'best', now = Date.now() / 86400000 + 2440587.5, fetchJson, onClose, archive = null, archiveLabels = {}, archiveBuilt = null, survey = null, surveyBuilt = null }) {
   const q = encodeURIComponent(row.name), m = row.match;
   const pos = Number.isFinite(row.v.ra) && Number.isFinite(row.v.dec) ? `${hms(row.v.ra)} ${dms(row.v.dec)} (J2000, ${esc(label(row.src.ra))})` : 'no coordinates';
   const names = row.cats.map((c) => `<span class="tag ${c}">${SOURCES.find((s) => s.id === c).short}</span> <a href="${esc(SOURCES.find((s) => s.id === c).planetUrl(row.recs[c]))}" target="_blank" rel="noopener">${esc(row.recs[c].name)}</a>`).join(' · ');
@@ -139,6 +147,7 @@ export function renderDetail(el, row, { units, eph = 'best', now = Date.now() / 
     for (const f of m.flags) html += `<div class="d-flag">${esc(f)}</div>`;
   }
   html += archiveBlock(row, archive, archiveLabels, archiveBuilt);
+  html += surveyBlock(survey, surveyBuilt);
   if (row.diff.tmid) html += `<div class="d-flag">Mid-transit times: the archive ephemeris propagated ${Math.abs(row.diff.tmid.epochs)} orbits to exoplanet.eu's epoch misses it by ${row.diff.tmid.minutes.toFixed(0)} min${row.diff.tmid.nsigma ? ` (${row.diff.tmid.nsigma.toFixed(1)} σ)` : ''}.</div>`;
   html += `<h3>Values${row.cats.length > 1 ? ': NASA archive and exoplanet.eu' : ''}</h3>` + (row.cats.length > 1 ? '<p class="d-note">Each catalogue\'s own value ± its error. ≠ marks a difference beyond 3σ of the combined errors (and beyond a size floor); the highlighted cell is the one the table shows.</p>' : '') + compareTable(row, units, now) + ephTable(row, eph, now);
   if (used.length) html += '<h3>Relations used for the estimates</h3><ul class="d-cite">' + used.map((id) => { const R = RELATIONS[id]; return `<li><b>${esc(R.name)}</b>. ${esc(R.cite)}. ${esc(R.formula)}. Valid: ${esc(R.valid)}.</li>`; }).join('') + '</ul>';

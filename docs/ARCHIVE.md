@@ -352,7 +352,7 @@ The survey page shows it as a group of the planet's parameter table, "K2 and TES
 - **Planning with timing variations**: a fitted N-body session's `predictTransitTimes` for the survey's systems;
   the periodic term of O−C is not extrapolated without one.
 - **Unconverged fits again with more time**: of the packed hosts' fits, 61 of 678 fits of single transits and 14 of 627 stacked fits did not converge (`audit.mjs`, 2026-12-13), nearly all at the 900 s limit and nearly all from version 0.1, before one-minute data were binned; after the `--stale` pass, the ones left get `--hosts … --redo --max-seconds 3600`. Three have a likelihood flat over the prior (one to five windows with no transit in them): reported as not converged, nothing to rerun.
-- **Release**: the survey table as a catalogue on the Search page; a tagged release of the data repository with a DOI.
+- **Release**: a tagged release of the data repository with a DOI. (The Search page's detail panel shows a planet's row of the survey catalogue, "ESL survey", with the link to its system page: `readCatalogue` / `catalogueSummary` in `src/core/surveycatalogue.js`, read from the data repository's `systems/catalogue.json` when a row is first opened; checked in the browser on HAT-P-7 b, 2026-12-13. The survey's numbers are not columns of the table yet.)
 
 ### Order of the run
 
