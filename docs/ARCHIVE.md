@@ -349,11 +349,9 @@ The survey page shows it as a group of the planet's parameter table, "K2 and TES
 - **Search at the predicted companion**: the residuals folded at the periods of `ttvSearchGrid`'s groups, with the
   companion's own timing variation from the table; a dip there is still a candidate.
 - **Several planets of one star in one light-curve fit** (now: each planet with the others' transits divided out).
-- **A joint fit across missions** (now: per mission; band, dilution and limb darkening differ).
 - **Planning with timing variations**: a fitted N-body session's `predictTransitTimes` for the survey's systems;
   the periodic term of O−C is not extrapolated without one.
-- **The system page from `systems/<host>/`**: the page `survey/` reads the pilot's compiled files; the joint fit,
-  the long baseline and the listed photometry are in `system.json` and `report.md` and not yet on the page.
+- **Unconverged fits again with more time**: of the packed hosts' fits, 61 of 678 fits of single transits and 14 of 627 stacked fits did not converge (`audit.mjs`, 2026-12-13), nearly all at the 900 s limit and nearly all from version 0.1, before one-minute data were binned; after the `--stale` pass, the ones left get `--hosts … --redo --max-seconds 3600`. Three have a likelihood flat over the prior (one to five windows with no transit in them): reported as not converged, nothing to rerun.
 - **Release**: the survey table as a catalogue on the Search page; a tagged release of the data repository with a DOI.
 
 ### Order of the run
