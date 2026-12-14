@@ -330,6 +330,19 @@ stacked windows (`reportFold`); folding the few transits that could be timed gav
 b: seven timed transits, −3,000 ppm against −1,545 in the fit) and is not done. From now on the pack keeps the shallow
 records and stacked windows (`<mission>/shallow/`). Seen in the browser on Kepler-1388 from the local copy; not seen
 from the data repository, which does not hold the page files until they are published.
+Published on 2026-12-14: 1,150 hosts in `systems/` (397 new archives, 1.07 GB of release assets), `catalogue.csv`,
+`index.json` and a page file per host. The checkout sent `*.json.gz` to Git LFS, so the raw address served a pointer:
+`systems/**` is plain git now (`.gitattributes`, set by `publish_systems.mjs`). `survey/?system=HAT-P-7` then opened
+from the published copy (Kepler, 206 transits, no console errors).
+One planet in several missions (2026-12-14): `buildProblem` takes a passband per segment (`segments[s].band`, limb
+darkening `ld0@band2` …; plain transits only), `globalFit` other missions' products (`also`), and
+`tools/survey/multifit.mjs` fits a planet's TESS, Kepler and K2 transits together when two or more missions have a fit
+of its own windows (`system.mjs` stage `multi`, `<host>/multi/`, `--skip multi`; the catalogue quotes it as "K2+TESS"
+when its Rp/R★ interval is the narrowest). One Rp/R★ for all bands: each mission's own value is kept beside it and a
+difference over 3σ is a warning (another star's light in one aperture, spots). Checks in docs/guide/validation.md;
+K2-237 b: K2 0.1193 ± 0.0010 and TESS 0.1174 ± 0.0011 alone (1.3σ apart), together 0.11899 +0.00090 −0.00085,
+P ± 2.1e-7 d, converged in 14 min. Among the hosts packed so far 41 planets qualify; they get it in the `--redo` pass.
+Not built: the survey page does not show the multi-mission fit yet (the host's report and the catalogue do).
 
 ### Still to build
 

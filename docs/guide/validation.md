@@ -1083,6 +1083,32 @@ and z are a difference of scale that is not understood (our passbands and zero p
 The rules of the catalogues are checked in `test/sed.test.mjs` (the synthetic V of HD 209458 equals Tycho-2's V
 within 0.03 mag). Pan-STARRS1 was not tested (no star faint enough).
 
+#### Added on 2026-12-14: one planet in two passbands
+
+A planet observed by TESS and by Kepler or K2 is fitted with all its transits in one model: one Rp/R★, inclination,
+period and T0, limb darkening of each band under its own prior, a/R★ from Kepler's law (`buildProblem`'s bands,
+`globalFit`'s `also`, `tools/survey/multifit.mjs`). Reference: `test/make_multiband_reference.py`, transits simulated
+with batman as a TESS-like mission (120 s, 900 ppm, 11 transits) and a Kepler-like one eleven years earlier (1,765 s
+exposures, 150 ppm, 14 transits), fitted by scipy's least squares; `test/surveyfit.test.mjs`, section 7.
+
+| Check | Result |
+|---|---|
+| The model of each band against batman's at the true values | 0.006 ppm (120 s) and 4.1 ppm (1,765 s exposures, 21 samples against batman's 301); with the other band's coefficients 177 ppm |
+| Ten parameters against least squares | all within 0.19σ; uncertainties 0.94 to 1.04 of its (T0 is quoted at another epoch: value compared, error not) |
+| χ² of each band | 5,017.4 and 407.2 (reference 5,019.0 and 406.3) |
+| True values | all within 0.7σ |
+| Period from TESS alone and from both | ± 2.4e-6 d and ± 1.5e-7 d |
+| Sampler | converged, 303,986 calls, 143 s |
+
+batman averages a long exposure over samples that include both of its ends, so 21 samples act as an exposure 5% longer
+and differed from our midpoint samples by 50 ppm at ingress; with 301 samples the two agree to 4 ppm. On real data,
+K2-237 b (29 transits in each of K2 and TESS): each mission alone gives Rp/R★ 0.1193 ± 0.0010 (K2) and 0.1174 ± 0.0011
+(TESS), 1.3σ apart; together 0.11899 +0.00090 −0.00085 and the period to ± 2.1e-7 d, converged in 14 min. Not compared
+with a published value. Not modelled: light of another star that differs between the missions' apertures (the fit has
+one Rp/R★; a difference over 3σ between the missions' own fits is written as a warning), spots, and a planet whose own
+light, moon or N-body light curve is fitted (plain transits only). The fit was run on this one real planet; the 41
+that qualify among the hosts packed so far have not been run.
+
 ### Transit search (periodogram)
 
 `transitSearch` (`src/core/transitsearch.js`; run on TESS by `tools/tess/search_tess.mjs`; for scripts and pages

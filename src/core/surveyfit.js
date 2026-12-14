@@ -97,18 +97,30 @@ const supersampleFor = (ex, per, rprs, ars) => { const ingress = Math.max(5 / 14
 export function globalFit(product, star, opts = {}) {
   const o = { ...GLOBAL_FIT_DEFAULTS, ...opts }, warnings = [];
   if (!(star && star.mstar && star.rstar && star.mstar[0] > 0 && star.rstar[0] > 0)) return { status: 'no star', warnings: ['The star\'s mass and radius are needed: a/R★ follows from them.'] };
-  const G = globalData(product, { shifts: o.shifts || null, maxPoints: o.maxPoints, binAbove: o.binAbove, binSeconds: o.binSeconds, binCadence: o.binCadence });
+  // other missions' transits of the same planet in the same fit (opts.also: [{ product, shifts, label }]): one Rp/R★,
+  // inclination, period and T0, limb darkening of each band under its own prior. The point budget is shared equally.
+  const also = (o.also || []).filter((a) => a && a.product && a.product.windows && a.product.windows.length), nB = 1 + also.length;
+  const gd = (prod, shifts) => globalData(prod, { shifts: shifts || null, maxPoints: Math.floor(o.maxPoints / nB), binAbove: o.binAbove, binSeconds: o.binSeconds, binCadence: o.binCadence });
+  const G = gd(product, o.shifts), bandInfo = [{ label: product.mission || o.label || 'band 1', windows: G.windows, windows_available: G.windows_available, points: G.points }];
   if (G.windows < 1) return { status: 'no windows', warnings };
+  for (const [j, a] of also.entries()) { const Gb = gd(a.product, a.shifts); if (Gb.windows < 1) { warnings.push(`${a.label || a.product.mission || `band ${j + 2}`}: no usable window, left out.`); continue; }
+    const b = bandInfo.length, n0 = G.points, n1 = n0 + Gb.points, s0 = G.data.segments.length, cat = (A, B, T) => { const out = new T(n1); out.set(A); out.set(B, n0); return out; };
+    G.data = { t: cat(G.data.t, Gb.data.t, Float64Array), f: cat(G.data.f, Gb.data.f, Float64Array), e: cat(G.data.e, Gb.data.e, Float64Array), epoch: cat(G.data.epoch, Gb.data.epoch.map((v) => v + s0), Int32Array), regressors: [cat(G.data.regressors[0], Gb.data.regressors[0], Float64Array)], segments: [...G.data.segments, ...Gb.data.segments.map((sg) => ({ ...sg, band: b }))] };
+    G.points = n1; G.windows += Gb.windows; G.windows_available += Gb.windows_available; G.binned_windows += Gb.binned_windows;
+    bandInfo.push({ label: a.label || a.product.mission || `band ${b + 1}`, windows: Gb.windows, windows_available: Gb.windows_available, points: Gb.points, ld_prior: a.product.ld_prior || null }); }
+  const multi = bandInfo.length > 1; let tMin = Infinity, tMax = -Infinity; for (let i = 0; i < G.points; i++) { const x = G.data.t[i]; if (x < tMin) tMin = x; if (x > tMax) tMax = x; }
+  if (multi) warnings.push(`${bandInfo.map((b) => b.label).join(' and ')} fitted together with one Rp/R★: light of another star that differs between the missions' apertures is not modelled.`);
   if (G.binned_windows) warnings.push(`Short cadence binned to ${o.binSeconds} s in ${G.binned_windows} windows (the model integrates over the longer exposure).`);
   if (G.windows < G.windows_available) warnings.push(`${G.windows} of ${G.windows_available} windows fitted (one in ${Math.ceil(G.windows_available / G.windows)}), to keep the fit under ${o.maxPoints} points.`);
   const sh = product.shape || {}, ecc = o.ecc ?? sh.ecc ?? 0, omega = o.omega ?? sh.omega ?? 90, eph = o.ephemeris || { per: product.ephemeris.per, t0: product.ephemeris.tmid };
   const M = star.mstar[0], R = star.rstar[0], sM = star.mstar[1] > 0 ? star.mstar[1] : o.mstarFrac * M, sR = star.rstar[1] > 0 ? star.rstar[1] : o.rstarFrac * R;
   // T0 at the transit nearest the middle of the data
-  const tm = 0.5 * (G.data.t[0] + G.data.t[G.points - 1]) + TREF, nE = Math.round((tm - eph.t0) / eph.per), t0 = eph.t0 + nE * eph.per, span = Math.max(eph.per, G.data.t[G.points - 1] - G.data.t[0]);
-  const nL = Math.round((G.data.t[G.points - 1] + TREF - eph.t0) / eph.per);   // the latest window's transit
+  const tm = 0.5 * (tMin + tMax) + TREF, nE = Math.round((tm - eph.t0) / eph.per), t0 = eph.t0 + nE * eph.per, span = Math.max(eph.per, tMax - tMin);
+  const nL = Math.round((tMax + TREF - eph.t0) / eph.per);   // the latest window's transit
   const k0 = sh.rprs > 0 ? sh.rprs : 0.05, ars0 = arsFromKepler(eph.per, M, 0, R);
   const incLo = Math.max(40, Math.acos(Math.min(0.999, (1 + 2 * k0) / (0.7 * ars0))) / DEG - 3);
-  const dT = eph.t0_err > 0 ? Math.max(20 * eph.t0_err, 1 / 1440) : 15 / 1440, dP = eph.per_err > 0 ? Math.max(20 * eph.per_err, (1 / 1440) * eph.per / span) : (30 / 1440) * eph.per / span;   // ±20σ of the timing stage's ephemeris; without one, 15 min and 30 min over the span
+  // (several missions: the ephemeris is carried over nE orbits to the middle of all the data, and its period's error with it)
+  const dT = eph.t0_err > 0 ? Math.max(20 * (multi ? Math.hypot(eph.t0_err, nE * (eph.per_err || 0)) : eph.t0_err), 1 / 1440) : 15 / 1440, dP = eph.per_err > 0 ? Math.max(20 * eph.per_err, (1 / 1440) * eph.per / span) : (30 / 1440) * eph.per / span;   // ±20σ of the timing stage's ephemeris; without one, 15 min and 30 min over the span
   const u = (product.ld_prior && product.ld_prior.u) || [0.35, 0.25], sig = (product.ld_prior && product.ld_prior.sigma) || o.ldSigma;
   const free = [
     { key: 'rprs', prior: { type: 'uniform', a: Math.max(0.003, 0.3 * k0), b: Math.min(0.8, 3 * k0) } },
@@ -125,6 +137,9 @@ export function globalFit(product, star, opts = {}) {
   if (o.around) for (const f of free) { const r = o.around[f.key === 'tmid' ? 't0' : f.key]; if (!r || !(r[1] > r[0]) || f.prior.type !== 'uniform') continue;
     const sh0 = f.key === 'tmid' ? Math.round((t0 - 0.5 * (r[0] + r[1])) / eph.per) * eph.per - TREF : 0, lo = Math.max(f.prior.a, r[0] + sh0), hi = Math.min(f.prior.b, r[1] + sh0); if (hi > lo) { f.prior.a = lo; f.prior.b = hi; } }
   const values = { rprs: k0, inc: Math.max(incLo + 1, Math.min(90, sh.inc ?? 88)), per: eph.per, tmid: t0 - TREF, ecc, omega, ld0: u[0], ld1: u[1], mstar: M, rstar: R, mplanet: 0 };
+  for (let b = 1; b < bandInfo.length; b++) { const pr = bandInfo[b].ld_prior, ub = (pr && pr.u) || [0.35, 0.25], sb = (pr && pr.sigma) || o.ldSigma;
+    free.push({ key: `ld0@band${b + 1}`, prior: { type: 'truncnormal', a: ub[0], b: sb, lo: 0, hi: 1.2 } }, { key: `ld1@band${b + 1}`, prior: { type: 'truncnormal', a: ub[1], b: sb, lo: -0.5, hi: 0.9 } });
+    values[`ld0@band${b + 1}`] = ub[0]; values[`ld1@band${b + 1}`] = ub[1]; }
   for (const s of G.data.segments) s.supersample = supersampleFor(s.exptime, eph.per, k0, ars0);
   // ---- radial velocities: the mass, the eccentricity, a jitter per set
   const sets = (o.rv || []).filter((s) => s && s.t && s.t.length >= 2), joint = sets.length > 0, J = { ...JOINT_FIT_DEFAULTS, ...opts };
@@ -160,7 +175,8 @@ export function globalFit(product, star, opts = {}) {
   }
   const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free, ...(joint ? { rv: rvData, rvTref: t0 - TREF, ...(others.length ? { planets: ['', ...others.map((p) => p.suffix)] } : {}) } : {}) });
   const keys = prob.keys, ix = Object.fromEntries(keys.map((k, i) => [k, i])), d = prob.ndim, start = Date.now();
-  const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 || (eccFree && th[ix.secosw] ** 2 + th[ix.sesinw] ** 2 >= J.eccMax) ? -1e300 : prob.loglike(th));    // the star darkens to the limb; e inside its bound
+  const ldPairs = bandInfo.slice(1).map((_, j) => [ix[`ld0@band${j + 2}`], ix[`ld1@band${j + 2}`]]);
+  const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 || ldPairs.some(([a, b]) => th[a] + th[b] > 1) || (eccFree && th[ix.secosw] ** 2 + th[ix.sesinw] ** 2 >= J.eccMax) ? -1e300 : prob.loglike(th));    // the star darkens to the limb; e inside its bound
   const ns = new MiniNest({ ndim: d, loglike, transform: prob.transform, nlive: o.nlive, seed: o.seed ?? 42, maxCalls: o.maxCalls, maxSeconds: o.maxSeconds, names: keys });
   while (!ns.step(100)) { /* to its end or its budget */ }
   const res = ns.result(), n = res.n, best = res.maxPoint;
@@ -172,6 +188,7 @@ export function globalFit(product, star, opts = {}) {
     ars, b: (t) => impactParameter(ars(t), t[ix.inc], eOf(t), wOf(t)), t14_h: (t) => 24 * transitDuration(t[ix.per], ars(t), t[ix.inc], t[ix.rprs], eOf(t), wOf(t)),
     depth_ppm: (t) => 1e6 * t[ix.rprs] ** 2, rho_star: (t) => rhoFromMR(t[ix.mstar], t[ix.rstar]),
   };
+  ldPairs.forEach(([a, b], j) => { defs[`ld0_band${j + 2}`] = (t) => t[a]; defs[`ld1_band${j + 2}`] = (t) => t[b]; });
   if (joint) {
     Object.assign(defs, { mplanet: mp, mplanet_earth: (t) => MEARTH_PER_MJUP * mp(t), k_ms: (t) => semiAmplitude(t[ix.per], eOf(t), t[ix.inc], mp(t), t[ix.mstar]) });
     if (eccFree) Object.assign(defs, { ecc: eOf, omega: wOf, secosw: (t) => t[ix.secosw], sesinw: (t) => t[ix.sesinw] });
@@ -197,7 +214,9 @@ export function globalFit(product, star, opts = {}) {
   if (!res.converged) warnings.push(`The sampler stopped before it converged (${res.stopReason || 'budget'}): the uncertainties are approximate.`);
   for (const [k, p] of [['rprs', free[0].prior], ['inc', free[1].prior], ['per', free[2].prior]]) { const m = k === 'inc' ? parameters.inc : parameters[k], w = p.b - p.a; if ((m.median - p.a < 0.02 * w && !(k === 'inc')) || (p.b - m.median < 0.02 * w && k !== 'inc')) warnings.push(`${k} sits at the edge of its prior.`); }
   if (parameters.b.median > 1 - parameters.rprs.median) warnings.push('A grazing transit: Rp/R★ and the inclination are degenerate, and the radius ratio is a lower limit.');
-  return { status: 'ok', parameters, epoch0: nE, epochs_to_last: nL - nE, ecc: eccFree ? parameters.ecc.median : ecc, omega: eccFree ? parameters.omega.median : omega, ...(joint ? { rv: rvOut, ...(det ? { chi2_lc: det.chi2lc, chi2_rv: det.chi2rv } : {}) } : {}), chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
+  // each band's share of χ² at the best values (the model: each window's baseline times the transit)
+  if (multi && det && det.base && det.transit) { const c = bandInfo.map(() => 0), sb = G.data.segments.map((sg) => sg.band | 0); for (let i = 0; i < G.points; i++) { const r = (G.data.f[i] - det.base[i] * det.transit[i]) / G.data.e[i]; c[sb[G.data.epoch[i]]] += r * r; } bandInfo.forEach((b, j) => { b.chi2 = c[j]; }); }
+  return { status: 'ok', ...(multi ? { bands: bandInfo.map(({ ld_prior, ...b }) => b) } : {}), parameters, epoch0: nE, epochs_to_last: nL - nE, ecc: eccFree ? parameters.ecc.median : ecc, omega: eccFree ? parameters.omega.median : omega, ...(joint ? { rv: rvOut, ...(det ? { chi2_lc: det.chi2lc, chi2_rv: det.chi2rv } : {}) } : {}), chi2: det ? det.chi2 : null, points: G.points, windows: G.windows, windows_available: G.windows_available, converged: !!res.converged, ncalls: res.ncalls, logZ: res.logZ, seconds: (Date.now() - start) / 1000,
     priors: { ld: { u, sigma: sig }, mstar: [M, sM], rstar: [R, sR] }, shifted: !!o.shifts, warnings };
 }
 

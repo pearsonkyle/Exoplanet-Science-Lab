@@ -291,6 +291,13 @@ export function buildProblem(spec) {
     const sg = data.segments && data.segments[s], ex = sg && sg.exptime !== undefined ? sg.exptime : spec.exptime, n = sg && sg.supersample !== undefined ? sg.supersample : spec.supersample;
     segNs[s] = ex > 0 ? Math.max(1, n | 0) : 1; segDt[s] = segNs[s] > 1 ? ex / segNs[s] : 0; if (segNs[s] > 1) anyNs = true;
   }
+  // several passbands in one fit (TESS and Kepler transits of one planet): data.segments[s].band, 0 by default; band b > 0
+  // has its own limb darkening, keys "ld0@band2" … "ld3@band2" (b + 1), a coefficient without a key being band 1's.
+  // Plain transits only: a planet's own light, a moon and photodynamics are not written for more than one band.
+  const segBand = new Int32Array(Math.max(nSeg, 1)); let nBand = 1;
+  if (data && data.segments) for (let s = 0; s < nSeg; s++) { const b = data.segments[s] && data.segments[s].band | 0; if (b > 0) { segBand[s] = b; nBand = Math.max(nBand, b + 1); } }
+  const bandKeys = Array.from({ length: nBand }, (_, b) => [0, 1, 2, 3].map((k) => `ld${k}@band${b + 1}`)), bandFlux = Array.from({ length: nBand }, () => []);
+  if (nBand > 1 && spec.ldTie) throw new Error('Limb darkening tied to the star\'s temperature is for one passband: give each band its own coefficients.');
   const model = new Float64Array(N), w = new Float64Array(N);
   // limb darkening either sampled directly or computed from the sampled Teff / [Fe/H]
   const tie = spec.ldTie ? makeLDTie(spec.ldTie) : null, tieOut = [0, 0, 0, 0];
@@ -408,6 +415,12 @@ export function buildProblem(spec) {
         } else if (moon) { const fm = makePlanetMoonTransit({ ...tp, ...moon }); if (!fm.ok) return null; fluxes[p] = fm; }
         else if (nbPhoto) { fluxes[p] = null; tps[p] = tp; }  // filled from the integration below
         else fluxes[p] = makeTransit(tp);
+        if (nBand > 1) {
+          if (typeof fluxes[p] !== 'function' || fluxes[p].two || moon || nbPhoto) return null;   // only plain transits have bands
+          for (let b = 1; b < nBand; b++) { const K = bandKeys[b], tb = toTransitParams({ ...q, ld0: v[K[0]] ?? v.ld0, ld1: v[K[1]] ?? v.ld1, ld2: v[K[2]] ?? v.ld2, ld3: v[K[3]] ?? v.ld3 }, spec.ldLaw);
+            if (p === 0 && !checkProfile(toClaret(tb.ldLaw, tb.ld), 24).ok) return null;
+            bandFlux[b][p] = makeTransit(tb); }
+        }
       }
       if (tim.length) els[p] = orbitElements(q);
       if (nRv) {
@@ -446,7 +459,6 @@ export function buildProblem(spec) {
         lnL -= 0.5 * pen; penJit += pen;
       }
       if (lcDil) for (let s = 0; s < nSeg; s++) { const d = v[dlKeys[s]] ?? v.dil ?? 0; if (!(d > -1)) return null; dls[s] = d; }
-      const f0 = fluxes[0];
       if (reg) { regA.fill(0); regB.fill(0); }
       // sums of the normal equations of point i of epoch s with model value m
       const accumulate = (i, s, m) => {
@@ -458,7 +470,7 @@ export function buildProblem(spec) {
         }
       };
       for (let i = 0; i < N; i++) {
-        const s = seg ? seg[i] : 0, ns = anyNs ? segNs[s] : 1;
+        const s = seg ? seg[i] : 0, ns = anyNs ? segNs[s] : 1, FL = nBand > 1 && segBand[s] > 0 ? bandFlux[segBand[s]] : fluxes, f0 = FL[0];
         let m;
         if (nPl === 1) {
           if (ns === 1) m = f0(t[i]);
@@ -467,14 +479,14 @@ export function buildProblem(spec) {
           // the star is dimmed by every transit (product); a planet's own light (phase curve, eclipse) is added once,
           // not multiplied in: the product of two "star + planet" curves counted the star's light twice (Fp_b x Fp_c, ~1e-6)
           m = 1; let add = 0; const two = [0, 0];
-          for (let p = 0; p < nPl; p++) { const fp = fluxes[p]; if (fp.two) { fp.two(t[i], two); lcPl[p][i] = two[0] + two[1]; m *= two[0]; add += two[1]; } else { const x = fp(t[i]); lcPl[p][i] = x; m *= x; } }
+          for (let p = 0; p < nPl; p++) { const fp = FL[p]; if (fp.two) { fp.two(t[i], two); lcPl[p][i] = two[0] + two[1]; m *= two[0]; add += two[1]; } else { const x = fp(t[i]); lcPl[p][i] = x; m *= x; } }
           m += add;
         } else {
           // average over the exposure (transits may overlap); keep each planet's own average for plots
           const dt = segDt[s], two = [0, 0]; m = 0; for (let p = 0; p < nPl; p++) lcPl[p][i] = 0;
           for (let j = 0; j < ns; j++) {
             const tj = t[i] + (j - (ns - 1) / 2) * dt; let prod = 1, add = 0;
-            for (let p = 0; p < nPl; p++) { const fp = fluxes[p]; if (fp.two) { fp.two(tj, two); lcPl[p][i] += (two[0] + two[1]) / ns; prod *= two[0]; add += two[1]; } else { const x = fp(tj); lcPl[p][i] += x / ns; prod *= x; } }
+            for (let p = 0; p < nPl; p++) { const fp = FL[p]; if (fp.two) { fp.two(tj, two); lcPl[p][i] += (two[0] + two[1]) / ns; prod *= two[0]; add += two[1]; } else { const x = fp(tj); lcPl[p][i] += x / ns; prod *= x; } }
             m += prod + add;
           }
           m /= ns;

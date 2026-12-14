@@ -108,4 +108,33 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
     S.terms && Math.abs(S.terms[0].period_epochs / 37 - 1) < 0.03 && worst < 2 && S.measured >= 20 && S.curve >= 80 && S.unshifted === 12 && few.terms === null && few.curve === 0 && few.measured === SHIFT_CURVE_MIN - 1,
     `${S.measured} measured, ${S.curve} from the curve, ${S.unshifted} unshifted; periods ${S.terms ? S.terms.map((t) => t.period_epochs.toFixed(2)).join(' and ') : '-'} epochs (37 and 11 injected); worst error of the curve at an untimed transit ${worst.toFixed(2)} min`);
 }
+
+// ---- 7. one planet in two passbands (TESS and Kepler): the model of each band against batman's, and the fit of both
+// against scipy's least squares with batman (test/make_multiband_reference.py) ----
+{
+  const { buildProblem } = await import('../src/core/model.js');
+  const ref = JSON.parse(readFileSync(new URL('./multiband_reference.json', import.meta.url), 'utf8')), { products } = JSON.parse(readFileSync(new URL('./fixtures/survey/multiband_simulated.json', import.meta.url), 'utf8')), T = ref.true, D = ref.direct;
+  { // the model itself: each band's limb darkening and exposure, on batman's own times
+    const t = [...D[0].t, ...D[1].t], f = [...D[0].flux, ...D[1].flux], ep = [...D[0].t.map(() => 0), ...D[1].t.map(() => 1)];
+    const data = { t: Float64Array.from(t), f: Float64Array.from(f), e: Float64Array.from(t, () => 1e-4), epoch: Int32Array.from(ep), segments: [{ exptime: D[0].exp_s / 86400, supersample: 1, band: 0 }, { exptime: D[1].exp_s / 86400, supersample: 21, band: 1 }] };
+    const values = { rprs: T.rprs, inc: T.inc, per: T.per, tmid: T.t0 - 2457000, ecc: 0, omega: 90, mstar: T.mstar, rstar: T.rstar, mplanet: 0, ld0: D[0].u[0], ld1: D[0].u[1], 'ld0@band2': D[1].u[0], 'ld1@band2': D[1].u[1] };
+    const one = [{ key: 'rprs', prior: { type: 'uniform', a: 0.01, b: 0.3 } }], d = buildProblem({ data, values, ldLaw: 'quadratic', kepler: true, free: one }).detail([T.rprs]), w = [0, 0];
+    for (let i = 0; i < t.length; i++) w[ep[i]] = Math.max(w[ep[i]], Math.abs(d.transit[i] * d.base[i] - f[i]));
+    // the second band given the first band's coefficients must then differ by far more (the bands are really used)
+    const d1 = buildProblem({ data, values: { ...values, 'ld0@band2': D[0].u[0], 'ld1@band2': D[0].u[1] }, ldLaw: 'quadratic', kepler: true, free: one }).detail([T.rprs]); let w1 = 0;
+    for (let i = 0; i < t.length; i++) if (ep[i] === 1) w1 = Math.max(w1, Math.abs(d1.transit[i] * d1.base[i] - f[i]));
+    check('two bands in one model: each band equals batman with its own limb darkening (120 s within 0.1 ppm; 1,765 s exposures, 21 samples against batman\'s 301, within 10 ppm); the wrong band\'s coefficients are off by over 100 ppm', w[0] < 1e-7 && w[1] < 1e-5 && w1 > 1e-4, `${(w[0] * 1e6).toFixed(3)} and ${(w[1] * 1e6).toFixed(1)} ppm; wrong band ${(w1 * 1e6).toFixed(0)} ppm`);
+  }
+  const star = { mstar: ref.prior.mstar, rstar: ref.prior.rstar }, F = globalFit(products[0], star, { also: [{ product: products[1] }], maxSeconds: 1200 });
+  const map = { rprs: 'rprs', inc: 'inc', per: 'per', t0: 't0', u1_tess: 'ld0', u2_tess: 'ld1', u1_kepler: 'ld0_band2', u2_kepler: 'ld1_band2', mstar: 'mstar', rstar: 'rstar' };
+  // (T0: the fit quotes it at the middle of all the data, the reference at the TESS epoch, so its value is carried there by whole periods and its error is not compared)
+  const rows = ref.names.map((n, i) => { const p = F.parameters[map[n]], s = 0.5 * (p.hi - p.lo); let v = p.median; if (n === 't0') v -= Math.round((v - ref.estimate[i]) / F.parameters.per.median) * F.parameters.per.median; return { n, d: (v - ref.estimate[i]) / ref.sigma[i], r: s / ref.sigma[i] }; });
+  const truth = [T.rprs, T.inc, T.per, null, D[0].u[0], D[0].u[1], D[1].u[0], D[1].u[1], T.mstar, T.rstar].map((v, i) => (v === null ? 0 : (F.parameters[map[ref.names[i]]].median - v) / (0.5 * (F.parameters[map[ref.names[i]]].hi - F.parameters[map[ref.names[i]]].lo))));
+  check('TESS and Kepler transits in one fit: every parameter within 0.5σ of scipy\'s least squares with batman, uncertainties within 30% of its, each band with its own limb darkening', F.status === 'ok' && F.converged && rows.every((x) => Math.abs(x.d) < 0.5 && (x.n === 't0' || (x.r > 0.7 && x.r < 1.3))), rows.map((x) => `${x.n} ${x.d >= 0 ? '+' : ''}${x.d.toFixed(2)}σ (${x.r.toFixed(2)})`).join(', ') + `; ${F.ncalls} calls, ${F.seconds.toFixed(0)} s`);
+  check('the true values lie within 2.5σ; each band\'s χ² within 6 of the reference\'s; the bands are named with their windows', truth.every((x) => Math.abs(x) < 2.5) && F.bands.length === 2 && F.bands[0].label === 'TESS' && F.bands[1].label === 'Kepler' && F.bands[0].windows === ref.bands[0].windows && F.bands[1].windows === ref.bands[1].windows && F.bands.every((b, j) => Math.abs(b.chi2 - ref.chi2_band[j]) < 6),
+    `χ² ${F.bands.map((b) => b.chi2.toFixed(1)).join(' and ')} (reference ${ref.chi2_band.map((v) => v.toFixed(1)).join(' and ')}); truth at ${truth.map((x) => x.toFixed(1)).join(', ')}σ`);
+  // Kepler alone and both: the second mission must tighten the period (a baseline of eleven years)
+  const A = globalFit(products[0], star, { maxSeconds: 600 }), sp = (X) => 0.5 * (X.parameters.per.hi - X.parameters.per.lo);
+  check('the second mission tightens the period by more than ten times', A.status === 'ok' && sp(A) > 10 * sp(F), `TESS alone ± ${sp(A).toExponential(1)} d, both ± ${sp(F).toExponential(1)} d`);
+}
 process.exit(ok ? 0 : 1);

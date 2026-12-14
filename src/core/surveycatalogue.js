@@ -23,7 +23,7 @@ export const CATALOGUE_COLUMNS = [
   ['ephemeris_from', '', 'times: a line through the measured mid-times of all missions; <mission> times: one mission\'s; <mission> fold: one period through all the data of a planet too shallow to time (timing variations not measured); <mission> sectors: sector by sector'],
   ['oc_rms', 'min', 'Scatter of the mid-times about the line'],
   ['timing_flags', '', 'Flags of the timing analysis (candidates, not detections), separated by ;'],
-  ['fit_mission', '', 'Mission whose global fit of all transits is quoted: the one with the narrowest Rp/R★ interval'],
+  ['fit_mission', '', 'Mission whose global fit of all transits is quoted: the one with the narrowest Rp/R★ interval; "K2+TESS": the transits of both in one fit, limb darkening per band'],
   ['rprs', '', 'Planet-to-star radius ratio'], ['rprs_lo', '', ''], ['rprs_hi', '', ''],
   ['inc', 'deg', 'Orbital inclination'], ['inc_lo', 'deg', ''], ['inc_hi', 'deg', ''],
   ['b', '', 'Impact parameter'], ['b_lo', '', ''], ['b_hi', '', ''],
@@ -73,7 +73,8 @@ export function catalogueRows(S) {
     const E = T ? { e: T, from: 'times' } : one ? { e: one.ephemeris, from: `${one.mission} times` } : sh ? { e: sh.shallow.ephemeris, from: `${sh.mission} ${sh.shallow.mode === 'sectors' ? 'sectors' : 'fold'}` } : null;
     if (E) { o.t0_bjd_tdb = E.e.t0; o.t0_err = E.e.t0_err ?? null; o.period = E.e.per; o.period_err = E.e.per_err ?? null; o.ephemeris_from = E.from; o.oc_rms = E.e.rms_min ?? null; }
     o.timing_flags = ((T && T.flags) || (one && one.ephemeris.flags) || []).join(';');
-    const B = bestFit(M);
+    // the fit of several missions together (tools/survey/multifit.mjs) stands beside the missions' own, named "K2+TESS"
+    const B = bestFit([...M, ...(P.multi && P.multi.status === 'ok' ? [{ mission: P.multi.missions.join('+'), fit: P.multi }] : [])]);
     if (B) { const f = B.fit; o.fit_mission = B.mission; iv(o, 'rprs', f.rprs); iv(o, 'inc', f.inc); iv(o, 'b', f.b); iv(o, 'ars', f.ars); iv(o, 't14', f.t14_h); iv(o, 'depth', f.depth_ppm); o.fit_converged = f.converged ? 1 : 0; }
     if (star) { iv(o, 'star_teff', star.teff); iv(o, 'star_radius', star.rstar); o.star_scatter = star.scatter_mag ?? null; }
     const J = P.joint;

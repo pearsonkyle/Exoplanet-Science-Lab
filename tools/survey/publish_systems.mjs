@@ -91,7 +91,11 @@ not been read by a person.
 `);
 const gi = join(DATA, '.gitignore'), giText = readFileSync(gi, 'utf8'); if (!/^!\/systems\/$/m.test(giText)) writeFileSync(gi, giText.replace(/^!\/survey\/$/m, '!/survey/\n!/systems/'));
 const g = (...a) => sh('git', ['-C', DATA, ...a]);
-g('add', '--', 'systems', '.gitignore'); const staged = g('diff', '--cached', '--name-only', '--', 'systems', '.gitignore').out.trim().split('\n').filter(Boolean);
+// the page files (systems/<host>/page.json.gz) are read by the site from raw.githubusercontent.com: plain git, not LFS
+// (the checkout sends *.json.gz to LFS, and the raw address then serves a pointer)
+const ga = join(DATA, '.gitattributes'), gaText = existsSync(ga) ? readFileSync(ga, 'utf8') : ''; if (!/^systems\/\*\* !filter/m.test(gaText)) writeFileSync(ga, gaText.replace(/\n*$/, '\n') + '# the survey\'s systems: plain git, the site reads the page files from raw.githubusercontent.com\nsystems/** !filter !diff !merge -text\n');
+g('add', '--', '.gitattributes'); g('add', '--renormalize', '--', 'systems');
+g('add', '--', 'systems', '.gitignore'); const staged = g('diff', '--cached', '--name-only', '--', 'systems', '.gitignore', '.gitattributes').out.trim().split('\n').filter(Boolean);
 if (!staged.length) { console.log('nothing new to commit'); process.exit(0); }
-const c = g('commit', '-m', `Survey systems: ${Object.keys(A.hosts).length} hosts (reports, times, fits, figures; large files as release assets)`, '--', 'systems', '.gitignore'); console.log(c.out.trim().split('\n').slice(0, 2).join(' | '));
+const c = g('commit', '-m', `Survey systems: ${Object.keys(A.hosts).length} hosts (reports, times, fits, figures; large files as release assets)`, '--', 'systems', '.gitignore', '.gitattributes'); console.log(c.out.trim().split('\n').slice(0, 2).join(' | '));
 if (!has('--no-push')) { const p = g('push', 'origin', 'HEAD'); console.log(p.ok ? 'pushed' : `push failed: ${p.out.slice(0, 300)}`); }

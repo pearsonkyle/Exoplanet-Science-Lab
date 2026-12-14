@@ -37,6 +37,10 @@ check('a planet not recovered has no ephemeris and no numbers, only why', d.peri
 { // an eccentricity consistent with zero is not quoted, though the planet is measured
   const S2 = JSON.parse(JSON.stringify(S)); S2.planets[0].joint.ecc = v(0.011, 0.003, 0.021, 0.028); const r = catalogueRows(S2)[0];
   check('an eccentricity within 2.45 of its errors of zero is an upper limit, and ω is left empty', r.ecc === null && r.omega === null && r.ecc_upper95 === 0.028 && r.k === 120); }
+{ // a fit of both missions together is quoted when its Rp/R★ interval is the narrowest, and named by its missions
+  const S3 = JSON.parse(JSON.stringify(S)); S3.planets[0].multi = { status: 'ok', missions: ['Kepler', 'TESS'], ...fit(0.10048, 0.10041, 0.10055) }; const r = catalogueRows(S3)[0];
+  S3.planets[0].multi = { status: 'ok', missions: ['Kepler', 'TESS'], ...fit(0.1, 0.09, 0.11) }; const r2 = catalogueRows(S3)[0];
+  check('two missions fitted together are quoted when narrower than either alone, as "Kepler+TESS"; not when wider', r.fit_mission === 'Kepler+TESS' && r.rprs === 0.10048 && r2.fit_mission === 'Kepler'); }
 { // no star record, a failed star fit, no residual
   const r = catalogueRows({ host: 'X', planets: [{ planet: 'X b', missions: [] }], star: { status: 'too few bands' } })[0];
   check('a host without a star fit, missions or searches gives an empty row, not an error', r.star_teff === null && r.transits === 0 && r.residual_listed === 0 && r.missions === ''); }
