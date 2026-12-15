@@ -22,7 +22,9 @@ export function auditHost(dir) {
   const missing = [], need = (ok, what) => { if (!ok) missing.push(what); }, current = S.version === SURVEY_VERSION;
   need(existsSync(join(dir, 'report.md')), 'report.md'); need(existsSync(join(dir, 'times.csv')), 'times.csv'); need(existsSync(join(dir, 'page.json.gz')), 'page.json.gz');
   need(existsSync(join(dir, 'figures')) && readdirSync(join(dir, 'figures')).some((f) => f.endsWith('.svg')), 'figures');
-  if (current) need(S.star && S.star.status === 'ok', `star (${(S.star && S.star.status) || 'none'})`);
+  // no star record is a gap (VizieR did not answer); "too few bands" is a result (the star stage writes no record when a catalogue did not answer) and is counted, not rerun
+  const starStatus = (S.star && S.star.status) || 'none';
+  if (current) need(starStatus !== 'none', 'star (none)');
   const withData = (S.data || []).filter((d) => d.lightcurve && d.lightcurve.points > 0).map((d) => d.mission);
   for (const m of withData) need((S.residual || []).some((r) => r.mission === m), `residual search (${m})`);
   const planets = (S.planets || []).map((p) => {
@@ -41,7 +43,7 @@ export function auditHost(dir) {
       joint, joint_converged: p.joint && p.joint.status === 'ok' ? !!p.joint.converged : null, multi: p.multi ? (p.multi.converged ? 'converged' : 'not converged') : twoFits ? 'missing' : null,
       baseline: p.baseline ? (p.baseline.flags && p.baseline.flags.length ? p.baseline.flags.join(', ') : 'no flag') : null };
   });
-  return { host: S.host, version: S.version, current, missions: withData, missing, planets };
+  return { host: S.host, version: S.version, current, star: starStatus, missions: withData, missing, planets };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -49,6 +51,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const P = H.flatMap((h) => h.planets.map((p) => ({ ...p, current: h.current }))), tally = (rows, key) => { const c = {}; for (const r of rows) { const k = key(r); if (k != null) c[k] = (c[k] || 0) + 1; } return c; };
   const logs = existsSync(join(STORE, '_log')) ? readdirSync(join(STORE, '_log')).filter((f) => f.endsWith('.json')).map((f) => read(join(STORE, '_log', f))).filter(Boolean) : [];
   const out = { format: 'esl-systems-audit', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10),
+    stars: tally(H.filter((h) => h.current), (h) => h.star),
     hosts: { packed: H.length, current: H.filter((h) => h.current).length, older: H.filter((h) => !h.current).length, complete: H.filter((h) => h.current && !h.missing.length).length, not_packed: tally(logs, (l) => l.status) },
     planets: { total: P.length, candidates: P.filter((p) => p.candidate).length, treatment: tally(P, (p) => p.treatment), windows_fit: tally(P.filter((p) => p.converged != null), (p) => (p.converged ? 'converged' : 'not converged')),
       stacked_fit: tally(P.filter((p) => p.stacked_converged != null), (p) => (p.stacked_converged ? 'converged' : 'not converged')),
