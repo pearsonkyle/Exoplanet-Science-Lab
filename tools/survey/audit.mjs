@@ -35,6 +35,7 @@ export function auditHost(dir) {
     // the velocities join a fit of single transits: without one there is no joint fit to miss
     const joint = p.joint ? p.joint.status.replace(/:.*/, '') : fits.length ? null : 'not fitted';
     if (current) need(!!joint, `joint fit status (${p.planet})`);
+    if (current && joint === 'velocity search incomplete') missing.push(`velocity search: an archive did not answer (${p.planet})`);
     const stacked = (p.missions || []).filter((m) => m.fit && m.fit.status === 'ok' && m.shallow && m.shallow.mode && m.shallow.mode !== 'none');
     return { planet: p.planet, stacked_converged: !fits.length && stacked.length ? stacked.every((m) => m.fit.converged) : null, candidate: !!p.candidate, treatment, converged: fits.length ? fits.every((m) => m.fit.converged) : null, flags: (p.timing && p.timing.flags) || [],
       joint, joint_converged: p.joint && p.joint.status === 'ok' ? !!p.joint.converged : null, multi: p.multi ? (p.multi.converged ? 'converged' : 'not converged') : twoFits ? 'missing' : null,

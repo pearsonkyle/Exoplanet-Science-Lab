@@ -90,7 +90,9 @@ if (!isMainThread) {
     let V; try { V = await starVelocities({ tic: fit.tic, ra: pos.ra, dec: pos.dec, repo: REPO, out: rvRoot, offline: has('--offline'), refresh: has('--refetch') }); } catch (e) { console.log(`${fit.planet}: velocities not read (${e.message})`); continue; }
     if (V.unknown) { console.log(`${fit.planet}: velocities not asked (offline, or no position)`); continue; }
     if (V.fetched && V.sources) for (const s of V.sources.filter((x) => x.status === 'error')) console.log(`  ${fit.host}: ${s.source} ${s.status} ${s.message || ''}`);
-    if (!V.sets.length) { noRv++; writeFileSync(join(dirJ, file), JSON.stringify({ ...base, status: 'no velocities', velocities: { retrieved: V.retrieved, used: [], left: [] }, warnings: [] })); continue; }
+    // an archive that did not answer may hold the star: then "no velocities" is not known, and the record says which archives failed
+    const unanswered = V.fetched && V.sources ? V.sources.filter((x) => x.status === 'error').map((x) => ({ source: (x.source && x.source.id) || String(x.source), message: x.message || '' })) : [];
+    if (!V.sets.length) { noRv++; writeFileSync(join(dirJ, file), JSON.stringify({ ...base, status: unanswered.length ? 'velocity search incomplete' : 'no velocities', velocities: { retrieved: V.retrieved, used: [], left: [], ...(unanswered.length ? { unanswered } : {}) }, warnings: unanswered.length ? [`${unanswered.length} archive${unanswered.length > 1 ? 's' : ''} did not answer (${unanswered.map((u) => u.source).join(', ')}): the star may have velocities there.`] : [] })); continue; }
     // the amplitude to expect: the catalogue's, else from its mass, else from a mass the radius suggests
     const P = fit.parameters, M = P.mstar.median, per = P.per.median, rE = c && c.radj > 0 ? c.radj * 11.209 : P.rprs.median * P.rstar.median * 109.2;
     const kExp = c && c.K > 0 ? c.K : semiAmplitude(per, 0, 90, c && c.mass > 0 ? c.mass : massGuess(rE), M), kFrom = c && c.K > 0 ? 'the catalogue\'s amplitude' : c && c.mass > 0 ? 'the catalogue\'s mass' : 'a mass guessed from the radius';
