@@ -128,7 +128,7 @@ export function createAPI(app) {
           parameters: { type: 'object', properties: Object.fromEntries(args.map(([n, schema]) => [n, schema])), required: args.filter((a) => a[2]).map((a) => a[0]) }, returns };
       });
     },
-    examples: () => app.EXAMPLES.map((e) => ({ id: e.id, title: e.title, about: e.sub, kinds: e.kinds, python: e.python || null })),
+    examples: () => app.EXAMPLES.filter((e) => !e.hidden).map((e) => ({ id: e.id, title: e.title, about: e.sub, kinds: e.kinds, python: e.python || null })),
     async loadExample(id, { fresh = false } = {}) { const ex = app.EXAMPLES.find((e) => e.id === id); if (!ex) throw new Error(`there is no example “${id}”; examples() lists them`); await app.loadExample(ex, fresh); return true; },
     async lookup(name, kinds = ['transit']) { app.applySession(await app.catalogSession(name, kinds)); return true; },
 

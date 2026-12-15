@@ -1527,30 +1527,9 @@ For each bundled example: where the data come from and under what terms, what wa
 | λ [°] | 57 +17 −12 | 42 ± 8 | Hébrard et al. 2010 (A&A 516, A95), from the full SOPHIE transit of 2010 January 14, which is not in this file; as quoted in test/examples_real.test.mjs |
 | v sin i★ [km/s] | 1.47 +0.24 −0.17 | about 1.7 | as given in the task notes of test/hd80606rm.test.mjs (taken as ± 0.3); not re-read from a paper here |
 
-#### TOI-1873, TESS + NEID (real data; planet d a candidate) (`toi1873.json`)
-
-- Data: TESS SPOC light curves of 13 sectors as extracted and detrended in EXOTIC’s examples/toi-3planet, windows around every transit of b, c and d binned to 10 min (2876 points, 53 epochs); 37 NEID velocities of the published pyaneti analysis (public/examples/toi1873/README.md).
-- Terms: TESS data are public (MAST). The NEID velocities and the pyaneti results were shared with the owner by collaborators; no licence is stated and they may be unpublished: decide before the repository goes public.
-- Cite: [Ricker et al. 2014](#ref-ricker2015); [Barragán et al. 2019](#ref-barragan2019); [Zellem et al. 2020](#ref-zellem2020)
-- Stored run: 19 free, 1,500,000 likelihood calls, ln Z = 16179.51 ± 0.27, NOT converged, 7 sampler warnings; stored 2026-11-16 with version 0.2.0
-- Outcome: ephemerides, inclinations and both masses agree with the published two-planet fit within 0.6σ (c’s mass 0.03σ, b’s −0.4σ); the radius ratios differ by −1.5σ (b) and +1.6σ (c). Planet d: N = 7 (128.6 d) holds 85% of the posterior, 900 d 0%; its mass is 13 +8 −7 M⊕. The run stopped at its budget of 1.5 million calls with 2.6% of the evidence possibly left (NOT converged): read ln Z as a lower limit
-- Regenerate: `node test/examples_real.test.mjs   # ESL_FULL=1 reruns the sampler (about 2 hours)`
-
-| Quantity | This code | Published or reference | Source of the comparison value |
-| --- | --- | --- | --- |
-| P b [d] | 7.005718 ± 0.000013 | 7.0057048 +0.0000265 −0.0000208 | EXOTIC/examples/toi-3planet/2p_circ_prod_params.dat (pyaneti, Barragán et al. 2019), as typed in test/examples_real.test.mjs |
-| Rp/R★ b | 0.02539 +0.00062 −0.00066 | 0.02683 ± 0.00074 | same |
-| i b [°] | 88.66 +0.16 −0.15 | 88.91 +0.45 −0.43 | same |
-| Mp b [M Jup] | 0.0243 +0.0078 −0.0076 | 0.0285 ± 0.0075 (9.07 ± 2.39 M⊕) | same |
-| P c [d] | 24.933989 +0.000059 −0.000063 | 24.9339464 ± 0.000055 | same |
-| Rp/R★ c | 0.04167 +0.00088 −0.00083 | 0.03979 +0.00085 −0.00082 | same |
-| i c [°] | 89.66 +0.16 −0.12 | 89.72 +0.19 −0.24 | same |
-| Mp c [M Jup] | 0.088 ± 0.014 | 0.0871 ± 0.0158 (27.7 ± 5.0 M⊕) | same |
-| Mp d [M Jup] | 0.042 +0.026 −0.022 | none (candidate) | EXOTIC’s own three-planet fit gives 17.6 ± 7.1 M⊕ (examples/toi-3planet/README.md); not a publication |
-
 #### toy-1873: three planets, light curves and velocities (synthetic) (`toy1873.json`)
 
-- Data: Synthetic system of EXOTIC’s examples/multi_planet (modelled on TOI-1873; the real data are the row above): three light-curve files and 40 velocities with injected truth.
+- Data: Synthetic system of EXOTIC’s examples/multi_planet (modelled on TOI-1873): three light-curve files and 40 velocities with injected truth.
 - Terms: Synthetic; from the EXOTIC repository.
 - Cite: [Zellem et al. 2020](#ref-zellem2020)
 - Stored run: 5 free, 18,641 likelihood calls, ln Z = 1725.88 ± 0.14, converged; stored 2026-11-16 with version 0.2.0
@@ -1632,20 +1611,6 @@ For each bundled example: where the data come from and under what terms, what wa
 | Quantity | This code | Published or reference | Source of the comparison value |
 | --- | --- | --- | --- |
 | companion mass [M Jup] | 0.1034 +0.0069 −0.0065 | 0.100 (injected) | public/examples/nbody/truth.json |
-
-#### TOI-1873, linear ephemerides and O − C of 50 TESS mid-times (real data) (`toi1873-oc.json`)
-
-- Data: The mid-transit times of EXOTIC’s per-transit fits of the TESS light curves (examples/toi-3planet, toi1873_transit_fits.json): 39 of b, 8 of c, 3 of d (public/examples/toi1873/transit_times.csv).
-- Terms: TESS data are public (MAST); the times are EXOTIC’s measurements, no licence stated.
-- Cite: [Ricker et al. 2014](#ref-ricker2015); [Zellem et al. 2020](#ref-zellem2020)
-- Stored run: 6 free, 21,265 likelihood calls, ln Z = 151.00 ± 0.18, converged; stored 2026-11-16 with version 0.2.0
-- Outcome: the periods equal EXOTIC’s on the same times (0.00σ and 0.01σ; b is 1.6σ from pyaneti’s, c 0.4σ). No periodicity in the O − C: strongest peaks at false-alarm probabilities of 25% (b) and 80% (c), as EXOTIC also finds
-- Regenerate: `node test/examples_real.test.mjs`
-
-| Quantity | This code | Published or reference | Source of the comparison value |
-| --- | --- | --- | --- |
-| P b [d] | 7.005755 +0.000018 −0.000019 | 7.0057545 ± 0.0000182 (EXOTIC, same times) | toi1873_transit_fits.json, weighted least squares; pyaneti from the light curves: 7.0057048 |
-| P c [d] | 24.933974 +0.000055 −0.000052 | 24.9339738 ± 0.0000528 (EXOTIC, same times) | same; pyaneti: 24.9339464 |
 
 #### Orbital decay of WASP-12 b from the published mid-transit times (real data; the example decay-archive, fitted when it opens: no stored posterior)
 

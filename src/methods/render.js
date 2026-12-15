@@ -127,7 +127,7 @@ export function buildHtml(D, root = '../') {
   let h = plain('reproducibility', 'Reproducibility');
   h += `<p>For each bundled example: where the data come from and under what terms, what was reproduced, and the command that regenerates it. Values of this code are read from the stored result of each example (<code>public/examples/results/</code>, extracted ${esc(D.RESULTS.extracted)}). <b>Rows marked “not reproduced” are results this code does not match.</b> Published values are quoted as this repository records them; where it holds no uncertainty for a published value, none is shown. What each validation topic reproduced, and the command that reruns it, is in the <a href="#val-project">Validation tab</a> (open a topic’s details); how to rerun the comparisons with other codes is <a href="#val-reproduce">below</a>.</p>`;
   h += '<h3>Bundled examples</h3>';
-  for (const ex of D.EXAMPLES) {
+  for (const ex of D.EXAMPLES) { if (ex.hidden) continue;
     const rows = compareRows(ex, D.RESULTS, D.TOPICS), R = ex.id ? D.RESULTS.examples[ex.id] : null;
     h += `<article class="mex${rows.some((r) => r.bad) ? ' bad' : ''}"><h4>${esc(ex.title)}${ex.id ? ` <code>${ex.id}.json</code>` : ''}</h4><dl><dt>Data</dt><dd>${esc(ex.data)}</dd><dt>Terms</dt><dd>${esc(ex.licence)}</dd>${ex.cite.length ? `<dt>Cite</dt><dd>${ex.cite.map((k) => I(`[@${k}]`)).join('; ')}</dd>` : ''}${R ? `<dt>Stored run</dt><dd>${esc(runLine(R))}</dd>` : ''}<dt>Outcome</dt><dd class="${/NOT/.test(ex.verdict) ? 'warn' : ''}">${esc(ex.verdict)}</dd><dt>Regenerate</dt><dd><code>${esc(ex.command)}</code></dd></dl>`;
     h += tableHtml(['Quantity', 'This code', 'Published or reference', 'Source of the comparison value'], rows.map((r) => [esc(r.what), numNw(r.mine) + (r.bad ? ' <span class="pill bad">not reproduced</span>' : ''), numNw(r.published), r.anchor ? `<a href="#${vid(r.anchor)}">${esc(r.source)}</a>` : esc(r.source)])) + '</article>';
@@ -197,7 +197,7 @@ export function buildMarkdown(D) {
 
   head('reproducibility', 'Reproducibility table');
   out.push(`For each bundled example: where the data come from and under what terms, what was reproduced, and the command that regenerates it. Values of this code are read from the stored result of each example (\`public/examples/results/\`, extracted ${D.RESULTS.extracted}). **Rows marked "NOT REPRODUCED" are results this code does not match.** Published values are quoted as this repository records them; where it holds no uncertainty for a published value, none is shown. The validation topics, with the command that reruns each, are in the [Validation](#validation) section.`, '', '### Bundled examples', '');
-  for (const ex of D.EXAMPLES) {
+  for (const ex of D.EXAMPLES) { if (ex.hidden) continue;
     const rows = compareRows(ex, D.RESULTS, D.TOPICS), R = ex.id ? D.RESULTS.examples[ex.id] : null;
     out.push(`#### ${ex.title}${ex.id ? ` (\`${ex.id}.json\`)` : ''}`, '', `- Data: ${ex.data}`, `- Terms: ${ex.licence}`);
     if (ex.cite.length) out.push(`- Cite: ${ex.cite.map((k) => I(`[@${k}]`)).join('; ')}`);

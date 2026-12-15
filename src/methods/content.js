@@ -957,7 +957,7 @@ export const EXAMPLES = [
     ], verdict: 'λ and v sin i★ agree (about 1σ and 0.6σ) from two partial transits; the same data with the orbit fixed give 1.47 km/s and 58° (test/hd80606rm.test.mjs). The model is the first moment of the uncovered light (a CCF form exists, not used here), without exposure averaging', command: 'node test/examples_real.test.mjs && node test/hd80606rm.test.mjs',
   },
   {
-    id: 'toi1873', title: 'TOI-1873, TESS + NEID (real data; planet d a candidate)', data: 'TESS SPOC light curves of 13 sectors as extracted and detrended in EXOTIC’s examples/toi-3planet, windows around every transit of b, c and d binned to 10 min (2876 points, 53 epochs); 37 NEID velocities of the published pyaneti analysis (public/examples/toi1873/README.md).', licence: 'TESS data are public (MAST). The NEID velocities and the pyaneti results were shared with the owner by collaborators; no licence is stated and they may be unpublished: decide before the repository goes public.', cite: ['ricker2015', 'barragan2019', 'zellem2020'],
+    id: 'toi1873', hidden: true, title: 'TOI-1873, TESS + NEID (real data; planet d a candidate)', data: 'TESS SPOC light curves of 13 sectors as extracted and detrended in EXOTIC’s examples/toi-3planet, windows around every transit of b, c and d binned to 10 min (2876 points, 53 epochs); 37 NEID velocities of the published pyaneti analysis (public/examples/toi1873/README.md).', licence: 'TESS data are public (MAST). The NEID velocities and the pyaneti results were shared with the owner by collaborators; no licence is stated and they may be unpublished: decide before the repository goes public.', cite: ['ricker2015', 'barragan2019', 'zellem2020'],
     compare: [
       { what: 'P b [d]', get: ['parameters', 'per'], published: '7.0057048 +0.0000265 −0.0000208', source: 'EXOTIC/examples/toi-3planet/2p_circ_prod_params.dat (pyaneti, Barragán et al. 2019), as typed in test/examples_real.test.mjs' },
       { what: 'Rp/R★ b', get: ['parameters', 'rprs'], published: '0.02683 ± 0.00074', source: 'same' },
@@ -971,7 +971,7 @@ export const EXAMPLES = [
     ], verdict: 'ephemerides, inclinations and both masses agree with the published two-planet fit within 0.6σ (c’s mass 0.03σ, b’s −0.4σ); the radius ratios differ by −1.5σ (b) and +1.6σ (c). Planet d: N = 7 (128.6 d) holds 85% of the posterior, 900 d 0%; its mass is 13 +8 −7 M⊕. The run stopped at its budget of 1.5 million calls with 2.6% of the evidence possibly left (NOT converged): read ln Z as a lower limit', command: 'node test/examples_real.test.mjs   # ESL_FULL=1 reruns the sampler (about 2 hours)',
   },
   {
-    id: 'toy1873', title: 'toy-1873: three planets, light curves and velocities (synthetic)', data: 'Synthetic system of EXOTIC’s examples/multi_planet (modelled on TOI-1873; the real data are the row above): three light-curve files and 40 velocities with injected truth.', licence: 'Synthetic; from the EXOTIC repository.', cite: ['zellem2020'],
+    id: 'toy1873', title: 'toy-1873: three planets, light curves and velocities (synthetic)', data: 'Synthetic system of EXOTIC’s examples/multi_planet (modelled on TOI-1873): three light-curve files and 40 velocities with injected truth.', licence: 'Synthetic; from the EXOTIC repository.', cite: ['zellem2020'],
     compare: [{ topic: 'exotic', row: 3 }], verdict: 'reproduced (identical χ² at the injected values)', command: 'node test/exotic.test.mjs && node test/session.test.mjs',
   },
   {
@@ -1014,7 +1014,7 @@ export const EXAMPLES = [
     ], verdict: 'injected mass recovered; the transiting planet’s T0 and P are profiled, not sampled', command: 'node public/examples/nbody/make_example.mjs && node test/nbody.test.mjs && node test/nbodymodel.test.mjs',
   },
   {
-    id: 'toi1873-oc', title: 'TOI-1873, linear ephemerides and O − C of 50 TESS mid-times (real data)', data: 'The mid-transit times of EXOTIC’s per-transit fits of the TESS light curves (examples/toi-3planet, toi1873_transit_fits.json): 39 of b, 8 of c, 3 of d (public/examples/toi1873/transit_times.csv).', licence: 'TESS data are public (MAST); the times are EXOTIC’s measurements, no licence stated.', cite: ['ricker2015', 'zellem2020'],
+    id: 'toi1873-oc', hidden: true, title: 'TOI-1873, linear ephemerides and O − C of 50 TESS mid-times (real data)', data: 'The mid-transit times of EXOTIC’s per-transit fits of the TESS light curves (examples/toi-3planet, toi1873_transit_fits.json): 39 of b, 8 of c, 3 of d (public/examples/toi1873/transit_times.csv).', licence: 'TESS data are public (MAST); the times are EXOTIC’s measurements, no licence stated.', cite: ['ricker2015', 'zellem2020'],
     compare: [
       { what: 'P b [d]', get: ['parameters', 'per'], published: '7.0057545 ± 0.0000182 (EXOTIC, same times)', source: 'toi1873_transit_fits.json, weighted least squares; pyaneti from the light curves: 7.0057048' },
       { what: 'P c [d]', get: ['parameters', 'per@c'], published: '24.9339738 ± 0.0000528 (EXOTIC, same times)', source: 'same; pyaneti: 24.9339464' },

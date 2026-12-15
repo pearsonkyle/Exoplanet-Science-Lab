@@ -43,7 +43,7 @@ import { startTour } from './ui/tour.js';
 import { FORMAT, FORMAT_VERSION, validateSession } from './core/session.js';
 import { saveExperiment, listExperiments, getExperiment, deleteExperiment } from './ui/store.js';
 import { createAutosave, readAutosave, clearAutosave } from './ui/autosave.js';
-import { EXAMPLES } from './ui/examples.js';
+import { EXAMPLES, LISTED_EXAMPLES } from './ui/examples.js';
 import { parseTimings } from './core/ephemeris.js';
 import { expandSpectral, bandTable } from './core/ldspec.js';
 import { initIntro, provenanceTable, checkList, sessionFromCatalog, sessionFromTOI, sessionFromEncyclopaedia, parseTOIName } from './ui/intro.js';
@@ -2904,7 +2904,7 @@ async function init() {
   if (!window.__esl.project) window.__esl.project = projectHandle();
   lcPlot.onScrub = (t) => { S.t = t; S.playing = false; $('#play').textContent = '▶'; };
   setupLCToolbar(); setupResizer();
-  const intro = initIntro({ h, examples: EXAMPLES, loadExample, applySession, fetchCatalog, otherSession,
+  const intro = initIntro({ h, examples: LISTED_EXAMPLES, loadExample, applySession, fetchCatalog, otherSession,
     // the first time the start page is left, offer the walk through the page
     onClose: () => { let done = true; try { done = !!localStorage.getItem('esl.tour.done'); } catch { /* storage unavailable */ } if (!done && !new URLSearchParams(location.search).has('skipintro')) setTimeout(runTour, 400); }, listSaved: listExperiments, openSaved, deleteSaved: deleteExperiment,
     importFile: async (file) => { importSession(JSON.parse(await file.text())); flash('Session loaded'); } });

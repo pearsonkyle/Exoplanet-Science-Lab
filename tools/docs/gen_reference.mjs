@@ -122,7 +122,7 @@ async function examples() {
   const { EXPLAIN } = await import(join(ROOT, 'src', 'learn', 'explain.js'));
   const prov = Object.fromEntries(PROV.map((e) => [e.id, e]));
   let md = `# Worked examples\n\nOpen any of these from **Analyze → Start**, or with \`api.loadExample(id)\` ([Browser API](../reference/browser-api)) or \`load_example\` ([MCP tools](../reference/mcp-tools)). Each opens with a stored posterior (press Run to sample it again) and a card saying what to look at. Examples marked *simulated* use generated data; the others are real observations, with their source and licence below.\n\n`;
-  for (const e of EXAMPLES) {
+  for (const e of EXAMPLES) { if (e.hidden) continue;
     const p = prov[e.id] || {}, x = EXPLAIN[e.id] || {};
     md += `## ${esc(e.title)}\n\n\`${e.id}\` · ${(e.kinds || []).join(', ')} · ${esc(e.sub || '')}\n\n${x.see ? esc(x.see) + '\n\n' : ''}${p.data ? `**Data.** ${esc(p.data)}\n\n` : ''}${p.licence ? `**Licence.** ${esc(p.licence)}\n\n` : ''}${p.verdict ? `**Checked.** ${esc(p.verdict)}${p.command ? ` (\`${p.command}\`)` : ''}.\n\n` : ''}`;
   }

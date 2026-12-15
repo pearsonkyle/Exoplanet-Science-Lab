@@ -39,12 +39,12 @@ export const EXAMPLE_LIST = [
   { id: 'toy1873', title: 'Three planets', about: 'three transiting planets and velocities, masses free', kinds: ['transit', 'rv'] },
   // the rest of the analyzer's worked examples that have a stored session (public/examples/results)
   { id: 'hd80606-rm', title: 'HD 80606 b: the Rossiter–McLaughlin effect', about: 'velocities through the transit: the spin–orbit angle', kinds: ['rv'] },
-  { id: 'toi1873', title: 'TOI-1873: two planets and a candidate, TESS + NEID', about: 'real TESS photometry and NEID velocities', kinds: ['transit', 'rv'] },
+  { id: 'toi1873', hidden: true, title: 'TOI-1873: two planets and a candidate, TESS + NEID', about: 'real TESS photometry and NEID velocities', kinds: ['transit', 'rv'] },
   { id: 'phasecurve', title: 'WASP-43 b: full-orbit phase curve', about: 'the planet\'s own light around the orbit', kinds: ['transit', 'phase'] },
   { id: 'eclipsemap', title: 'WASP-43 b: eclipse map', about: 'the day side mapped from the eclipse shape', kinds: ['transit', 'phase'] },
   { id: 'eclipsemap-sim', title: 'Eclipse map at JWST precision (simulated)', about: 'a map recovered from a simulated eclipse', kinds: ['transit', 'phase'] },
   { id: 'exomoon', title: 'A planet with a moon (simulated)', about: 'transits with a moon\'s dips and timing shifts', kinds: ['transit', 'moon'] },
-  { id: 'toi1873-oc', title: 'TOI-1873: ephemerides, O − C and periodogram', about: 'mid-transit times of three planets', kinds: ['ephemeris'] },
+  { id: 'toi1873-oc', hidden: true, title: 'TOI-1873: ephemerides, O − C and periodogram', about: 'mid-transit times of three planets', kinds: ['ephemeris'] },
   { id: 'kepler88', title: 'Kepler-88: weighing a hidden planet by transit timing (real data)', about: 'Kepler mid-transit times and an N-body fit', kinds: ['ephemeris', 'nbody'] },
   { id: 'ttvpair', title: 'Masses from timing alone (simulated)', about: 'two planets near resonance, masses from their timing variations', kinds: ['ephemeris', 'nbody'] },
   { id: 'nbody', title: 'Timing variations from an unseen companion (simulated)', about: 'a transiting planet pulled by a planet that does not transit', kinds: ['ephemeris', 'nbody'] },
@@ -230,7 +230,7 @@ export function createDocApi({ session, fetchText, fetchJson, store, ldTable = n
         star: { ...doc.star }, limbDarkening: { law: doc.limb_darkening.law, mode: doc.limb_darkening.mode || 'coeffs', band: doc.limb_darkening.band || '' }, sampler: { ...doc.fit.sampler }, running, hasResult: !!doc.result, chi2: api._chi2() };
     },
     _chi2() { try { const det = buildProblem({ ...specFromSession(doc), free: [] }).detail([]); return det ? det.chi2 : null; } catch { return null; } },
-    examples: () => EXAMPLE_LIST.map((e) => ({ ...e })),
+    examples: () => EXAMPLE_LIST.filter((e) => !e.hidden).map((e) => ({ ...e })),
     async loadExample(id, { fresh = false } = {}) {
       if (!EXAMPLE_LIST.some((e) => e.id === id)) throw new Error(`no example "${id}"`);
       if (!fetchText) throw new Error('examples are not available here');

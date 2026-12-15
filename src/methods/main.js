@@ -16,7 +16,7 @@ import { initTabs } from './tabs.js';
 const $ = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
 
 function citeTool(host) {
-  const root = siteRoot(), ids = Object.keys(RESULTS.examples);
+  const root = siteRoot(), ids = Object.keys(RESULTS.examples).filter((id) => !(CONTENT.EXAMPLES.find((e) => e.id === id) || {}).hidden);
   const row = $('div', 'vrow'), sel = $('select'), file = $('input'), status = $('span', 'vnote');
   sel.id = 'citeExample'; sel.setAttribute('aria-label', 'Stored example');
   for (const id of ids) { const o = document.createElement('option'); o.value = id; o.textContent = (CONTENT.EXAMPLES.find((e) => e.id === id) || { title: id }).title; sel.append(o); }

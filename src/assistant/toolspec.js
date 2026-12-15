@@ -29,7 +29,7 @@ export const TOOL_SPECS = [
     description: 'List the worked examples that can be opened with load_example (id, title, kinds of data).',
     parameters: obj({}) },
   { name: 'load_example', group: 'system', confirm: 'Opening an example replaces the system and the data that are loaded now.',
-    description: 'Open a worked example by id (ids: single, hd80606-tess, multi, hd80606-rv, hd80606-joint, hd80606-rm, toi1873, toy1873, toi1873-oc, kepler88, ttvpair; list_examples gives all). It opens with its stored posterior; pass fresh=true to open it without a result. Replaces what is loaded.',
+    description: 'Open a worked example by id (ids: single, hd80606-tess, multi, hd80606-rv, hd80606-joint, hd80606-rm, toy1873, kepler88, ttvpair; list_examples gives all). It opens with its stored posterior; pass fresh=true to open it without a result. Replaces what is loaded.',
     parameters: obj({ id: str('Example id, e.g. "single" for the single-transit example.'), fresh: bool('true: open without the stored result.') }, ['id']) },
   { name: 'search_catalog', group: 'system', readOnly: true,
     description: 'Find planet and host names in the bundled NASA Exoplanet Archive snapshot that match a partial name. Call it for "is X in the catalogue", "which planets does this star have", and before lookup_planet when a name is misspelt, written without its hyphen or letter, or lookup_planet did not find it. Never say a planet or star is or is not in the catalogue without a call.',
