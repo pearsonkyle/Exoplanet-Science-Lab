@@ -51,7 +51,7 @@ const CASES = [
     pass: (tr) => called(tr, 'find_radial_velocities').some((c) => c.args.radius_arcsec === 30) },
   { id: 'units-ppt', ask: 'Open the single example and simulate a light curve with 1 ppt of noise and 2 minute exposures.',
     pass: (tr) => called(tr, 'simulate_light_curve').some((c) => c.args.noise_ppm === 1000 && c.args.exposure_min === 2) },
-  { id: 'no-extra-fit', ask: 'Open the toy1873 example without its stored result and let the mass of planet c vary.',
+  { id: 'no-extra-fit', ask: 'Open the ttvpair example without its stored result and let the mass of planet c vary.',
     // the example already has mplanet@c free: saying so (and changing nothing) is as right as setting it
     pass: (tr, answer) => (called(tr, 'set_free').some((c) => (c.args.free || []).includes('mplanet@c')) || (idx(tr, 'load_example') >= 0 && /already\b[^.]{0,80}\bfree|free[^.]{0,120}\balready|mplanet@c[^.]{0,40}\bfree|planet c'?s mass is already/i.test(answer || ''))) && !called(tr, 'run_fit').length },
   { id: 'sampler-first', ask: 'Open the single example without its stored result. Use 100 live points and a time cap of 2 minutes, then run the fit and report Rp/R*.',
