@@ -136,5 +136,9 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
   // Kepler alone and both: the second mission must tighten the period (a baseline of eleven years)
   const A = globalFit(products[0], star, { maxSeconds: 600 }), sp = (X) => 0.5 * (X.parameters.per.hi - X.parameters.per.lo);
   check('the second mission tightens the period by more than ten times', A.status === 'ok' && sp(A) > 10 * sp(F), `TESS alone ± ${sp(A).toExponential(1)} d, both ± ${sp(F).toExponential(1)} d`);
+  // a run cut short: one sample carries the weight, and percentiles of that would be an interval of zero width
+  const cut = globalFit(products[0], star, { maxCalls: 3000 });
+  check('a fit stopped with under 10 effective samples gives no intervals: status "no posterior", the best values only', cut.status === 'no posterior' && !cut.parameters && cut.converged === false && cut.effective_samples < 10 && cut.best.rprs > 0 && /no uncertainties/.test(cut.warnings.join(' ')),
+    `${cut.status}, ${cut.effective_samples?.toFixed(1)} effective samples after ${cut.ncalls} calls`);
 }
 process.exit(ok ? 0 : 1);

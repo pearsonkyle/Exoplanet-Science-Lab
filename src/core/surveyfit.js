@@ -22,6 +22,8 @@ import { robustStats } from './survey.js';
 import { twoTermFit } from './ttvtable.js';
 
 const TREF = 2457000, fin = Number.isFinite, DEG = Math.PI / 180;
+/** Fewer effective samples than this in a run that stopped before converging: no intervals are given ('no posterior'). */
+export const MIN_EFFECTIVE = 10;
 export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000, binAbove: 20000, binSeconds: 300, binCadence: 60 };
 /** The joint fit: e is free from `minForEcc` velocities beyond one zero point a set, and below `eccMax`; a set enters from `minSetPoints`. */
 export const JOINT_FIT_DEFAULTS = { eccMax: 0.97, minForEcc: 10, minSetPoints: 3, useful: 1, maxCalls: 2000000, aroundSigma: 10, maxPoints: 20000, minForTimed: 5, minForUntimed: 15 };
@@ -90,7 +92,8 @@ const supersampleFor = (ex, per, rprs, ars) => { const ingress = Math.max(5 / 14
  * (σ optional: 10% and 5%). opts: { ephemeris: { t0 (BJD), per, t0_err, per_err, epoch0 } (the timing stage's; else the
  * product's), shifts: Map(epoch -> days) to take measured timing variations out before the shape is fitted, nlive,
  * maxCalls, maxSeconds, seed, ecc, omega }.
- * Returns { status: 'ok' | 'no windows' | 'no star', parameters: { rprs, inc, per, t0 (BJD_TDB), t0_last (the latest window's), ld0, ld1, mstar,
+ * Returns { status: 'ok' | 'no windows' | 'no star' | 'no posterior' (stopped with under MIN_EFFECTIVE effective samples:
+ * only `best`, no intervals), parameters: { rprs, inc, per, t0 (BJD_TDB), t0_last (the latest window's), ld0, ld1, mstar,
  * rstar, ars, b, t14_h, depth_ppm, rho_star (g/cm³) each { median, lo, hi, best } }, epoch0, chi2, points, windows,
  * windows_available, converged, ncalls, seconds, warnings }.
  */
@@ -180,6 +183,12 @@ export function globalFit(product, star, opts = {}) {
   const ns = new MiniNest({ ndim: d, loglike, transform: prob.transform, nlive: o.nlive, seed: o.seed ?? 42, maxCalls: o.maxCalls, maxSeconds: o.maxSeconds, names: keys });
   while (!ns.step(100)) { /* to its end or its budget */ }
   const res = ns.result(), n = res.n, best = res.maxPoint;
+  // stopped short with the weight on a few samples: the percentiles would all be one sample's value, an interval of zero
+  // width that reads as a perfect measurement. That is no fit: only the best values go out, under a status that says so.
+  if (!res.converged && !(res.ess >= MIN_EFFECTIVE)) {
+    warnings.push(`The sampler stopped (${res.stopReason || 'budget'}) with ${res.ess >= 1 ? res.ess.toFixed(1) : 'under 1'} effective samples: no uncertainties can be given. Run it for longer.`);
+    return { status: 'no posterior', best: Object.fromEntries(keys.map((k, i) => [k === 'tmid' ? 't0' : k, k === 'tmid' ? best[i] + TREF : best[i]])), effective_samples: res.ess, converged: false, ncalls: res.ncalls, stopped: res.stopReason || 'budget', points: G.points, windows: G.windows, windows_available: G.windows_available, seconds: (Date.now() - start) / 1000, warnings };
+  }
   const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0, kq = 0; const q = [0.16, 0.5, 0.84], out = []; for (const i of idx) { c += res.weights[i]; while (kq < 3 && c >= q[kq]) { out.push(v[i]); kq++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
   const mp = joint ? (t) => t[ix.mplanet] : () => 0, eOf = eccFree ? (t) => t[ix.secosw] ** 2 + t[ix.sesinw] ** 2 : () => ecc, wOf = eccFree ? (t) => Math.atan2(t[ix.sesinw], t[ix.secosw]) / DEG : () => omega;
   const ars = (t) => arsFromKepler(t[ix.per], t[ix.mstar], mp(t), t[ix.rstar]);
