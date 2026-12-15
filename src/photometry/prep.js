@@ -113,7 +113,7 @@ export function prepareParts(parts, planetList, opts = {}, onProgress = () => {}
 
 /** CSV text of a prepared light curve: every point, or only those inside the transit windows (with their window number). */
 export function preparedCsv(R, { windowsOnly = false, planet = null } = {}) {
-  const rows = ['# prepared on the Exoplanet Science Lab photometry page: per-sector biweight flatten with known transits masked (the method of EXOTIC's TOI extraction script)', `# sectors: ${R.perPart.filter((p) => !p.skipped).map((p) => `${p.name} (window ${p.window} d, ${p.scatterPpm.toFixed(0)} ppm)`).join('; ')}`, `# column epoch: ${windowsOnly ? 'the transit window' : 'the part (sector)'} of each point, numbered from 0`, 'BJD_TDB,flux,flux_err,epoch'];
+  const rows = ['# prepared on the Exoplanet Science Lab photometry page: per-sector biweight flatten with known transits masked (the method of the EXOTIC TOI extraction script)', `# sectors: ${R.perPart.filter((p) => !p.skipped).map((p) => `${p.name} (window ${p.window} d, ${p.scatterPpm.toFixed(0)} ppm)`).join('; ')}`, `# column epoch: ${windowsOnly ? 'the transit window' : 'the part (sector)'} of each point, numbered from 0`, 'BJD_TDB,flux,flux_err,epoch'];
   if (windowsOnly) {
     const ws = R.windows.filter((w) => !planet || w.planet === planet), seen = new Set();
     ws.forEach((w, k) => { w.idx.forEach((i, j) => { if (seen.has(i)) return; seen.add(i); rows.push(`${R.t[i].toFixed(7)},${(planet && w.f ? w.f[j] : R.f[i]).toPrecision(9)},${(R.e[i] || 0).toPrecision(6)},${k}`); }); });
