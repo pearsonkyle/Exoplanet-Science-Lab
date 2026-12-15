@@ -4,7 +4,7 @@
 // (white-noise expectations depth/σ √N and 7.1 σ/√N), the masking rule counted here point by point, textbook
 // velocity amplitudes, and nbody() called directly.
 import { residualSearch, isProminent, isIsolated, aboveNull, listedDips, hillPeriodZone, hillStableZone, massRatioFromDepth, longTrains } from '../src/core/searchapi.js';
-import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth } from '../src/core/followup.js';
+import { systemDynamics, rvSemiAmplitude, massFromRadius, radiusFromDepth, companionWindows } from '../src/core/followup.js';
 import { aRstar, centralDuration, twoTransitCoverage, longestTestedPeriod } from '../src/core/transitsearch.js';
 import { makeTransit } from '../src/core/transit.js';
 import { nbody } from '../src/core/nbody.js';
@@ -252,6 +252,27 @@ const msResidual = Date.now() - t0ms;
   check('Hill stability beside a Jupiter at 20 d: planets at four periods inside the zone are lost in the integration, at four outside none is', hz[0] * 20 < 15.5 && hz[1] * 20 > 26 && hz[0] * 20 > 12 && hz[1] * 20 < 31 && Z.slice(0, 4).every((z) => z.stable === false) && Z.slice(4).every((z) => z.stable !== false),
     `zone ${(hz[0] * 20).toFixed(1)} to ${(hz[1] * 20).toFixed(1)} d; inside ${Z.slice(0, 4).map((z, i) => `${inside[i]} d ${z.stable === false ? 'unstable' : z.stable}`).join(', ')}; outside ${Z.slice(4).map((z, i) => `${outside[i]} d ${z.stable === false ? 'unstable' : z.stable === true ? 'stable' : 'undecided'}${z.megno != null ? ` (MEGNO ${z.megno.toFixed(2)})` : ''}`).join(', ')}`);
   check('a single planet has no timing comparison; no planet with a mass, no stability', D.ttv.length === 0 && systemDynamics({ star, planets: [{ name: 'x', per: 3, tmid: 1, transiting: true }] }).stability === null);
+}
+
+// ---- 7. where timing says a companion could be, read off the residual search (companionWindows) ------------------------
+// every expected number is worked out here from the definitions: logarithms by hand, Kepler's law in SI units
+{
+  const periods = [], snr = [], cleaned = []; for (let i = 0; i < 400; i++) { const p = 0.5 * (24 ** (i / 399)); periods.push(p); snr.push(3 + (Math.abs(p - 11) < 0.05 ? 9 : 0)); cleaned.push(Math.abs(p - 9.5) < 0.5 ? null : 3 + (Math.abs(p - 8.6) < 0.03 ? 2.4 : 0)); }
+  const top = periods.reduce((a, p, i) => (Math.abs(p - 8.6) < 0.03 && (a === null || Math.abs(p - 8.6) < Math.abs(a - 8.6)) ? p : a), null);
+  const R = { pmin: 0.5, pmax: 12, floor_snr: 5.0, spectrum: { periods, snr, snr_clean: cleaned, excluded: [{ kind: 'hill', lo: 9, hi: 10 }, { kind: 'untested', lo: 9.5, hi: 10 }] },
+    limits: [{ per: 5, depth_7_1: 100e-6 }, { per: 20, depth_7_1: 300e-6 }], peaks: [{ per: 8.6, snr: 5.4, depth: 2.1e-4, flag: 'threshold' }, { per: 3, snr: 9, depth: 1e-4 }] };
+  const W = companionWindows([{ period_days: [8, 16], mass_mearth: [5, 20] }, { period_days: [14, 30] }, { period_days: [3, 3] }], R, { rstar: 0.8, b: 0.3, per: 5 }), w = W[0];
+  const share = (Math.log(12 / 8) - Math.log(10 / 9)) / Math.log(2);
+  check('the share of a group\'s periods the search tested: its overlap with the search less what is left out, in log period (overlapping ranges taken off once)', W.length === 2 && Math.abs(w.searched - share) < 6e-4 && W[1].searched === 0 && W[1].peak === null && W[1].depth_limit_ppm === null, `${w.searched} (by hand ${share.toFixed(4)})`);
+  check('the peak is the highest of the cleaned periodogram inside the range (not the uncleaned value at 11 d, not the bins left out), judged against the strongest dip of the upside-down light curve, else the threshold', w.peak && Math.abs(w.peak.per - top) < 1e-9 && w.peak.snr === 5.4 && w.above_noise === false && w.noise_snr === 7.1 && companionWindows([{ period_days: [8, 16] }], { ...R, null: { dips: [{ snr: 4.9 }, { snr: 5.2 }] } })[0].above_noise === true && w.listed.length === 1 && w.listed[0].per === 8.6 && w.listed[0].depth_ppm === 210, `SNR ${w.peak.snr} at ${w.peak.per.toFixed(2)} d; noise ${w.noise_snr} without a null test, 5.2 with one`);
+  // the limit at the middle of the tested range, sqrt(8 × 12) d, on the line between the two limits in log period; the radius in km
+  const mid = Math.sqrt(96), dl = 100e-6 + (Math.log(mid / 5) / Math.log(4)) * 200e-6, rE = (Math.sqrt(dl) * 0.8 * 695700) / 6371.0;
+  check('the depth limit is interpolated in log period and gives a radius around this star (R☉ and R⊕ in km)', Math.abs(w.depth_limit_ppm - dl * 1e6) < 0.6 && Math.abs(w.radius_limit_rearth / rE - 1) < 4e-3 && Math.abs(w.limit_at_days - mid) < 5e-3, `${w.depth_limit_ppm} ppm at ${w.limit_at_days} d: ${w.radius_limit_rearth} R⊕ (by hand ${rE.toFixed(3)})`);
+  // b of a coplanar companion from Kepler's law in SI: a = (G M P² / 4π²)^(1/3), b = a cos i / R★, with cos i set by the inner planet's b
+  const G = 6.6743e-11, Ms = 1.98841e30 * 0.9, Rs = 0.8 * 6.957e8, aOf = (P) => ((G * Ms * (P * 86400) ** 2) / (4 * Math.PI ** 2)) ** (1 / 3), cosi = (0.3 * Rs) / aOf(5), bAt = (P) => (aOf(P) * cosi) / Rs;
+  check('a coplanar companion\'s impact parameter follows Kepler\'s law; whether it transits is read from it', Math.abs(w.b_coplanar[0] - bAt(8)) < 6e-4 && Math.abs(w.b_coplanar[1] - bAt(16)) < 6e-4 && w.transits_if_coplanar === 'yes'
+    && companionWindows([{ period_days: [8, 16] }], R, { b: 0.7, per: 5 })[0].transits_if_coplanar === 'part of the range' && companionWindows([{ period_days: [8, 16] }], R, { b: 0.9, per: 5 })[0].transits_if_coplanar === 'no', `b ${w.b_coplanar.join(' to ')} (SI: ${bAt(8).toFixed(3)} to ${bAt(16).toFixed(3)})`);
+  check('no spectrum, no rows; no impact parameter, no statement on transiting', companionWindows([{ period_days: [8, 16] }], {}).length === 0 && companionWindows([{ period_days: [8, 16] }], R)[0].transits_if_coplanar === null && companionWindows([{ period_days: [8, 16] }], R)[0].radius_limit_rearth === null);
 }
 
 console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s; the residual searches ${(msResidual / 1000).toFixed(0)} s)`);

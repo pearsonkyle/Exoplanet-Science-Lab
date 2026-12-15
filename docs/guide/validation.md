@@ -1735,6 +1735,22 @@ periastron; `nbody_fitter` uses its priors only as cuts; `exomoon2.py` uses 4π 
   added, fit; number check passed. qwen4-35b made the same first seven calls before the server unloaded it for
   another client; its run was not completed.
 
+### The table's groups against the residual search (`test/followup.test.mjs` section 7)
+
+`companionWindows` computes nothing from the photometry: it reads a group's range of periods off the residual search
+already run on the star. Its numbers are checked against values worked out in the test from the definitions: the
+share of a range the search tested (logarithms by hand: 0.4330, with two overlapping left-out ranges taken off
+once), the largest value of the cleaned periodogram in the range (not the uncleaned one, not the bins left out),
+the depth limit on the line between two limits in log period and the radius it gives (197 ppm, 1.23 R⊕ around
+0.8 R☉ with the radii in km), and the impact parameter of a coplanar companion from Kepler's law in SI units
+(0.410 to 0.651 for b = 0.3 at 5 d and a companion at 8 to 16 d). A peak counts only above the strongest dip of the
+light curve upside down; without a null test, above the detection threshold.
+
+On real data, one system (Kepler-18, Kepler's light curve, 2026-12-14): for c the group nearest to d and for d the
+group nearest to c are the partner's own range, which the search does not test; the other groups' largest dips are
+SNR 4.4 to 5.6 against a noise of 7.7, so none is a candidate. Not checked: an injected transiting companion with
+its own timing variation, which is the case the limit does not cover (it assumes transits on a line).
+
 ### Eccentric companions (`test/ttvtable.test.mjs` sections 8 and 9)
 
 - *Against REBOUND.* Five cells with an eccentric companion (e 0.1 to 0.36, period ratios 1.7 to 3.92) integrated

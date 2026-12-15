@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { SURVEY_VERSION, planningEntry, packEphemerides } from '../../src/core/survey.js';
 import { ttvEstimate, ttvFromTable, readTtvTable, ttvModeCurve, ttvCurveAt } from '../../src/core/ttvtable.js';
 import { residualClean, residualViews } from '../../src/core/searchapi.js';
+import { companionWindows } from '../../src/core/followup.js';
 import { globalFold } from '../../src/core/surveyfit.js';
 import { tallyTable } from '../../src/core/archivetally.js';
 import { planetFile } from '../../src/core/tessproducts.js';
@@ -118,7 +119,13 @@ for (const s of [...sys.values()].sort((a, b) => a.tic - b.tic)) {
   // the catalogue's planets of this star: its values beside ours, and the planets we have no result for yet
   for (const r of neaByTic.get(String(s.tic)) || []) { const name = cellOf(r[NC.indexOf('pl_name')]); let P = planets.find((x) => x.name === name); if (!P) { if (!cellOf(r[NC.indexOf('tran_flag')])) continue; P = { name, candidate_of_tess: false, timing: null, fit: null }; planets.push(P); } P.catalogue = catalogueOf(r); }   // (a planet that does not transit gets no card: it is named among the known planets of the companion estimate)
   planets.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
-  for (const P of planets) { const c = companionOf(s, P); if (c) P.companion_estimate = c; const fo = foldOf(P); if (fo) P.fit = { ...P.fit, fold: fo }; const ar = archiveOf(P.name); if (ar) P.archive = ar; const sh = shallowOf(P.name); if (sh) P.shallow = sh; }
+  // each companion group against the residual search of the same star (companionWindows): what was tested there, the
+  // largest dip, the size a transiting companion would have been found at. Read off the search; nothing is fitted.
+  const seenIn = (P, c) => { const R = s.followup && s.followup.residual, f = P.fit && P.fit.status === 'ok' ? P.fit : null; if (!R || !R.spectrum) return;
+    const rstar = f && f.star && f.star.rstar ? f.star.rstar[0] : s.star && s.star.parameters && s.star.parameters.rstar ? s.star.parameters.rstar.median : null, b = f && f.parameters.b ? f.parameters.b.median : null;
+    for (const m of [...(c.modes || []), ...(c.inner_modes || []), ...(c.ecc_modes || [])]) { const w = companionWindows([m], R, { rstar, b, per: P.timing.ephemeris.per })[0];
+      if (w) m.seen = { searched: w.searched, peak: w.peak, above_noise: w.above_noise, noise_snr: w.noise_snr, noise_from: w.noise_from, depth_limit_ppm: w.depth_limit_ppm, radius_limit_rearth: w.radius_limit_rearth, b_coplanar: w.b_coplanar, transits_if_coplanar: w.transits_if_coplanar, listed: w.listed.length }; } };
+  for (const P of planets) { const c = companionOf(s, P); if (c) { P.companion_estimate = c; seenIn(P, c); } const fo = foldOf(P); if (fo) P.fit = { ...P.fit, fold: fo }; const ar = archiveOf(P.name); if (ar) P.archive = ar; const sh = shallowOf(P.name); if (sh) P.shallow = sh; }
   const rec = { format: 'esl-survey-system', version: SURVEY_VERSION, built, host: s.host, tic: s.tic, star: s.star, planets, search: s.search, followup: s.followup || null }, txt = JSON.stringify(rec);
   writeFileSync(join(to, 'systems', `${s.tic}.json`), txt); bytes += txt.length;
   const p = s.star && s.star.parameters;

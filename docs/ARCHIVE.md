@@ -346,8 +346,15 @@ The survey page shows it as a group of the planet's parameter table, "K2 and TES
 
 ### Still to build
 
-- **Search at the predicted companion**: the residuals folded at the periods of `ttvSearchGrid`'s groups, with the
-  companion's own timing variation from the table; a dip there is still a candidate.
+- **Search at the predicted companion**, first step built (2026-12-14): `companionWindows` (`src/core/followup.js`)
+  reads each group of the timing table against the residual search of the same star: the share of the group's periods
+  the search tested, the largest dip of the cleaned periodogram there judged against the strongest dip of the light
+  curve upside down, the depth and radius found at SNR 7.1, and the impact parameter of a coplanar companion.
+  `compile.mjs` puts it on each group (`seen`), the page's companion table shows it in two columns. Kepler-18: the
+  group of c nearest to d and the group of d nearest to c are the known partner's own range (not tested); every other
+  group's largest dip is 4.4 to 5.6 against a noise of 7.7, and a transiting companion over 0.5 to 0.65 R⊕ would have
+  been found inside 20 d. Not built: a fold that follows the companion's own timing variation (the limit assumes
+  transits on a line), and limits beyond the periods of the record's `limits`.
 - **Several planets of one star in one light-curve fit** (now: each planet with the others' transits divided out).
 - **Planning with timing variations**: a fitted N-body session's `predictTransitTimes` for the survey's systems;
   the periodic term of O−C is not extrapolated without one.

@@ -109,3 +109,56 @@ export function systemDynamics({ star = {}, planets = [], timing = {}, candidate
   }
   return { ttv, stability };
 }
+
+/** Where timing says a companion could be, looked at in the residual search of the same star.
+ *
+ * The look-up table of timing variations (ttvtable.js) gives groups of companions that would produce a planet's
+ * measured O − C: a range of periods and masses each. The residual search (searchapi.js `residualSearch`) has already
+ * folded the light curve, known planets subtracted, at every period it tests. This reads the one against the other,
+ * and computes nothing new from the photometry:
+ *
+ *   searched   the share of the group's period range (in log period) that the search tested: inside its period limits
+ *              and outside the ranges it leaves out (`spectrum.excluded`: a known planet's Hill sphere, periods the
+ *              data show twice for too few phases);
+ *   peak       the highest value of the cleaned periodogram in the range { per, snr }, and `above_noise`: whether it
+ *              is above `noise_snr`, the strongest dip the same search finds in the light curve upside down (the
+ *              record's null test; without one, the detection threshold). Every range holds some peak: one under
+ *              that level is the star's noise, and one above it is a candidate to look at, never a detection;
+ *   depth_limit_ppm, radius_limit_rearth
+ *              the transit depth the search would have found at SNR 7.1 at the range's middle (the record's
+ *              `limits`, interpolated in log period), and the radius that is around a star of `rstar` solar radii;
+ *   b_coplanar the companion's impact parameter if it shared the transiting planet's orbital plane: b scales with
+ *              a/R★, so b (P_c / P)^(2/3) for circular orbits; `transits_if_coplanar` is 'yes', 'no' (b of 1 or more:
+ *              its centre misses the disc; it could at most graze) or 'part of the range'; then no limit on its size follows;
+ *   listed     the residual search's own peaks (`peaks`) that fall in the range.
+ *
+ * The limit assumes transits that repeat on a line: a companion that makes its neighbour's transits wander has its own
+ * timing variation, which smears a fold and makes the true limit weaker than the one given (`limit_assumes`).
+ *
+ * modes: [{ period_days: [lo, hi], ... }] (kept on each row as `mode`); R: the residual record; opt: { rstar, b, per }
+ * (the transiting planet's impact parameter and period). Returns a row per group; [] without a spectrum. */
+export function companionWindows(modes, R, { rstar = null, b = null, per = null } = {}) {
+  const S = R && R.spectrum; if (!S || !Array.isArray(S.periods) || !Array.isArray(modes)) return [];
+  const fin = Number.isFinite, clean = S.snr_clean || S.snr, pmin = R.pmin ?? S.periods[0], pmax = R.pmax ?? S.periods[S.periods.length - 1];
+  const out = (R.spectrum.excluded || []).map((z) => (z.kind === 'unstable' && z.hill ? { lo: z.hill[0], hi: z.hill[1] } : { lo: z.lo, hi: z.hi })).filter((z) => z.hi > z.lo).sort((x, y) => x.lo - y.lo);
+  const L = (R.limits || []).filter((l) => l.per > 0 && l.depth_7_1 > 0).sort((x, y) => x.per - y.per);
+  const depthAt = (p) => { if (!L.length || p < L[0].per || p > L[L.length - 1].per) return null; let i = 1; while (i < L.length - 1 && L[i].per < p) i++;
+    const a = L[i - 1], c = L[i]; if (L.length === 1) return a.depth_7_1; const w = Math.log(p / a.per) / Math.log(c.per / a.per); return a.depth_7_1 + w * (c.depth_7_1 - a.depth_7_1); };
+  return modes.filter((m) => m && Array.isArray(m.period_days) && m.period_days[1] > m.period_days[0] && m.period_days[0] > 0).map((m) => {
+    const [lo, hi] = m.period_days, a = Math.max(lo, pmin), c = Math.min(hi, pmax), width = Math.log(hi / lo);
+    // the tested share of the range in log period: its overlap with the search, less the overlap with what is left out (merged, so nothing is taken off twice)
+    let tested = c > a ? Math.log(c / a) : 0, end = 0;
+    for (const z of out) { const zl = Math.max(z.lo, a, end), zh = Math.min(z.hi, c); if (zh > zl) { tested -= Math.log(zh / zl); end = zh; } }
+    let peak = null;
+    for (let i = 0; i < S.periods.length; i++) { const p = S.periods[i], v = clean[i]; if (p < a || p > c || !fin(v)) continue; if (!peak || v > peak.snr) peak = { per: p, snr: v }; }
+    const mid = Math.sqrt(Math.max(a, lo) * Math.min(c, hi)), d = tested > 1e-9 ? depthAt(mid) : null;
+    const nd = R.null && Array.isArray(R.null.dips) ? R.null.dips.map((x) => x.snr).filter(fin) : [], noise = nd.length ? Math.max(...nd) : R.threshold && fin(R.threshold.snr) ? R.threshold.snr : 7.1;
+    const bc = fin(b) && per > 0 ? [b * (lo / per) ** (2 / 3), b * (hi / per) ** (2 / 3)] : null;
+    return { mode: m, period_days: [lo, hi], searched: +(Math.max(0, tested) / width).toFixed(3),
+      peak: peak ? { per: peak.per, snr: +peak.snr.toFixed(2) } : null, above_noise: peak ? peak.snr > noise : null, noise_snr: +noise.toFixed(2), noise_from: nd.length ? 'the light curve upside down' : 'the detection threshold',
+      depth_limit_ppm: d ? +(d * 1e6).toPrecision(3) : null, radius_limit_rearth: d && rstar > 0 ? +radiusFromDepth(d, rstar).toPrecision(3) : null, limit_at_days: d ? +mid.toPrecision(4) : null,
+      limit_assumes: 'transits on a line: the companion\'s own timing variation smears the fold and weakens the limit',
+      b_coplanar: bc ? bc.map((v) => +v.toFixed(3)) : null, transits_if_coplanar: bc ? (bc[1] < 1 ? 'yes' : bc[0] >= 1 ? 'no' : 'part of the range') : null,
+      listed: (R.peaks || []).filter((p) => p.per >= lo && p.per <= hi).map((p) => ({ per: p.per, snr: +(+p.snr).toFixed(2), depth_ppm: +(p.depth * 1e6).toPrecision(3), flag: p.flag || null })) };
+  });
+}
