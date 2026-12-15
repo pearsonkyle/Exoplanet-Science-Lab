@@ -130,7 +130,7 @@ export function createSeries(ctx) {
 
   function record() {
     const R = S.prep;
-    return { software: 'Exoplanet Science Lab photometry', method: 'per-sector transit-masked biweight flatten (wotan), EXOTIC clip and trim, windows of ±k T14 (EXOTIC toi1873_extract)', target: S.info, created: new Date().toISOString(), options: S.opts,
+    return { software: 'Exoplanet Science Lab photometry', method: 'per-sector transit-masked biweight flatten (wotan), EXOTIC clip and trim, windows of ±k T14 (EXOTIC's TOI extraction script)', target: S.info, created: new Date().toISOString(), options: S.opts,
       planets: R ? R.planets : S.planets, parts: S.parts.map((p) => ({ name: p.name, mission: p.mission, sector: p.sector, quarter: p.quarter, campaign: p.campaign, source: p.source, author: p.author, fluxColumn: p.fluxColumn, aperture: p.aperture, exptime: p.exptime, points: p.t.length, correction: p.correction, thrusters: p.thrusters })),
       perSector: R ? R.perPart : null, windows: R ? R.windows.map((w) => ({ planet: w.planet, epoch: w.epoch, tc: w.tc, points: w.n, overlaps: w.overlaps })) : null, droppedDuplicates: R ? R.dropped : null };
   }

@@ -613,13 +613,13 @@ A truncated prior changes the evidence. The sampler integrates $L\pi$ over the a
 
 ### Period aliases
 
-A planet seen in transits a span $S$ apart has $P = S/N$. aliasScan predicts every transit of each $N$ and drops an $N$ that puts a transit inside covered data (more than half of its $T_{14}$ window observed) more than 0.1 d from every one seen, the rule of the owner's EXOTIC analysis of TOI-1873. The survivors go to the sampler as one categorical parameter `nalias` with `palias` = $S$, $P$ = palias/nalias, uniform or geometric ($\propto N^{2/3}$, the transit probability) weights; or one run per $N$, compared afterwards.
+A planet seen in transits a span $S$ apart has $P = S/N$. aliasScan predicts every transit of each $N$ and drops an $N$ that puts a transit inside covered data (more than half of its $T_{14}$ window observed) more than 0.1 d from every one seen, the rule of the owner's EXOTIC analysis of a three-planet system. The survivors go to the sampler as one categorical parameter `nalias` with `palias` = $S$, $P$ = palias/nalias, uniform or geometric ($\propto N^{2/3}$, the transit probability) weights; or one run per $N$, compared afterwards.
 
 ### Accuracy and checks
 
 - Gladman's criterion against a numpy transcription on 200 random eccentric pairs: 2.2e-16; its circular limit is 3.4640, 3.4637, 3.4624, 3.4563, 3.4283 mutual Hill radii at $\mu$ = 1e-7 to 1e-3, tending to $2\sqrt{3}$ = 3.4641. AMD, critical AMD and $\beta$ against numpy/brentq on 100 systems of two to four planets: 1.9e-15. Two Jupiters around a Sun 3.0 $R_H$ apart are rejected and 4.0 accepted (`test/make_viability_reference.py`, `node test/viability.test.mjs`).
 - With a flat likelihood the sampler's $\ln Z$ with the crossing test is −2.197 against the analytic $\ln V$ = −2.282 (expected scatter 0.15). Two planets in 30 simulated velocities (25 m/s, $e$ = 0.05 and 0.10): $\ln Z$ = −161.69 ± 0.22 without tests, −161.45 (crossing, $\ln V$ = −1.44), −162.00 (hill, −2.54), −161.99 (amd, −1.82): the data sit in the allowed region; a spacing of 8 $R_H$, which excludes the true pair (6.4 $R_H$), costs 49 in $\ln Z$ against $\ln V$ = −3.32.
-- TOI-1873 d (three transits 900.191 and 900.186 d apart, TESS coverage of 16 sectors read from the owner's time series, `test/make_alias_reference.py`): allowed $N$ = 1, 2, 3, 4, 7, as in the owner's analysis, with the covered and missed transits of every $N$ up to 25 equal to EXOTIC's stored scan. A simulated planet with three transits 900 d apart (truth $N$ = 3): the categorical run gives $p(N{=}3)$ = 0.895 and $p(N{=}2)$ = 0.105 against 0.882 ± 0.028 and 0.117 ± 0.028 from one run per $N$, and its $\ln Z$ (3295.99 ± 0.18) equals the mean of theirs (3295.76 ± 0.16) (`node test/aliases.test.mjs`).
+- A candidate with three transits 900.191 and 900.186 d apart (TESS coverage of 16 sectors read from the owner's time series, `test/make_alias_reference.py`): allowed $N$ = 1, 2, 3, 4, 7, as in the owner's analysis, with the covered and missed transits of every $N$ up to 25 equal to EXOTIC's stored scan. A simulated planet with three transits 900 d apart (truth $N$ = 3): the categorical run gives $p(N{=}3)$ = 0.895 and $p(N{=}2)$ = 0.105 against 0.882 ± 0.028 and 0.117 ± 0.028 from one run per $N$, and its $\ln Z$ (3295.99 ± 0.18) equals the mean of theirs (3295.76 ± 0.16) (`node test/aliases.test.mjs`).
 
 ### Assumptions and limits
 
@@ -1526,19 +1526,6 @@ For each bundled example: where the data come from and under what terms, what wa
 | --- | --- | --- | --- |
 | λ [°] | 57 +17 −12 | 42 ± 8 | Hébrard et al. 2010 (A&A 516, A95), from the full SOPHIE transit of 2010 January 14, which is not in this file; as quoted in test/examples_real.test.mjs |
 | v sin i★ [km/s] | 1.47 +0.24 −0.17 | about 1.7 | as given in the task notes of test/hd80606rm.test.mjs (taken as ± 0.3); not re-read from a paper here |
-
-#### toy-1873: three planets, light curves and velocities (synthetic) (`toy1873.json`)
-
-- Data: Synthetic system of EXOTIC’s examples/multi_planet (modelled on TOI-1873): three light-curve files and 40 velocities with injected truth.
-- Terms: Synthetic; from the EXOTIC repository.
-- Cite: [Zellem et al. 2020](#ref-zellem2020)
-- Stored run: 5 free, 18,641 likelihood calls, ln Z = 1725.88 ± 0.14, converged; stored 2026-11-16 with version 0.2.0
-- Outcome: reproduced (identical χ² at the injected values)
-- Regenerate: `node test/exotic.test.mjs && node test/session.test.mjs`
-
-| Quantity | This code | Published or reference | Source of the comparison value |
-| --- | --- | --- | --- |
-| Three-planet toy system: χ² of each light curve at the injected values | 45.11, 88.80 and 190.58 in both codes |  | test/exotic.test.mjs (Validation: EXOTIC’s own examples, reproduced) |
 
 #### WASP-43 b, full-orbit phase curve at 4.5 µm (`phasecurve.json`)
 

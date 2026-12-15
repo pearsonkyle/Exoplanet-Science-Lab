@@ -70,9 +70,11 @@ const fresh = () => { const api = createDocApi({ fetchText, fetchJson, ldTable: 
 // ---- every worked example of the analyzer is open to MCP too ------------------------------------------------------------
 {
   const { EXAMPLES } = await import('../src/ui/examples.js');
-  const S = fresh(), list = (await S.call('list_examples', {})).data.examples.map((e) => e.id), missing = EXAMPLES.map((e) => e.id).filter((id) => !list.includes(id)), bad = [];
+  const S = fresh(), list = (await S.call('list_examples', {})).data.examples.map((e) => e.id), missing = EXAMPLES.filter((e) => !e.hidden).map((e) => e.id).filter((id) => !list.includes(id)), hidden = EXAMPLES.filter((e) => e.hidden).map((e) => e.id), bad = [];
+  // a hidden example is neither listed nor opened by the tool (its files stay in public/examples)
+  for (const id of hidden) { const r = await S.call('load_example', { id, fresh: true }); if (r.ok) bad.push(`${id}: opened though hidden`); }
   for (const id of list) { const r = await S.call('load_example', { id, fresh: true }); if (!r.ok) bad.push(`${id}: ${r.text.slice(0, 80)}`); }
-  check('every worked example of the analyzer page is in list_examples over MCP, and each opens from its data', missing.length === 0 && bad.length === 0, `${list.length} examples${missing.length ? '; missing ' + missing.join(', ') : ''}${bad.length ? '; ' + bad.join(' | ') : ''}`);
+  check('every listed example of the analyzer page is in list_examples over MCP and opens from its data; the hidden ones are neither listed nor opened', missing.length === 0 && bad.length === 0 && hidden.every((id) => !list.includes(id)), `${list.length} examples, ${hidden.length} hidden${missing.length ? '; missing ' + missing.join(', ') : ''}${bad.length ? '; ' + bad.join(' | ') : ''}`);
 }
 
 // ---- #44: get_derived on catalogue systems ----------------------------------------------------------------------------

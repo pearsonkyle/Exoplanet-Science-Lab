@@ -88,7 +88,7 @@ const PRESETS = {
     free: ['rprs', 'inc', 'tmid'],
   },
   toy: {
-    label: 'toy-1873 b · simulated space photometry (small planet)', name: 'toy-1873 b', ldLaw: 'kipping', band: 'TESS (approx.)',
+    label: 'Small planet · simulated space photometry', name: 'Small planet (simulated)', ldLaw: 'kipping', band: 'TESS (approx.)',
     star: { teff: 5605, teffErr: 100, logg: 4.47, loggErr: 0.1, feh: 0, fehErr: 0.1, rstar: 0.974, rstarErr: 0.02, mstar: 1.02, mstarErr: 0.04, mplanet: 0.0283, mplanetErr: 0 },
     values: { rprs: 0.0273, ars: 15.9, inc: 88.0, per: 7.0057, tmid: 0, ecc: 0, omega: 0, ld0: 0.42, ld1: 0.31, ld2: 0, ld3: 0, a2: 0 },
     data: { kind: 'synthetic', exptimeMin: 2, noisePpm: 260, baselineHr: 2.9, airmass: false, seed: 5 },
@@ -2973,14 +2973,14 @@ async function init() {
   const query = new URLSearchParams(location.search);
   autosave = createAutosave({ collect: autosaveRecord });
   // a page opened plainly (no light curve handed over, no example or planet asked for) gets back what this tab had
-  const directive = query.get('handoff') || (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) || query.get('planet') || query.has('fresh');
+  const directive = query.get('handoff') || (query.get('example') && LISTED_EXAMPLES.some((e) => e.id === query.get('example'))) || query.get('planet') || query.has('fresh');
   const kept = directive ? null : await readAutosave(autosave.key);
   if (kept && kept.current && restoreAutosave(kept)) { /* restored */ } else if (query.get('handoff')) {
     // a light curve produced on another page of the site (photometry), passed through local storage
     try { const hnd = JSON.parse(localStorage.getItem('esl.handoff') || 'null'); if (hnd && hnd.kind === 'lightcurve' && hnd.text) { S.parseOpts = { time: 'auto', flux: 'auto' }; loadHandoffText(hnd); handoffDetrend(hnd); handoffPlanet(hnd); if (hnd.exptimeDays > 0) { S.exptimeMin = Number((hnd.exptimeDays * 1440).toFixed(4)); refresh(); } showTab('data'); flash('Light curve received'); localStorage.removeItem('esl.handoff'); try { projectHandle().addFile({ kind: 'lightcurve', name: hnd.name || 'light curve', page: 'photometry', n: S.data.t.length }); } catch { /* no project */ } } } catch (err) { console.warn('hand-off failed', err); }
-  } else if (query.get('example') && EXAMPLES.some((e) => e.id === query.get('example'))) {
+  } else if (query.get('example') && LISTED_EXAMPLES.some((e) => e.id === query.get('example'))) {
     // ?example=<id>: a worked example, as from the start page (the survey's system pages link to theirs)
-    loadExample(EXAMPLES.find((e) => e.id === query.get('example'))).catch((err) => { flash(err.message); intro.open(); });
+    loadExample(LISTED_EXAMPLES.find((e) => e.id === query.get('example'))).catch((err) => { flash(err.message); intro.open(); });
   } else if (query.get('planet')) {
     // ?rv=find: load the system straight from the catalogue and search the velocity archives for it (the project's
     // "Add archival velocities" step); otherwise the start page shows the system and its sources first

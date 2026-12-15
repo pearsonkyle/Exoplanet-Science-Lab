@@ -1178,7 +1178,7 @@ async function followUpCandidate(tic, sig) {
     { name: 'photometry_save', description: 'Write the reduced light curve as CSV (time, flux, error, airmass) and the reduction record as JSON to the files of this conversation.', parameters: obj({}),
       async run(_, { files }) { if (!P.lc) throw new Error('there is no light curve yet: photometry_run first'); const a = await files.write(fileStem() + '_lightcurve.csv', lcCsv(), 'text/csv'), b = await files.write(fileStem() + '_reduction.json', JSON.stringify(reductionRecord(), null, 1), 'application/json'); return { written: [a.name, b.name], note: 'On the analyze page, load_light_curve with the CSV file name fits it.' }; } },
     { name: 'photometry_find_archive', readOnly: true, description: 'List what the public MAST bucket holds for a star (TIC / KIC / EPIC id, TOI number, or a host name in the catalogue): every sector (Kepler quarter, K2 campaign) with its light curves and target pixel files: SPOC 2 min and 20 s, TESS-SPOC and QLP full-frame products, Kepler and K2 long and short cadence. Shows the picker on the page.',
-      parameters: obj({ target: T('e.g. "TOI-1873", "TIC 328933398", "KIC 11446443", "EPIC 201367065", "WASP-18"') }, ['target']),
+      parameters: obj({ target: T('e.g. "TOI-700", "TIC 150428135", "KIC 11446443", "EPIC 201367065", "WASP-18"') }, ['target']),
       async run({ target }) {
         $('inTarget').value = target; await findArchive();
         if (!P.archive || !P.archive.products.length) throw new Error($('stArch').textContent || 'nothing found');

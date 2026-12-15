@@ -36,7 +36,7 @@ export const EXAMPLE_LIST = [
   { id: 'multi', title: 'Several transits, one fit', about: 'five simulated nights, each with its own airmass trend; the period is free', kinds: ['transit'] },
   { id: 'hd80606-rv', title: 'Radial velocities of HD 80606 b', about: '264 velocities from seven instruments over 20 years', kinds: ['rv'] },
   { id: 'hd80606-joint', title: 'HD 80606 b: transit, velocities and timing together', about: 'a joint fit of the three kinds of data', kinds: ['transit', 'rv', 'ephemeris'] },
-  { id: 'toy1873', title: 'Three planets', about: 'three transiting planets and velocities, masses free', kinds: ['transit', 'rv'] },
+  { id: 'toy1873', hidden: true, title: 'Three planets', about: 'three transiting planets and velocities, masses free', kinds: ['transit', 'rv'] },
   // the rest of the analyzer's worked examples that have a stored session (public/examples/results)
   { id: 'hd80606-rm', title: 'HD 80606 b: the Rossiter–McLaughlin effect', about: 'velocities through the transit: the spin–orbit angle', kinds: ['rv'] },
   { id: 'toi1873', hidden: true, title: 'TOI-1873: two planets and a candidate, TESS + NEID', about: 'real TESS photometry and NEID velocities', kinds: ['transit', 'rv'] },

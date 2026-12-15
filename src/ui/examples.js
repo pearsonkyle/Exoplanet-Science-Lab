@@ -72,8 +72,8 @@ async function hd80606Joint(get) {
   };
 }
 
-// An example with `hidden: true` is kept (its data, its stored result, its id in a link) and not listed anywhere on
-// the site: lists read LISTED_EXAMPLES.
+// An example with `hidden: true` is kept (its data and its stored result, for the tests and the packages) and not listed anywhere on
+// the site: lists read LISTED_EXAMPLES, and the page opens an example from a link or its scripting API only when it is listed.
 export const EXAMPLES = [
   {
     id: 'single', kinds: ['transit'], title: 'Single transit (simulated)', sub: 'HAT-P-32 b · a simulated ground-based night with an airmass trend',
@@ -117,7 +117,7 @@ export const EXAMPLES = [
     adjust(doc) { doc.notes = NOTES['toi1873']; doc.ui = { ...(doc.ui || {}), view: 'lc', fold: true }; return doc; },
   },
   {
-    id: 'toy1873', note: NOTES['toy1873'], kinds: ['transit', 'rv'], title: 'Three planets, synthetic (toy-1873)', sub: 'simulated by EXOTIC, modelled on TOI-1873; the outer planet’s velocity signal is below the jitter',
+    id: 'toy1873', hidden: true, note: NOTES['toy1873'], kinds: ['transit', 'rv'], title: 'Three planets, synthetic (toy-1873)', sub: 'simulated by EXOTIC, modelled on TOI-1873; the outer planet’s velocity signal is below the jitter',
     python: 'esl.Session.load("examples/results/toy1873.json").run()',
     async load(get) {
       const sys = JSON.parse(await get('examples/toy1873/multi_system.json'));
