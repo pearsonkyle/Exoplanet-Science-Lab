@@ -70,7 +70,11 @@ for (const m of missions) {
     // the star stage ends without a record when VizieR does not answer (a service or network pause): asked again
     // twice, a minute and three minutes later, before the fits go on without the star's own radius
     for (const pause of [60, 180]) { if (existsSync(join(root, 'stars', `${tic}.json`))) break; console.log(`  star: no record, asking again in ${pause} s`); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause * 1000); run('star', 'tools/survey/stars.mjs', ['--tics', String(tic), '--out', root, '--more']); }
-    if (!existsSync(join(root, 'stars', `${tic}.json`))) console.log('  star: NO RECORD after three tries; the fits use the catalogue\'s star'); }
+    // still none: is VizieR down (stars.mjs --ping)? Then the host waits for it, ten minutes at a time for up to
+    // twelve hours, since a host run through an outage gets no star and no answer on its archive velocities
+    const star = () => existsSync(join(root, 'stars', `${tic}.json`)), ping = () => spawnSync(process.execPath, [join(REPO, 'tools/survey/stars.mjs'), '--ping', '--tics', '1', '--out', root], { cwd: REPO, encoding: 'utf8' }).status === 0;
+    for (let k = 0; k < 72 && !star() && !ping(); k++) { if (!k) console.log('  star: VizieR does not answer; waiting for it'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600 * 1000); if (ping()) run('star', 'tools/survey/stars.mjs', ['--tics', String(tic), '--out', root, '--more']); }
+    if (!star()) console.log('  star: NO RECORD; the fits use the catalogue\'s star'); }
   // planets too shallow to time transit by transit (under half of the transits timed, or under four fifths with single
   // transits under 7σ in the median; K2-141 b at one-minute cadence is at 5σ with 226 of 278 timed and a clean O − C): the stage for them, one period first and part by part only where the fold is smeared (shallow.mjs), with
   // its own fit; the others get the fit of their timed windows

@@ -91,3 +91,12 @@ export function photometryFrom({ gaia = null, tmass = [], wise = [], tycho = [],
 
 /** A largest extinction worth considering at a distance [pc]: none within 70 pc, then 1 mag per kpc, at most 3. */
 export const suggestAv = (dPc) => (dPc <= 70 ? 0 : Math.min(3, Math.round(((dPc - 70) / 1000) * 20) / 20 + 0.05));
+
+/** A VizieR answer that is an error, not a table: a mirror whose database is down answers HTTP 200 with the error in the
+ * header lines ("#INFO Error=…", "QUERY_STATUS=ERROR"; the CfA mirror on 2026-12-14: "The database is not currently
+ * reachable"). Returns the message, or null for an answer to read. Without this check such an answer parses as an empty
+ * table and reads as "no star there". */
+export function vizierError(text) {
+  if (typeof text !== 'string' || !/QUERY_STATUS=ERROR|^#INFO\s+Error=/m.test(text)) return null;
+  const m = text.match(/^#INFO\s+Error=([^\t\n]*\S)/m); return `VizieR: ${m ? m[1].trim() : 'query error'}`;
+}

@@ -6,7 +6,7 @@ import { fetchOr } from '../site/net.js';
 import { now } from '../site/clock.js';
 import { PASSBANDS } from '../core/passbands.js';
 import { magnitudeToFlux, sedLatex } from '../core/sed.js';
-import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv } from '../core/starcat.js';
+import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv, vizierError } from '../core/starcat.js';
 import { loadIndex, lookupHost, systemFromRows, searchNames } from '../core/catalog.js';
 import { siteJson } from '../site/net.js';
 import { drawCorner } from '../ui/corner.js';
@@ -76,7 +76,7 @@ async function suggest() {
 async function vizier(which, target, what) {
   let last = null;
   for (const base of VIZIER) {
-    try { const text = await fetchOr(catalogueUrl(base, which, target), { what, as: 'text', timeout: 25000, fallback: null, quiet404: true }); if (typeof text === 'string' && /^-[-\t ]*$/m.test(text)) return parseTsv(text); if (typeof text === 'string' && !/<html/i.test(text)) return []; } catch (err) { last = err; }
+    try { const text = await fetchOr(catalogueUrl(base, which, target), { what, as: 'text', timeout: 25000, fallback: null, quiet404: true }); { const bad = vizierError(text); if (bad) throw new Error(bad); } if (typeof text === 'string' && /^-[-\t ]*$/m.test(text)) return parseTsv(text); if (typeof text === 'string' && !/<html/i.test(text)) return []; } catch (err) { last = err; }
   }
   if (last) throw last; return null;   // null: no answer from either address
 }

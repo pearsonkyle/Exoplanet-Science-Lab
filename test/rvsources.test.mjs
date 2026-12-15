@@ -87,6 +87,13 @@ const PEG = { ra: 344.36754, dec: 20.769096 }, H80606 = { ra: 140.6566, dec: 50.
   check('search: no star at the position (on two mirrors) is "none"', none[0].status === 'none');
   const flaky = await findRadialVelocities({ ra: 344.36754, dec: 20.769096, sources: [bank], fetchText: async (u) => (u.startsWith(VIZIER_MIRRORS[0]) ? fx('empty_result.tsv') : u.includes('rvbank') ? fx('51peg_rvbank_data.tsv') : fx('51peg_rvbank_list.tsv')) });
   check('search: an empty answer from one mirror is checked on the next', flaky[0].status === 'found' && flaky[0].mirror === VIZIER_MIRRORS[1], `${flaky[0].status} via ${flaky[0].mirror}`);
+  // a mirror whose database is down answers HTTP 200 with an error page (the CfA mirror's own answer of 2026-12-14, kept as a fixture)
+  { const { vizierError } = await import('../src/core/starcat.js'), page = readFileSync(new URL('./fixtures/vizier/cfa_database_down.txt', import.meta.url), 'utf8');
+    check('a mirror\'s error page is named as an error; a table, an empty table and no text are not', vizierError(page) === 'VizieR: The database is not currently reachable.' && vizierError(fx('empty_result.tsv')) === null && vizierError(fx('51peg_rvbank_list.tsv')) === null && vizierError(null) === null, vizierError(page));
+    const down = await findRadialVelocities({ ra: 344.36754, dec: 20.769096, sources: [bank], retryWait: 0, fetchText: async () => page });
+    check('search: the error page on every mirror is "error" with the mirror\'s message, never "no star here"', down[0].status === 'error' && /database is not currently reachable/.test(down[0].message), `${down[0].status}: ${down[0].message}`);
+    const half = await findRadialVelocities({ ra: 344.36754, dec: 20.769096, sources: [bank], retryWait: 0, fetchText: async (u) => (u.startsWith(VIZIER_MIRRORS[0]) ? page : u.includes('rvbank') ? fx('51peg_rvbank_data.tsv') : fx('51peg_rvbank_list.tsv')) });
+    check('search: with the first mirror\'s database down the star is found on the next', half[0].status === 'found' && half[0].mirror === VIZIER_MIRRORS[1], `${half[0].status} via ${half[0].mirror}`); }
   const bad = await findRadialVelocities({ ra: 1, dec: 1, fetchText: async () => { throw new Error('Failed to fetch'); }, sources: [bank] });
   check('search: a cross-origin refusal on every mirror is "error", said as such', bad[0].status === 'error' && /cannot be reached from a browser/.test(bad[0].message), bad[0].message);
   const one = await findRadialVelocities({ ra: 1, dec: 1, sources: [bank], fetchText: async (u) => { if (u.startsWith(VIZIER_MIRRORS[0])) return fx('empty_result.tsv'); throw new TypeError('Failed to fetch'); } });

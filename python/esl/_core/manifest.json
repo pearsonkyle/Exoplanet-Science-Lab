@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "3c08927a62cc811c",
+ "sourceHash": "6b46540fb43e6370",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2051539,
-   "sha256": "29e35e634f73bf57b3880fcce8b9f455167ffd16746805de13d81f0fecd41535"
+   "bytes": 2092223,
+   "sha256": "f09740de3b83a81a0cfb0573ebd963921a1b7eba3c57f10e0812f58b550af3dc"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -122,6 +122,7 @@
   "src/core/stellarspec.js",
   "src/core/survey.js",
   "src/core/surveyapi.js",
+  "src/core/surveycatalogue.js",
   "src/core/surveyfit.js",
   "src/core/surveyreport.js",
   "src/core/tessproducts.js",
@@ -567,6 +568,7 @@
   "followup": [
    "MEARTH_PER_MJUP",
    "REARTH_PER_RSUN",
+   "companionWindows",
    "massFromRadius",
    "radiusFromDepth",
    "rvSemiAmplitude",
@@ -1425,13 +1427,17 @@
    "whiteLight"
   ],
   "starcat": [
+   "BRIGHT_LIMITS",
+   "ERROR_FLOORS",
+   "MORE_CATALOGUES",
    "VIZIER",
    "catalogueUrl",
    "parseTsv",
    "photometryFrom",
    "pickGaia",
    "positionAt",
-   "suggestAv"
+   "suggestAv",
+   "vizierError"
   ],
   "stats": [
    "erfc",
@@ -1459,6 +1465,7 @@
    "tailShape"
   ],
   "survey": [
+   "BASELINE_LIMITS",
    "ISOLATED_EXCESS",
    "NULL_EXCESS",
    "PEAK_SIGMA",
@@ -1468,6 +1475,7 @@
    "SURVEY_VERSION",
    "aboveNull",
    "bandOffsets",
+   "baselineAnalysis",
    "chi2Tail",
    "ephemerisLookup",
    "isIsolated",
@@ -1484,6 +1492,7 @@
    "robustStats",
    "surveyEphemeris",
    "surveyHeading",
+   "tidalQuality",
    "timingAnalysis"
   ],
   "surveyapi": [
@@ -1492,13 +1501,30 @@
    "surveySummary",
    "surveySystem"
   ],
+  "surveycatalogue": [
+   "CATALOGUE_COLUMNS",
+   "bestFit",
+   "catalogueCsv",
+   "catalogueKey",
+   "catalogueReadme",
+   "catalogueRows",
+   "catalogueSummary",
+   "readCatalogue",
+   "valueWithError"
+  ],
   "surveyfit": [
    "GLOBAL_FIT_DEFAULTS",
+   "JOINT_FIT_DEFAULTS",
+   "SHIFT_CURVE_MIN",
    "WINDOW_FIT_DEFAULTS",
    "WINDOW_KEYS",
    "globalData",
    "globalFit",
    "globalFold",
+   "jointFit",
+   "massGuess",
+   "timingShifts",
+   "usefulSets",
    "windowFits"
   ],
   "surveyreport": [

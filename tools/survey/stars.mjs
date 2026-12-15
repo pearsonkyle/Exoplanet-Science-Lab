@@ -11,7 +11,7 @@
 // --holdout fits Gaia + 2MASS only and predicts the other bands (WISE, Tycho): a check no fit can absorb.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv, MORE_CATALOGUES } from '../../src/core/starcat.js';
+import { VIZIER, catalogueUrl, parseTsv, pickGaia, positionAt, photometryFrom, suggestAv, MORE_CATALOGUES, vizierError } from '../../src/core/starcat.js';
 import { fitSed, prepareSed, sedMagnitudes } from '../../src/core/sed.js';
 import { parseStellar } from '../../src/core/stellarspec.js';
 import { PASSBANDS } from '../../src/core/passbands.js';
@@ -55,7 +55,9 @@ async function vizier(which, target, radius) {
   let last = null;
   for (const base of VIZIER) {
     const w = 400 - (Date.now() - lastAsk); if (w > 0) await new Promise((r) => setTimeout(r, w)); lastAsk = Date.now();
-    try { const r = await fetchRetry(catalogueUrl(base, which, target, radius), {}, { tries: 2, timeout: 25e3, what: 'VizieR' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const text = await r.text(); if (/^-[-\t ]*$/m.test(text)) return parseTsv(text); if (!/<html/i.test(text)) return []; throw new Error('not a table'); } catch (e) { last = e; }
+    try { const r = await fetchRetry(catalogueUrl(base, which, target, radius), {}, { tries: 2, timeout: 25e3, what: 'VizieR' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); const text = await r.text();
+      { const bad = vizierError(text); if (bad) throw new Error(bad); }   // a mirror whose database is down answers 200 with an error page: a failed request, not an empty table
+      if (/^-[-\t ]*$/m.test(text)) return parseTsv(text); if (!/<html/i.test(text)) return []; throw new Error('not a table'); } catch (e) { last = e; }
   }
   throw last;
 }
@@ -64,7 +66,11 @@ async function lookup(h) {
   // a kept answer from before the further catalogues were asked is topped up (--more; a catalogue that fails stays unasked)
   const more = async (rec) => { if (!has('--more')) return rec; const miss = MORE_CATALOGUES.filter((k) => rec[k] === undefined); if (!miss.length) return rec;
     for (const k of miss) { try { rec[k] = await vizier(k, positionAt(rec.gaia, k)); } catch { /* asked again next time */ } } writeFileSync(f, JSON.stringify(rec)); return rec; };
-  if (existsSync(f)) return more(JSON.parse(readFileSync(f, 'utf8')));
+  // a kept answer in which a main catalogue did not answer (null: the request failed, not "no star there", which is
+  // an empty list) asks that catalogue again
+  if (existsSync(f)) { const rec = JSON.parse(readFileSync(f, 'utf8')); let again = false;
+    for (const k of ['tmass', 'wise', 'tycho']) if (rec[k] == null && rec.gaia) { rec[k] = await vizier(k, positionAt(rec.gaia, k)).catch(() => null); again = true; }
+    if (again) writeFileSync(f, JSON.stringify(rec)); return more(rec); }
   if (h.ra == null || h.dec == null) throw new Error('no position');
   const g = await vizier('gaia', { ra: h.ra, dec: h.dec }, 30);
   // the star: the catalogue's Gaia id; else nearest in G to the catalogue's G; for a TOI, within 15" and nearest to T + 0.5
@@ -77,6 +83,10 @@ async function lookup(h) {
   const [tmass, wise, tycho] = await Promise.all(['tmass', 'wise', 'tycho'].map((k) => vizier(k, positionAt(gaia, k)).catch(() => null)));
   const rec = { gaia, how, neighbours, tmass, wise, tycho }; writeFileSync(f, JSON.stringify(rec)); return more(rec);
 }
+
+// --ping: does VizieR answer with a table that has the star in it (HAT-P-7's position)? Exit 0 when it does, 3 when no
+// mirror does: system.mjs waits on this before it goes on without a star.
+if (has('--ping')) { try { const g = await vizier('gaia', { ra: 292.24728, dec: 47.96954 }, 10); if (g.length) { console.log('VizieR answers'); process.exit(0); } console.log('VizieR answers with an empty table'); } catch (e) { console.log(`VizieR does not answer: ${e.message}`); } process.exit(3); }
 
 // ---- one star -------------------------------------------------------------------------------------------------------
 const gb = readFileSync('public/stellar/phoenix.esls'), grid = parseStellar(gb.buffer.slice(gb.byteOffset, gb.byteOffset + gb.byteLength));
@@ -118,6 +128,11 @@ for (const [i, tic] of tics.entries()) {
   if (existsSync(f) && !has('--redo')) continue;
   try {
     const v = await lookup(h), t1 = Date.now(), s = fitStar(h, v);
+    // a catalogue that did not answer is not a star without that photometry: with too few bands left no record is
+    // written, so the star is asked again (system.mjs does, twice); a fit that stands without it says so
+    const silent = ['tmass', 'wise', 'tycho'].filter((k) => v[k] == null).map((k) => ({ tmass: '2MASS', wise: 'WISE', tycho: 'Tycho-2' })[k]);
+    if (silent.length && s.status !== 'ok') throw new Error(`VizieR did not answer for ${silent.join(', ')}: ${s.status} without ${silent.length > 1 ? 'them' : 'it'}`);
+    if (silent.length) s.notes = [...(s.notes || []), `VizieR did not answer for ${silent.join(', ')}: fitted without ${silent.length > 1 ? 'them' : 'it'}.`];
     writeFileSync(f, JSON.stringify({ format: 'esl-survey-star', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: h.host, tic: +tic, matched_by: v.how, ...s }));
     done++; const p = s.parameters;
     console.log(`${i + 1}/${tics.length} ${h.host}: ${s.status}${p ? `, Teff ${p.teff.median.toFixed(0)} K (catalogue ${h.teff ?? '-'}), R ${p.rstar ? p.rstar.median.toFixed(3) : '-'} (${h.rad ?? '-'}), ${s.bands.length} bands, scatter ${p.scatter_mag.median.toFixed(3)} mag` : ''}${s.check.ok === false ? '; MAGNITUDES DIFFER FROM THE CATALOGUE' : ''}; ${((Date.now() - t1) / 1000).toFixed(1)} s`);

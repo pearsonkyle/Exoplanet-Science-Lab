@@ -28,6 +28,7 @@
 import { tdbMinusUtc } from './timescale.js';
 import { utcToBjdTdb } from './fits.js';
 import { markRepeats, keepUnmarked } from './rvunique.js';
+import { vizierError } from './starcat.js';
 
 export const VIZIER_MIRRORS = ['https://vizier.cfa.harvard.edu', 'https://vizier.idia.ac.za', 'https://vizier.cds.unistra.fr'];
 
@@ -518,6 +519,8 @@ export async function findRadialVelocities({ ra, dec, pmra = null, pmdec = null,
   const dist = hasPm ? (a, d) => trackSep(a, d, star) : null;
   const near = (list) => (hasPm ? list.map((x) => (Number.isFinite(x.ra) ? { ...x, sep: dist(x.ra, x.dec) } : x)).filter((x) => !(x.sep > radius)).sort((a, b) => a.sep - b.sep) : list);
   ({ ra, dec } = at(hasPm ? mid : epoch));
+  // a mirror's error page (HTTP 200, QUERY_STATUS=ERROR) is a failed request: read as a table it would say "no star here"
+  const askViz = async (u) => { const t = await fetchText(u), bad = vizierError(t); if (bad) throw new Error(bad); return t; };
   const vizier = async (src) => {
     let lastErr = 'no mirror answered', none = null;
     // every mirror, then the first again after a pause: the CfA mirror answers 404 to a burst now and then (2026-12-06)
@@ -525,12 +528,12 @@ export async function findRadialVelocities({ ra, dec, pmra = null, pmdec = null,
       if (base.wait) await new Promise((r) => setTimeout(r, base.wait));
       try {
         const lu = listQuery(src, ra, dec, { radius: reach, base: base.b, coords: hasPm });
-        let stars = near(parseStarList(await fetchText(lu), src));
-        if (!stars.length && src.listBox) stars = parseBoxList(await fetchText(boxQuery(src, ra, dec, { radius: reach, base: base.b })), src, ra, dec, radius, dist);
+        let stars = near(parseStarList(await askViz(lu), src));
+        if (!stars.length && src.listBox) stars = parseBoxList(await askViz(boxQuery(src, ra, dec, { radius: reach, base: base.b })), src, ra, dec, radius, dist);
         // "no star here" is asked of a second mirror before it is believed: a mirror whose database is half-down can
         // answer a well-formed empty table (seen on the CfA mirror, 2026-11-16)
         if (!stars.length) { if (none && none.mirror !== base.b) return none; if (none) continue; none = { source: src, status: 'none', sets: [], notes: [], url: lu, mirror: base.b, message: `no star within ${radius}″ in ${src.catalog}` }; continue; }
-        const star = stars[0], du = dataQuery(src, star.name, { base: base.b }), r = parseRVTable(await fetchText(du), src, star.name, { ra, dec });
+        const star = stars[0], du = dataQuery(src, star.name, { base: base.b }), r = parseRVTable(await askViz(du), src, star.name, { ra, dec });
         const retrieved = now();
         const sets = r.sets.map((s) => ({ ...s, provenance: provenanceOf(src, s, { star: star.name, url: du, retrieved, mirror: base.b }) }));
         return { source: src, status: sets.length ? 'found' : 'none', star: star.name, sep: star.sep, sets, notes: r.notes, url: du, mirror: base.b, message: sets.length ? '' : `${star.name} is listed but has no usable velocities` };
