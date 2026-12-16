@@ -30,7 +30,8 @@ export function auditHost(dir) {
   const planets = (S.planets || []).map((p) => {
     const fits = (p.missions || []).filter((m) => m.fit && m.fit.status === 'ok' && !(m.shallow && m.shallow.mode)), sh = (p.missions || []).filter((m) => m.shallow && m.shallow.mode && m.shallow.mode !== 'none');
     const tried = (p.missions || []).some((m) => m.fit || m.shallow);
-    const treatment = fits.length ? 'windows' : sh.length ? `shallow (${sh[0].shallow.mode})` : tried ? 'not recovered' : 'none';
+    const flat = (p.missions || []).some((m) => m.fit && m.fit.status === 'no posterior');
+    const treatment = fits.length ? 'windows' : sh.length ? `shallow (${sh[0].shallow.mode})` : flat ? 'no posterior (the fit stopped unsampled)' : tried ? 'not recovered' : 'none';
     if (treatment === 'none') missing.push(`fit (${p.planet})`);
     const twoFits = fits.length > 1;
     if (current && twoFits) need(p.multi && p.multi.status === 'ok', `fit of several missions (${p.planet})`);
