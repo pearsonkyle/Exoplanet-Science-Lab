@@ -4,6 +4,10 @@
 //
 //   node tools/survey/joint.mjs --only "WASP-12 b,HD 80606 b" | --all [--planets-only] [--shard k/n] [--limit N] [--threads 6] [--redo]
 //     [--offline] [--refetch] [--useful 1] [--max-seconds 3600] [--circular] [--trend]
+//     [--max-points 5000] [--nlive 100]: the light-curve points and live points of the joint fit. Rp/R★, P and T0 are
+//     bounded by the transit-only fit, so the joint fit takes a quarter of the points that fit could (the record says
+//     how many windows): with 20,000 points and 200 live points 19 of the first 21 joint fits stopped unsampled or
+//     unconverged at their time limit; Kepler-37 d (16 free parameters) converged in 11 min this way, not in 30 before.
 //     [--in DIR: the timing products] [--out DIR: the survey folder with fit/ and timing/] [--to DIR: where joint/ and
 //     joint.csv go] [--rv DIR: where rv/<tic>.csv is kept]   (a host's own folders: tools/survey/system.mjs)
 //
@@ -43,7 +47,7 @@ if (!isMainThread) {
       if (ld && ld.u) p.ld_prior = { law: 'quadratic', u: ld.u, sigma: ld.sigma || 0.1 };   // the global fit's limb-darkening prior
       if (t && t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; if (t.candidate && t.oc) shifts = timingShifts(t.oc, p.windows.map((w) => w.epoch)).shifts; }
       const all = sets.flatMap((s) => s.t), span = Math.max(...all) - Math.min(...all);
-      const r = jointFit(p, star, sets, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds, ecc: start.ecc, omega: start.omega, mplanet: start.mplanet, others, around, circular: workerData.circular, trend: workerData.trend, trendSpan: span });
+      const r = jointFit(p, star, sets, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds, ecc: start.ecc, omega: start.omega, mplanet: start.mplanet, others, around, ...(workerData.maxPoints > 0 ? { maxPoints: workerData.maxPoints } : {}), ...(workerData.nlive > 0 ? { nlive: workerData.nlive } : {}), circular: workerData.circular, trend: workerData.trend, trendSpan: span });
       if (r.status === 'ok') for (const v of Object.values(r.parameters)) for (const k of Object.keys(v)) v[k] = +v[k].toPrecision(12);
       const rec = { format: 'esl-survey-joint', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), planet: p.planet, host: p.host, tic: p.tic, star, ephemeris_prior: eph ? 'timing stage' : 'catalogue', ...meta, ...r };
       writeFileSync(join(dirJ, file), JSON.stringify(rec)); parentPort.postMessage({ file, rec });
@@ -118,7 +122,7 @@ if (!isMainThread) {
   if (jobs.length) await new Promise((resolve) => {
     let live = nT;
     const next = (w) => { if (k < jobs.length) { w.postMessage(jobs[k++]); return; } w.terminate(); if (--live === 0) resolve(); };
-    for (let i = 0; i < nT; i++) { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { maxSeconds: +arg('--max-seconds', 3600), circular: has('--circular'), trend: has('--trend') }, argv: process.argv.slice(2) });
+    for (let i = 0; i < nT; i++) { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { maxSeconds: +arg('--max-seconds', 3600), maxPoints: +arg('--max-points', 5000), nlive: +arg('--nlive', 100), circular: has('--circular'), trend: has('--trend') }, argv: process.argv.slice(2) });
       w.on('message', (m) => { done++; if (m.error) { failed++; console.log(`${done}/${jobs.length} ${m.file}: ${m.error}`); } else { const r = m.rec, p = r.parameters, h = (x) => 0.5 * (x.hi - x.lo);
         console.log(`${done}/${jobs.length} ${r.planet}: ${r.status}${p ? `, ${r.rv.points} velocities in ${r.rv.sets.length} sets, K ${p.k_ms.median.toFixed(2)} ± ${h(p.k_ms).toFixed(2)} m/s${r.rv.detected ? '' : ` (not detected: < ${p.k_ms.upper95.toFixed(2)})`}, Mp ${p.mplanet.median.toPrecision(4)} ± ${h(p.mplanet).toPrecision(2)} MJ${p.ecc ? `, e ${p.ecc.median.toFixed(3)} ± ${h(p.ecc).toFixed(3)}` : ''}, Rp/R★ ${p.rprs.median.toFixed(5)}, ${r.converged ? '' : 'not converged, '}${r.seconds.toFixed(0)} s` : ''}`); }
         next(w); });
