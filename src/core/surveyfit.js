@@ -26,7 +26,7 @@ const TREF = 2457000, fin = Number.isFinite, DEG = Math.PI / 180;
 export const MIN_EFFECTIVE = 10;
 export const GLOBAL_FIT_DEFAULTS = { nlive: 200, maxCalls: 600000, maxSeconds: 3600, ldSigma: 0.1, mstarFrac: 0.1, rstarFrac: 0.05, maxPoints: 60000, binAbove: 20000, binSeconds: 300, binCadence: 60 };
 /** The joint fit: e is free from `minForEcc` velocities beyond one zero point a set, and below `eccMax`; a set enters from `minSetPoints`. */
-export const JOINT_FIT_DEFAULTS = { eccMax: 0.97, minForEcc: 10, minSetPoints: 3, useful: 1, maxCalls: 2000000, aroundSigma: 10, maxPoints: 20000, minForTimed: 5, minForUntimed: 15 };
+export const JOINT_FIT_DEFAULTS = { eccMax: 0.97, minForEcc: 10, minSetPoints: 3, useful: 1, maxCalls: 2000000, aroundSigma: 10, maxPoints: 20000, minForTimed: 5, minForUntimed: 15, heldPhase: 0.01 };
 const MEARTH_PER_MJUP = 317.83;
 
 /**
@@ -173,10 +173,16 @@ export function globalFit(product, star, opts = {}) {
     // an orbit of the catalogue's when it has one, else anywhere in one orbit. Circular unless the catalogue says otherwise.
     for (const p of others) { const sfx = p.suffix, dP = Math.max(5 * (p.per_err || 0), p.per_err > 0 ? 0 : 0.02 * p.per, 1e-6 * p.per), tc = fin(p.tmid) ? p.tmid + Math.round((t0 - p.tmid) / p.per) * p.per : t0, half = (fin(p.tmid) ? 0.1 : 0.5) * p.per;
       Object.assign(values, { [`rprs@${sfx}`]: 1e-4, [`inc@${sfx}`]: 30, [`per@${sfx}`]: p.per, [`tmid@${sfx}`]: tc - TREF, [`ecc@${sfx}`]: p.ecc > 0 ? Math.min(p.ecc, 0.9) : 0, [`omega@${sfx}`]: p.omega ?? 90, [`K@${sfx}`]: Math.min(p.k > 0 ? p.k : 0.1 * range, 0.9 * range) });
-      free.push({ key: `K@${sfx}`, prior: { type: 'uniform', a: 0, b: range } }, { key: `per@${sfx}`, prior: { type: 'uniform', a: p.per - dP, b: p.per + dP } }, { key: `tmid@${sfx}`, prior: { type: 'uniform', a: tc - TREF - half, b: tc - TREF + half } }); }
+      // a neighbour whose ephemeris places it within a hundredth of its orbit at every velocity (a transiting planet) has
+      // nothing left to find in period or phase: only its amplitude is free. Kepler-37's three neighbours otherwise made
+      // a 22-parameter fit that never sampled.
+      let far = 0; for (const st of rvData) for (let i = 0; i < st.t.length; i++) far = Math.max(far, Math.abs(st.t[i] + TREF - tc));
+      p.held = fin(p.tmid) && p.per_err > 0 && Math.hypot(p.tmid_err > 0 ? p.tmid_err : 0, p.per_err * far / p.per) < J.heldPhase * p.per;
+      free.push({ key: `K@${sfx}`, prior: { type: 'uniform', a: 0, b: range } });
+      if (!p.held) free.push({ key: `per@${sfx}`, prior: { type: 'uniform', a: p.per - dP, b: p.per + dP } }, { key: `tmid@${sfx}`, prior: { type: 'uniform', a: tc - TREF - half, b: tc - TREF + half } }); }
     if (o.trend) free.push({ key: 'rvlin', prior: { type: 'uniform', a: -range / Math.max(1, o.trendSpan || 1), b: range / Math.max(1, o.trendSpan || 1) } });
   }
-  const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free, ...(joint ? { rv: rvData, rvTref: t0 - TREF, ...(others.length ? { planets: ['', ...others.map((p) => p.suffix)] } : {}) } : {}) });
+  const prob = buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free, ...(joint ? { rv: rvData, rvTref: t0 - TREF, ...(others.length ? { planets: ['', ...others.map((p) => p.suffix)], rvOnly: others.map((p) => p.suffix) } : {}) } : {}) });
   const keys = prob.keys, ix = Object.fromEntries(keys.map((k, i) => [k, i])), d = prob.ndim, start = Date.now();
   const ldPairs = bandInfo.slice(1).map((_, j) => [ix[`ld0@band${j + 2}`], ix[`ld1@band${j + 2}`]]);
   const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 || ldPairs.some(([a, b]) => th[a] + th[b] > 1) || (eccFree && th[ix.secosw] ** 2 + th[ix.sesinw] ** 2 >= J.eccMax) ? -1e300 : prob.loglike(th));    // the star darkens to the limb; e inside its bound
@@ -203,7 +209,7 @@ export function globalFit(product, star, opts = {}) {
     if (eccFree) Object.assign(defs, { ecc: eOf, omega: wOf, secosw: (t) => t[ix.secosw], sesinw: (t) => t[ix.sesinw] });
     rvData.forEach((_, i) => { defs[`jitter_${i + 1}`] = (t) => t[ix[jitterKey(i)]]; });
     if (o.trend) defs.rvlin = (t) => t[ix.rvlin];
-    for (const p of others) { defs[`k_ms@${p.suffix}`] = (t) => t[ix[`K@${p.suffix}`]]; defs[`per@${p.suffix}`] = (t) => t[ix[`per@${p.suffix}`]]; defs[`tconj@${p.suffix}`] = (t) => t[ix[`tmid@${p.suffix}`]] + TREF; }
+    for (const p of others) { defs[`k_ms@${p.suffix}`] = (t) => t[ix[`K@${p.suffix}`]]; defs[`per@${p.suffix}`] = p.held ? () => values[`per@${p.suffix}`] : (t) => t[ix[`per@${p.suffix}`]]; defs[`tconj@${p.suffix}`] = p.held ? () => values[`tmid@${p.suffix}`] + TREF : (t) => t[ix[`tmid@${p.suffix}`]] + TREF; }
   }
   const q95 = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0; for (const i of idx) { c += res.weights[i]; if (c >= 0.95) return v[i]; } return v[idx[n - 1]]; };
   const parameters = {};
@@ -217,7 +223,7 @@ export function globalFit(product, star, opts = {}) {
     if (eccFree && parameters.ecc.median < 2.45 * 0.5 * (parameters.ecc.hi - parameters.ecc.lo)) warnings.push(`The eccentricity is consistent with zero (under ${parameters.ecc.upper95.toFixed(3)} at 95%); ω is then not defined.`);
     if (offered > others.length) warnings.push(`${offered - others.length} of the star's other planets ${offered - others.length === 1 ? 'is' : 'are'} not in the velocity model: ${nRv} velocities are too few to place ${offered - others.length === 1 ? 'it' : 'them'}. The signal is then left in the scatter and the jitter.`);
     if (parameters.mplanet.upper95 > 0.9 * mHi) warnings.push('The mass runs into the upper edge of its prior (the widest spread of the velocities): other signals or outliers dominate them.');
-    rvOut = { points: nRv, ecc_free: eccFree, detected, others_left_out: offered - others.length, others: others.map((p) => { const K2 = parameters[`k_ms@${p.suffix}`]; return { name: p.name || p.suffix, suffix: p.suffix, k_ms: K2.median, k_sigma: +(K2.median / Math.max(1e-12, 0.5 * (K2.hi - K2.lo))).toFixed(2), per: parameters[`per@${p.suffix}`].median, ecc_held: p.ecc > 0 ? Math.min(p.ecc, 0.9) : 0 }; }), k_sigma: +kSig.toFixed(2), mass_prior_max: mHi,
+    rvOut = { points: nRv, ecc_free: eccFree, detected, others_left_out: offered - others.length, others: others.map((p) => { const K2 = parameters[`k_ms@${p.suffix}`]; return { name: p.name || p.suffix, suffix: p.suffix, k_ms: K2.median, k_sigma: +(K2.median / Math.max(1e-12, 0.5 * (K2.hi - K2.lo))).toFixed(2), per: parameters[`per@${p.suffix}`].median, ephemeris_held: !!p.held, ecc_held: p.ecc > 0 ? Math.min(p.ecc, 0.9) : 0 }; }), k_sigma: +kSig.toFixed(2), mass_prior_max: mHi,
       sets: rvData.map((s, i) => { const r = det && det.rv && det.rv[i]; let ss = 0; if (r) for (let j = 0; j < s.v.length; j++) ss += (s.v[j] - r.gamma - r.model[j]) ** 2; return { name: s.name, n: s.v.length, gamma: r ? r.gamma : null, chi2: r ? r.chi2 : null, rms: r ? Math.sqrt(ss / s.v.length) : null, jitter: parameters[`jitter_${i + 1}`].median }; }) };
   }
   if (!res.converged) warnings.push(`The sampler stopped before it converged (${res.stopReason || 'budget'}): the uncertainties are approximate.`);

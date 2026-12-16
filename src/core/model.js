@@ -168,6 +168,7 @@ export const GAMMA_PRIOR_WIDTH = 2e5;
 /** Planet-level fields that may carry a planet scope, e.g. "per@c". */
 export const PLANET_FIELDS = ['rprs', 'ars', 'inc', 'per', 'tmid', 'ecc', 'omega', 'mplanet', 'K'];
 
+const NO_TRANSIT = () => 1;   // the light curve of a planet that is a velocity signal only (spec.rvOnly)
 /**
  * Build the likelihood for a fit specification.
  * spec = { data: {t, f, e, airmass?, epoch?, segments?} | null, values, ldLaw, free: [{key, prior}],
@@ -217,6 +218,9 @@ export const PLANET_FIELDS = ['rprs', 'ars', 'inc', 'per', 'tmid', 'ecc', 'omega
  * 1 + d. In the other common convention, the fraction D of the light in the aperture that is not the target's
  * (1 - CROWDSAP for TESS), d = D / (1 - D).
  *
+ * spec.rvOnly: suffixes of planets that are velocity signals only (never the first): they are left out of the light
+ * curve, which then costs what the transiting planets cost (a fit of 10,700 points with three such neighbours: 6 ms a
+ * call with their transits computed, see test/surveyfit.test.mjs).
  * Several planets: spec.planets lists key suffixes. The first planet is '' and reads the plain
  * keys (rprs, per, ...); planet 'c' reads "rprs@c", "per@c", ... and falls back to the plain key
  * for anything not given. Limb darkening belongs to the star and is shared.
@@ -326,6 +330,7 @@ export function buildProblem(spec) {
   const physCheck = makePhysicalCheck(spec.physical), physOpt = physCheck ? physCheck.options : null;
   if (physOpt && (physOpt.hill || physOpt.hillSpacing || physOpt.megno) && nPl > 1 && !has('mstar')) throw new Error('physical.hill / hillSpacing / megno need the stellar mass (mstar)');
   if (physOpt && physOpt.roche && !spec.kepler && !(spec.values.rstar > 0 && has('mstar')) && !sfx.every((s, p) => has(names[p].ars))) throw new Error('physical.roche needs a/R* of every planet (ars, spec.kepler, or mstar and rstar)');
+  const velOnly = spec.rvOnly && spec.rvOnly.length ? new Set(spec.rvOnly) : null;
   const fluxes = new Array(nPl), lcPl = nPl > 1 ? sfx.map(() => new Float64Array(N)) : null;
   // phase curves: a planet has one when its "fpfs" is defined; its keys are scoped like the moon's (never shared between planets)
   const phKeys = sfx.map((s) => Object.fromEntries(PHASE_FIELDS.map((k) => [k, planetKey(k, s)])));
@@ -399,7 +404,8 @@ export function buildProblem(spec) {
     let ldArr = null, tp0 = null;
     for (let p = 0; p < nPl; p++) {
       const q = pv[p];
-      if (data) {
+      if (data && p > 0 && velOnly && velOnly.has(sfx[p])) { fluxes[p] = NO_TRANSIT; for (let b = 1; b < nBand; b++) bandFlux[b][p] = NO_TRANSIT; }   // a velocity signal only: nothing to compute per photometric point
+      else if (data) {
         const tp = toTransitParams({ ...q, ld0: v.ld0, ld1: v.ld1, ld2: v.ld2, ld3: v.ld3 }, spec.ldLaw);
         if (p === 0) {
           tp0 = tp;

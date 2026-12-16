@@ -3,6 +3,7 @@
 // the same priors. a/R★ is not sampled in either: it follows from Kepler's law with M★ and R★.
 import { readFileSync } from 'node:fs';
 import { globalFit, globalData, windowFits, jointFit, usefulSets, massGuess } from '../src/core/surveyfit.js';
+import { buildProblem } from '../src/core/model.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -88,6 +89,28 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
   check('velocities of pure noise (35 points of 30 m/s): the amplitude is not detected, the mass is reported as a 95% upper limit above zero and below the planet\'s that was left out, and the transit parameters stay',
     N.status === 'ok' && !N.rv.detected && N.parameters.mplanet.upper95 > 0 && N.parameters.k_ms.upper95 < 40 && Math.abs(N.parameters.rprs.median - q.rprs.median) < 3 * E.rprs.s && N.warnings.some((w) => /upper limit/.test(w)),
     `K < ${N.parameters.k_ms.upper95.toFixed(1)} m/s, Mp < ${N.parameters.mplanet.upper95.toFixed(3)} MJ at 95% (${N.rv.k_sigma}σ); Rp/R★ ${N.parameters.rprs.median.toFixed(4)}`);
+  // a neighbour that is a velocity signal only: left out of the light curve (spec.rvOnly), the likelihood is the one
+  // with its (vanishing, never transiting) light curve computed, to rounding, and a call costs far less
+  {
+    const G = globalData(jp), tr = 2457000, rv = jp.rv.map((s) => ({ t: Float64Array.from(s.t, (x) => x - tr), v: Float64Array.from(s.v), e: Float64Array.from(s.e) }));
+    const T = jr.true, values = { rprs: T.rprs, inc: T.inc, per: T.per, tmid: T.t0 - tr, ecc: T.ecc ?? 0, omega: T.omega ?? 90, ld0: 0.4, ld1: 0.2, mstar: jr.prior.mstar[0], rstar: jr.prior.rstar[0], mplanet: T.mplanet ?? 0.5,
+      'rprs@c': 1e-4, 'inc@c': 30, 'per@c': 2.7 * T.per, 'tmid@c': T.t0 - tr + 0.3, 'ecc@c': 0, 'omega@c': 90, 'K@c': 20, rvlin: 0, rvquad: 0, 'jit@rv1': 0 };
+    const free = [{ key: 'rprs', prior: { type: 'uniform', a: 0.5 * T.rprs, b: 2 * T.rprs } }, { key: 'mplanet', prior: { type: 'uniform', a: 0, b: 5 } }, { key: 'K@c', prior: { type: 'uniform', a: 0, b: 100 } }];
+    const mk = (extra) => buildProblem({ data: G.data, values, ldLaw: 'quadratic', kepler: true, free, rv, rvTref: values.tmid, planets: ['', 'c'], ...extra });
+    const A = mk({}), B = mk({ rvOnly: ['c'] }), pts = [[T.rprs, values.mplanet, 20], [0.9 * T.rprs, 0.3, 55], [1.1 * T.rprs, 1.7, 3]];
+    const d = Math.max(...pts.map((x) => Math.abs(A.loglike(x) - B.loglike(x)))), time = (P) => { const t0 = performance.now(); for (let i = 0; i < 40; i++) P.loglike(pts[i % 3]); return (performance.now() - t0) / 40; }, ta = time(A), tb = time(B);
+    check('a velocity-only neighbour left out of the light curve: the same ln L as with its light curve computed (within 1e-6 at three points), at a lower cost per call', Number.isFinite(A.loglike(pts[0])) && d < 1e-6 && tb < ta, `largest difference ${d.toExponential(1)}; ${ta.toFixed(2)} ms with, ${tb.toFixed(2)} ms without (${G.points} points)`);
+  }
+  // a transiting neighbour (ephemeris good to under a hundredth of its orbit at every velocity) keeps period and phase
+  // fixed, only its amplitude is free; one known to 2% of its period stays free in all three
+  {
+    const o = (per_err) => [{ suffix: 'c', name: 'c', per: 2.7 * jr.true.per, per_err, tmid: jr.true.t0 + 0.3, ecc: 0, k: 5 }];
+    const H = jointFit(jp, { mstar: jr.prior.mstar, rstar: jr.prior.rstar }, jp.rv, { nlive: 100, maxCalls: 400000, others: o(1e-6), around: { rprs: wide(E.rprs), per: wide(E.per), t0: wide(E.t0) } });
+    const F = jointFit(jp, { mstar: jr.prior.mstar, rstar: jr.prior.rstar }, jp.rv, { nlive: 100, maxCalls: 3000, others: o(0.02 * 2.7 * jr.true.per) });
+    const oh = H.status === 'ok' && H.rv.others[0], kp = H.status === 'ok' ? H.parameters.mplanet : null;
+    check('a neighbour with a precise ephemeris has its period and phase held (its amplitude alone is free) and the planet\'s mass stays within 3σ of the fit without it; a neighbour known to 2% is not held', !!oh && oh.ephemeris_held === true && H.parameters['per@c'].lo === H.parameters['per@c'].hi && Math.abs(kp.median - q.mplanet.median) < 3 * 0.5 * (q.mplanet.hi - q.mplanet.lo) && F.status === 'no posterior' && 'per@c' in F.best,
+      oh ? `held, K_c ${oh.k_ms.toFixed(1)} m/s (${oh.k_sigma}σ); Mp ${kp.median.toFixed(3)} against ${q.mplanet.median.toFixed(3)} MJ; ${H.converged ? 'converged' : 'not converged'} in ${H.ncalls} calls` : H.status);
+  }
   const sets = [{ name: 'fine', t: new Array(40).fill(0), e: new Array(40).fill(3) }, { name: 'gaia', t: new Array(30).fill(0), e: new Array(30).fill(900) }, { name: 'two', t: [0, 1], e: [2, 2] }];
   const hot = usefulSets(sets, 250), small = usefulSets(sets, 3);
   check('which sets enter: K √(N/2) / σ of 1 or more, three points or more; a coarse set counts for a hot Jupiter and not for a small planet; the mass guessed from a radius is only for this choice',
