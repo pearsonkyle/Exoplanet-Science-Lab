@@ -5,10 +5,13 @@
 //     epoch rows of 13 hosts (test/fixtures/gaia-dr4/, from the bulk repository);
 //  4. periods against the literature (dense light curves: Kepler, K2, CoRoT, TESS, ground) and against DR4's own table;
 //  5. injections on the real Gaia sampling of those 13 stars: how often a spot signal's period comes back;
-//  6. the variability as an error for magnitudes of other epochs (variabilityErrors) and its use in fitSed.
+//  6. the variability as an error for magnitudes of other epochs (variabilityErrors) and its use in fitSed;
+//  7. dense light curves (segmentsFrom, acfPeriod, denseRotation) against numpy + astropy on two synthetic light curves
+//     and on TESS PDCSAP and ZTF segments of the same hosts (test/fixtures/dense-rotation/), and their periods against
+//     the literature: TESS 30-min sectors, ZTF nights (test/rotation_dense_reference.json).
 // ESL_LIVE=1 also reads HD 189733 from the bulk repository and compares the rows with the fixture.
 import { readFileSync } from 'node:fs';
-import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS } from '../src/core/rotation.js';
+import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS, segmentsFrom, denseRotation, seasonsOf, DENSE_BIN } from '../src/core/rotation.js';
 import { makeRng } from '../src/core/stats.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -113,6 +116,33 @@ const L = {}, R = {};
   check('fold: phases in [0, 1), phase 0 at t0', f.phase.every((p) => p >= 0 && p < 1) && Math.abs(f.phase[0] - (((0 - 1.7) / 7.3) % 1 + 1)) < 1e-12);
   let threw = 0; try { rotationPeriod({ t: [1, 2, 3], mag: [1, 1, 1], err: [1, 1, 1] }); } catch { threw++; }
   check('too few epochs are refused', threw === 1);
+}
+
+// --- 7. dense light curves (TESS, ZTF) against numpy + astropy, then against the literature
+{
+  const D = JSON.parse(read('./rotation_dense_reference.json')), rel = (a, b) => (a == null || b == null ? (a == b ? 0 : Infinity) : Math.abs(a / b - 1));
+  const same = (A, B) => { let worst = 0, flags = 0; if (A.segments.length !== B.segments.length) return { worst: Infinity, flags: Infinity };
+    A.segments.forEach((a, i) => { const b = B.segments[i]; worst = Math.max(worst, rel(a.ls, b.ls), rel(a.lsPower, b.lsPower), rel(a.acf, b.acf), rel(a.range, b.range)); if (a.detected !== b.detected || a.acfAgrees !== b.acfAgrees || a.n !== b.n) flags++; });
+    worst = Math.max(worst, rel(A.period, B.period)); if (A.detected !== B.detected || A.agree !== B.agree || A.reliable !== B.reliable) flags++; return { worst, flags }; };
+  const T = D.synthetic.tess, G = D.synthetic.ground;
+  const segT = segmentsFrom(T.input), segG = segmentsFrom(G.input, { bin: 1, origin: 0, minBins: 15, clip: Infinity });
+  const binOk = segT.length === T.segments.length && segT.every((g, i) => g.t.length === T.segments[i].n && Math.abs(g.f.reduce((a, b) => a + b, 0) - T.segments[i].sum) < 1e-9 && T.segments[i].t.every((v, k) => Math.abs(v - g.t[k]) < 1e-9))
+    && segG.length === G.segments.length && segG.every((g, i) => g.t.length === G.segments[i].n && Math.abs(g.f.reduce((a, b) => a + b, 0) - G.segments[i].sum) < 1e-9);
+  check('binning, masking and the flare clip equal numpy\'s (synthetic TESS-like and ground-like light curves)', binOk, `${segT.map((g) => g.t.length).join('+')} and ${segG.map((g) => g.t.length).join('+')} bins`);
+  const sT = same(denseRotation(segT), T.rotation), sG = same(denseRotation(segG, { pmin: 2, bin: 1 }), G.rotation);
+  check('synthetic: LS peak and power, ACF period, range and the detection rule equal numpy + astropy\'s', sT.worst < 1e-6 && sG.worst < 1e-6 && !sT.flags && !sG.flags, `max rel ${ex(Math.max(sT.worst, sG.worst))}`);
+  check('synthetic: the injected periods come back (4.3 d with two spot groups, 9.7 d on nightly ground data)', rel(T.rotation.period, 4.3) < 0.02 && rel(G.rotation.period, 9.7) < 0.02, `${T.rotation.period.toFixed(3)} d, ${G.rotation.period.toFixed(3)} d`);
+  let worst = 0, flags = 0; const got = {};
+  for (const [file, R] of Object.entries(D.fixtures)) { const F = JSON.parse(read(`./fixtures/dense-rotation/${file}`)), night = file.startsWith('ztf_'); got[file] = denseRotation(F.segments, night ? { pmin: 2, bin: 1 } : {}); const c = same(got[file], R); worst = Math.max(worst, c.worst); flags += c.flags; }
+  check('real segments (10 TESS hosts, 6 ZTF sets): every segment\'s LS, ACF and detection equal numpy + astropy\'s', worst < 1e-6 && !flags, `max rel ${ex(worst)}, ${Object.keys(D.fixtures).length} files`);
+  const right = (f, tol = 0.05) => got[f].period != null && rel(got[f].period, D.fixtures[f].literature) <= tol;
+  const tessRight = ['HD_189733', 'AU_Mic', 'V1298_Tau', 'TOI_837', 'CoRoT_2', 'K2_33'].filter((k) => right(`tess_${k}.json`));
+  check('TESS PDCSAP, transits masked: the literature\'s period (within 5 %) for six of the eight rotators', tessRight.length === 6, tessRight.join(', '));
+  check('TESS misses the faint 12-day stars: Kepler-17 short by over 10 % (PDC), WASP-10 not detected', rel(got['tess_Kepler_17.json'].period, 11.89) > 0.1 && got['tess_WASP_10.json'].period == null, `Kepler-17 ${got['tess_Kepler_17.json'].period.toFixed(2)} d for 11.89`);
+  check('TESS: no detection on the quiet hosts HD 209458 and WASP-39', got['tess_HD_209458.json'].detected === 0 && got['tess_WASP_39.json'].detected === 0, 'sectors detected 0 and 0');
+  const ztfOk = Object.entries(got).filter(([f, R]) => f.startsWith('ztf_') && R.reliable), ztfRight = ztfOk.filter(([f]) => right(f));
+  check('ZTF (two agreeing seasons): Kepler-17 in r and g and CoRoT-2 in g, all within 5 % of the literature; none wrong', ztfOk.length === 3 && ztfRight.length === 3, ztfRight.map(([f, R]) => `${f.replace(/\.json$/, '')} ${R.period.toFixed(2)}`).join(', '));
+  check('seasons: split where the gap exceeds 30 d', JSON.stringify(seasonsOf([0, 1, 2, 40, 41, 100])) === '[[0,3],[3,5],[5,6]]' && DENSE_BIN === 1 / 48);
 }
 
 if (process.env.ESL_LIVE) {

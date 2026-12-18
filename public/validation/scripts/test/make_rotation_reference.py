@@ -14,6 +14,11 @@ tools/rotation/build_rotation.mjs --fixtures from Gaia DR4's bulk repository):
 3. Per band: rms = sqrt(max(0, (1.4826 MAD)^2 - median err^2)), the 5th-95th percentile range, and the peak-to-peak
    of the least-squares sinusoid at the period (astropy's LombScargle.model_parameters).
 4. Literature periods from dense light curves (each paper's value), to which test and validation.md compare.
+5. Dense light curves (rotation.js segmentsFrom, acfPeriod, denseRotation) written again in numpy, astropy's
+   LombScargle per segment: on two synthetic light curves made here (a TESS-like one with flares, gaps and masked
+   transits; a ground-like one with a few points per night and nightly offsets), whose input is stored with the
+   reference, and on the real segments in test/fixtures/dense-rotation/ (TESS PDCSAP, ZTF; written by
+   tools/rotation/tess_rotation.mjs and ground_rotation.mjs --fixtures). Writes test/rotation_dense_reference.json.
 """
 import json
 import pathlib
@@ -112,5 +117,159 @@ def main():
     (HERE / 'rotation_reference.json').write_text(json.dumps({'source': 'test/make_rotation_reference.py (numpy, astropy ' + __import__('astropy').__version__ + ')', 'stars': out}, indent=1))
 
 
+# ---------------------------------------------------------------------------------------------- 5. dense light curves
+DENSE = HERE / 'fixtures' / 'dense-rotation'
+
+
+def jsround(x):
+    return int(np.floor(x + 0.5))
+
+
+def segments_from(parts, bin_=1 / 48, clip=4.0, min_bins=48, flare_window=0.5, origin=None):
+    out = []
+    for P in parts:
+        t, f = np.asarray(P['t'], float), np.asarray(P['f'], float)
+        ok = np.isfinite(t) & np.isfinite(f)
+        if P.get('mask') is not None:
+            ok &= ~np.asarray(P['mask'], bool)
+        T, F = t[ok], f[ok]
+        if len(T) < min_bins:
+            continue
+        m = np.median(F)
+        o = T[0] if origin is None else origin
+        k = np.floor((T - o) / bin_).astype(np.int64)
+        edges = np.flatnonzero(np.diff(k)) + 1
+        tb = np.array([g.mean() for g in np.split(T, edges)])
+        fb = np.array([g.mean() for g in np.split(F, edges)]) / m
+        d = np.diff(fb)
+        sig = 1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(2)
+        local = np.array([np.median(fb[np.abs(tb - ti) <= flare_window / 2]) for ti in tb])
+        keep = np.ones(len(fb), bool) if not sig > 0 or not np.isfinite(clip) else (fb - local <= clip * sig)
+        if keep.sum() >= min_bins:
+            out.append({'name': P['name'], 't': tb[keep], 'f': fb[keep]})
+    return out
+
+
+def acf_period(t, f, bin_=1 / 48, pmin=PMIN, smooth=0.12):
+    n = jsround((t[-1] - t[0]) / bin_) + 1
+    x, v = np.zeros(n), np.zeros(n, bool)
+    mu = f.mean()
+    k = np.floor((t - t[0]) / bin_ + 0.5).astype(np.int64)
+    x[k], v[k] = f - mu, True
+    K = n // 2
+    r = np.zeros(K)
+    for lag in range(K):
+        a, b, w = x[:n - lag], x[lag:], v[:n - lag] & v[lag:]
+        sxy, sxx, syy = np.sum((a * b)[w]), np.sum((a * a)[w]), np.sum((b * b)[w])
+        r[lag] = sxy / np.sqrt(sxx * syy) if sxx > 0 and syy > 0 else 0.0
+    s = max(1, jsround(smooth / bin_))
+    j = np.arange(-3 * s, 3 * s + 1)
+    g = np.exp(-0.5 * (j / s) ** 2)
+    sm = np.zeros(K)
+    for q in range(K):
+        idx = q + j
+        use = (idx >= 0) & (idx < K)
+        sm[q] = np.sum(g[use] * r[idx[use]]) / np.sum(g[use])
+    peaks = []
+    for q in range(max(1, int(np.ceil(pmin / bin_))), K - 1):
+        if sm[q] > sm[q - 1] and sm[q] >= sm[q + 1] and sm[q] > 0:
+            a = q
+            while a > 0 and sm[a - 1] < sm[a]:
+                a -= 1
+            b = q
+            while b < K - 1 and sm[b + 1] < sm[b]:
+                b += 1
+            peaks.append((q * bin_, sm[q] - 0.5 * (sm[a] + sm[b]), sm[q]))
+            if len(peaks) == 2:
+                break
+    if not peaks:
+        return None
+    p = peaks[1] if len(peaks) == 2 and peaks[1][2] > 1.2 * peaks[0][2] else peaks[0]
+    return p[0], p[1]
+
+
+def dense_rotation(segs, pmin=PMIN, tol=0.1, bin_=1 / 48, min_power=0.4, min_agree=2):
+    rows = []
+    for S in segs:
+        t, f = np.asarray(S['t'], float), np.asarray(S['f'], float)
+        span = t[-1] - t[0]
+        R = {'name': S['name'], 'n': int(len(t)), 'range': float(np.percentile(f, 95) - np.percentile(f, 5)), 'ls': None, 'lsPower': None, 'acf': None}
+        pmax = span / 2
+        if pmax > pmin:
+            df = 1 / (OVERSAMPLE * span)
+            fr = 1 / pmax + df * np.arange(int(np.floor((1 / pmin - 1 / pmax) / df)) + 1)
+            pw = LombScargle(t, f, fit_mean=True, center_data=True).power(fr, normalization='standard', method='cython')
+            i = int(np.argmax(pw))
+            R['ls'], R['lsPower'] = float(1 / fr[i]), float(pw[i])
+        a = acf_period(t, f, bin_, pmin)
+        if a:
+            R['acf'] = float(a[0])
+        ls, ac = R['ls'], R['acf']
+        R['acfAgrees'] = bool(ls and ac and any(abs(ac / (k * ls) - 1) <= tol for k in (0.5, 1, 2)))
+        R['period'] = ac if (ls and ac and abs(ac / (2 * ls) - 1) <= tol) else ls
+        R['detected'] = bool(R['lsPower'] is not None and R['lsPower'] >= min_power and R['acfAgrees'])
+        rows.append(R)
+    each = [r['period'] for r in rows if r['detected']]
+    period = float(np.median(each)) if each else None
+    agree = sum(abs(p / period - 1) <= tol for p in each) if period else 0
+    return {'period': period, 'detected': len(each), 'agree': int(agree), 'reliable': bool(agree >= min_agree), 'segments': rows}
+
+
+def synthetic():
+    rng = np.random.default_rng(20261218)
+    # TESS-like: two 27-day sectors at 20-min cadence with a gap in each, two spot groups (4.3 d), flares, a transit mask
+    t = np.concatenate([np.arange(0, 27, 1 / 72), np.arange(400, 427, 1 / 72)])
+    t = t[~(((t > 13) & (t < 14.2)) | ((t > 413) & (t < 414.2)))]
+    f = 1000 * (1 + 4e-3 * np.sin(2 * np.pi * t / 4.3) + 2.5e-3 * np.sin(4 * np.pi * t / 4.3 + 1) + 6e-4 * rng.standard_normal(len(t)))
+    for t0 in rng.uniform(0, 427, 14):
+        k = np.flatnonzero((t >= t0) & (t < t0 + 0.08))
+        f[k] *= 1 + 0.02 * np.exp(-(t[k] - t0) / 0.02)
+    mask = (np.abs(((t - 1.7) % 3.1) - 1.55) > 1.55 - 0.06).astype(int)
+    tess = [{'name': f'sector {i + 1}', 't': t[(t >= a) & (t < a + 30)], 'f': f[(t >= a) & (t < a + 30)], 'mask': mask[(t >= a) & (t < a + 30)]} for i, a in enumerate((0, 400))]
+    # ground-like: 3 seasons of 150 nights, 0 to 4 points a night, nightly offsets, a 9.7-day spot signal
+    tg, fg = [], []
+    for season in range(3):
+        for night in range(150):
+            nn = rng.integers(0, 5)
+            if nn == 0:
+                continue
+            base = 2460000 + 365 * season + night
+            tt = base + rng.uniform(0.6, 0.95, nn)
+            off = 2e-3 * rng.standard_normal()
+            tg += list(tt)
+            fg += list(1 + 6e-3 * np.sin(2 * np.pi * tt / 9.7) + off + 3e-3 * rng.standard_normal(nn))
+    tg, fg = np.array(tg), np.array(fg)
+    ground = [{'name': f'season {i + 1}', 't': tg[(tg >= 2460000 + 365 * i) & (tg < 2460000 + 365 * i + 200)], 'f': fg[(tg >= 2460000 + 365 * i) & (tg < 2460000 + 365 * i + 200)]} for i in range(3)]
+    return tess, ground
+
+
+def dense_main():
+    tess, ground = synthetic()
+    r6 = lambda a: [round(float(v), 7) for v in a]
+    tess_in = [{'name': P['name'], 't': r6(P['t']), 'f': r6(P['f']), 'mask': [int(v) for v in P['mask']]} for P in tess]
+    ground_in = [{'name': P['name'], 't': r6(P['t']), 'f': r6(P['f'])} for P in ground]
+    out = {'source': 'test/make_rotation_reference.py (numpy, astropy ' + __import__('astropy').__version__ + ')'}
+    segT = segments_from(tess_in)
+    segG = segments_from(ground_in, bin_=1, origin=0, min_bins=15, clip=np.inf)
+    out['synthetic'] = {
+        'tess': {'input': tess_in, 'segments': [{'name': g['name'], 'n': int(len(g['t'])), 't': [float(v) for v in g['t'][:5]], 'f': [float(v) for v in g['f'][:5]], 'sum': float(g['f'].sum())} for g in segT],
+                 'rotation': dense_rotation(segT), 'truth': 4.3},
+        'ground': {'input': ground_in, 'segments': [{'name': g['name'], 'n': int(len(g['t'])), 'sum': float(g['f'].sum())} for g in segG],
+                   'rotation': dense_rotation(segG, pmin=2, bin_=1), 'truth': 9.7}}
+    out['fixtures'] = {}
+    for fx in sorted(DENSE.glob('*.json')):
+        F = json.loads(fx.read_text())
+        night = fx.name.startswith('ztf_')
+        R = dense_rotation(F['segments'], pmin=2 if night else PMIN, bin_=1 if night else 1 / 48)
+        R['literature'] = F['literature']
+        out['fixtures'][fx.name] = R
+        print(f"{fx.name:28s} period {R['period'] or 0:7.3f} d  detected {R['detected']}/{len(R['segments'])}  agree {R['agree']}  reliable {R['reliable']}  literature {F['literature']}")
+    for k in ('tess', 'ground'):
+        R = out['synthetic'][k]['rotation']
+        print(f"synthetic {k}: period {R['period']} detected {R['detected']} of {len(R['segments'])}, truth {out['synthetic'][k]['truth']}")
+    (HERE / 'rotation_dense_reference.json').write_text(json.dumps(out))
+
+
 if __name__ == '__main__':
     main()
+    dense_main()

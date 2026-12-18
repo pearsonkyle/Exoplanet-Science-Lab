@@ -289,6 +289,9 @@ export function rotationPeriod(lcs, { pmin = PMIN, pmax = PMAX, oversample = 10,
   return { period: best.period, power: best.power, fap: best.fap, detected: best.fap < FAP_DETECT, peaks, freqs, powerSpectrum: pw, perBand, bands: use, n: G.t.length, span: G.t[G.t.length - 1] - G.t[0], window: detrend ? window : null };
 }
 
+/** The scatter beyond the errors: sqrt(max(0, (1.4826 MAD)² − median error²)), in the units of mag. */
+export function rmsBeyond(mag, err) { const s = mad(mag), e = median(err); return Math.sqrt(Math.max(0, s * s - e * e)); }
+
 /**
  * Variability per band (cleanEpochs's result) and, given a period, the sinusoid's amplitude at it.
  * Returns { G, BP, RP: { n, rms, ptp, ptp_fit, mean_err, median } } (mag; rms = sqrt(max(0, (1.4826 MAD)² - median err²)).
@@ -297,7 +300,7 @@ export function variability(lcs, period = null, { window = WINDOW } = {}) {
   const out = {};
   for (const B of BANDS) {
     const L = lcs[B]; if (!L || L.n < 5) { out[B] = null; continue; }
-    const s = mad(L.mag), e = median(L.err), rms = Math.sqrt(Math.max(0, s * s - e * e));
+    const e = median(L.err), rms = rmsBeyond(L.mag, L.err);
     let ptp_fit = null; if (period > 0 && L.n >= 10) { const y = detrendWindows(L.t, L.mag, L.err, window).y; ptp_fit = 2 * sinusoidAt(L.t, y, L.err, period).amp; }
     out[B] = { n: L.n, rms, ptp: quantile(L.mag, 0.95) - quantile(L.mag, 0.05), ptp_fit, mean_err: e, median: median(L.mag) };
   }
@@ -327,4 +330,99 @@ export function variabilityErrors(obs, vari, pivotOf) {
   if (!pts.length) return obs.map((o) => ({ ...o }));
   const at = (w) => { if (w <= pts[0][0]) return pts[0][1]; if (w >= pts[pts.length - 1][0]) return pts[pts.length - 1][1]; for (let i = 1; i < pts.length; i++) if (w <= pts[i][0]) { const [a, ya] = pts[i - 1], [b, yb] = pts[i]; return ya + ((w - a) / (b - a)) * (yb - ya); } return pts[pts.length - 1][1]; };
   return obs.map((o) => (/^Gaia (G|BP|RP)$/.test(o.band) ? { ...o, var: 0 } : { ...o, var: at(pivotOf(o.band)) }));
+}
+
+// ---------------------------------------------------------------------------------------------- dense light curves
+// Rotation from a dense light curve (TESS, Kepler, K2, ground surveys): each segment (a sector, a quarter, a season)
+// on its own, since pipelines normalise each separately and spots evolve. Input: the delivered flux, never a flux
+// flattened for transits; transits masked by the caller (mask: 1 = drop).
+
+export const DENSE_BIN = 1 / 48;   // days: 30 min
+
+/**
+ * Segments for denseRotation: each part { name, t, f, mask? } with finite, unmasked points, divided by its median,
+ * binned to `bin` days (mean of the points in a bin), upward outliers (flares) over `clip` robust widths of the
+ * point-to-point scatter above the running median over `flareWindow` days dropped. `origin`: where bins start (default
+ * the first time; 0 with bin = 1 puts the edges at integer JD, noon UT, so a ground night falls in one bin). Returns [{ name, t, f }] (f relative, about 1), parts with under 48 bins left out.
+ */
+export function segmentsFrom(parts, { bin = DENSE_BIN, clip = 4, minBins = 48, flareWindow = 0.5, origin = null } = {}) {
+  const out = [];
+  for (const P of parts) {
+    const T = [], F = []; for (let i = 0; i < P.t.length; i++) if (Number.isFinite(P.t[i]) && Number.isFinite(P.f[i]) && !(P.mask && P.mask[i])) { T.push(P.t[i]); F.push(P.f[i]); }
+    if (T.length < minBins) continue;
+    const m = median(F), t = [], f = []; let k0 = null, st = 0, sf = 0, n = 0;
+    const flush = () => { if (n) { t.push(st / n); f.push(sf / n / m); } st = sf = n = 0; };
+    const o = origin == null ? T[0] : origin; for (let i = 0; i < T.length; i++) { const k = Math.floor((T[i] - o) / bin); if (k !== k0) { flush(); k0 = k; } st += T[i]; sf += F[i]; n++; } flush();
+    // flares stand above the local level (a running median over `flareWindow` days), not above the sector's median:
+    // against that, the bright half of a large spot modulation would go too (AU Mic, sector 1: 44 ppt left as 15)
+    const d = []; for (let i = 1; i < f.length; i++) d.push(f[i] - f[i - 1]);
+    const sig = (1.4826 * median(d.map((x) => Math.abs(x - median(d))))) / Math.SQRT2;
+    const local = f.map((_, i) => { const w = []; for (let j = i; j >= 0 && t[i] - t[j] <= flareWindow / 2; j--) w.push(f[j]); for (let j = i + 1; j < f.length && t[j] - t[i] <= flareWindow / 2; j++) w.push(f[j]); return median(w); });
+    const keep = f.map((v, i) => !(sig > 0) || v - local[i] <= clip * sig);
+    const tt = t.filter((_, i) => keep[i]), ff = f.filter((_, i) => keep[i]);
+    if (tt.length >= minBins) out.push({ name: P.name, t: tt, f: ff });
+  }
+  return out;
+}
+
+/**
+ * Autocorrelation period of one segment (McQuillan, Aigrain & Mazeh 2013): the series on a regular grid, gaps
+ * left out of the sums, the ACF smoothed with a Gaussian of `smooth` days; the period is the first peak's lag, or the
+ * second's when that peak is over 1.2 times higher (a star with two spot groups). Returns { period, height } or null.
+ */
+export function acfPeriod(t, f, { bin = DENSE_BIN, pmin = PMIN, smooth = 0.12 } = {}) {
+  const n = Math.round((t[t.length - 1] - t[0]) / bin) + 1, x = new Float64Array(n), v = new Uint8Array(n), mu = f.reduce((a, b) => a + b, 0) / f.length;
+  for (let i = 0; i < t.length; i++) { const k = Math.round((t[i] - t[0]) / bin); x[k] = f[i] - mu; v[k] = 1; }
+  const K = Math.floor(n / 2), r = new Float64Array(K);
+  for (let k = 0; k < K; k++) { let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i + k < n; i++) if (v[i] && v[i + k]) { sxy += x[i] * x[i + k]; sxx += x[i] * x[i]; syy += x[i + k] * x[i + k]; } r[k] = sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0; }
+  const s = Math.max(1, Math.round(smooth / bin)), g = [], sm = new Float64Array(K); for (let j = -3 * s; j <= 3 * s; j++) g.push(Math.exp(-0.5 * (j / s) ** 2));
+  for (let k = 0; k < K; k++) { let a = 0, w = 0; for (let j = -3 * s; j <= 3 * s; j++) { const q = k + j; if (q >= 0 && q < K) { a += g[j + 3 * s] * r[q]; w += g[j + 3 * s]; } } sm[k] = a / w; }
+  const peaks = []; for (let k = Math.max(1, Math.ceil(pmin / bin)); k < K - 1; k++) if (sm[k] > sm[k - 1] && sm[k] >= sm[k + 1] && sm[k] > 0) {
+    let a = k; while (a > 0 && sm[a - 1] < sm[a]) a--; let b = k; while (b < K - 1 && sm[b + 1] < sm[b]) b++;
+    peaks.push({ lag: k * bin, height: sm[k] - 0.5 * (sm[a] + sm[b]), value: sm[k] });
+    if (peaks.length === 2) break;
+  }
+  if (!peaks.length) return null;
+  // the second peak only when clearly higher (20 %): for a plain sinusoid the two are about equal, and the noise
+  // otherwise picks the double about half the time (injections into HD 209458 and WASP-39, tess_inject.mjs)
+  const p = peaks.length === 2 && peaks[1].value > 1.2 * peaks[0].value ? peaks[1] : peaks[0];
+  return { period: p.lag, height: p.height };
+}
+
+/**
+ * Rotation from dense segments (segmentsFrom): per segment the Lomb-Scargle peak from pmin to half the segment's
+ * span, the ACF period (acfAgrees: within `tol` of the LS peak, its half or its double) and the 5-95 % range of the
+ * flux; each segment's `period` (the LS peak, or the ACF's when that is twice the LS peak) and `detected` (LS power
+ * at least `minPower`, ACF agreeing); then `period`, the median of the detected segments' periods (null: none),
+ * `detected`, their number, `agree`, how many of them are within `tol` of it, and `reliable` (agree ≥ `minAgree`).
+ */
+export function denseRotation(segs, { pmin = PMIN, tol = 0.1, bin = DENSE_BIN, minPower = 0.4, minAgree = 2 } = {}) {
+  const segments = segs.map((S) => {
+    const span = S.t[S.t.length - 1] - S.t[0], pmax = span / 2, R = { name: S.name, n: S.t.length, span, range: quantile(S.f, 0.95) - quantile(S.f, 0.05), ls: null, lsPower: null, acf: null, acfHeight: null };
+    if (pmax > pmin) { const freqs = rotationGrid(S.t, { pmin, pmax, oversample: 10 }), pw = lombScargle(S.t, S.f, null, freqs); let j = 0; for (let i = 1; i < pw.length; i++) if (pw[i] > pw[j]) j = i; R.ls = 1 / freqs[j]; R.lsPower = pw[j]; }
+    const a = acfPeriod(S.t, S.f, { pmin, bin }); if (a) { R.acf = a.period; R.acfHeight = a.height; }
+    return R;
+  });
+  // a 27-day sector holds two cycles of a 12-day star: its ACF is too short to choose by (HD 189733: 12.25, 1.48,
+  // 3.56 d for 11.95), so each segment's period is its Lomb-Scargle peak and the ACF is reported as a check
+  // except when the ACF is at twice the LS peak: two spot groups half a turn apart put the LS peak at half the
+  // period, which the ACF's choice of its higher second peak sees through (TOI-837, sectors 37 and 90: LS 1.51 and
+  // 1.48 d, ACF 3.04 and 2.98 for 3.00)
+  for (const s of segments) { s.acfAgrees = s.ls > 0 && s.acf > 0 && [0.5, 1, 2].some((k) => Math.abs(s.acf / (k * s.ls) - 1) <= tol); s.period = s.ls > 0 && s.acf > 0 && Math.abs(s.acf / (2 * s.ls) - 1) <= tol ? s.acf : s.ls; }
+  // a segment counts only with LS power of at least `minPower` and the ACF agreeing: on 30-min TESS bins every sector
+  // of the six rotators found had 0.42 to 0.94, the quiet hosts HD 209458 and WASP-39 0.16 to 0.34 (with a 7-day
+  // "period" in both sectors of HD 209458), so agreement between sectors alone is no test (chosen on these stars)
+  for (const s of segments) s.detected = s.lsPower >= minPower && s.acfAgrees;
+  const each = segments.filter((s) => s.detected).map((s) => s.period), period = each.length ? median(each) : null;
+  const agree = period ? each.filter((p) => Math.abs(p / period - 1) <= tol).length : 0;
+  // reliable: `minAgree` detected segments agreeing. ZTF seasons shuffled over their nights still pass the rule 0 to
+  // 13 % of the time (ground_rotation.mjs), so one season of a star's eight or ten is no evidence
+  return { period, detected: each.length, agree, reliable: agree >= minAgree, range: segments.length ? median(segments.map((s) => s.range)) : null, segments };
+}
+
+/** Index ranges [start, end) of the seasons of sorted times: split where consecutive times are more than `gap` days apart. */
+export function seasonsOf(t, gap = 30) {
+  const out = []; let a = 0;
+  for (let i = 1; i <= t.length; i++) if (i === t.length || t[i] - t[i - 1] > gap) { if (i > a) out.push([a, i]); a = i; }
+  return out;
 }

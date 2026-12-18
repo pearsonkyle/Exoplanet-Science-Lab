@@ -1,0 +1,140 @@
+{
+ "built": "2026-12-18",
+ "stars": {
+  "CoRoT-2": {
+   "literature": 4.522,
+   "V": 12.516,
+   "ztf_g": {
+    "n": 452,
+    "rms": 0.0064565222666968574,
+    "rmsSeasons": 9,
+    "nullRate": 0.03888888888888889,
+    "nullTried": 180,
+    "period": 4.5855845109920725,
+    "detected": 3,
+    "agree": 2,
+    "reliable": true,
+    "range": 0.0694614737881335,
+    "segments": [
+     {
+      "name": "ZTF g 489104300017314 season 1",
+      "n": 34,
+      "span": 192.62214874196798,
+      "range": 0.04283955209711421,
+      "ls": 4.597187320810692,
+      "lsPower": 0.344826669037308,
+      "acf": 10,
+      "acfHeight": 0.9448363349861215,
+      "acfAgrees": true,
+      "period": 10,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 489104300017314 season 3",
+      "n": 32,
+      "span": 230.61068645631894,
+      "range": 0.06990280398521709,
+      "ls": 4.4778774069188145,
+      "lsPower": 0.3709751517182118,
+      "acf": 4,
+      "acfHeight": 0.3674646071851151,
+      "acfAgrees": false,
+      "period": 4.4778774069188145,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 489104300017314 season 4",
+      "n": 45,
+      "span": 233.6238241456449,
+      "range": 0.05790240882293285,
+      "ls": 4.554070646113936,
+      "lsPower": 0.39629794666775986,
+      "acf": 5,
+      "acfHeight": 0.5727072718811496,
+      "acfAgrees": true,
+      "period": 4.554070646113936,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 489104300017314 season 5",
+      "n": 62,
+      "span": 241.5970975710079,
+      "range": 0.0694614737881335,
+      "ls": 4.5757026055115135,
+      "lsPower": 0.358915073013504,
+      "acf": 5,
+      "acfHeight": 0.3148496287816691,
+      "acfAgrees": true,
+      "period": 4.5757026055115135,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 489104300017314 season 6",
+      "n": 51,
+      "span": 224.69364103861153,
+      "range": 0.07594380361166375,
+      "ls": 4.5855845109920725,
+      "lsPower": 0.4121517401837348,
+      "acf": 5,
+      "acfHeight": 0.4498312572179938,
+      "acfAgrees": true,
+      "period": 4.5855845109920725,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 489104300017314 season 7",
+      "n": 58,
+      "span": 209.68725400883704,
+      "range": 0.0622756547776645,
+      "ls": 4.558418565409501,
+      "lsPower": 0.36494879072581654,
+      "acf": 4,
+      "acfHeight": 0.3871310540882745,
+      "acfAgrees": false,
+      "period": 4.558418565409501,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 489104300017314 season 8",
+      "n": 54,
+      "span": 243.63111067935824,
+      "range": 0.0809957095242333,
+      "ls": 4.5623803498007165,
+      "lsPower": 0.4168117227868803,
+      "acf": 9,
+      "acfHeight": 0.5824299517082674,
+      "acfAgrees": true,
+      "period": 9,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 489104300017314 season 9",
+      "n": 47,
+      "span": 197.74477967387065,
+      "range": 0.07447797703049996,
+      "ls": 4.535430726464924,
+      "lsPower": 0.24682208530338481,
+      "acf": 9,
+      "acfHeight": 0.5087273991531864,
+      "acfAgrees": true,
+      "period": 9,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 1482109300031895 season 3",
+      "n": 15,
+      "span": 109.8069944549352,
+      "range": 0.06823647570834579,
+      "ls": 4.5752914356223,
+      "lsPower": 0.7969530827471523,
+      "acf": 5,
+      "acfHeight": 0.6143653125543197,
+      "acfAgrees": true,
+      "period": 4.5752914356223,
+      "detected": true
+     }
+    ]
+   }
+  }
+ }
+}

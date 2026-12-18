@@ -181,6 +181,30 @@
       "redistribute": "check",
       "credit": "Gaia Collaboration 2026, Gaia Data Release 4; ESA/Gaia/DPAC (acknowledgement text in src/core/rotation.js CREDIT)",
       "used_by": "tools/rotation/build_rotation.mjs -> public/rotation/hosts.json, epoch_files.json, test/fixtures/gaia-dr4/; the Star page reads the epoch files itself"
+    },
+    {
+      "id": "rotation-tess",
+      "path": "data-src/rotation-tess",
+      "match": "*",
+      "pack": "tar",
+      "what": "TESS light curves (SPOC 2 min, else TESS-SPOC) of ten planet hosts for the rotation study: eight with published rotation periods, two quiet controls; with each host's planets from the NASA archive for the transit mask",
+      "origin": "https://stpubdata.s3.us-east-1.amazonaws.com/ (MAST's public AWS bucket); https://exoplanetarchive.ipac.caltech.edu/TAP (planets)",
+      "licence": "public domain (NASA mission data, MAST)",
+      "redistribute": "yes",
+      "credit": "TESS mission, NASA; SPOC (Jenkins et al. 2016); TESS-SPOC (Caldwell et al. 2020); MAST",
+      "used_by": "tools/rotation/tess_rotation.mjs, tess_inject.mjs -> tools/rotation/tess_rotation.json, tess_inject.json, test/fixtures/dense-rotation/tess_*.json"
+    },
+    {
+      "id": "rotation-ground",
+      "path": "data-src/rotation-ground",
+      "match": "*",
+      "pack": "tar",
+      "what": "Ground-survey light curves of the same hosts: SuperWASP DR1 (2004-2008) and ZTF g and r (2018 on), for the rotation study",
+      "origin": "https://exoplanetarchive.ipac.caltech.edu/TAP (superwasptimeseries) and /data/ETSS/SuperWASP/TBL/DR1/; https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves",
+      "licence": "public (SuperWASP DR1 through the NASA Exoplanet Archive; ZTF public data releases, IRSA): use with the acknowledgements",
+      "redistribute": "yes",
+      "credit": "Butters et al. 2010, A&A 520, L10 (SuperWASP DR1); Bellm et al. 2019, PASP 131, 018002 and Masci et al. 2019, PASP 131, 018003 (ZTF); NASA Exoplanet Archive; IRSA",
+      "used_by": "tools/rotation/ground_rotation.mjs -> tools/rotation/ground_rotation.json, test/fixtures/dense-rotation/ztf_*.json"
     }
   ]
 }
