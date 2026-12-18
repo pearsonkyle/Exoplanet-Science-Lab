@@ -1,6 +1,510 @@
 {
  "built": "2026-12-18",
  "stars": {
+  "HD 189733": {
+   "literature": 11.953,
+   "V": 7.67
+  },
+  "AU Mic": {
+   "literature": 4.863,
+   "V": 8.81,
+   "superwasp": {
+    "id": "1SWASP J204509.52-312027.2",
+    "n": 4133,
+    "raw": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.44737916299962077,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 31,
+       "span": 146.82267350051552,
+       "range": 0.18768813982807986,
+       "ls": 9.411709839776638,
+       "lsPower": 0.39802799313387477,
+       "acf": 10,
+       "acfHeight": 0.9647857198888389,
+       "acfAgrees": true,
+       "period": 9.411709839776638,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 2",
+       "n": 70,
+       "span": 166.66497946484014,
+       "range": 0.7070701861711617,
+       "ls": 41.666244866210036,
+       "lsPower": 0.2108559965380359,
+       "acf": 10,
+       "acfHeight": 0.33299623008362356,
+       "acfAgrees": false,
+       "period": 41.666244866210036,
+       "detected": false
+      }
+     ]
+    },
+    "tam": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.17208915541461983,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 31,
+       "span": 146.82267350051552,
+       "range": 0.20112488203674905,
+       "ls": 29.963810918472554,
+       "lsPower": 0.30874949696682963,
+       "acf": 9,
+       "acfHeight": 0.49253034856915023,
+       "acfAgrees": false,
+       "period": 29.963810918472554,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 2",
+       "n": 70,
+       "span": 166.66497946484014,
+       "range": 0.1430534287924906,
+       "ls": 2.429518651090964,
+       "lsPower": 0.312666975705059,
+       "acf": 5,
+       "acfHeight": 0.22481266114438403,
+       "acfAgrees": true,
+       "period": 5,
+       "detected": false
+      }
+     ]
+    }
+   }
+  },
+  "V1298 Tau": {
+   "literature": 2.865,
+   "V": 10.115,
+   "superwasp": {
+    "id": "1SWASP J040519.59+200925.5",
+    "n": 7011,
+    "raw": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.09390002819737986,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 44,
+       "span": 61.933771836105734,
+       "range": 0.06939257369467133,
+       "ls": 13.763060408023495,
+       "lsPower": 0.37309782883062215,
+       "acf": 14,
+       "acfHeight": 0.6020191155089105,
+       "acfAgrees": true,
+       "period": 13.763060408023495,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 2",
+       "n": 53,
+       "span": 129.64584781695157,
+       "range": 0.11840748270008838,
+       "ls": 46.30208850605413,
+       "lsPower": 0.20161857144648157,
+       "acf": 8,
+       "acfHeight": 0.08863767357580271,
+       "acfAgrees": false,
+       "period": 46.30208850605413,
+       "detected": false
+      }
+     ]
+    },
+    "tam": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.03865426406167477,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 44,
+       "span": 61.933771836105734,
+       "range": 0.029890901248285306,
+       "ls": 3.2943495657503044,
+       "lsPower": 0.23257401804007144,
+       "acf": 16,
+       "acfHeight": 0.23184945117191258,
+       "acfAgrees": false,
+       "period": 3.2943495657503044,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 2",
+       "n": 53,
+       "span": 129.64584781695157,
+       "range": 0.047417626875064234,
+       "ls": 2.9003545372919817,
+       "lsPower": 0.22111605855479055,
+       "acf": 6,
+       "acfHeight": 0.16850030224199625,
+       "acfAgrees": true,
+       "period": 6,
+       "detected": false
+      }
+     ]
+    }
+   }
+  },
+  "TOI-837": {
+   "literature": 3.004,
+   "V": 10.635
+  },
+  "Kepler-17": {
+   "literature": 11.89,
+   "V": 14.314,
+   "superwasp": {
+    "id": "1SWASP J195334.88+474854.2",
+    "n": 5900,
+    "raw": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.3118143515894202,
+     "segments": [
+      {
+       "name": "SuperWASP season 3",
+       "n": 40,
+       "span": 45.14008928602561,
+       "range": 0.22861171732506724,
+       "ls": 4.6061315597985315,
+       "lsPower": 0.1576399811153636,
+       "acf": 9,
+       "acfHeight": 0.2219429290041689,
+       "acfAgrees": true,
+       "period": 9,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 4",
+       "n": 65,
+       "span": 82.83150617359206,
+       "range": 0.3950169858537732,
+       "ls": 14.531843188349486,
+       "lsPower": 0.13957963568994047,
+       "acf": 14,
+       "acfHeight": 0.2859985731089124,
+       "acfAgrees": true,
+       "period": 14.531843188349486,
+       "detected": false
+      }
+     ]
+    },
+    "tam": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.1992430829616047,
+     "segments": [
+      {
+       "name": "SuperWASP season 3",
+       "n": 40,
+       "span": 45.14008928602561,
+       "range": 0.22861162846499417,
+       "ls": 4.6061315597985315,
+       "lsPower": 0.15763992154884182,
+       "acf": 9,
+       "acfHeight": 0.2219429260210308,
+       "acfAgrees": true,
+       "period": 9,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 4",
+       "n": 65,
+       "span": 82.83150617359206,
+       "range": 0.16987453745821524,
+       "ls": 41.41575308679603,
+       "lsPower": 0.24758517463840995,
+       "acf": 33,
+       "acfHeight": 0.1766721113125485,
+       "acfAgrees": false,
+       "period": 41.41575308679603,
+       "detected": false
+      }
+     ]
+    }
+   },
+   "ztf_r": {
+    "n": 1199,
+    "rms": 0.012145545253855795,
+    "rmsSeasons": 10,
+    "nullRate": 0.06,
+    "nullTried": 200,
+    "period": 12.222571593433535,
+    "detected": 3,
+    "agree": 3,
+    "reliable": true,
+    "range": 0.051579236399733,
+    "segments": [
+     {
+      "name": "ZTF r 767212400038218 season 1",
+      "n": 36,
+      "span": 252.58565592672676,
+      "range": 0.059606448263695544,
+      "ls": 2.96810406494391,
+      "lsPower": 0.2995903599176538,
+      "acf": 8,
+      "acfHeight": 0.24303515095818484,
+      "acfAgrees": false,
+      "period": 2.96810406494391,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 2",
+      "n": 98,
+      "span": 237.61007778299972,
+      "range": 0.036439837508059014,
+      "ls": 12.000508978939381,
+      "lsPower": 0.3546556930501741,
+      "acf": 12,
+      "acfHeight": 0.8589874889218516,
+      "acfAgrees": true,
+      "period": 12.000508978939381,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 4",
+      "n": 69,
+      "span": 259.6237576152198,
+      "range": 0.0321741582413797,
+      "ls": 11.387006912948236,
+      "lsPower": 0.21183695826882046,
+      "acf": 13,
+      "acfHeight": 0.6063572484748887,
+      "acfAgrees": false,
+      "period": 11.387006912948236,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 5",
+      "n": 80,
+      "span": 268.5956022744067,
+      "range": 0.04587465122885925,
+      "ls": 4.83085615601451,
+      "lsPower": 0.06920090428255894,
+      "acf": 14,
+      "acfHeight": 0.46915395691812195,
+      "acfAgrees": false,
+      "period": 4.83085615601451,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 6",
+      "n": 55,
+      "span": 258.67394664371386,
+      "range": 0.05487240673515881,
+      "ls": 12.496325924817095,
+      "lsPower": 0.27243524670257324,
+      "acf": 13,
+      "acfHeight": 0.5594706389097335,
+      "acfAgrees": true,
+      "period": 12.496325924817095,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 8",
+      "n": 55,
+      "span": 260.70894757052884,
+      "range": 0.052069375136726936,
+      "ls": 11.95912603534536,
+      "lsPower": 0.4532885815556055,
+      "acf": 11,
+      "acfHeight": 0.8274583587390366,
+      "acfAgrees": true,
+      "period": 11.95912603534536,
+      "detected": true
+     },
+     {
+      "name": "ZTF r 767212400038218 season 9",
+      "n": 69,
+      "span": 297.6077722972259,
+      "range": 0.05369006111747554,
+      "ls": 12.557289970347083,
+      "lsPower": 0.30645461927787676,
+      "acf": 25,
+      "acfHeight": 0.7703733786905667,
+      "acfAgrees": true,
+      "period": 25,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 767212400038218 season 10",
+      "n": 60,
+      "span": 218.78403152246028,
+      "range": 0.05108909766273906,
+      "ls": 12.222571593433535,
+      "lsPower": 0.4684698780681621,
+      "acf": 12,
+      "acfHeight": 0.9663777903897078,
+      "acfAgrees": true,
+      "period": 12.222571593433535,
+      "detected": true
+     },
+     {
+      "name": "ZTF r 1803204400025356 season 1",
+      "n": 16,
+      "span": 108.70863254880533,
+      "range": 0.060883557285298706,
+      "ls": 13.25715031082992,
+      "lsPower": 0.665416794774735,
+      "acf": 14,
+      "acfHeight": 1.2168237044951196,
+      "acfAgrees": true,
+      "period": 13.25715031082992,
+      "detected": true
+     },
+     {
+      "name": "ZTF r 1803204400025356 season 4",
+      "n": 17,
+      "span": 143.64518376393244,
+      "range": 0.037167256189614806,
+      "ls": 3.1024877702793185,
+      "lsPower": 0.5376487110741394,
+      "acf": 9,
+      "acfHeight": 0.486370927516244,
+      "acfAgrees": false,
+      "period": 3.1024877702793185,
+      "detected": false
+     }
+    ]
+   },
+   "ztf_g": {
+    "n": 684,
+    "rms": 0.016736432264324842,
+    "rmsSeasons": 10,
+    "nullRate": 0,
+    "nullTried": 160,
+    "period": 12.014610160229356,
+    "detected": 2,
+    "agree": 2,
+    "reliable": true,
+    "range": 0.062037397691747265,
+    "segments": [
+     {
+      "name": "ZTF g 767112400026825 season 1",
+      "n": 36,
+      "span": 230.61996868997812,
+      "range": 0.06962978257094043,
+      "ls": 21.963806541902677,
+      "lsPower": 0.24306952939444304,
+      "acf": 11,
+      "acfHeight": 0.5894129494639697,
+      "acfAgrees": true,
+      "period": 21.963806541902677,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 3",
+      "n": 83,
+      "span": 274.6325677726418,
+      "range": 0.04781126885295417,
+      "ls": 12.260382489850079,
+      "lsPower": 0.22005806994350313,
+      "acf": 12,
+      "acfHeight": 0.5243226187465018,
+      "acfAgrees": true,
+      "period": 12.260382489850079,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 5",
+      "n": 70,
+      "span": 257.67336037242785,
+      "range": 0.050682599403157225,
+      "ls": 11.712425471473994,
+      "lsPower": 0.17756284141170442,
+      "acf": 4,
+      "acfHeight": 0.09220089894820693,
+      "acfAgrees": false,
+      "period": 11.712425471473994,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 6",
+      "n": 77,
+      "span": 276.6041289814748,
+      "range": 0.058314538491767376,
+      "ls": 5.434265795313847,
+      "lsPower": 0.11780715659306662,
+      "acf": 15,
+      "acfHeight": 0.45744849335637283,
+      "acfAgrees": false,
+      "period": 5.434265795313847,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 7",
+      "n": 61,
+      "span": 295.62861801916733,
+      "range": 0.0551171058712584,
+      "ls": 12.317859084131973,
+      "lsPower": 0.2631455900254865,
+      "acf": 12,
+      "acfHeight": 0.6387866438191864,
+      "acfAgrees": true,
+      "period": 12.317859084131973,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 9",
+      "n": 56,
+      "span": 255.61993200564757,
+      "range": 0.06576025689172715,
+      "ls": 11.944856635777924,
+      "lsPower": 0.48014148311915184,
+      "acf": 11,
+      "acfHeight": 0.8123620503929732,
+      "acfAgrees": true,
+      "period": 11.944856635777924,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 767112400026825 season 10",
+      "n": 71,
+      "span": 297.61831745738164,
+      "range": 0.07088856137416588,
+      "ls": 12.557734913813572,
+      "lsPower": 0.25807219230013684,
+      "acf": 11,
+      "acfHeight": 0.4306772857087873,
+      "acfAgrees": false,
+      "period": 12.557734913813572,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 767112400026825 season 11",
+      "n": 59,
+      "span": 218.72698269272223,
+      "range": 0.07603011735853615,
+      "ls": 12.084363684680786,
+      "lsPower": 0.6054831204632726,
+      "acf": 13,
+      "acfHeight": 1.1870356855680022,
+      "acfAgrees": true,
+      "period": 12.084363684680786,
+      "detected": true
+     }
+    ]
+   }
+  },
   "CoRoT-2": {
    "literature": 4.522,
    "V": 12.516,
@@ -8,7 +512,7 @@
     "n": 452,
     "rms": 0.0064565222666968574,
     "rmsSeasons": 9,
-    "nullRate": 0.03888888888888889,
+    "nullRate": 0.027777777777777776,
     "nullTried": 180,
     "period": 4.5855845109920725,
     "detected": 3,
@@ -132,6 +636,390 @@
       "acfAgrees": true,
       "period": 4.5752914356223,
       "detected": true
+     }
+    ]
+   }
+  },
+  "K2-33": {
+   "literature": 6.29,
+   "V": 15.838,
+   "ztf_r": {
+    "n": 329,
+    "rms": 0.01649510677053559,
+    "rmsSeasons": 8,
+    "nullRate": 0.1,
+    "nullTried": 140,
+    "period": 6.243206573941436,
+    "detected": 1,
+    "agree": 1,
+    "reliable": false,
+    "range": 0.06501033625744013,
+    "segments": [
+     {
+      "name": "ZTF r 328202100005689 season 4",
+      "n": 20,
+      "span": 162.73511255718768,
+      "range": 0.07143131082112997,
+      "ls": 2.358479892133155,
+      "lsPower": 0.4660133212013513,
+      "acf": 7,
+      "acfHeight": 0.6092909499977768,
+      "acfAgrees": false,
+      "period": 2.358479892133155,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 6",
+      "n": 17,
+      "span": 100.82513189921156,
+      "range": 0.04235956177522837,
+      "ls": 2.394896244636854,
+      "lsPower": 0.5166436996195252,
+      "acf": 4,
+      "acfHeight": 0.5968913490794832,
+      "acfAgrees": false,
+      "period": 2.394896244636854,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 8",
+      "n": 42,
+      "span": 178.73493437469006,
+      "range": 0.06577409418601299,
+      "ls": 6.249473229884268,
+      "lsPower": 0.32731979430045244,
+      "acf": 8,
+      "acfHeight": 0.5252519466642185,
+      "acfAgrees": false,
+      "period": 6.249473229884268,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 10",
+      "n": 28,
+      "span": 129.76062815636396,
+      "range": 0.0751162145944867,
+      "ls": 12.976062815636396,
+      "lsPower": 0.3526230763004869,
+      "acf": 13,
+      "acfHeight": 1.083665807833825,
+      "acfAgrees": true,
+      "period": 12.976062815636396,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 11",
+      "n": 36,
+      "span": 151.77966031758115,
+      "range": 0.06501033625744013,
+      "ls": 3.489187593507612,
+      "lsPower": 0.25362436838589425,
+      "acf": 6,
+      "acfHeight": 0.43643335029975605,
+      "acfAgrees": false,
+      "period": 3.489187593507612,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 13",
+      "n": 31,
+      "span": 188.64799731271341,
+      "range": 0.04193551789826966,
+      "ls": 2.6796590527374065,
+      "lsPower": 0.36311113979338916,
+      "acf": 7,
+      "acfHeight": 0.3641966915233451,
+      "acfAgrees": false,
+      "period": 2.6796590527374065,
+      "detected": false
+     },
+     {
+      "name": "ZTF r 328202100005689 season 14",
+      "n": 61,
+      "span": 231.62296389322728,
+      "range": 0.04827208447665576,
+      "ls": 6.243206573941436,
+      "lsPower": 0.4138411229201762,
+      "acf": 6,
+      "acfHeight": 0.47874275955225676,
+      "acfAgrees": true,
+      "period": 6.243206573941436,
+      "detected": true
+     }
+    ]
+   },
+   "ztf_g": {
+    "n": 266,
+    "rms": 0.02186311555460424,
+    "rmsSeasons": 8,
+    "nullRate": 0.13125,
+    "nullTried": 160,
+    "period": 8.043486780054291,
+    "detected": 2,
+    "agree": 0,
+    "reliable": false,
+    "range": 0.09460603374188303,
+    "segments": [
+     {
+      "name": "ZTF g 328102100003517 season 1",
+      "n": 15,
+      "span": 96.90363392140716,
+      "range": 0.12894203118370917,
+      "ls": 2.6190171330110044,
+      "lsPower": 0.5847932958995928,
+      "acf": 14,
+      "acfHeight": 0.8149238106468797,
+      "acfAgrees": false,
+      "period": 2.6190171330110044,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 328102100003517 season 3",
+      "n": 19,
+      "span": 165.7704801778309,
+      "range": 0.15714897049013943,
+      "ls": 3.086973560108583,
+      "lsPower": 0.49296998307938794,
+      "acf": 3,
+      "acfHeight": 0.23037203992041452,
+      "acfAgrees": true,
+      "period": 3.086973560108583,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 328102100003517 season 4",
+      "n": 16,
+      "span": 100.81363428384066,
+      "range": 0.07943341868174025,
+      "ls": 2.21082531324212,
+      "lsPower": 0.6103801279953074,
+      "acf": 17,
+      "acfHeight": 1.1608687918303962,
+      "acfAgrees": false,
+      "period": 2.21082531324212,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 328102100003517 season 5",
+      "n": 38,
+      "span": 198.68044261680916,
+      "range": 0.0784678803672384,
+      "ls": 6.208763831775286,
+      "lsPower": 0.4659606422576382,
+      "acf": 13,
+      "acfHeight": 0.6653739337288018,
+      "acfAgrees": true,
+      "period": 13,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 328102100003517 season 7",
+      "n": 24,
+      "span": 82.85618186928332,
+      "range": 0.09580294336144957,
+      "ls": 2.295185093331948,
+      "lsPower": 0.3359694021139312,
+      "acf": 6,
+      "acfHeight": 0.1666579269778964,
+      "acfAgrees": false,
+      "period": 2.295185093331948,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 328102100003517 season 10",
+      "n": 30,
+      "span": 124.72828055499122,
+      "range": 0.10303858279201417,
+      "ls": 62.3641402774956,
+      "lsPower": 0.3025525541160176,
+      "acf": 3,
+      "acfHeight": 0.49318696930741024,
+      "acfAgrees": false,
+      "period": 62.3641402774956,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 328102100003517 season 11",
+      "n": 37,
+      "span": 193.66531081311405,
+      "range": 0.0934091241223165,
+      "ls": 14.033718174863338,
+      "lsPower": 0.3934080707156155,
+      "acf": 13,
+      "acfHeight": 0.4532332194859503,
+      "acfAgrees": true,
+      "period": 14.033718174863338,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 328102100003517 season 12",
+      "n": 41,
+      "span": 175.63038903661072,
+      "range": 0.08265786050568291,
+      "ls": 3.8685107717315144,
+      "lsPower": 0.2492776639906461,
+      "acf": 8,
+      "acfHeight": 0.18746456408293488,
+      "acfAgrees": true,
+      "period": 8,
+      "detected": false
+     }
+    ]
+   }
+  },
+  "WASP-10": {
+   "literature": 11.91,
+   "V": 12.413,
+   "superwasp": {
+    "id": "1SWASP J231558.30+312746.4",
+    "n": 14155,
+    "raw": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.04399911588651395,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 115,
+       "span": 127.8201409499161,
+       "range": 0.04399911588651395,
+       "ls": 11.726618435772119,
+       "lsPower": 0.28278637248575944,
+       "acf": 24,
+       "acfHeight": 0.6022022928116734,
+       "acfAgrees": true,
+       "period": 24,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 3",
+       "n": 71,
+       "span": 128.69011577451602,
+       "range": 0.04151477603352771,
+       "ls": 7.993174892827081,
+       "lsPower": 0.12299340560467543,
+       "acf": 11,
+       "acfHeight": 0.036857653666391876,
+       "acfAgrees": false,
+       "period": 7.993174892827081,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 5",
+       "n": 98,
+       "span": 133.76033399812877,
+       "range": 0.06566448047681062,
+       "ls": 29.724518666250837,
+       "lsPower": 0.12325045811500228,
+       "acf": 15,
+       "acfHeight": 0.16586500194209847,
+       "acfAgrees": true,
+       "period": 29.724518666250837,
+       "detected": false
+      }
+     ]
+    },
+    "tam": {
+     "period": null,
+     "detected": 0,
+     "agree": 0,
+     "reliable": false,
+     "range": 0.037101169669970235,
+     "segments": [
+      {
+       "name": "SuperWASP season 1",
+       "n": 115,
+       "span": 127.8201409499161,
+       "range": 0.043072671299533294,
+       "ls": 12.05850386319963,
+       "lsPower": 0.08826731954719834,
+       "acf": 23,
+       "acfHeight": 0.43640663720157175,
+       "acfAgrees": true,
+       "period": 23,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 3",
+       "n": 71,
+       "span": 128.69011577451602,
+       "range": 0.037101169669970235,
+       "ls": 10.999155194403079,
+       "lsPower": 0.1417143954581679,
+       "acf": 20,
+       "acfHeight": 0.4134567320799145,
+       "acfAgrees": true,
+       "period": 20,
+       "detected": false
+      },
+      {
+       "name": "SuperWASP season 5",
+       "n": 98,
+       "span": 133.76033399812877,
+       "range": 0.03598906792302525,
+       "ls": 34.29752153798174,
+       "lsPower": 0.1222985840178156,
+       "acf": 32,
+       "acfHeight": 0.42692695932799835,
+       "acfAgrees": true,
+       "period": 34.29752153798174,
+       "detected": false
+      }
+     ]
+    }
+   },
+   "ztf_g": {
+    "n": 177,
+    "rms": 0.010691222858061775,
+    "rmsSeasons": 4,
+    "nullRate": 0.11666666666666667,
+    "nullTried": 60,
+    "period": 11,
+    "detected": 1,
+    "agree": 1,
+    "reliable": false,
+    "range": 0.05439315126254329,
+    "segments": [
+     {
+      "name": "ZTF g 1690109100008069 season 1",
+      "n": 15,
+      "span": 64.97226363094524,
+      "range": 0.07737432120199261,
+      "ls": 5.282297856174409,
+      "lsPower": 0.6116679822630505,
+      "acf": 11,
+      "acfHeight": 0.6864884967640106,
+      "acfAgrees": true,
+      "period": 11,
+      "detected": true
+     },
+     {
+      "name": "ZTF g 1690109100008069 season 3",
+      "n": 24,
+      "span": 109.71311798179522,
+      "range": 0.05439315126254329,
+      "ls": 12.056386591406067,
+      "lsPower": 0.4069114817707824,
+      "acf": 14,
+      "acfHeight": 0.7560937440939919,
+      "acfAgrees": false,
+      "period": 12.056386591406067,
+      "detected": false
+     },
+     {
+      "name": "ZTF g 1691112200000193 season 3",
+      "n": 28,
+      "span": 138.68319474346936,
+      "range": 0.04983112332788309,
+      "ls": 12.272849092342422,
+      "lsPower": 0.4976268798730958,
+      "acf": 8,
+      "acfHeight": 0.5937516549363879,
+      "acfAgrees": false,
+      "period": 12.272849092342422,
+      "detected": false
      }
     ]
    }
