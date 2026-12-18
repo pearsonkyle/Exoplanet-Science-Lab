@@ -311,6 +311,22 @@ export const TOPICS = [
     tests: ['test/atmosphere.test.mjs', 'test/rt_reference.test.mjs', 'test/opacity.test.mjs', 'test/chemistry.test.mjs', 'test/escape.test.mjs', 'test/climate.test.mjs', 'test/condensation.test.mjs', 'test/haze.test.mjs', 'test/stellarspec.test.mjs', 'test/sed.test.mjs', 'test/xp.test.mjs', 'test/retrieval.test.mjs', 'test/bundle.test.mjs'], generators: ['test/make_atmosphere_reference.py', 'test/make_rt_reference.py', 'test/make_chem_reference.py', 'test/make_haze_reference.py', 'test/make_sed_reference.py', 'test/make_xp_reference.py'], stored: ['test/atmosphere_reference.json', 'test/rt_reference.json', 'test/chem_reference.json', 'test/haze_reference.json', 'test/sed_reference.json', 'test/sed_benchmarks.json', 'test/xp_reference.json'],
     caveat: 'The comparison with petitRADTRANS uses the same ExoMolOP k-tables in both codes, so it tests the radiative transfer and the mixing of gases, not the line lists. No line-by-line reference was run. Collision-induced absorption is switched off in that comparison; emission has no scattering; the reflected-light colour in the 3D view is an estimate that was compared with nothing. Where the two codes differ by tens of ppm they interpolate the tables differently in temperature; which is closer to the line lists was judged from the tables\' own nodes, not from a line-by-line run. Chemistry is gas phase only (nothing condenses). The escape rates are energy-limited estimates, good to a factor of several, and the sodium ionization takes the star\'s ultraviolet from a blackbody: neither was compared with an observation.',
   },
+  {
+    id: 'rotation', status: 'done', title: 'Stellar rotation from Gaia DR4',
+    purpose: 'How variable a host star is, and how fast it turns, from Gaia DR4’s 50 to 150 measurements of it in G, BP and RP, checked against astropy, published periods and Gaia’s own table.',
+    headline: { value: '3 of 8', label: 'published rotation periods of planet hosts found again from the Gaia epochs (Gaia DR4’s own table: none of the five it gives); the amplitudes are robust, a period is a candidate' },
+    rows: [
+      { what: 'Light curves of 13 hosts: epochs kept, times on TDB, magnitudes, against numpy and astropy.time', result: 'the same epochs; times equal to 1e-5 s', check: 'BJD_TDB of the first and last epochs equal astropy', quote: 'max 0.00000 s' },
+      { what: 'Lomb-Scargle periodogram per band against astropy (exact method)', result: 'power within 2.4e-10; the same period for all 13', check: 'G periodogram equals astropy LombScargle', quote: 'max |dP| 2.4e-10' },
+      { what: 'False-alarm probability (Baluev) against astropy', result: 'within 4.7e-6 in log10', check: 'Baluev FAP of G equals astropy', quote: 'max |dlog10| 4.7e-6' },
+      { what: 'Periods against the literature: HD 189733, AU Mic, V1298 Tau, TOI-837, Kepler-17, CoRoT-2, K2-33, WASP-10 (Kepler, K2, CoRoT, TESS, ground monitoring)', result: 'found for HD 189733 (11.89 d; 11.95), AU Mic (4.87; 4.86) and TOI-837 (2.99; 3.00); V1298 Tau 3.04 for 2.87; the rule (300-day windows, three bands averaged) was chosen on these eight', check: 'our period is the literature', quote: 'HD 189733, AU Mic, TOI-837' },
+      { what: 'Gaia DR4’s best_rotation_period on the same eight', result: 'none within 5 % (AU Mic at half its period); three have no period in the table', check: 'best_rotation_period is the literature', quote: '0 of 5' },
+      { what: 'Spot signals injected on the real sampling of the 13 stars (8 mmag, 1.3 to 20 d)', result: 'a steady signal comes back 78 times of 78; spots whose phase jumps every 90 days, 13 of 78', check: 'a coherent 8 mmag signal comes back', quote: '78 of 78' },
+    ],
+    against: ['astropy'], refs: ['zechmeister2009', 'baluev2008', 'vanderplas2018'],
+    tests: ['test/rotation.test.mjs'], generators: ['test/make_rotation_reference.py', 'tools/rotation/build_rotation.mjs'], stored: ['test/rotation_reference.json', 'test/fixtures/gaia-dr4/stars.json'],
+    caveat: 'Gaia measures a star in bursts about two months apart and spots evolve over weeks, so the period is often an alias, and a low false-alarm probability does not make it right (K2-33 and WASP-10 get one below 1e-5 at wrong periods). The rms beyond the errors does not depend on the period; it is what the SED fit can use. The literature periods were measured years before or after Gaia’s epochs.',
+  },
 ];
 
 /** The tests whose printed output the page shows (unique, in order). */

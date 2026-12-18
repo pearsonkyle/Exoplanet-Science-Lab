@@ -2780,6 +2780,94 @@ cost less than the tables.
   checked headlessly on a built copy, where one model took 291 ms with the four default gases and 830-880 ms with
   all twelve. The offline check was not rerun after that change.
 
+## Stellar rotation (Gaia DR4)
+
+Code: `src/core/rotation.js` (no DOM), the Star page's card "Rotation and variability (Gaia DR4)"
+(`src/star/rotationcard.js`, figure `renderRotation` in `src/star/plots.js`), the SED fit's per-band `var`
+(`src/core/sed.js`). Data: `tools/rotation/build_rotation.mjs` writes `public/rotation/hosts.json` (Gaia DR4's
+`vari_rotation_modulation` and `vari_classifier_result` rows of the archive's planet hosts, through ESA's TAP and
+`dr3_neighbourhood`: 4,536 hosts, 4,367 with a DR4 source, 2,366 in the rotation table, 1,369 classified) and
+`public/rotation/epoch_files.json` (the sizes of the bulk repository's 33,470 epoch-photometry files in 1,788 regions).
+A star's G, BP and RP epochs are read in the browser straight from the bulk repository (zstd Parquet, by HTTP range:
+the file is found from the footers' source_id ranges, then only that star's pages are read; HD 189733: 3.1 MB in 31
+requests, 5 s). Test: `test/rotation.test.mjs` (29 checks, about 3 min; references from
+`.venv-sed/bin/python -I test/make_rotation_reference.py`: numpy, astropy 6.0.1).
+
+Method. Epochs kept: finite positive flux and error, G with at least one CCD, BP and RP without the truncation flag
+(bit 13 of `phot_ccd_proc_flags`), and within 6 robust widths (1.4826 MAD, at least three median errors) of the median.
+Times TCB → TDB through `src/core/timescale.js`. Each band's mean is taken out per 300-day window (Gaia's calibration
+and slow activity), then the generalised Lomb-Scargle periodogram (Zechmeister & Kürster 2009) of each band with 20 or
+more epochs, 0.2 to 60 d, averaged over the bands; the false-alarm probability is Baluev's (2008) on G's own
+periodogram. Amplitudes per band: the rms beyond the errors (√(robust variance − median error²)), the 5 to 95 % range
+and twice the sinusoid's amplitude at the period.
+
+| Check | Result |
+| --- | --- |
+| Epochs kept, 13 stars × 3 bands, against numpy | the same epochs; medians equal |
+| BJD_TDB against astropy.time (TCB → TDB) | equal to 1e-5 s |
+| Periodogram (G, five frequencies per star) against astropy `LombScargle` (`method='cython'`; its default `fast` method is an approximation, 2.6e-3 off) | 2.4e-10 |
+| Period and peak power of the bands' average | the same period for all 13; power to 9.8e-10 |
+| Baluev FAP | 4.7e-6 in log10 |
+| rms, 5-95 % range, sinusoid peak-to-peak against numpy | 3e-11 mag |
+| Injections on the real sampling of the 13 stars, 8 mmag semi-amplitude, P = 1.3 to 20 d | a steady sinusoid: 78 of 78; spots whose phase is redrawn every 90 days: 13 of 78 |
+
+Against published periods (each from years of space or ground monitoring, at other epochs than Gaia's):
+
+| Star | Literature (d) | Ours (d), FAP | DR4 `best_rotation_period` (d) |
+| --- | --- | --- | --- |
+| HD 189733 | 11.953 (Henry & Winn 2008) | 11.886, 2e-12 | 10.802 |
+| AU Mic | 4.863 (Plavchan et al. 2020) | 4.868, 4e-5 | 2.490 (half) |
+| V1298 Tau | 2.865 (David et al. 2019) | 3.044, 1.0 | 2.041 |
+| TOI-837 | 3.004 (Bouma et al. 2020) | 2.987, 3e-8 | 1.287 |
+| Kepler-17 | 11.89 (Désert et al. 2011) | 0.697, 0.10 | 4.445 |
+| CoRoT-2 | 4.522 (Lanza et al. 2009) | 0.234, 0.89 | none |
+| K2-33 | 6.29 (Mann et al. 2016) | 26.75, 5e-6 | none |
+| WASP-10 | 11.91 (Smith et al. 2009) | 2.416, 4e-6 | none |
+
+Ours: 3 of 8 within 5 % (V1298 Tau 6 % off), and where the highest peak is wrong the published period is not among the
+next four either. The rule (300-day windows, the three bands averaged) was chosen on these eight stars, so 3 of 8 is
+not an independent score. DR4's own table: none of the five with a period. A FAP under 1e-5 at a wrong period
+(K2-33, WASP-10) shows that on Gaia's sampling (bursts about two months apart, spots that change within weeks) the
+FAP does not say whether a period is right. Against DR4's table on the hosts where it has a period between 0.3 and
+50 d from at least three valid segments (39 stars, `tools/rotation/compare_dr4.mjs`): the same period 11, ours double
+1, DR4's in our top five 7, different 20. The card therefore shows a period as a candidate, with DR4's beside it.
+
+Amplitudes. The rms beyond the errors in G (mmag): WASP-39 1.0, HD 209458 1.0, HD 97658 1.4, GJ 436 3.3,
+HD 189733 6.9, GJ 1214 7.7, Kepler-17 9.0, K2-33 9.5, TOI-837 11.8, CoRoT-2 12.7, AU Mic 19.4, V1298 Tau 21.6. These
+do not depend on a period being found. For quiet stars they include what is left of Gaia's calibration (about a
+millimagnitude), so they are upper limits there; BP of the M dwarfs is faint (GJ 1214's BP 18.7 mmag is mostly noise
+the errors do not cover).
+
+SED fit with the variability term (`tools/rotation/sed_variability.mjs`, `sed_variability.json`). Each magnitude taken
+at another epoch than Gaia's gets the star's rms in quadrature (bluer than BP: BP's; redder than RP: RP's; in
+between: linear in wavelength); Gaia's own mean magnitudes get none. The six stars of `test/sed_benchmarks.json`,
+magnitudes only, the priors of `test/sed.test.mjs`, three seeds each, with and without:
+
+| Star | rms G/BP/RP (mmag) | Teff (K) without → with | R★ (R☉) without → with | fitted scatter (mmag) |
+| --- | --- | --- | --- | --- |
+| HD 209458 | 1.0 / 2.6 / 3.3 | 6088 ± 30 → 6088 ± 31 | 1.1617 ± 0.0117 → 1.1624 ± 0.0119 | 7.0 → 6.9 |
+| HD 189733 | 6.9 / 9.4 / 8.4 | 5027 ± 19 → 5027 ± 20 | 0.7632 ± 0.0070 → 0.7636 ± 0.0071 | 7.0 → 6.0 |
+| GJ 436 | 3.3 / 4.7 / 2.9 | 3423 ± 41 → 3423 ± 41 | 0.4299 ± 0.0138 → 0.4303 ± 0.0136 | 99.3 → 98.9 |
+| HD 97658 | 1.4 / 2.6 / 5.3 | 5175 ± 31 → 5175 ± 31 | 0.7421 ± 0.0099 → 0.7421 ± 0.0098 | 39.7 → 38.5 |
+| GJ 1214 | 7.7 / 18.7 / 6.4 | 2997 ± 20 → 2998 ± 20 | 0.2221 ± 0.0048 → 0.2222 ± 0.0048 | 85.3 → 86.4 |
+| WASP-39 | 0.9 / 0.5 / 0.9 | 5501 ± 94 → 5506 ± 97 | 0.9196 ± 0.0103 → 0.9194 ± 0.0101 | 4.2 → 4.1 |
+
+No change: every shift in Teff and R★ is within the spread of the three seeds and under a tenth of the error, and
+ln Z moves by −0.05 to +0.28. The reason is that the fit already has a free scatter term, which at 4 to 99 mmag is
+larger than any of these stars' variability; on HD 189733, the most variable, the term takes over part of what the
+scatter absorbed (7.0 → 6.0 mmag) and nothing else moves. The term stays optional (a switch on the card): it makes the
+error budget explicit rather than better on these stars, and it could matter for a star more variable than its
+fitted scatter (young stars like AU Mic, 19 mmag) — not tested, as no such star is among the benchmarks.
+
+Not compared or not done. The epochs are read from the bulk repository only: DataLink's `EPOCH_PHOTOMETRY` (and
+`vari_epoch_flags`, the variability pipeline's own epoch rejection, which the bulk files do not carry) were not used,
+so our epoch selection may differ from DR4's. No TESS, Kepler or K2 period was measured here (the survey's light
+curves are PDCSAP, which removes periods over about 13 d), and the unocculted-spot correction for transmission spectra
+(Rackham et al. 2018) and gyrochronology were not started: with 3 of 8 periods right, the Gaia period is not a basis
+for either. The amplitudes are compared with numpy only, not with a published amplitude. Licence: Gaia DR4 data are
+CC BY-NC 3.0 IGO (credit ESA/Gaia/DPAC), not the site's MIT: `public/rotation/` and `test/fixtures/gaia-dr4/` carry
+DR4 values and are recorded in `tools/data/sources.json`; the owner decides before they are published.
+
 ## Sessions, saved analyses, exports
 
 An analysis is one JSON document (`docs/FORMAT.md`, `src/core/session.js`): system, data, priors, sampler and,

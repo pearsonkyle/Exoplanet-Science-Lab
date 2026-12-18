@@ -169,6 +169,18 @@
       "redistribute": "yes",
       "credit": "Hersbach et al. 2020, QJRMS 146, 1999 (ERA5; Copernicus Climate Change Service) via Open-Meteo.com; NASA Langley Research Center POWER Project, CERES SYN1deg (Doelling et al. 2013, JTECH 30, 1072)",
       "used_by": "tools/weather/build_climate.mjs -> public/climate/*.json"
+    },
+    {
+      "id": "gaia-dr4-variability",
+      "path": "data-src/rotation",
+      "match": "*",
+      "pack": "tar",
+      "what": "Gaia DR4 for the NASA archive's planet hosts: DR3 -> DR4 ids (dr3_neighbourhood), vari_rotation_modulation and vari_classifier_result rows (TAP CSV), and the bulk repository's list of epoch-photometry files; plus the epoch rows in test/fixtures/gaia-dr4/ and the bundle public/rotation/",
+      "origin": "https://gea.esac.esa.int/tap-server/tap (TAP); https://gaia-dr4.eu-1.cdn77-storage.com/Gaia/gdr4/Photometry/EpochPhotometry/ (bulk files, read in place by range requests)",
+      "licence": "CC BY-NC 3.0 IGO (Gaia DR4; not the site's MIT licence: non-commercial use only, with credit)",
+      "redistribute": "check",
+      "credit": "Gaia Collaboration 2026, Gaia Data Release 4; ESA/Gaia/DPAC (acknowledgement text in src/core/rotation.js CREDIT)",
+      "used_by": "tools/rotation/build_rotation.mjs -> public/rotation/hosts.json, epoch_files.json, test/fixtures/gaia-dr4/; the Star page reads the epoch files itself"
     }
   ]
 }
