@@ -50,13 +50,16 @@ const q = (v, n = 6) => (Number.isFinite(v) ? +v.toPrecision(n) : null), t0all =
 console.log(`${host}: ${root}`);
 
 // ---- per mission: times, that mission's ephemeris, the global fits, the residual search ----
-const M = [];
+const M = [], timesFailed = [];
 for (const m of missions) {
   const dir = join(root, m), out = join(dir, 'out'), sv = join(dir, 'survey');
   // --toi: ExoFOP's open candidates of this star are measured too (TESS only; the kept table is copied in, so a host does not fetch it again)
   const toi = has('--toi') && m === 'tess';
   if (toi && !existsSync(join(dir, 'toi/toi.csv')) && existsSync(join(REPO, 'data-src/tess/toi/toi.csv'))) { mkdirSync(join(dir, 'toi'), { recursive: true }); cpSync(join(REPO, 'data-src/tess/toi/toi.csv'), join(dir, 'toi/toi.csv')); }
-  if (!skip.has('times')) run(`${m}-times`, 'tools/tess/tess_times.mjs', ['--mission', m, '--hosts', host, '--keep-raw', '--redo', ...(toi ? ['--toi'] : [])], { ESL_TESS_DIR: dir });
+  if (!skip.has('times') && !run(`${m}-times`, 'tools/tess/tess_times.mjs', ['--mission', m, '--hosts', host, '--keep-raw', '--redo', ...(toi ? ['--toi'] : [])], { ESL_TESS_DIR: dir })) timesFailed.push(NAME[m]);
+  // a failed times stage (MAST did not answer, a file did not download) stops the host before any fit: packed without
+  // that mission it would read as done; failed, systems.mjs runs it again
+  if (timesFailed.length) { console.error(`times stage failed on ${timesFailed.join(', ')}: host not measured`); process.exit(1); }
   const files = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith('.json')) : [];
   if (!files.length) { console.log(`  ${NAME[m]}: no light curve, or no transit in it`); continue; }
   const prods = files.map((f) => read(join(out, f))).filter((p) => p && p.host === host), tic = prods[0] && prods[0].tic;

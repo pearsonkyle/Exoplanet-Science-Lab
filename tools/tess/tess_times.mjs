@@ -116,7 +116,9 @@ const r7 = (x) => Number(x.toFixed(7)), s6 = (x) => Number(x.toPrecision(6));
 const csvFile = join(SRC, `esl_${MISSION}_times.csv`), csvRows = new Map();
 if (existsSync(csvFile)) for (const line of readFileSync(csvFile, 'utf8').split('\n').slice(1)) if (line.trim()) { const name = line.split(',')[0].replace(/"/g, ''); if (!csvRows.has(name)) csvRows.set(name, []); csvRows.get(name).push(line); }
 
-if (!CSV_ONLY) for (const h of hosts) { try { await oneHost(h); } catch (err) { console.log(`${h.host}: FAILED ${err.message}`); if (process.env.ESL_DEBUG) console.log(err.stack); } }
+// a host that failed (MAST did not answer, a file did not download) ends the tool with code 3, so a caller never reads
+// its missing product as "no light curve" (system.mjs once filed 18 Kepler hosts as without data that way)
+if (!CSV_ONLY) for (const h of hosts) { try { await oneHost(h); } catch (err) { console.log(`${h.host}: FAILED ${err.message}`); if (process.env.ESL_DEBUG) console.log(err.stack); process.exitCode = 3; } }
 async function oneHost(h) {
   const t0 = performance.now();
   if (!/^\d+$/.test(h.tic)) { console.log(`${h.host}: no TIC id, skipped`); return; }
@@ -124,7 +126,7 @@ async function oneHost(h) {
   console.log(`${h.host} (TIC ${h.tic}${lcs[0] && lcs[0].target ? ', ' + lcs[0].target : ''}): ${lcs.length} ${MS.name} light curves: ${lcs.map((p) => `${p.sector} ${p.author}${p.author === 'SPOC' ? '' : ` ${Math.round(p.cadence / 60)} min`}`).join(', ')}`);
   if (!lcs.length) return;
   const lcsTarget = lcs[0].target || null;
-  let parts = [], files = [];
+  let parts = [], files = [], notLoaded = 0;
   for (const p of lcs) {
     // a light curve that cannot be used (a QLP sector with no flux, a time system other than BJD_TDB) is left out with
     // its reason; the host's other sectors go on
@@ -135,7 +137,7 @@ async function oneHost(h) {
       const part = await partFromLcFits(ab, `${MS.part}${p.sector} ${p.author}`, MISSION === 'k2' ? { quality: K2_SURVEY_QUALITY, flux: 'sap' } : { quality: 'default' });
       part.exptime = part.exptime || p.cadence; part.sector = p.sector; part.authorLabel = p.author; part.rank = MISSION === 'tess' ? lcRank(p) : p.cadence;
       parts.push(part); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, flux: part.fluxColumn, kept: part.kept, dropped: part.dropped });
-    } catch (err) { console.log(`  sector ${p.sector} ${p.author} left out: ${err.message}`); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, skipped: err.message }); }
+    } catch (err) { if (/^could not download/.test(err.message)) notLoaded++; console.log(`  sector ${p.sector} ${p.author} left out: ${err.message}`); files.push({ sector: p.sector, author: p.author, cadence: p.cadence, name: p.name, bytes: p.bytes, skipped: err.message }); }
   }
   // light curves covering the same days (TESS-SPOC's files numbered outside the sectors, "s1751", overlap regular ones):
   // the better-ranked one is kept
@@ -143,6 +145,8 @@ async function oneHost(h) {
   const dropIx = new Set(overlapping(parts.map((q) => ({ ...span(q), rank: q.rank }))));
   for (const i of dropIx) { const q = parts[i]; console.log(`  sector ${q.sector} ${q.authorLabel} left out: it covers the days of a better-ranked light curve`); const fr = files.find((x) => x.sector === q.sector && x.author === q.authorLabel && !x.skipped); if (fr) fr.skipped = 'overlaps a better-ranked light curve'; }
   parts = parts.filter((q, i) => !dropIx.has(i));
+  // a file MAST did not deliver is a failure, not an unusable light curve: the host is measured again on its next run
+  if (notLoaded) throw new Error(`${notLoaded} of ${lcs.length} light curves not downloaded`);
   if (!parts.length) { console.log('  no usable light curve'); return; }
   const planets = h.planets.filter((p) => p.per > 0 && Number.isFinite(p.tmid) && p.t14 > 0).map((p) => ({ ...p }));
   if (!planets.length) { console.log('  no planet with a period, mid-time and duration'); return; }

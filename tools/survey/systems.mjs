@@ -39,7 +39,8 @@ export function toiHosts() {
 }
 // a host packed by an older version of the survey is "old (<version>)": --stale runs those again
 const state = (h) => { const S = existsSync(join(STORE, slug(h), 'system.json')) ? read(join(STORE, slug(h), 'system.json')) : null; return S ? (S.version === SURVEY_VERSION ? 'done' : `old (${S.version || 'no version'})`) : state0(h); };
-const state0 = (h) => ( existsSync(join(LOG, slug(h) + '.json')) ? (read(join(LOG, slug(h) + '.json')) || {}).status || 'failed' : 'to do');
+// a host whose times stage failed (MAST did not answer: system.mjs says "times stage failed") is "to do" again: it was never measured
+const state0 = (h) => { if (!existsSync(join(LOG, slug(h) + '.json'))) return 'to do'; const L = read(join(LOG, slug(h) + '.json')) || {}; return L.status === 'failed' && /times stage failed/.test(L.tail || '') ? 'to do' : L.status || 'failed'; };
 
 if (has('--list') && (has('--toi') || has('--toi-known'))) { const T = toiHosts(); for (const h of has('--toi') ? T.fresh : T.known) console.log([h, state(h)].join('\t')); console.error(`${T.candidates} open candidates: ${T.fresh.length} stars without a confirmed transiting planet, ${T.known.length} hosts of the archive`); process.exit(0); }
 if (has('--list')) { const n = {}; for (const h of transitHosts()) { const st = state(h.host); n[st] = (n[st] || 0) + 1; console.log([h.host, h.planets, h.tmag ?? '', st].join('\t')); } console.error(`${SURVEY_VERSION}: ${Object.entries(n).map(([k, v]) => `${v} ${k}`).join(', ')}`); process.exit(0); }
