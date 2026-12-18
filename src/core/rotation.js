@@ -466,7 +466,8 @@ export function parseZtfCsv(text) {
  * Rotation from ZTF rows (parseZtfCsv), per band: each field (oid) and season a segment, one point per night;
  * maskOf(t[]) gives the transit mask. Also the rms beyond the errors per field and season (median; an upper bound:
  * ZTF's errors leave out a calibration floor) and, with shuffles > 0, the null rate: how often a season shuffled over its
- * own nights passes the detection rule (rng: { next() }). Returns { g, r: { n, rms, null_rate, ...denseRotation } | null }.
+ * own nights passes the detection rule (rng: { next() }). Returns { g, r: { n, rms, null_rate, ...denseRotation, nights:
+ * [{ name, t, f }] (the binned nights each segment was searched on: transits masked, over the segment's median) } | null }.
  */
 export function ztfRotation(rows, maskOf = () => null, { shuffles = 0, rng = null } = {}) {
   const out = {};
@@ -482,7 +483,7 @@ export function ztfRotation(rows, maskOf = () => null, { shuffles = 0, rng = nul
     const segs = segmentsFrom(parts, NIGHT_SEG); if (!segs.length) { out[band] = null; continue; }
     let null_rate = null;
     if (shuffles > 0 && rng) { let fired = 0, tried = 0; for (let k = 0; k < shuffles; k++) for (const g of segs) { const f = [...g.f]; for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; } tried++; if (denseRotation([{ ...g, f }], NIGHT_ROT).detected) fired++; } null_rate = fired / tried; }
-    out[band] = { n: [...by.values()].reduce((a, L) => a + L.length, 0), rms: rms.length ? median(rms) : null, null_rate, ...denseRotation(segs, NIGHT_ROT) };
+    out[band] = { n: [...by.values()].reduce((a, L) => a + L.length, 0), rms: rms.length ? median(rms) : null, null_rate, ...denseRotation(segs, NIGHT_ROT), nights: segs };
   }
   return out;
 }

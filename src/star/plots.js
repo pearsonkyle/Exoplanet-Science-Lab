@@ -146,7 +146,8 @@ const SECTOR_SCREEN = ['#4aa3ff', '#ffb454', '#5fd18b', '#e06c9f', '#c58cff', '#
  * TESS rotation of a star in two panels: each sector's binned light curve (transits masked) side by side, one equal
  * slot per sector, labelled with its sector and period (grey: no detection); the sectors with a detection folded at
  * the star's period (or the candidate's, dashed frame), coloured by sector.
- * d = { title, sub (added to the title where it fits), period (reliable) | null, candidate | null, segments: [{ name, t, f (over the median), detected, period }] }
+ * Also ZTF's fields and seasons (slots: the first axis's label).
+ * d = { title, sub (added to the title where it fits), slots, folded (the fold's note), period (reliable) | null, candidate | null, segments: [{ name, t, f (over the median), detected, period }] }
  */
 export function renderTessRotation(ctx, W, H, d, th = SPEC_THEME) {
   const pal = th.bg === '#ffffff' ? SECTOR_PRINT : SECTOR_SCREEN, segs = d.segments || [], colour = (k) => pal[k % pal.length];
@@ -171,7 +172,7 @@ export function renderTessRotation(ctx, W, H, d, th = SPEC_THEME) {
     // each slot's label under the axis: the sector, and its period where detected (when there is room)
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     segs.forEach((g, k) => { const x = p.x + (k + 0.5) * sw, lab = g.detected && g.period ? `${g.name} ${g.period.toFixed(1)} d` : g.name; ctx.fillStyle = g.detected ? colour(k) : th.text; ctx.fillText(ctx.measureText(lab).width < sw - 2 ? lab : ctx.measureText(g.name).width < sw - 2 ? g.name : '', x, p.y + p.h + 4); });
-    axisText(ctx, th, p.w > 360 ? 'Sector (each over its own span; grey: no period)' : 'Sector (grey: no period)', p.x + p.w / 2, p.y + p.h + 34); axisText(ctx, th, 'Δ flux (ppt)', 13, p.y + p.h / 2, true); }
+    axisText(ctx, th, d.slots || (p.w > 360 ? 'Sector (each over its own span; grey: no period)' : 'Sector (grey: no period)'), p.x + p.w / 2, p.y + p.h + 34); axisText(ctx, th, 'Δ flux (ppt)', 13, p.y + p.h / 2, true); }
   // panel 2: the detections folded
   { const p = panels[1], P = d.period || d.candidate, Y = (v) => p.y + p.h / 2 - (v / R) * (p.h / 2), X = (f) => p.x + f * p.w;
     yAxis(p, -R, R, Y);
@@ -182,6 +183,6 @@ export function renderTessRotation(ctx, W, H, d, th = SPEC_THEME) {
       ctx.restore(); ctx.globalAlpha = 1; }
     if (!d.period) ctx.setLineDash([5, 4]); frame(p); ctx.setLineDash([]);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = d.period ? th.text : th.warn || th.text;
-    ctx.fillText(d.period ? 'sectors with a detection' : P ? 'candidate: fewer than two sectors agree' : 'no period: no sector to fold', p.x + 4, p.y + 3);
+    ctx.fillText(d.period ? d.folded || 'sectors with a detection' : P ? 'candidate: fewer than two sectors agree' : 'no period: no sector to fold', p.x + 4, p.y + 3);
     axisText(ctx, th, P ? `Phase at ${P.toFixed(3)} d` : 'Phase', p.x + p.w / 2, p.y + p.h + 32); axisText(ctx, th, 'Δ flux (ppt)', 13, p.y + p.h / 2, true); }
 }

@@ -9,6 +9,7 @@ import { magnitudeToFlux } from '../core/sed.js';
 import { PASSBANDS } from '../core/passbands.js';
 import { axisLabel } from '../ui/figstyle.js';
 import { siteJson, fetchOr } from '../site/net.js';
+import { systemsBases } from '../site/systems.js';
 import { fetchTessProduct, TESS_DATA_REPO, gunzipText } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { ttvCurveAt } from '../core/ttvtable.js';
@@ -577,7 +578,7 @@ const entryOf = (I, want) => { const w = String(want).replace(/^TIC\s*/i, ''); r
 // Every host of the all-mission batch (tools/survey/systems.mjs) has a page file, systems/<folder>/page.json.gz
 // (tools/survey/hostpage.mjs), listed in systems/index.json. `?systemsbase=/path/` reads another copy on this site (a
 // path of this origin only: the dev server's /data-src/systems/ before a batch is published).
-const SYSTEMS = (() => { const b = new URLSearchParams(location.search).get('systemsbase'); return [...(b && /^\/[\w./-]*\/$/.test(b) && !b.includes('..') ? [b] : []), `https://raw.githubusercontent.com/${TESS_DATA_REPO}/main/systems/`, `https://cdn.jsdelivr.net/gh/${TESS_DATA_REPO}@main/systems/`]; })();
+const SYSTEMS = systemsBases();
 const hostEntry = (I, want) => { const w = String(want).replace(/^TIC\s*/i, ''); return ((I && I.systems) || []).find((s) => String(s.tic) === w || norm(s.host) === norm(want) || (s.planets || []).some((p) => norm(p.name || p) === norm(want))) || null; };
 async function fromSystems(want) {
   for (const base of SYSTEMS) {

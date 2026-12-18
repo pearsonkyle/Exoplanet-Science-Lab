@@ -66,7 +66,7 @@ A.built = new Date().toISOString().slice(0, 10); writeFileSync(assetsF, JSON.str
 
 // ---- the small files: index, README, ignore rules, one commit of systems/ only ----
 sh(process.execPath, [join(REPO, 'tools/survey/systems.mjs'), '--index', '--store', STORE]);
-writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n');
+writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n# IRSA's ZTF light curves as fetched (tools/survey/rotation.mjs keeps only the nights, ztf_nights.csv.gz)\n/*/ztf/\n');
 writeFileSync(join(STORE, 'README.md'), `# ESL survey: one folder per host, every mission
 
 Each host of a known transiting planet through the ESL survey on its TESS, Kepler and K2 light curves

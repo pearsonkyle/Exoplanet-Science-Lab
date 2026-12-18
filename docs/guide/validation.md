@@ -2932,8 +2932,11 @@ as `star_prot`, `star_prot_source` and the TESS columns; the system page lists i
 six packed hosts it gives AU Mic 4.85 d and HD 189733 12.08 d (TESS), CoRoT-2 4.59 d (ZTF g) and Kepler-17 12.22 d
 (ZTF r; TESS's 10.53 d carries the caution), and none for HD 209458 and K2-33, as in the study above. The Star page's
 "Rotation from TESS" reads the SPOC and TESS-SPOC files from MAST's bucket in the browser and runs the same
-`tessRotation` (HD 189733: 12.08 d, three of three sectors; HD 209458: no detection); ZTF is not read there (IRSA sends
-no CORS header). Section 8 of `test/rotation.test.mjs` checks the wrappers (authors, cautions, ZTF's table, the summary's
+`tessRotation` (HD 189733: 12.08 d, three of three sectors; HD 209458: no detection). IRSA sends no CORS header, so a
+page cannot read ZTF: the stage also writes `ztf_nights.csv.gz` (about 11 kB: ZTF binned per night, transits masked,
+per field and season, both bands, with ZTF's credit), which goes to the data repository with `rotation.json`, and the
+Star page shows a planet host's survey record from there (periods per band and season, the nights, the fold). IRSA's
+tables as fetched stay local (`<host>/ztf/`, left out of the data repository by `publish_systems.mjs`). Section 8 of `test/rotation.test.mjs` checks the wrappers (authors, cautions, ZTF's table, the summary's
 choice) on the fixtures and a synthetic ZTF table. The pass over all 2,925 packed hosts has not been run.
 
 Not compared or not done. The Gaia epochs are read from the bulk repository only: DataLink's `EPOCH_PHOTOMETRY` (and

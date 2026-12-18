@@ -1,7 +1,8 @@
 // The Star page's card "Rotation from TESS": the star's SPOC and TESS-SPOC light curves read from MAST's bucket when
 // asked (PDCSAP, one file per sector), the planets' transits masked, and the rotation of each sector
 // (src/core/rotation.js tessRotation: Lomb-Scargle with an autocorrelation check, a period only where two sectors
-// agree). ZTF, the other source the survey reads, sends no CORS header, so it is shown only from the survey's record.
+// agree). ZTF, which IRSA serves without a CORS header, comes from the ESL survey's record of a planet host in the data
+// repository (tools/survey/rotation.mjs: rotation.json and ztf_nights.csv.gz, the nights it was measured on).
 // What can be trusted: docs/guide/validation.md "Rotation from TESS and ground surveys".
 import { siteRoot } from '../site/nav.js';
 import { now } from '../site/clock.js';
@@ -13,6 +14,7 @@ import { fitCanvas } from '../photometry/plots.js';
 import { saveFile, canvasToPNG } from '../ui/export.js';
 import { SPEC_THEME, PRINT_THEME } from '../spectra/plots.js';
 import { renderTessRotation } from './plots.js';
+import { systemsFile } from '../site/systems.js';
 
 /**
  * Mounts the card into `host`. h: the page's element helper. hostInfo(name): the catalogue's planets and V magnitude of
@@ -20,26 +22,33 @@ import { renderTessRotation } from './plots.js';
  * Returns { setStar({ name }), read, state }.
  */
 export function mountTessRotation(host, h, { hostInfo = async () => null } = {}) {
-  const R = { name: '', tic: null, info: null, parts: null, res: null, segs: null, busy: false, seq: 0 };
+  const R = { name: '', tic: null, info: null, parts: null, res: null, segs: null, survey: null, busy: false, seq: 0 };
   const el = {
-    read: h('button', { class: 'btn', id: 'bTessRot', disabled: true, onclick: () => read() }, 'Read the TESS light curves'),
+    read: h('button', { class: 'btn', id: 'bTessRot', disabled: true, onclick: () => read() }, 'Read the TESS light curves (and the survey\'s ZTF)'),
     status: h('div', { class: 'status', id: 'stTessRot' }),
     cv: h('canvas', { id: 'cvTessRot', role: 'img', 'aria-label': 'TESS light curve of each sector with the transits masked, and the sectors folded at the rotation period' }),
     table: h('div', { id: 'tessRotTable' }),
+    zNote: h('p', { class: 'note', id: 'ztfRotNote' }),
+    zcv: h('canvas', { id: 'cvZtfRot', role: 'img', 'aria-label': 'ZTF photometry binned per night, one slot per field and season, and the seasons folded at the period' }),
+    zTable: h('div', { id: 'ztfRotTable' }),
   };
   host.append(
     h('div', { class: 'bar' }, el.read, h('button', { class: 'btn sm', onclick: () => savePng() }, 'Save figure'), h('button', { class: 'btn sm', onclick: () => saveCsv() }, 'Save CSV')),
     el.status,
     h('div', { class: 'card pad6', id: 'tessRotFigure', style: 'display:none' }, el.cv),
     el.table,
+    h('div', { id: 'ztfRot', style: 'display:none' }, h('h3', {}, 'ZTF, from the ESL survey'),
+      h('div', { class: 'bar' }, h('button', { class: 'btn sm', onclick: () => saveZtfPng() }, 'Save ZTF figure'), h('button', { class: 'btn sm', onclick: () => saveZtfCsv() }, 'Save ZTF nights (CSV)')),
+      el.zNote, h('div', { class: 'card pad6' }, el.zcv), el.zTable),
     h('details', { class: 'card how' }, h('summary', {}, 'What this is, and how far to trust it'),
       h('p', {}, 'The page reads the star\'s TESS light curves from MAST (SPOC at 2 minutes, else TESS-SPOC from the full frames; about 2 MB a sector), masks the known planets\' transits, bins each sector to 30 minutes, clips flares against a running median, and looks for a period in each sector with the Lomb-Scargle periodogram, checked by the autocorrelation. A sector counts as a detection when the periodogram\'s peak power is at least 0.4 and the autocorrelation agrees; the star\'s period is the median of the detections, and it is a measurement only when two sectors agree within 10 %.'),
       h('p', {}, 'The light curves are the pipeline\'s PDCSAP flux, not the survey\'s flattened one (that keeps nothing longer than hours). On eight stars with published periods the page finds six within 5 %; quiet stars give no detection rather than a wrong one, and with the transits left in, a planet\'s orbit can pass for a rotation. One sector lasts 27 days in two orbits of 13.7 days: periods over about 10 days are partly taken out by the pipeline on fainter stars, and over 13 days a sector cannot show a period twice. Injected spots of 0.5 ppt are found at 1 to 11 days, not at 16 or 20. Details: Methods, Validation, "Stellar rotation".'),
-      h('p', {}, 'ZTF (Zwicky Transient Facility) photometry from the ground reaches periods TESS cannot, for stars fainter than about V 12 north of −31°. IRSA, which serves it, does not allow a page to read it, so ZTF\'s periods are only on the ESL survey\'s page of a planet host.'),
+      h('p', {}, 'ZTF (Zwicky Transient Facility) photometry from the ground reaches periods TESS cannot, for stars fainter than about V 12 north of −31°. IRSA, which serves it, does not allow a page to read it, so for a planet host the page shows the ESL survey\'s measurement instead: the periods per band and season and the nights they were measured on (binned per night, transits masked), from the survey\'s data repository. ZTF\'s raw tables stay at IRSA.'),
       h('p', {}, 'Data: TESS mission (NASA), from MAST; SPOC and TESS-SPOC light curves.')));
 
   function setStar({ name }) {
-    ++R.seq; Object.assign(R, { name, tic: null, info: null, parts: null, res: null, segs: null });
+    ++R.seq; Object.assign(R, { name, tic: null, info: null, parts: null, res: null, segs: null, survey: null });
+    host.querySelector('#ztfRot').style.display = 'none';
     el.table.innerHTML = ''; el.status.textContent = name ? '' : 'Look a star up, or pick an example.'; el.status.className = 'status';
     host.querySelector('#tessRotFigure').style.display = 'none'; el.read.disabled = !name;
   }
@@ -47,6 +56,7 @@ export function mountTessRotation(host, h, { hostInfo = async () => null } = {})
   async function read() {
     if (!R.name || R.busy) return; R.busy = true; el.read.disabled = true; const seq = R.seq;
     const st = (t, c = '') => { if (seq !== R.seq) return; el.status.textContent = t; el.status.className = 'status' + (c ? ' ' + c : ''); };
+    readSurvey(seq);
     try {
       st('Finding the star\'s TIC id …');
       const [target, info] = await Promise.all([resolveTarget(R.name, siteRoot()), hostInfo(R.name).catch(() => null)]);
@@ -97,6 +107,41 @@ export function mountTessRotation(host, h, { hostInfo = async () => null } = {})
     const head = `# ${R.info?.host || R.name} (TIC ${R.tic}): TESS PDCSAP, transits masked, 30-min bins over each sector's median, flares clipped; Exoplanet Science Lab (Star page), ${new Date(now()).toISOString()}\n# period ${r.period == null ? 'none' : r.period.toFixed(4) + ' d'}${r.reliable ? '' : ' (not reliable: fewer than two sectors agree)'}; detected in ${r.detected} of ${r.segments.length} sectors${r.caution ? `; caution: ${r.caution}` : ''}\n# per sector (LS peak d, power, ACF d, detected): ${r.segments.map((s) => `${s.name} ${s.ls?.toFixed(3) ?? '-'} ${s.lsPower?.toFixed(2) ?? '-'} ${s.acf?.toFixed(3) ?? '-'} ${s.detected ? 'yes' : 'no'}`).join('; ')}\n# Data: TESS mission (NASA), MAST\n`;
     await saveFile(file('csv'), head + 'sector,bjd_tdb,flux_rel\n' + lines.join('\n') + '\n');
   }
+  // the survey's record: rotation.json (every segment) and the ZTF nights it measured, from the data repository
+  async function readSurvey(seq) {
+    try {
+      const rot = await systemsFile(R.name, 'rotation.json'); if (seq !== R.seq || !rot) return;
+      const J = JSON.parse(rot.text), bands = ['g', 'r'].filter((b) => J.ztf && J.ztf[b]); if (!bands.length) return;
+      const nights = J.ztf.nights_file ? await systemsFile(R.name, J.ztf.nights_file) : null; if (seq !== R.seq) return;
+      const by = new Map(); for (const l of (nights ? nights.text : '').split('\n')) { if (!l || l[0] === '#' || l.startsWith('band,')) continue; const [b, oid, season, t, f] = l.split(','); const k = `ZTF ${b} ${oid} season ${season}`; if (!by.has(k)) by.set(k, { name: k, t: [], f: [] }); by.get(k).t.push(+t); by.get(k).f.push(+f); }
+      // the band shown: the summary's, else the one with more agreeing seasons
+      const best = J.summary?.best?.source?.startsWith('ZTF ') ? J.summary.best.source.slice(4) : bands.slice().sort((a, b) => (J.ztf[b].agree || 0) - (J.ztf[a].agree || 0))[0];
+      R.survey = { J, bands, by, best, folder: rot.entry.folder };
+      host.querySelector('#ztfRot').style.display = ''; drawZtf(); ztfTable();
+    } catch (e) { console.warn('survey rotation', e); }
+  }
+  function ztfData(band) {
+    // slots labelled by field (1, 2, … in the order of the record) and season: "1·3"
+    const Z = R.survey.J.ztf[band], fields = [...new Set(Z.segments.map((s) => s.name.split(' ')[2]))], short = (n) => { const [, , o, , k] = n.split(' '); return `${fields.indexOf(o) + 1}·${k}`; };
+    return { title: `${R.survey.J.host}: ZTF ${band} per night, transits masked (ESL survey)`, slots: `Field·season (${fields.length} field${fields.length > 1 ? 's' : ''}; grey: no period)`, folded: 'seasons with a detection', period: Z.reliable ? Z.period : null, candidate: Z.reliable ? null : Z.period,
+      segments: Z.segments.filter((s) => R.survey.by.has(s.name)).map((s) => ({ name: short(s.name), t: R.survey.by.get(s.name).t, f: R.survey.by.get(s.name).f, detected: s.detected, period: s.period })) };
+  }
+  function drawZtf() { if (!R.survey) return; const { ctx, W, H } = fitCanvas(el.zcv, 460); renderTessRotation(ctx, W, H, ztfData(R.survey.best), SPEC_THEME); }
+  function ztfTable() {
+    const { J, bands } = R.survey, f = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : x.toFixed(d)), s = J.summary || {};
+    el.zNote.textContent = `The survey's period for this star: ${s.best ? `${f(s.best.period)} d from ${s.best.source}` : 'none'} (${J.built}). ZTF ${bands.map((b) => { const Z = J.ztf[b]; return `${b}: ${Z.period == null ? 'no period' : `${f(Z.period)} d${Z.reliable ? '' : ' (candidate)'}`}, ${Z.agree} of ${Z.segments.length} field seasons agreeing`; }).join('; ')}. Its scatter beyond the errors is an upper bound (ZTF's errors leave out a calibration floor), and a season shuffled over its own nights passes the detection rule up to 16 % of the time, so one season is no evidence.`;
+    el.zTable.innerHTML = '';
+    el.zTable.append(h('div', { style: 'overflow-x:auto' }, h('table', { class: 'src' }, h('tbody', {},
+      h('tr', {}, ...['Band', 'Points', 'Field seasons', 'Detected', 'Agreeing', 'Period (d)', 'Scatter beyond errors (mmag)', 'Shuffled seasons passing'].map((t) => h('th', {}, t))),
+      bands.map((b) => { const Z = J.ztf[b]; return h('tr', {}, h('td', {}, b), h('td', {}, String(Z.n)), h('td', {}, String(Z.segments.length)), h('td', {}, String(Z.detected)), h('td', {}, String(Z.agree)), h('td', {}, Z.period == null ? '–' : `${f(Z.period)}${Z.reliable ? '' : ' (candidate)'}`), h('td', {}, Z.rms != null ? f(1e3 * Z.rms, 1) : '–'), h('td', {}, Z.null_rate != null ? `${(100 * Z.null_rate).toFixed(0)} %` : '–')); })))));
+  }
+  const zfile = (s) => `${R.survey.folder}_ztf_${R.survey.best}_rotation.${s}`;
+  async function saveZtfPng() { if (!R.survey) return; const cv = document.createElement('canvas'); cv.width = 1800; cv.height = 1200; const ctx = cv.getContext('2d'); ctx.scale(2, 2); renderTessRotation(ctx, 900, 600, ztfData(R.survey.best), PRINT_THEME); await saveFile(zfile('png'), await canvasToPNG(cv)); }
+  async function saveZtfCsv() {
+    if (!R.survey) return; const lines = []; for (const g of R.survey.by.values()) { const [, b, oid, k] = g.name.split(/ (?:season )?/); for (let i = 0; i < g.t.length; i++) lines.push([b, oid, k, g.t[i].toFixed(5), g.f[i].toFixed(6)].join(',')); }
+    await saveFile(`${R.survey.folder}_ztf_nights.csv`, `# ${R.survey.J.host}: ZTF binned per night, transits masked (ESL survey, ${R.survey.J.built}); saved from the Star page ${new Date(now()).toISOString()}\n# ZTF: Samuel Oschin 48-inch Telescope, Palomar Observatory (NSF, ZTF partners); data from IRSA (NASA/IPAC)\nband,field,season,hjd,flux_rel\n${lines.join('\n')}\n`);
+  }
   addEventListener('resize', () => draw());
+  addEventListener('resize', () => drawZtf());
   return { setStar, read, state: R };
 }
