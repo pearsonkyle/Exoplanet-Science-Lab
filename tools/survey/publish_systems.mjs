@@ -66,7 +66,7 @@ A.built = new Date().toISOString().slice(0, 10); writeFileSync(assetsF, JSON.str
 
 // ---- the small files: index, README, ignore rules, one commit of systems/ only ----
 sh(process.execPath, [join(REPO, 'tools/survey/systems.mjs'), '--index', '--store', STORE]);
-writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n# IRSA's ZTF light curves as fetched (tools/survey/rotation.mjs keeps only the nights, ztf_nights.csv.gz)\n/*/ztf/\n');
+writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n# ZTF light curves as fetched from IRSA (tools/survey/rotation.mjs keeps only the nights, ztf_nights.csv.gz)\n/*/ztf/\n');
 writeFileSync(join(STORE, 'README.md'), `# ESL survey: one folder per host, every mission
 
 Each host of a known transiting planet through the ESL survey on its TESS, Kepler and K2 light curves
@@ -79,6 +79,8 @@ Each host of a known transiting planet through the ESL survey on its TESS, Keple
 | \`times.csv\` | every mid-transit time of every planet and mission (BJD_TDB), with its flags |
 | \`timing/<planet>.json\` | the times of all missions on one line: ephemeris, O − C, period search |
 | \`<mission>/fit/\`, \`<mission>/timing/\` | the global fit and the ephemeris from that mission alone |
+| \`rotation.json\` | the star's rotation: each TESS sector and ZTF field season (periodogram, autocorrelation, detection), the period and where it came from (\`tools/survey/rotation.mjs\`) |
+| \`ztf_nights.csv.gz\` | ZTF photometry binned per night, the planets' transits masked, the nights the ZTF periods were measured on (ZTF: Samuel Oschin 48-inch Telescope, Palomar Observatory; NSF and the ZTF partners; data from IRSA, NASA/IPAC). IRSA's own tables are not copied |
 
 The large files of a host are one archive among this repository's release assets: the timing products with the
 windows' flux (\`<mission>/products/<planet>.json.gz\`), the light curve as used (\`<mission>/lightcurve.csv.gz\`) and
