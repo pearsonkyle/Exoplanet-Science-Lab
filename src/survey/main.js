@@ -71,9 +71,21 @@ const zoneBands = (sp, th, nar) => (sp.excluded || []).map((z) => (z.kind === 'u
 const hasFold = (p) => !!(p.fold && p.fold.transit && p.fold.transit.hours && p.fold.transit.hours.length);
 
 // ---- the star ---------------------------------------------------------------------------------------------------------
+/** Rows of the star's rotation (system.json `rotation`, tools/survey/rotation.mjs): the period taken, then TESS and ZTF as measured. */
+function rotationRows(R) {
+  if (!R) return [];
+  const t = R.tess, seg = (v) => (v.period != null ? `${v.period} d` : '—'), why = (v, of, unit) => `${v.detected} of ${of} ${unit}${v.period != null && !v.reliable ? '; not reliable (needs two agreeing)' : ''}`;
+  return [
+    ['Rotation period', R.best ? `${R.best.period} d` : 'not measured', R.best ? `from ${R.best.source}` : 'no reliable period from TESS or ZTF'],
+    t && ['Rotation, TESS', seg(t), `${why(t, t.sectors, t.sectors === 1 ? 'sector' : 'sectors')}${t.caution ? `; ${t.caution}` : ''}; range ${t.range_ppt} ppt`],
+    ...Object.entries(R.ztf || {}).map(([b, v]) => [`Rotation, ZTF ${b}`, seg(v), `${why(v, v.seasons, 'seasons')}; rms ${v.rms_mmag} mmag beyond its errors (an upper bound)`]),
+  ].filter(Boolean);
+}
+const ROT_HOW = 'Rotation: the light curve as delivered (TESS PDCSAP of SPOC and TESS-SPOC; ZTF one point a night), transits masked; a sector or season counts at Lomb-Scargle power 0.4 with the autocorrelation agreeing, a period is reliable when two agree. Over 10 d on a star fainter than V 12, TESS\'s pipeline may have taken part of it out.';
 function starCard(S) {
-  const s = S.star; if (!s) return h('div', { class: 'card', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, 'Star'), h('p', { class: 'hint' }, 'The star has not been fitted yet.'));
-  if (s.status !== 'ok') return h('div', { class: 'card', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, 'Star'), h('p', { class: 'hint' }, `No fit: ${s.status}.`));
+  const rot = rotationRows(S.rotation), rotBlock = rot.length ? [table(rot, 'rotTable'), h('p', { class: 'hint', style: 'margin-top:6px' }, ROT_HOW)] : [];
+  const s = S.star; if (!s) return h('div', { class: 'card', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, 'Star'), h('p', { class: 'hint' }, 'The star has not been fitted yet.'), ...rotBlock);
+  if (s.status !== 'ok') return h('div', { class: 'card', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, 'Star'), h('p', { class: 'hint' }, `No fit: ${s.status}.`), ...rotBlock);
   const p = s.parameters, c = s.catalogue || {}, fitted = Object.fromEntries(s.bands.map((b) => [b.band, b]));
   const points = s.obs.filter((o) => PASSBANDS[o.band]).map((o) => { const err = Math.max(o.err || 0, 0.01), f = magnitudeToFlux(o.band, o.mag), lf = f.pivot * f.flam, b = fitted[o.band]; return { band: o.band, survey: PASSBANDS[o.band].survey, wl: f.pivot, obs: lf, lo: lf * 10 ** (-0.4 * err), hi: lf * 10 ** (0.4 * err), model: b ? lf * 10 ** (0.4 * (o.mag - b.model)) : NaN, residual: b ? b.residual : 0, err, used: !!b }; });
   const sed = (ctx, W, H, print, title) => renderSed(ctx, W, H, { wl: s.spectrum ? s.spectrum.wl : null, flux: s.spectrum ? s.spectrum.flux : null, points, xp: null, modelMarks: false, title: title || '' }, print ? PRINT_THEME : PHOT_THEME);
@@ -93,7 +105,7 @@ function starCard(S) {
     ], 'starTable'),
     notes.length ? h('ul', { class: 'hint', style: 'margin:8px 0 0 18px;padding:0' }, notes.map((n) => h('li', {}, n))) : null,
     h('div', { style: 'margin-top:10px' }, figure('cvSed', `Spectral energy distribution of ${S.host}: magnitudes and the fitted model`, `${stem(S.host)}_sed`, `${S.host}: spectral energy distribution (ESL survey)`, sed, csv, 380)),
-    h('p', { class: 'hint', id: 'starHow', style: 'margin-top:6px' }, 'Fitted with PHOENIX model atmospheres (the line in the figure: the model spectrum at the grid\'s resolution, reddened) and Gaia\'s parallax; log g and [Fe/H] are priors, not measurements.'));
+    h('p', { class: 'hint', id: 'starHow', style: 'margin-top:6px' }, 'Fitted with PHOENIX model atmospheres (the line in the figure: the model spectrum at the grid\'s resolution, reddened) and Gaia\'s parallax; log g and [Fe/H] are priors, not measurements.'), ...rotBlock);
 }
 
 // ---- a planet -----------------------------------------------------------------------------------------------------------

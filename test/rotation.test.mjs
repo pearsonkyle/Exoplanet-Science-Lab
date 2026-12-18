@@ -8,10 +8,12 @@
 //  6. the variability as an error for magnitudes of other epochs (variabilityErrors) and its use in fitSed;
 //  7. dense light curves (segmentsFrom, acfPeriod, denseRotation) against numpy + astropy on two synthetic light curves
 //     and on TESS PDCSAP and ZTF segments of the same hosts (test/fixtures/dense-rotation/), and their periods against
-//     the literature: TESS 30-min sectors, ZTF nights (test/rotation_dense_reference.json).
+//     the literature: TESS 30-min sectors, ZTF nights (test/rotation_dense_reference.json);
+//  8. the wrappers the survey stage (tools/survey/rotation.mjs) and the Star page use: tessRotation (authors, the
+//     cautions on long periods), parseZtfCsv, ztfRotation on a synthetic ZTF table, rotationSummary's choice.
 // ESL_LIVE=1 also reads HD 189733 from the bulk repository and compares the rows with the fixture.
 import { readFileSync } from 'node:fs';
-import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS, segmentsFrom, denseRotation, seasonsOf, DENSE_BIN } from '../src/core/rotation.js';
+import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS, segmentsFrom, denseRotation, seasonsOf, DENSE_BIN, tessRotation, parseZtfCsv, ztfRotation, rotationSummary } from '../src/core/rotation.js';
 import { makeRng } from '../src/core/stats.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -143,6 +145,31 @@ const L = {}, R = {};
   const ztfOk = Object.entries(got).filter(([f, R]) => f.startsWith('ztf_') && R.reliable), ztfRight = ztfOk.filter(([f]) => right(f));
   check('ZTF (two agreeing seasons): Kepler-17 in r and g and CoRoT-2 in g, all within 5 % of the literature; none wrong', ztfOk.length === 3 && ztfRight.length === 3, ztfRight.map(([f, R]) => `${f.replace(/\.json$/, '')} ${R.period.toFixed(2)}`).join(', '));
   check('seasons: split where the gap exceeds 30 d', JSON.stringify(seasonsOf([0, 1, 2, 40, 41, 100])) === '[[0,3],[3,5],[5,6]]' && DENSE_BIN === 1 / 48);
+}
+
+// --- 8. the wrappers: TESS by author with its cautions, ZTF's table, the summary's one number
+{
+  const F = (k) => JSON.parse(read(`./fixtures/dense-rotation/tess_${k}.json`)).segments.map((g) => ({ name: g.name, t: g.t, f: g.f, author: 'SPOC' }));
+  const hd = F('HD_189733'), qlp = { ...hd[0], name: 'S99', author: 'QLP' };
+  const T = tessRotation([...hd, qlp], { vmag: 7.7 }), D = denseRotation(segmentsFrom(hd));
+  check('tessRotation: QLP left out (detrended), the period equals denseRotation of the SPOC sectors, no caution at 12.1 d on V 7.7', T.left_out.length === 1 && /QLP/.test(T.left_out[0]) && T.sectors === hd.length && Math.abs(T.period - D.period) < 1e-12 && T.reliable && T.caution == null, `${T.period.toFixed(3)} d, left out ${T.left_out.join(', ')}`);
+  const faint = tessRotation(hd, { vmag: 14.3 }), long = tessRotation(F('Kepler_17'), {});
+  check('tessRotation: over 10 d on a star fainter than V 12 (or of unknown V) carries the caution', /PDC may have taken/.test(faint.caution) && /V 14\.3/.test(faint.caution) && /PDC may have taken/.test(long.caution), faint.caution);
+  // a ZTF table as IRSA writes it: two fields in g, one in r, three seasons, a spot signal of 7.3 d and 15 mmag
+  const rng = makeRng(7), P = 7.3, lines = ['oid,expid,hjd,mjd,mag,magerr,catflags,filtercode,ra,dec'];
+  for (const [oid, fc, ph] of [['1001', 'zg', 0], ['1002', 'zg', 0.1], ['2001', 'zr', 0.2]]) for (let s0 = 0; s0 < 3; s0++) for (let d = 0; d < 200; d += 1 + Math.floor(rng.next() * 3)) {
+    const t = 2458300 + 365 * s0 + d + 0.3 * rng.next(), m = 13 + 0.015 * Math.sin(2 * Math.PI * (t / P + ph)) + 0.004 * (rng.next() + rng.next() + rng.next() - 1.5);
+    lines.push([oid, 1, t.toFixed(5), (t - 2400000.5).toFixed(5), m.toFixed(5), '0.004', d === 50 ? 32768 : d % 17 === 0 ? 4096 : 0, fc, 10, 20].join(',')); }
+  const rows = parseZtfCsv(lines.join('\n'));
+  check('parseZtfCsv: bad rows (catflags 32768) dropped, the moon flag (4096) kept, bands g and r', rows.length === lines.length - 1 - lines.filter((l) => l.includes(',32768,')).length && rows.some((r) => r.band === 'g') && rows.some((r) => r.band === 'r') && !rows.some((r) => /^z/.test(r.band)), `${rows.length} of ${lines.length - 1} rows`);
+  const Z = ztfRotation(rows, () => null, { shuffles: 5, rng: makeRng(3) });
+  check('ztfRotation: one segment per field and season, the injected 7.3 d reliable in g and r, shuffled nights rarely pass', Z.g.segments.length === 6 && Z.r.segments.length === 3 && Z.g.reliable && Z.r.reliable && Math.abs(Z.g.period / P - 1) < 0.03 && Math.abs(Z.r.period / P - 1) < 0.03 && Z.g.null_rate <= 0.2 && /^ZTF g 1001 season 1$/.test(Z.g.segments[0].name), `g ${Z.g.period.toFixed(2)} d (${Z.g.agree}/6), r ${Z.r.period.toFixed(2)} d, null ${Z.g.null_rate.toFixed(2)}`);
+  // rmsBeyond is a robust scale (1.4826 MAD): for a sinusoid of semi-amplitude A that is 1.4826 A/√2 = 1.05 A (its rms
+  // is 0.71 A); the noise drawn has σ 2 mmag and the errors quoted are 4 mmag, which come off in quadrature
+  const want = Math.sqrt((1.4826 * 0.015 / Math.SQRT2) ** 2 + 0.002 ** 2 - 0.004 ** 2);
+  check('ztfRotation: scatter beyond the errors equals the robust scale of the injected sinusoid (1.05 × 15 mmag) within 10 %', Math.abs(Z.r.rms / want - 1) < 0.1 && Math.abs(Z.g.rms / want - 1) < 0.1, `g ${(1e3 * Z.g.rms).toFixed(1)}, r ${(1e3 * Z.r.rms).toFixed(1)} mmag for ${(1e3 * want).toFixed(1)}`);
+  const S1 = rotationSummary(T, Z), S2 = rotationSummary(faint, Z), S3 = rotationSummary(null, { g: { ...Z.g, reliable: false }, r: Z.r }), S4 = rotationSummary(tessRotation(F('HD_209458')), null);
+  check('rotationSummary: TESS when reliable without a caution, else the ZTF band with most agreeing seasons, else none', S1.best.source === 'TESS' && S2.best.source === 'ZTF g' && S3.best.source === 'ZTF r' && S4.best === null && S4.tess.detected === 0, `${S1.best.source} ${S1.best.period}, ${S2.best.source} ${S2.best.period}, ${S3.best.source}, quiet star: none`);
 }
 
 if (process.env.ESL_LIVE) {

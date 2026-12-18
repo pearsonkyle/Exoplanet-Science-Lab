@@ -245,9 +245,7 @@
    "ztf_r": {
     "n": 1199,
     "rms": 0.012145545253855795,
-    "rmsSeasons": 10,
-    "nullRate": 0.06,
-    "nullTried": 200,
+    "null_rate": 0.055,
     "period": 12.222571593433535,
     "detected": 3,
     "agree": 3,
@@ -384,14 +382,14 @@
       "period": 3.1024877702793185,
       "detected": false
      }
-    ]
+    ],
+    "nullRate": 0.055,
+    "nullTried": 200
    },
    "ztf_g": {
     "n": 684,
     "rms": 0.016736432264324842,
-    "rmsSeasons": 10,
-    "nullRate": 0,
-    "nullTried": 160,
+    "null_rate": 0,
     "period": 12.014610160229356,
     "detected": 2,
     "agree": 2,
@@ -502,7 +500,9 @@
       "period": 12.084363684680786,
       "detected": true
      }
-    ]
+    ],
+    "nullRate": 0,
+    "nullTried": 160
    }
   },
   "CoRoT-2": {
@@ -511,9 +511,7 @@
    "ztf_g": {
     "n": 452,
     "rms": 0.0064565222666968574,
-    "rmsSeasons": 9,
-    "nullRate": 0.027777777777777776,
-    "nullTried": 180,
+    "null_rate": 0.027777777777777776,
     "period": 4.5855845109920725,
     "detected": 3,
     "agree": 2,
@@ -637,7 +635,9 @@
       "period": 4.5752914356223,
       "detected": true
      }
-    ]
+    ],
+    "nullRate": 0.027777777777777776,
+    "nullTried": 180
    }
   },
   "K2-33": {
@@ -646,9 +646,7 @@
    "ztf_r": {
     "n": 329,
     "rms": 0.01649510677053559,
-    "rmsSeasons": 8,
-    "nullRate": 0.1,
-    "nullTried": 140,
+    "null_rate": 0.07142857142857142,
     "period": 6.243206573941436,
     "detected": 1,
     "agree": 1,
@@ -746,14 +744,14 @@
       "period": 6.243206573941436,
       "detected": true
      }
-    ]
+    ],
+    "nullRate": 0.07142857142857142,
+    "nullTried": 140
    },
    "ztf_g": {
     "n": 266,
     "rms": 0.02186311555460424,
-    "rmsSeasons": 8,
-    "nullRate": 0.13125,
-    "nullTried": 160,
+    "null_rate": 0.15625,
     "period": 8.043486780054291,
     "detected": 2,
     "agree": 0,
@@ -864,7 +862,9 @@
       "period": 8,
       "detected": false
      }
-    ]
+    ],
+    "nullRate": 0.15625,
+    "nullTried": 160
    }
   },
   "WASP-10": {
@@ -973,9 +973,7 @@
    "ztf_g": {
     "n": 177,
     "rms": 0.010691222858061775,
-    "rmsSeasons": 4,
-    "nullRate": 0.11666666666666667,
-    "nullTried": 60,
+    "null_rate": 0.11666666666666667,
     "period": 11,
     "detected": 1,
     "agree": 1,
@@ -1021,7 +1019,9 @@
       "period": 12.272849092342422,
       "detected": false
      }
-    ]
+    ],
+    "nullRate": 0.11666666666666667,
+    "nullTried": 60
    }
   }
  }

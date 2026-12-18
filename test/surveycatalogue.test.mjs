@@ -34,6 +34,10 @@ check('the long baseline and the star are copied; the residual count is the host
 check('a shallow planet takes the fold\'s ephemeris and has no fit; a candidate is marked', c.ephemeris_from === 'TESS fold' && c.period === 7.5 && c.period_err === 1e-5 && c.rprs === null && c.fit_mission === null && c.candidate === 1 && b.candidate === 0);
 check('velocities that do not show the planet give upper limits only: no K, mass, e or ω', c.rv_detected === 0 && c.k === null && c.mass === null && c.ecc === null && c.omega === null && c.k_upper95 === 4.1 && c.mass_upper95 === 0.035 && c.ecc_upper95 === 0.4);
 check('a planet not recovered has no ephemeris and no numbers, only why', d.period === null && d.t0_bjd_tdb === null && d.ephemeris_from === null && d.rv_status === 'no velocities' && d.rv_points === null && d.k_upper95 === null);
+{ // the star's rotation (tools/survey/rotation.mjs, rotationSummary): the best period with its source, TESS's own with its sectors and caution
+  const S4 = JSON.parse(JSON.stringify(S)); S4.rotation = { tess: { period: 10.53, detected: 2, sectors: 9, agree: 2, reliable: true, range_ppt: 23, caution: 'over 10 d on a star of V 14.3: PDC may have taken part of it out' }, ztf: { r: { period: 12.22, detected: 3, seasons: 10, agree: 3, reliable: true } }, best: { period: 12.22, source: 'ZTF r' } };
+  const r = catalogueRows(S4)[0], r0 = catalogueRows(S)[0];
+  check('the star\'s rotation: the best period and its source, TESS\'s with sectors and caution; none without a record', r.star_prot === 12.22 && r.star_prot_source === 'ZTF r' && r.star_prot_tess === 10.53 && r.star_prot_tess_sectors === '2/9' && /PDC/.test(r.star_prot_tess_caution) && r0.star_prot === null && r0.star_prot_tess === null); }
 { // an eccentricity consistent with zero is not quoted, though the planet is measured
   const S2 = JSON.parse(JSON.stringify(S)); S2.planets[0].joint.ecc = v(0.011, 0.003, 0.021, 0.028); const r = catalogueRows(S2)[0];
   check('an eccentricity within 2.45 of its errors of zero is an upper limit, and ω is left empty', r.ecc === null && r.omega === null && r.ecc_upper95 === 0.028 && r.k === 120); }

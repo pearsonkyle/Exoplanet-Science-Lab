@@ -17,6 +17,7 @@ import { renderSed } from './plots.js';
 import { EXAMPLES } from './examples.js';
 import { fetchXp, XP_WL } from '../core/xp.js';
 import { mountRotation } from './rotationcard.js';
+import { mountTessRotation } from './tessrotcard.js';
 
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -104,7 +105,7 @@ async function lookup() {
     const failed = [['2MASS', tmass], ['AllWISE', wise], ['Tycho-2', tycho]].filter((x) => x[1] == null).map((x) => x[0]);
     const ph = photometryFrom({ gaia, tmass: tmass || [], wise: wise || [], tycho: tycho || [] });
     S.obs = ph.obs.map((o) => ({ ...o })); if (ph.plx) { priors.plx = ph.plx[0]; priors.plxErr = ph.plx[1]; priors.avMax = suggestAv(1000 / ph.plx[0]); }
-    S.priors = priors; S.known = known; S.result = null; S.gaiaId = ph.ids.gaia ? String(ph.ids.gaia).replace(/\D/g, '') : String(gaia.Source); ROT.setStar({ name: S.name, dr3: S.gaiaId });
+    S.priors = priors; S.known = known; S.result = null; S.gaiaId = ph.ids.gaia ? String(ph.ids.gaia).replace(/\D/g, '') : String(gaia.Source); ROT.setStar({ name: S.name, dr3: S.gaiaId }); TROT.setStar({ name: S.name });
     if (failed.length) notes.push(`No answer from ${failed.join(', ')}: press Look up again in a moment, or add those magnitudes by hand.`);
     const off = ph.obs.filter((o) => !o.use); if (off.length) notes.push('Listed but not used: ' + off.map((o) => `${o.band} (${o.why})`).join(', ') + '.');
     if (ph.gaia && Number.isFinite(ph.gaia.teff)) notes.push(`Gaia's own estimate, for comparison only: ${ph.gaia.teff.toFixed(0)} K.`);
@@ -155,6 +156,8 @@ $('app').append(h('div', { class: 'cols' },
     h('div', { id: 'warnings' }),
     h('h2', {}, 'Rotation and variability (Gaia DR4)'),
     h('div', { id: 'rotCard' }),
+    h('h2', {}, 'Rotation from TESS'),
+    h('div', { id: 'tessRotCard' }),
     h('h2', {}, 'Posterior'),
     h('div', { class: 'bar' }, h('button', { class: 'btn sm', onclick: () => saveCorner() }, 'Save corner plot'), h('button', { class: 'btn sm', onclick: () => saveSamples() }, 'Save samples (CSV)')),
     h('div', { class: 'card pad6', style: 'overflow:auto' }, h('canvas', { id: 'cvCorner', role: 'img', 'aria-label': 'Corner plot of the posterior' })),
@@ -173,6 +176,13 @@ $('app').append(h('div', { class: 'cols' },
       h('p', {}, 'Limits: single main-sequence stars within the grid; no giants or hot stars, no binaries, no dust shells or activity. One model grid only, where codes such as AstroARIADNE average several. Checks and what was not compared are on the Methods page, Validation tab.')))));
 
 const ROT = mountRotation($('rotCard'), h, { onUse: () => fit() });
+// a planet host's planets (for the transit mask) and V magnitude, from the site's catalogue
+async function hostInfo(name) {
+  const L = await lookupHost(await catalogue(), name, fetchCat); if (!L) return null;
+  const val = (P, k) => (P.values[k] && Number.isFinite(P.values[k].value) ? P.values[k].value : null);
+  return { host: L.host, vmag: L.system?.sy_vmag ?? null, planets: systemFromRows(L.rows).planets.map((P) => ({ name: P.planet, per: val(P, 'per'), tmid: val(P, 'tmid'), t14: val(P, 't14'), rprs: val(P, 'rprs'), ars: val(P, 'ars'), inc: val(P, 'inc') })) };
+}
+const TROT = mountTessRotation($('tessRotCard'), h, { hostInfo });
 
 function buildPriors() {
   const host = $('priorRows'); host.innerHTML = '';
@@ -194,7 +204,7 @@ function buildXp() {
   host.append(h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: 'checkbox', id: 'xpUse', checked: x.use, onchange: (e) => { x.use = e.target.checked; draw(); } }),
     `Fit it with the magnitudes: Gaia DR3 ${x.spec.source_id}, ${x.spec.wl.length} points (${x.note})`));
 }
-function buildAll() { ROT.setStar({ name: S.name, dr3: S.gaiaId }); $('example').value = EXAMPLES[S.name] ? S.name : $('example').value; $('name').value = S.name; for (const id of ['samplerTable', 'runsTable']) if ($(id)) $(id).innerHTML = ''; if ($('latex')) $('latex').value = ''; setStatus('stEx', (EXAMPLES[S.name] && EXAMPLES[S.name].about) || ''); buildPriors(); buildObs(); buildXp(); draw(); showResult(); }
+function buildAll() { ROT.setStar({ name: S.name, dr3: S.gaiaId }); TROT.setStar({ name: S.name }); $('example').value = EXAMPLES[S.name] ? S.name : $('example').value; $('name').value = S.name; for (const id of ['samplerTable', 'runsTable']) if ($(id)) $(id).innerHTML = ''; if ($('latex')) $('latex').value = ''; setStatus('stEx', (EXAMPLES[S.name] && EXAMPLES[S.name].about) || ''); buildPriors(); buildObs(); buildXp(); draw(); showResult(); }
 
 // ------------------------------------------------------------------------------------------------- result
 function sedData() {

@@ -3,7 +3,7 @@
 // search for a period in it, and the search for further transits with the known planets subtracted.
 //
 //   node tools/survey/system.mjs --host "Kepler-9" [--out data-src/systems] [--missions tess,kepler,k2]
-//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual: stages already done] [--no-null]
+//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual,rotation: stages already done] [--no-null]
 //        [--offline: no request for the star's magnitudes or velocities beyond what is on disk]
 //        [--pack DIR: also write DIR/<host>/, the copy for the data repository]
 //
@@ -14,6 +14,7 @@
 //                                   transit fit holds Rp/R★ best
 //   baseline/<planet>.json          all missions' times with the literature's: a constant period against a changing one (baseline.mjs)
 //   system.json                     what was done and found, per mission and per planet (the page and the report read it)
+//   rotation.json, ztf/             the star's rotation from its TESS sectors and ZTF (rotation.mjs; `rotation` in system.json)
 //   report.md, figures/*.svg        the same for a reader: tables, O−C, folded transits, periodograms
 //   times.csv                       every mid-transit time of every planet and mission (BJD_TDB), with its flags
 //   timing/<planet>.json            the joint timing analysis (src/core/survey.js mergeProducts, timingAnalysis)
@@ -24,7 +25,7 @@
 //   <mission>/lc/                   MAST's files (not for the data repository: MAST stays their source)
 // --pack DIR writes what is published, and only this host's: system.json, report.md, times.csv, timing/, figures/ and
 // per mission products/<planet>.json.gz, fit/<planet>.json, timing/<planet>.json, residual.json, lightcurve.csv.gz,
-// and stars/, rv/, joint/, baseline/.
+// and stars/, rv/, joint/, baseline/, rotation.json (not ztf/: IRSA stays its source).
 // Each stage is the survey's own tool, run with this folder as its data folder, so a batch is this command per host.
 // A flagged dip is a candidate to look at, never a detection.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -171,10 +172,15 @@ const S = { format: 'esl-system', version: SURVEY_VERSION, built: new Date().toI
   data: M.map((x) => ({ mission: NAME[x.m], target: x.prods[0].target || `TIC ${x.tic}`, files: x.prods[0].files.filter((f) => !f.skipped).map((f) => ({ part: f.sector, author: f.author, cadence_s: f.cadence, name: f.name })), lightcurve: x.lc })),
   planets: P, residual: R, note: 'A dip listed by the residual search is a candidate to look at, never a detection.' };
 writeFileSync(join(root, 'system.json'), JSON.stringify(S, null, 1));
+// ---- the star's rotation: TESS sectors as delivered (transits masked) and ZTF; tools/survey/rotation.mjs adds `rotation` to system.json ----
+if (!skip.has('rotation')) { run('rotation', 'tools/survey/rotation.mjs', ['--dir', root, ...(has('--offline') ? ['--offline'] : [])]); const S2 = read(join(root, 'system.json')); if (S2 && S2.rotation) S.rotation = S2.rotation; }
 
 // ---- the report ----
 const pmv = (v, d) => (v ? `${v.value.toFixed(d)} +${(v.hi - v.value).toFixed(d)} −${(v.value - v.lo).toFixed(d)}` : '—'), L = [`# ${host}`, '', `Built ${S.built} by \`tools/survey/system.mjs\` (${SURVEY_VERSION}). Times are BJD_TDB.`, '', '## Data', '', '| Mission | Target | Light curves | Cadences | Points | Span (BJD) |', '|---|---|---|---|---|---|'];
 for (const d of S.data) L.push(`| ${d.mission} | ${d.target} | ${d.files.length} | ${[...new Set(d.files.map((f) => (f.cadence_s < 100 ? `${f.cadence_s} s` : `${Math.round(f.cadence_s / 60)} min`)))].join(', ')} | ${d.lightcurve ? d.lightcurve.points.toLocaleString('en') : '—'} | ${d.lightcurve ? `${d.lightcurve.from.toFixed(0)} to ${d.lightcurve.to.toFixed(0)}` : '—'} |`);
+if (S.rotation) { const r = S.rotation, t = r.tess, z = Object.entries(r.ztf || {});
+  L.push('', '## Rotation of the star', '', 'From the light curve as delivered (TESS PDCSAP of SPOC and TESS-SPOC; ZTF one point a night), transits masked; a sector or season counts at Lomb-Scargle power 0.4 with the autocorrelation agreeing, a period is reliable with two agreeing (docs/guide/validation.md, "Rotation from TESS and ground surveys").', '',
+    `${t ? `TESS: ${t.period != null ? `${t.period} d in ${t.detected} of ${t.sectors} sectors${t.reliable ? '' : ' (not reliable)'}${t.caution ? `; ${t.caution}` : ''}` : `no period in ${t.sectors} sector${t.sectors === 1 ? '' : 's'}`}; 5-95 % range ${t.range_ppt} ppt.` : 'TESS: no light curve.'} ${z.length ? z.map(([b, v]) => `ZTF ${b}: ${v.period != null ? `${v.period} d in ${v.detected} of ${v.seasons} seasons${v.reliable ? '' : ' (not reliable)'}` : `no period in ${v.seasons} seasons`}, rms beyond its errors ${v.rms_mmag} mmag (an upper bound).`).join(' ') : 'ZTF: none (south of its sky, or too bright).'}${r.best ? ` Rotation period: **${r.best.period} d** (${r.best.source}).` : ''}`); }
 for (const p of P) {
   L.push('', `## ${p.planet}${p.candidate ? ' (TESS candidate, not a confirmed planet)' : ''}`, '', '| Mission | Transits | Timed | Median error (min) | Rp/R★ | i (°) | b | a/R★ | T14 (h) | Depth (ppm) | Fit |', '|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of p.missions) { const flat = r.fit && (r.fit.warnings || []).some((w) => /flat over the whole prior/.test(w)), f = flat ? { status: 'not constrained (the likelihood is flat)', converged: true, windows: r.fit.windows } : r.fit; L.push(`| ${r.mission} | ${r.transits} | ${r.shallow ? (r.shallow.mode === 'folded' ? `folded (SNR ${r.shallow.fold_snr})` : r.shallow.mode === 'sectors' ? 'part by part' : `not recovered${r.shallow.fold_snr ? ` (fold SNR ${r.shallow.fold_snr})` : ''}`) : r.timed} | ${r.median_err_min ?? '—'} | ${f ? pmv(f.rprs, 5) : '—'} | ${f ? pmv(f.inc, 2) : '—'} | ${f ? pmv(f.b, 3) : '—'} | ${f ? pmv(f.ars, 2) : '—'} | ${f ? pmv(f.t14_h, 3) : '—'} | ${f ? pmv(f.depth_ppm, 0) : '—'} | ${f ? `${f.status}${f.status === 'ok' && !f.converged ? ', not converged' : ''}, ${f.windows ?? 0} window${f.windows === 1 ? '' : 's'}` : 'not run'} |`); }
@@ -209,6 +215,7 @@ console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times)
 if (arg('--pack')) {
   const dest = join(arg("--pack"), slug), fileOf = planetFile; rmSync(dest, { recursive: true, force: true }); mkdirSync(dest, { recursive: true });
   for (const f of ['system.json', 'report.md', 'times.csv']) cpSync(join(root, f), join(dest, f));
+  if (existsSync(join(root, 'rotation.json'))) cpSync(join(root, 'rotation.json'), join(dest, 'rotation.json'));
   for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
   for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
     for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));

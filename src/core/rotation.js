@@ -416,7 +416,7 @@ export function denseRotation(segs, { pmin = PMIN, tol = 0.1, bin = DENSE_BIN, m
   const each = segments.filter((s) => s.detected).map((s) => s.period), period = each.length ? median(each) : null;
   const agree = period ? each.filter((p) => Math.abs(p / period - 1) <= tol).length : 0;
   // reliable: `minAgree` detected segments agreeing. ZTF seasons shuffled over their nights still pass the rule 0 to
-  // 13 % of the time (ground_rotation.mjs), so one season of a star's eight or ten is no evidence
+  // 16 % of the time (ground_rotation.mjs), so one season of a star's eight or ten is no evidence
   return { period, detected: each.length, agree, reliable: agree >= minAgree, range: segments.length ? median(segments.map((s) => s.range)) : null, segments };
 }
 
@@ -425,4 +425,75 @@ export function seasonsOf(t, gap = 30) {
   const out = []; let a = 0;
   for (let i = 1; i <= t.length; i++) if (i === t.length || t[i] - t[i - 1] > gap) { if (i > a) out.push([a, i]); a = i; }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------- TESS and ZTF
+// The two dense sources docs/guide/validation.md "Rotation from TESS and ground surveys" found worth trusting, as the
+// Star page and the survey use them. TESS: the delivered PDCSAP of SPOC and TESS-SPOC (QLP's flux is detrended), each
+// sector a segment. ZTF (stars fainter than V ≈ 12, north of −30°): g and r, one point per night, a period only from two
+// agreeing seasons. Transits are masked by the caller (mask: 1 = drop), never left in.
+
+export const TESS_ROTATION_AUTHORS = ['SPOC', 'TESS-SPOC'];
+/** Over this period (d) a TESS period is suspect for a faint star (PDC takes part of a slow signal out: Kepler-17,
+ *  V 14.3, 10.5 d for 11.9); over 13 d one sector cannot show two cycles. */
+export const TESS_LONG = 10, TESS_LONG_VMAG = 12;
+const NIGHT_SEG = { bin: 1, origin: 0, minBins: 15, clip: Infinity }, NIGHT_ROT = { bin: 1, pmin: 2 };
+
+/**
+ * Rotation from TESS sectors: parts [{ name, sector, author, t, f, mask }] (flux as delivered). Parts by other authors
+ * are left out. Returns denseRotation's result with { sectors (used), left_out: [names], caution, segments[i].sector,
+ * segments[i].author }. vmag (optional) sets the caution for a long period on a faint star.
+ */
+export function tessRotation(parts, { vmag = null } = {}) {
+  const use = parts.filter((p) => !p.author || TESS_ROTATION_AUTHORS.includes(p.author)), left_out = parts.filter((p) => !use.includes(p)).map((p) => `${p.name} (${p.author})`);
+  const R = denseRotation(segmentsFrom(use)), by = new Map(use.map((p) => [p.name, p]));
+  for (const s of R.segments) { const p = by.get(s.name); s.sector = p?.sector ?? null; s.author = p?.author ?? null; }
+  const caution = R.period > 13 ? 'longer than one sector can show twice'
+    : R.period > TESS_LONG && !(vmag != null && vmag < TESS_LONG_VMAG) ? `over ${TESS_LONG} d${vmag != null ? ` on a star of V ${vmag.toFixed(1)}` : ''}: PDC may have taken part of it out` : null;
+  return { ...R, sectors: use.length, left_out, caution };
+}
+
+/** IRSA's ZTF light-curve CSV (one band or several) as [{ oid, band ('g' | 'r' | 'i'), t (HJD), mag, err }]; catflags
+ *  of 32768 and over (bad data) left out, the moon flag (4096) kept. */
+export function parseZtfCsv(text) {
+  const lines = String(text || '').trim().split('\n'); if (lines.length < 2) return [];
+  const h = lines[0].split(','), I = (k) => h.indexOf(k), out = [];
+  for (const l of lines.slice(1)) { const c = l.split(','); if (+c[I('catflags')] >= 32768) continue; const t = +c[I('hjd')], m = +c[I('mag')], e = +c[I('magerr')]; if (!Number.isFinite(t) || !Number.isFinite(m)) continue; out.push({ oid: c[I('oid')], band: String(c[I('filtercode')] || '').replace(/^z/, ''), t, mag: m, err: e }); }
+  return out;
+}
+
+/**
+ * Rotation from ZTF rows (parseZtfCsv), per band: each field (oid) and season a segment, one point per night;
+ * maskOf(t[]) gives the transit mask. Also the rms beyond the errors per field and season (median; an upper bound:
+ * ZTF's errors leave out a calibration floor) and, with shuffles > 0, the null rate: how often a season shuffled over its
+ * own nights passes the detection rule (rng: { next() }). Returns { g, r: { n, rms, null_rate, ...denseRotation } | null }.
+ */
+export function ztfRotation(rows, maskOf = () => null, { shuffles = 0, rng = null } = {}) {
+  const out = {};
+  for (const band of ['g', 'r']) {
+    const by = new Map(); for (const x of rows) if (x.band === band) { if (!by.has(x.oid)) by.set(x.oid, []); by.get(x.oid).push(x); }
+    const parts = [], rms = [];
+    for (const [oid, L] of by) {
+      L.sort((a, b) => a.t - b.t); const t = L.map((x) => x.t);
+      seasonsOf(t).forEach(([a, b], k) => { const S = L.slice(a, b), tt = S.map((x) => x.t), mask = maskOf(tt);
+        parts.push({ name: `ZTF ${band} ${oid} season ${k + 1}`, t: tt, f: S.map((x) => 10 ** (-0.4 * x.mag)), mask });
+        const keep = S.filter((_, i) => !(mask && mask[i])); if (keep.length >= 15) { const r = rmsBeyond(keep.map((x) => x.mag), keep.map((x) => x.err)); if (Number.isFinite(r)) rms.push(r); } });
+    }
+    const segs = segmentsFrom(parts, NIGHT_SEG); if (!segs.length) { out[band] = null; continue; }
+    let null_rate = null;
+    if (shuffles > 0 && rng) { let fired = 0, tried = 0; for (let k = 0; k < shuffles; k++) for (const g of segs) { const f = [...g.f]; for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; } tried++; if (denseRotation([{ ...g, f }], NIGHT_ROT).detected) fired++; } null_rate = fired / tried; }
+    out[band] = { n: [...by.values()].reduce((a, L) => a + L.length, 0), rms: rms.length ? median(rms) : null, null_rate, ...denseRotation(segs, NIGHT_ROT) };
+  }
+  return out;
+}
+
+/** The short record of both (system.json's `rotation`): the period, how many segments found it, whether it is reliable. */
+export function rotationSummary(T, Z) {
+  const r3 = (v) => (v == null ? null : +v.toPrecision(4));
+  const tess = T ? { period: r3(T.period), detected: T.detected, sectors: T.sectors, agree: T.agree, reliable: T.reliable, range_ppt: r3(T.range * 1e3), caution: T.caution } : null;
+  const ztf = Z ? Object.fromEntries(['g', 'r'].filter((b) => Z[b]).map((b) => [b, { period: r3(Z[b].period), detected: Z[b].detected, seasons: Z[b].segments.length, agree: Z[b].agree, reliable: Z[b].reliable, rms_mmag: r3(Z[b].rms * 1e3), null_rate: r3(Z[b].null_rate) }])) : null;
+  // one number for a table: a reliable TESS period without a caution, else a reliable ZTF one (the band with more agreeing seasons)
+  const zb = ztf ? Object.entries(ztf).filter(([, v]) => v.reliable).sort((a, b) => b[1].agree - a[1].agree)[0] : null;
+  const best = tess && tess.reliable && !tess.caution ? { period: tess.period, source: 'TESS' } : zb ? { period: zb[1].period, source: `ZTF ${zb[0]}` } : null;
+  return { tess, ztf, best };
 }

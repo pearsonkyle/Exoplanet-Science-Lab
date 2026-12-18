@@ -2915,7 +2915,7 @@ fainter than about V = 12, is not to be trusted; over 13 d a sector cannot give 
 ZTF (IRSA, 2018 on, `catflags` < 32768, nights): the second source for stars fainter than V ≈ 12 (it saturates there)
 north of −30°. With two agreeing seasons, right for Kepler-17 in both bands (12.0 to 12.2 d, which shows TESS's 10.5 is
 PDC's) and CoRoT-2, and wrong for none; K2-33 and WASP-10 get no period. Each season shuffled over its own nights still
-passes the detection rule 0 to 13 % of the time (20 shuffles per season), so one season is no evidence. ZTF's rms beyond
+passes the detection rule 0 to 16 % of the time (20 shuffles per season), so one season is no evidence. ZTF's rms beyond
 its errors is 1.3 to 2 times Gaia's on three of the four stars (Kepler-17 12 and 17 mmag in r and g for Gaia's 9.0;
 WASP-10 10.7 for 7.6; K2-33 16 and 22 for 9.5) and half on CoRoT-2 (6.5 for 12.7): its errors leave out a
 calibration floor, so as an amplitude it is an upper bound, and Gaia's rms stays the SED fit's term.
@@ -2923,14 +2923,26 @@ calibration floor, so as an amplitude it is an upper bound, and Gaia's rms stays
 SuperWASP DR1 (NASA Exoplanet Archive, 2004 to 2008): no detection on any of the five stars it holds, raw or detrended
 (`TAMFLUX2`); the archive holds 38 points of HD 189733. Not a source for this.
 
+Where it is used. The survey's stage `rotation` (`tools/survey/rotation.mjs`, run by `system.mjs`; `--all` for hosts
+already packed) reads each host's packed TESS light curve (`tess/lightcurve.csv.gz`: PDCSAP over each part's median,
+before the transit search's flattening), masks the planets at the survey's own ephemerides, and reads ZTF by position;
+it writes `rotation.json` (every segment) and `rotation` in `system.json` (`rotationSummary`: one period, from TESS when
+reliable and without a caution, else from the ZTF band with more agreeing seasons, else none). The catalogue carries it
+as `star_prot`, `star_prot_source` and the TESS columns; the system page lists it in the star's table. On the copies of
+six packed hosts it gives AU Mic 4.85 d and HD 189733 12.08 d (TESS), CoRoT-2 4.59 d (ZTF g) and Kepler-17 12.22 d
+(ZTF r; TESS's 10.53 d carries the caution), and none for HD 209458 and K2-33, as in the study above. The Star page's
+"Rotation from TESS" reads the SPOC and TESS-SPOC files from MAST's bucket in the browser and runs the same
+`tessRotation` (HD 189733: 12.08 d, three of three sectors; HD 209458: no detection); ZTF is not read there (IRSA sends
+no CORS header). Section 8 of `test/rotation.test.mjs` checks the wrappers (authors, cautions, ZTF's table, the summary's
+choice) on the fixtures and a synthetic ZTF table. The pass over all 2,925 packed hosts has not been run.
+
 Not compared or not done. The Gaia epochs are read from the bulk repository only: DataLink's `EPOCH_PHOTOMETRY` (and
 `vari_epoch_flags`, the variability pipeline's own epoch rejection, which the bulk files do not carry) were not used,
 so our epoch selection may differ from DR4's. The TESS study used MAST's AWS bucket (MAST's portal API did not answer
 on 2026-12-18), SPOC and TESS-SPOC only (QLP's flux is detrended). Kepler and K2 light curves were not tried here
 (Kepler-17's and K2-33's published periods come from them). ASAS-SN was not tried (its Sky Patrol is read through its own
 client); KELT, in the same archive, has no light curve of HD 189733 and was not tried on the others. The thresholds (LS power 0.4, ACF ratio 1.2, two seasons) were chosen on
-these ten stars and the injections, not on an independent sample. None of this is on the Star page or in the survey
-yet. The unocculted-spot correction for transmission spectra (Rackham et al. 2018) and gyrochronology were not
+these ten stars and the injections, not on an independent sample. The unocculted-spot correction for transmission spectra (Rackham et al. 2018) and gyrochronology were not
 started. Licence: Gaia DR4 data are CC BY-NC 3.0 IGO (credit ESA/Gaia/DPAC), not the site's MIT: `public/rotation/`
 and `test/fixtures/gaia-dr4/` carry DR4 values and are recorded in `tools/data/sources.json`; the owner decides before
 they are published. The TESS and ZTF segments in `test/fixtures/dense-rotation/` are public data (NASA; ZTF with its

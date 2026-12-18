@@ -139,3 +139,49 @@ export function renderRotation(ctx, W, H, d, th = SPEC_THEME) {
     axisText(ctx, th, d.period ? `Phase at ${d.period.toFixed(3)} d` : 'Phase', p.x + p.w / 2, p.y + p.h + 32); axisText(ctx, th, 'Δ mag (mmag)', 13, p.y + p.h / 2, true);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = th.text; const note = 'each 300-d window\'s mean taken out; lines: sinusoid per band'; if (ctx.measureText(note).width < p.w - 8) ctx.fillText(note, p.x + 4, p.y + 3); }
 }
+
+const SECTOR_SCREEN = ['#4aa3ff', '#ffb454', '#5fd18b', '#e06c9f', '#c58cff', '#7fd6d0', '#f2c14e', '#ff7a59'], SECTOR_PRINT = ['#1f5fbf', '#b35c00', '#16794a', '#a0306a', '#6b3fa0', '#1d7d78', '#8a6d00', '#c0392b'];
+
+/**
+ * TESS rotation of a star in two panels: each sector's binned light curve (transits masked) side by side, one equal
+ * slot per sector, labelled with its sector and period (grey: no detection); the sectors with a detection folded at
+ * the star's period (or the candidate's, dashed frame), coloured by sector.
+ * d = { title, sub (added to the title where it fits), period (reliable) | null, candidate | null, segments: [{ name, t, f (over the median), detected, period }] }
+ */
+export function renderTessRotation(ctx, W, H, d, th = SPEC_THEME) {
+  const pal = th.bg === '#ffffff' ? SECTOR_PRINT : SECTOR_SCREEN, segs = d.segments || [], colour = (k) => pal[k % pal.length];
+  ctx.fillStyle = th.bg; ctx.fillRect(0, 0, W, H); ctx.font = th.font; ctx.lineWidth = 1;
+  const mL = 62, mR = 14, top = 30, gap = 46, pw = W - mL - mR, ph = Math.max(60, (H - top - 2 * gap + 8) / 2), panels = [0, 1].map((k) => ({ x: mL, y: top + k * (ph + gap), w: pw, h: ph }));
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = th.strong;
+  { const full = d.sub ? `${d.title} (${d.sub})` : d.title || '', t = ctx.measureText(full).width <= W - 16 ? full : d.title || ''; ctx.fillText(t, ctx.measureText(t).width <= W - mL - 8 ? mL : 8, 6); }
+  const frame = (p) => { ctx.strokeStyle = th.frame || th.grid; ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w, p.h); };
+  const yAxis = (p, lo, hi, Y) => { const st = niceStep(hi - lo, 4); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.strokeStyle = th.grid; for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-12; v += st) { const y = Math.round(Y(v)) + 0.5; ctx.beginPath(); ctx.moveTo(p.x, y); ctx.lineTo(p.x + p.w, y); ctx.stroke(); ctx.fillStyle = th.text; ctx.fillText((1e3 * v).toFixed(st < 1e-3 ? 1 : 0), p.x - 5, y); } };
+  // a robust flux range shared by both panels (ppt about 1)
+  const all = []; for (const g of segs) for (const v of g.f) all.push(v - 1); all.sort((a, b) => a - b);
+  const q = (x) => all[Math.min(all.length - 1, Math.max(0, Math.round(x * (all.length - 1))))], R = all.length ? Math.max(5e-4, 1.2 * Math.max(Math.abs(q(0.005)), Math.abs(q(0.995)))) : 1e-3;
+  const dot = (x, y) => { ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 2 * Math.PI); ctx.fill(); };
+  // panel 1: sectors side by side
+  { const p = panels[0], n = Math.max(1, segs.length), sw = p.w / n, Y = (v) => p.y + p.h / 2 - (v / R) * (p.h / 2);
+    yAxis(p, -R, R, Y);
+    ctx.save(); ctx.beginPath(); ctx.rect(p.x, p.y, p.w, p.h); ctx.clip();
+    segs.forEach((g, k) => { const t0 = g.t[0], t1 = g.t[g.t.length - 1], x0 = p.x + k * sw, X = (t) => x0 + 3 + ((t - t0) / (t1 - t0 || 1)) * (sw - 6);
+      ctx.fillStyle = g.detected ? colour(k) : th.text; ctx.globalAlpha = g.detected ? 0.85 : 0.45; for (let i = 0; i < g.t.length; i++) dot(X(g.t[i]), Y(g.f[i] - 1)); ctx.globalAlpha = 1;
+      if (k) { ctx.strokeStyle = th.grid; ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, p.y); ctx.lineTo(Math.round(x0) + 0.5, p.y + p.h); ctx.stroke(); } });
+    ctx.restore(); frame(p);
+    // each slot's label under the axis: the sector, and its period where detected (when there is room)
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    segs.forEach((g, k) => { const x = p.x + (k + 0.5) * sw, lab = g.detected && g.period ? `${g.name} ${g.period.toFixed(1)} d` : g.name; ctx.fillStyle = g.detected ? colour(k) : th.text; ctx.fillText(ctx.measureText(lab).width < sw - 2 ? lab : ctx.measureText(g.name).width < sw - 2 ? g.name : '', x, p.y + p.h + 4); });
+    axisText(ctx, th, p.w > 360 ? 'Sector (each over its own span; grey: no period)' : 'Sector (grey: no period)', p.x + p.w / 2, p.y + p.h + 34); axisText(ctx, th, 'Δ flux (ppt)', 13, p.y + p.h / 2, true); }
+  // panel 2: the detections folded
+  { const p = panels[1], P = d.period || d.candidate, Y = (v) => p.y + p.h / 2 - (v / R) * (p.h / 2), X = (f) => p.x + f * p.w;
+    yAxis(p, -R, R, Y);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = th.text; for (const v of [0, 0.25, 0.5, 0.75, 1]) ctx.fillText(String(v), X(v), p.y + p.h + 4);
+    if (P) { const t0 = Math.min(...segs.map((g) => g.t[0]));
+      ctx.save(); ctx.beginPath(); ctx.rect(p.x, p.y, p.w, p.h); ctx.clip();
+      segs.forEach((g, k) => { if (!g.detected) return; ctx.fillStyle = colour(k); ctx.globalAlpha = 0.75; for (let i = 0; i < g.t.length; i++) dot(X(((((g.t[i] - t0) / P) % 1) + 1) % 1), Y(g.f[i] - 1)); });
+      ctx.restore(); ctx.globalAlpha = 1; }
+    if (!d.period) ctx.setLineDash([5, 4]); frame(p); ctx.setLineDash([]);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = d.period ? th.text : th.warn || th.text;
+    ctx.fillText(d.period ? 'sectors with a detection' : P ? 'candidate: fewer than two sectors agree' : 'no period: no sector to fold', p.x + 4, p.y + 3);
+    axisText(ctx, th, P ? `Phase at ${P.toFixed(3)} d` : 'Phase', p.x + p.w / 2, p.y + p.h + 32); axisText(ctx, th, 'Δ flux (ppt)', 13, p.y + p.h / 2, true); }
+}

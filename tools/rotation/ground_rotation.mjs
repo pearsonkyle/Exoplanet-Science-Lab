@@ -12,8 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { fetchRetry } from '../../src/core/retry.js';
 import { planetsForMask } from '../../src/photometry/prep.js';
 import { transitMask } from '../../src/core/lcprep.js';
-import { denseRotation, segmentsFrom, seasonsOf, rmsBeyond } from '../../src/core/rotation.js';
-const median = (a) => { const v = [...a].sort((x, y) => x - y), n = v.length; return n % 2 ? v[n >> 1] : 0.5 * (v[n / 2 - 1] + v[n / 2]); };
+import { denseRotation, segmentsFrom, seasonsOf, parseZtfCsv, ztfRotation } from '../../src/core/rotation.js';
 import { LITERATURE } from './literature.mjs';
 import { makeRng } from '../../src/core/stats.js';
 
@@ -43,20 +42,19 @@ async function superwasp(host, ra, dec) {
   return { id: r.sourceid, n: t.length, t, raw, tam };
 }
 
-/** ZTF, one band: [{ oid, t (HJD), f }] (catflags under 32768, ZTF's own cut: bit 15 is bad data, bit 12, the moon in
- *  the field, is kept; flux from mag). */
+/** ZTF, one band: IRSA's CSV (cached), rows by parseZtfCsv. */
 async function ztf(host, ra, dec, band) {
-  const text = await cached(`${slug(host)}.ztf_${band}.csv`, async () => (await fetchRetry(`https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE%20${ra}%20${dec}%200.0006&BANDNAME=${band}&FORMAT=csv`, {}, { what: 'IRSA (ZTF)', timeout: 180e3 })).text());
-  const lines = text.trim().split('\n'), h = lines[0].split(','), I = (k) => h.indexOf(k), by = new Map();
-  for (const l of lines.slice(1)) { const c = l.split(','); if (+c[I('catflags')] >= 32768) continue; const oid = c[I('oid')], t = +c[I('hjd')], m = +c[I('mag')], e = +c[I('magerr')]; if (!Number.isFinite(t) || !Number.isFinite(m)) continue; if (!by.has(oid)) by.set(oid, { t: [], f: [], mag: [], err: [] }); const o = by.get(oid); o.t.push(t); o.f.push(10 ** (-0.4 * m)); o.mag.push(m); o.err.push(e); }
-  return [...by.entries()].map(([oid, v]) => ({ oid, ...v }));
+  return parseZtfCsv(await cached(`${slug(host)}.ztf_${band}.csv`, async () => (await fetchRetry(`https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE%20${ra}%20${dec}%200.0006&BANDNAME=${band}&FORMAT=csv`, {}, { what: 'IRSA (ZTF)', timeout: 180e3 })).text()));
 }
 
 // one point per night (bins from noon UT: integer HJD), periods from 2 d: a night's zero point otherwise
 // makes the one-day alias the highest peak (SuperWASP at 30-min bins: 1.0 to 1.1 d in most seasons)
 const NIGHT = { bin: 1, origin: 0, minBins: 15, clip: Infinity }, NIGHTP = { bin: 1, pmin: 2 };
 const FIX = join(ROOT, 'test/fixtures/dense-rotation'), fixtures = process.argv.includes('--fixtures'), round = (a, d) => Array.from(a, (v) => +v.toFixed(d));
-const SHUFFLES = 20, rng = makeRng(20261218), shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const SHUFFLES = 20, rng = makeRng(20261218);
+// the parts ztfRotation builds, for the fixtures (same names and masks)
+const zrowsParts = (rows, band, planets) => { const by = new Map(); for (const x of rows) if (x.band === band) { if (!by.has(x.oid)) by.set(x.oid, []); by.get(x.oid).push(x); }
+  const parts = []; for (const [oid, L] of by) { L.sort((a, b) => a.t - b.t); seasonsOf(L.map((x) => x.t)).forEach(([a, b], k) => { const S = L.slice(a, b), tt = S.map((x) => x.t); parts.push({ name: `ZTF ${band} ${oid} season ${k + 1}`, t: tt, f: S.map((x) => 10 ** (-0.4 * x.mag)), mask: transitMask(tt, planets, 1.5) }); }); } return parts; };
 const out = { built: new Date().toISOString().slice(0, 10), stars: {} };
 const fmt = (x) => (x == null ? '    -  ' : x.toFixed(2).padStart(7));
 for (const host of STARS) {
@@ -67,17 +65,10 @@ for (const host of STARS) {
   const parts = (name, t0, f0) => { const o = t0.map((_, i) => i).sort((a, b) => t0[a] - t0[b]), t = o.map((i) => t0[i]), f = o.map((i) => f0[i]); return seasonsOf(t).map(([a, b], k) => { const tt = t.slice(a, b), ff = f.slice(a, b); return { name: `${name} season ${k + 1}`, t: tt, f: ff, mask: transitMask(tt, planets, 1.5) }; }); };
   const sw = await superwasp(host, ra, dec);
   if (sw && sw.n > 500) { R.superwasp = { id: sw.id, n: sw.n, raw: denseRotation(segmentsFrom(parts('SuperWASP', sw.t, sw.raw), NIGHT), NIGHTP), tam: denseRotation(segmentsFrom(parts('SuperWASP', sw.t, sw.tam), NIGHT), NIGHTP) }; }
-  for (const band of ['r', 'g']) {
-    const L = await ztf(host, ra, dec, band); const P = L.flatMap((o) => parts(`ZTF ${band} ${o.oid}`, o.t, o.f));
-    const segs = segmentsFrom(P, NIGHT); if (!segs.length) continue;
-    // the rms beyond the errors per field and season (as variability() does for Gaia), single exposures, transits out
-    const rms = []; for (const o of L) { const ord = o.t.map((_, i) => i).sort((a, b) => o.t[a] - o.t[b]), t = ord.map((i) => o.t[i]); for (const [a, b] of seasonsOf(t)) { const ii = ord.slice(a, b).filter((i) => !transitMask([o.t[i]], planets, 1.5)[0]); if (ii.length < 15) continue; const r = rmsBeyond(ii.map((i) => o.mag[i]), ii.map((i) => o.err[i])); if (Number.isFinite(r)) rms.push(r); } }
-    // null test: each season's night values shuffled over its nights (same sampling, no period); how often does the
-    // detection rule still fire?
-    let fired = 0, tried = 0; for (let k = 0; k < SHUFFLES; k++) for (const g of segs) { const f = shuffle(g.f); tried++; if (denseRotation([{ ...g, f }], NIGHTP).detected) fired++; }
-    if (fixtures) { mkdirSync(FIX, { recursive: true }); writeFileSync(join(FIX, `ztf_${band}_${slug(host)}.json`), JSON.stringify({ star: host, source: `ZTF ${band} (IRSA), catflags < 32768, transits masked, one bin per night (segmentsFrom)`, literature: LITERATURE[host] ?? null, segments: segs.map((g) => ({ name: g.name, t: round(g.t, 5), f: round(g.f, 7) })) })); }
-    R[`ztf_${band}`] = { n: L.reduce((a, o) => a + o.t.length, 0), rms: rms.length ? median(rms) : null, rmsSeasons: rms.length, nullRate: fired / tried, nullTried: tried, ...denseRotation(segs, NIGHTP) };
-  }
+  // ZTF through the core's ztfRotation (the Star page's survey record and tools/survey/rotation.mjs use the same)
+  const zrows = [...await ztf(host, ra, dec, 'r'), ...await ztf(host, ra, dec, 'g')], Z = ztfRotation(zrows, (t) => transitMask(t, planets, 1.5), { shuffles: SHUFFLES, rng });
+  for (const band of ['r', 'g']) { const D = Z[band]; if (!D) continue; R[`ztf_${band}`] = { ...D, nullRate: D.null_rate, nullTried: SHUFFLES * D.segments.length };
+    if (fixtures) { mkdirSync(FIX, { recursive: true }); const segs = segmentsFrom(zrowsParts(zrows, band, planets), NIGHT); writeFileSync(join(FIX, `ztf_${band}_${slug(host)}.json`), JSON.stringify({ star: host, source: `ZTF ${band} (IRSA), catflags < 32768, transits masked, one bin per night (segmentsFrom)`, literature: LITERATURE[host] ?? null, segments: segs.map((g) => ({ name: g.name, t: round(g.t, 5), f: round(g.f, 7) })) })); } }
   out.stars[host] = R;
   console.log(`\n${host}  V ${V}  literature ${LITERATURE[host]} d`);
   const show = (lab, D) => { if (!D) return; console.log(`  ${lab}: ${fmt(D.period)} d, detected in ${D.detected} of ${D.segments.length} segments, ${D.agree} within 10 %, range ${(1e3 * D.range).toFixed(1)} ppt`); for (const s of D.segments) console.log(`      ${s.name.padEnd(34)} n ${String(s.n).padStart(5)}  span ${s.span.toFixed(0).padStart(4)} d  LS ${fmt(s.ls)} (power ${s.lsPower?.toFixed(2)})  ACF ${fmt(s.acf)}${s.detected ? ' *' : '  '}  range ${(1e3 * s.range).toFixed(1)} ppt`); };
