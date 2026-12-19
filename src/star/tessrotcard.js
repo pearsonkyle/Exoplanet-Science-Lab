@@ -133,7 +133,7 @@ export function mountTessRotation(host, h, { hostInfo = async () => null } = {})
     el.zTable.innerHTML = '';
     el.zTable.append(h('div', { style: 'overflow-x:auto' }, h('table', { class: 'src' }, h('tbody', {},
       h('tr', {}, ...['Band', 'Points', 'Field seasons', 'Detected', 'Agreeing', 'Period (d)', 'Scatter beyond errors (mmag)', 'Shuffled seasons passing'].map((t) => h('th', {}, t))),
-      bands.map((b) => { const Z = J.ztf[b]; return h('tr', {}, h('td', {}, b), h('td', {}, String(Z.n)), h('td', {}, String(Z.segments.length)), h('td', {}, String(Z.detected)), h('td', {}, String(Z.agree)), h('td', {}, Z.period == null ? '–' : `${f(Z.period)}${Z.reliable ? '' : ' (candidate)'}`), h('td', {}, Z.rms != null ? f(1e3 * Z.rms, 1) : '–'), h('td', {}, Z.null_rate != null ? `${(100 * Z.null_rate).toFixed(0)} %` : '–')); })))));
+      bands.map((b) => { const Z = J.ztf[b]; return h('tr', {}, h('td', {}, b), h('td', {}, String(Z.n)), h('td', {}, String(Z.segments.length)), h('td', {}, String(Z.detected)), h('td', {}, String(Z.agree)), h('td', {}, Z.period == null ? '–' : `${f(Z.period)}${Z.reliable ? '' : ' (candidate)'}`), h('td', {}, Z.rms > 0 ? f(1e3 * Z.rms, 1) : Z.rms === 0 ? 'within errors' : '–'), h('td', {}, Z.null_rate != null ? `${(100 * Z.null_rate).toFixed(0)} %` : '–')); })))));
   }
   const zfile = (s) => `${R.survey.folder}_ztf_${R.survey.best}_rotation.${s}`;
   async function saveZtfPng() { if (!R.survey) return; const cv = document.createElement('canvas'); cv.width = 1800; cv.height = 1200; const ctx = cv.getContext('2d'); ctx.scale(2, 2); renderTessRotation(ctx, 900, 600, ztfData(R.survey.best), PRINT_THEME); await saveFile(zfile('png'), await canvasToPNG(cv)); }

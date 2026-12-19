@@ -472,7 +472,8 @@ export function parseZtfCsv(text) {
 
 /**
  * Rotation from ZTF rows (parseZtfCsv), per band: each field (oid) and season a segment, one point per night;
- * maskOf(t[]) gives the transit mask. Also the rms beyond the errors per field and season (median; an upper bound:
+ * maskOf(t[]) gives the transit mask. Also the rms beyond the errors (each field and season about its own median, then
+ * pooled: the median of the seasons' own values flips between 0 and the signal where the errors are near the scatter; an upper bound:
  * ZTF's errors leave out a calibration floor) and, with shuffles > 0, the null rate: how often a season shuffled over its
  * own nights passes the detection rule (rng: { next() }). Returns { g, r: { n, rms, null_rate, ...denseRotation, nights:
  * [{ name, t, f }] (the binned nights each segment was searched on: transits masked, over the segment's median) } | null }.
@@ -481,17 +482,17 @@ export function ztfRotation(rows, maskOf = () => null, { shuffles = 0, rng = nul
   const out = {};
   for (const band of ['g', 'r']) {
     const by = new Map(); for (const x of rows) if (x.band === band) { if (!by.has(x.oid)) by.set(x.oid, []); by.get(x.oid).push(x); }
-    const parts = [], rms = [];
+    const parts = [], dm = [], de = [];
     for (const [oid, L] of by) {
       L.sort((a, b) => a.t - b.t); const t = L.map((x) => x.t);
       seasonsOf(t).forEach(([a, b], k) => { const S = L.slice(a, b), tt = S.map((x) => x.t), mask = maskOf(tt);
         parts.push({ name: `ZTF ${band} ${oid} season ${k + 1}`, t: tt, f: S.map((x) => 10 ** (-0.4 * x.mag)), mask });
-        const keep = S.filter((_, i) => !(mask && mask[i])); if (keep.length >= 15) { const r = rmsBeyond(keep.map((x) => x.mag), keep.map((x) => x.err)); if (Number.isFinite(r)) rms.push(r); } });
+        const keep = S.filter((_, i) => !(mask && mask[i])); if (keep.length >= 15) { const m0 = median(keep.map((x) => x.mag)); for (const x of keep) { dm.push(x.mag - m0); de.push(x.err); } } });
     }
     const segs = segmentsFrom(parts, NIGHT_SEG); if (!segs.length) { out[band] = null; continue; }
     let null_rate = null;
     if (shuffles > 0 && rng) { let fired = 0, tried = 0; for (let k = 0; k < shuffles; k++) for (const g of segs) { const f = [...g.f]; for (let i = f.length - 1; i > 0; i--) { const j = Math.floor(rng.next() * (i + 1)); [f[i], f[j]] = [f[j], f[i]]; } tried++; if (denseRotation([{ ...g, f }], NIGHT_ROT).detected) fired++; } null_rate = fired / tried; }
-    out[band] = { n: [...by.values()].reduce((a, L) => a + L.length, 0), rms: rms.length ? median(rms) : null, null_rate, ...denseRotation(segs, NIGHT_ROT), nights: segs };
+    out[band] = { n: [...by.values()].reduce((a, L) => a + L.length, 0), rms: dm.length ? rmsBeyond(dm, de) : null, null_rate, ...denseRotation(segs, NIGHT_ROT), nights: segs };
   }
   return out;
 }

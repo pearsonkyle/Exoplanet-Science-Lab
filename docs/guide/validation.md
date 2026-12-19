@@ -2916,9 +2916,12 @@ ZTF (IRSA, 2018 on, `catflags` < 32768, nights): the second source for stars fai
 north of −30°. With two agreeing seasons, right for Kepler-17 in both bands (12.0 to 12.2 d, which shows TESS's 10.5 is
 PDC's) and CoRoT-2, and wrong for none; K2-33 and WASP-10 get no period. Each season shuffled over its own nights still
 passes the detection rule 0 to 16 % of the time (20 shuffles per season), so one season is no evidence. ZTF's rms beyond
-its errors is 1.3 to 2 times Gaia's on three of the four stars (Kepler-17 12 and 17 mmag in r and g for Gaia's 9.0;
-WASP-10 10.7 for 7.6; K2-33 16 and 22 for 9.5) and half on CoRoT-2 (6.5 for 12.7): its errors leave out a
-calibration floor, so as an amplitude it is an upper bound, and Gaia's rms stays the SED fit's term.
+its errors (each field and season about its own median, then pooled) is 1.2 to 2.2 times Gaia's on three of the four
+stars (Kepler-17 10.8 and 17.5 mmag in r and g for Gaia's 9.0; WASP-10 10.3 for 7.6; K2-33 16.8 and 20.6 for 9.5) and
+nothing on CoRoT-2 (Gaia 12.7), whose quoted g errors (23 mmag) are as large as its scatter although its nights show the
+4.6-day spots: its errors are no calibration of the star's scatter, so as an amplitude it is at best an upper bound,
+and Gaia's rms stays the SED fit's term. (The median of the seasons' own values, used first, gave CoRoT-2 6.5 or 0
+mmag depending on 33 masked points; pooled, 2,288 of the survey's 4,296 bands have scatter within their errors.)
 
 SuperWASP DR1 (NASA Exoplanet Archive, 2004 to 2008): no detection on any of the five stars it holds, raw or detrended
 (`TAMFLUX2`); the archive holds 38 points of HD 189733. Not a source for this.

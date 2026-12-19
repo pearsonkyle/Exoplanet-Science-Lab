@@ -75,11 +75,11 @@ const hasFold = (p) => !!(p.fold && p.fold.transit && p.fold.transit.hours && p.
 /** Rows of the star's rotation (system.json `rotation`, tools/survey/rotation.mjs): the period taken, then TESS and ZTF as measured. */
 function rotationRows(R) {
   if (!R) return [];
-  const t = R.tess, seg = (v) => (v.period != null ? `${v.period} d` : '—'), why = (v, of, unit) => `${v.detected} of ${of} ${unit}${v.period != null && !v.reliable ? '; not reliable (needs two agreeing)' : ''}`;
+  const t = R.tess, seg = (v) => (v.period != null ? `${v.period} d` : '—'), why = (v, of, unit) => `${v.agree} of ${of} ${unit} agreeing${v.detected > v.agree ? ` (${v.detected} with a period)` : ''}${v.period != null && !v.reliable ? '; not reliable (needs two agreeing)' : ''}`;
   return [
     ['Rotation period', R.best ? `${R.best.period} d` : 'not measured', R.best ? `from ${R.best.source}` : 'no reliable period from TESS or ZTF'],
     t && ['Rotation, TESS', seg(t), `${why(t, t.sectors, t.sectors === 1 ? 'sector' : 'sectors')}${t.caution ? `; ${t.caution}` : ''}; range ${t.range_ppt} ppt`],
-    ...Object.entries(R.ztf || {}).map(([b, v]) => [`Rotation, ZTF ${b}`, seg(v), `${why(v, v.seasons, 'seasons')}; rms ${v.rms_mmag} mmag beyond its errors (an upper bound)`]),
+    ...Object.entries(R.ztf || {}).map(([b, v]) => [`Rotation, ZTF ${b}`, seg(v), `${why(v, v.seasons, 'seasons')}; ${v.rms_mmag > 0 ? `rms ${v.rms_mmag} mmag beyond its errors (an upper bound)` : v.rms_mmag === 0 ? 'scatter within its errors' : 'no scatter measured'}`]),
   ].filter(Boolean);
 }
 const ROT_HOW = 'Rotation: the light curve as delivered (TESS PDCSAP of SPOC and TESS-SPOC; ZTF one point a night), transits masked; a sector or season counts at Lomb-Scargle power 0.4 with the autocorrelation agreeing, a period is reliable when two agree. Over 10 d on a star fainter than V 12, TESS\'s pipeline may have taken part of it out.';
