@@ -14,7 +14,7 @@
 //                                   transit fit holds Rp/R★ best
 //   baseline/<planet>.json          all missions' times with the literature's: a constant period against a changing one (baseline.mjs)
 //   system.json                     what was done and found, per mission and per planet (the page and the report read it)
-//   rotation.json, ztf/             the star's rotation from its TESS sectors and ZTF (rotation.mjs; `rotation` in system.json)
+//   rotation.json, ztf_nights.csv.gz, ztf/   the star's rotation from its TESS sectors and ZTF (rotation.mjs; `rotation` in system.json)
 //   report.md, figures/*.svg        the same for a reader: tables, O−C, folded transits, periodograms
 //   times.csv                       every mid-transit time of every planet and mission (BJD_TDB), with its flags
 //   timing/<planet>.json            the joint timing analysis (src/core/survey.js mergeProducts, timingAnalysis)
@@ -25,7 +25,7 @@
 //   <mission>/lc/                   MAST's files (not for the data repository: MAST stays their source)
 // --pack DIR writes what is published, and only this host's: system.json, report.md, times.csv, timing/, figures/ and
 // per mission products/<planet>.json.gz, fit/<planet>.json, timing/<planet>.json, residual.json, lightcurve.csv.gz,
-// and stars/, rv/, joint/, baseline/, rotation.json (not ztf/: IRSA stays its source).
+// and stars/, rv/, joint/, baseline/, rotation.json, ztf_nights.csv.gz (the nights measured on; not ztf/: IRSA stays its source).
 // Each stage is the survey's own tool, run with this folder as its data folder, so a batch is this command per host.
 // A flagged dip is a candidate to look at, never a detection.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -215,7 +215,7 @@ console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times)
 if (arg('--pack')) {
   const dest = join(arg("--pack"), slug), fileOf = planetFile; rmSync(dest, { recursive: true, force: true }); mkdirSync(dest, { recursive: true });
   for (const f of ['system.json', 'report.md', 'times.csv']) cpSync(join(root, f), join(dest, f));
-  if (existsSync(join(root, 'rotation.json'))) cpSync(join(root, 'rotation.json'), join(dest, 'rotation.json'));
+  for (const f of ['rotation.json', 'ztf_nights.csv.gz']) if (existsSync(join(root, f))) cpSync(join(root, f), join(dest, f));
   for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
   for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
     for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));

@@ -2937,7 +2937,20 @@ page cannot read ZTF: the stage also writes `ztf_nights.csv.gz` (about 11 kB: ZT
 per field and season, both bands, with ZTF's credit), which goes to the data repository with `rotation.json`, and the
 Star page shows a planet host's survey record from there (periods per band and season, the nights, the fold). IRSA's
 tables as fetched stay local (`<host>/ztf/`, left out of the data repository by `publish_systems.mjs`). Section 8 of `test/rotation.test.mjs` checks the wrappers (authors, cautions, ZTF's table, the summary's
-choice) on the fixtures and a synthetic ZTF table. The pass over all 2,925 packed hosts has not been run.
+choice) on the fixtures and a synthetic ZTF table.
+
+The pass over all packed hosts (2026-12-18, 2,950 hosts, none failed). The first run showed two faults of ZTF's nightly
+bins, both fixed before anything was published. Moonlight: 303 of 1,687 detected field seasons, and 70 of the 154 periods
+two seasons agreed on, fell in 28 to 32 d (the synodic month, 29.53 d), against about 40 seasons in each neighbouring bin
+of the same width in log period; ZTF periods of 26 to 33.5 d are now set aside (`ZTF_EXCLUDE`, 347 field seasons; a star
+that turns in that range gets no ZTF period). Whole days: where the autocorrelation stood at twice the Lomb-Scargle peak
+the period was the autocorrelation's lag, a whole number of nights, and all 491 field seasons so chosen came out at
+8.00, 9.00, 10.00 d and so on; the period is now twice the Lomb-Scargle peak (also in the numpy reference), and 139 of
+the 1,347 detected seasons lie within 0.05 d of a whole day, the 10 % chance gives. After both: 2,630 hosts have TESS
+sectors, 110 a reliable TESS period (14 with the caution); 2,312 have ZTF, 83 a reliable ZTF period in at least one band,
+55 of those on exactly two agreeing seasons (the least the rule allows: treat them as candidates for a second look). The
+period in `system.json` comes from TESS for 96 hosts and from ZTF for 73. AU Mic, HD 189733, CoRoT-2 and Kepler-17 keep the
+periods above; none of these counts has been compared with a published rotation catalogue.
 
 Not compared or not done. The Gaia epochs are read from the bulk repository only: DataLink's `EPOCH_PHOTOMETRY` (and
 `vari_epoch_flags`, the variability pipeline's own epoch rejection, which the bulk files do not carry) were not used,

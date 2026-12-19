@@ -13,7 +13,7 @@
 //     cautions on long periods), parseZtfCsv, ztfRotation on a synthetic ZTF table, rotationSummary's choice.
 // ESL_LIVE=1 also reads HD 189733 from the bulk repository and compares the rows with the fixture.
 import { readFileSync } from 'node:fs';
-import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS, segmentsFrom, denseRotation, seasonsOf, DENSE_BIN, tessRotation, parseZtfCsv, ztfRotation, rotationSummary } from '../src/core/rotation.js';
+import { regionPath, epochFileIndex, epochFilesOf, parseTapCsv, parseArray, rotationRowFrom, hostRow, cleanEpochs, rotationPeriod, variability, variabilityErrors, detrendWindows, sinusoidAt, fold, readEpochPhotometry, BANDS, segmentsFrom, denseRotation, seasonsOf, DENSE_BIN, tessRotation, parseZtfCsv, ztfRotation, rotationSummary, ZTF_EXCLUDE } from '../src/core/rotation.js';
 import { makeRng } from '../src/core/stats.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -168,6 +168,13 @@ const L = {}, R = {};
   // is 0.71 A); the noise drawn has σ 2 mmag and the errors quoted are 4 mmag, which come off in quadrature
   const want = Math.sqrt((1.4826 * 0.015 / Math.SQRT2) ** 2 + 0.002 ** 2 - 0.004 ** 2);
   check('ztfRotation: scatter beyond the errors equals the robust scale of the injected sinusoid (1.05 × 15 mmag) within 10 %', Math.abs(Z.r.rms / want - 1) < 0.1 && Math.abs(Z.g.rms / want - 1) < 0.1, `g ${(1e3 * Z.g.rms).toFixed(1)}, r ${(1e3 * Z.r.rms).toFixed(1)} mmag for ${(1e3 * want).toFixed(1)}`);
+  // the same table with a 29.5-day signal: the synodic month, which moonlight puts into ZTF seasons (ZTF_EXCLUDE)
+  const rngM = makeRng(11), linesM = [lines[0]];
+  for (const [oid, fc, ph] of [['1001', 'zg', 0], ['1002', 'zg', 0.1]]) for (let s0 = 0; s0 < 3; s0++) for (let d = 0; d < 200; d += 1 + Math.floor(rngM.next() * 3)) {
+    const t = 2458300 + 365 * s0 + d + 0.3 * rngM.next(), m = 13 + 0.015 * Math.sin(2 * Math.PI * (t / 29.5 + ph)) + 0.004 * (rngM.next() + rngM.next() + rngM.next() - 1.5);
+    linesM.push([oid, 1, t.toFixed(5), (t - 2400000.5).toFixed(5), m.toFixed(5), '0.004', 0, fc, 10, 20].join(',')); }
+  const ZM = ztfRotation(parseZtfCsv(linesM.join('\n'))), open = denseRotation(ZM.g.nights, { bin: 1, pmin: 2 });
+  check('ztfRotation: a 29.5 d signal found without the lunar band (reliable) is set aside with it (excluded, not reliable)', open.reliable && Math.abs(open.period / 29.5 - 1) < 0.1 && !ZM.g.reliable && ZM.g.detected === 0 && ZM.g.segments.filter((s) => s.excluded).length === open.detected && ZTF_EXCLUDE[0][0] < 29.53 && ZTF_EXCLUDE[0][1] > 29.53, `without: ${open.period.toFixed(2)} d (${open.agree}/${ZM.g.segments.length}); with: ${ZM.g.segments.filter((s) => s.excluded).length} excluded`);
   const S1 = rotationSummary(T, Z), S2 = rotationSummary(faint, Z), S3 = rotationSummary(null, { g: { ...Z.g, reliable: false }, r: Z.r }), S4 = rotationSummary(tessRotation(F('HD_209458')), null);
   check('rotationSummary: TESS when reliable without a caution, else the ZTF band with most agreeing seasons, else none', S1.best.source === 'TESS' && S2.best.source === 'ZTF g' && S3.best.source === 'ZTF r' && S4.best === null && S4.tess.detected === 0, `${S1.best.source} ${S1.best.period}, ${S2.best.source} ${S2.best.period}, ${S3.best.source}, quiet star: none`);
 }

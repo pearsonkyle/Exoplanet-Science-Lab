@@ -206,7 +206,7 @@ def dense_rotation(segs, pmin=PMIN, tol=0.1, bin_=1 / 48, min_power=0.4, min_agr
             R['acf'] = float(a[0])
         ls, ac = R['ls'], R['acf']
         R['acfAgrees'] = bool(ls and ac and any(abs(ac / (k * ls) - 1) <= tol for k in (0.5, 1, 2)))
-        R['period'] = ac if (ls and ac and abs(ac / (2 * ls) - 1) <= tol) else ls
+        R['period'] = 2 * ls if (ls and ac and abs(ac / (2 * ls) - 1) <= tol) else ls
         R['detected'] = bool(R['lsPower'] is not None and R['lsPower'] >= min_power and R['acfAgrees'])
         rows.append(R)
     each = [r['period'] for r in rows if r['detected']]

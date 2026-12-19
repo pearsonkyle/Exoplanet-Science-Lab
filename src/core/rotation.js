@@ -396,7 +396,7 @@ export function acfPeriod(t, f, { bin = DENSE_BIN, pmin = PMIN, smooth = 0.12 } 
  * at least `minPower`, ACF agreeing); then `period`, the median of the detected segments' periods (null: none),
  * `detected`, their number, `agree`, how many of them are within `tol` of it, and `reliable` (agree ≥ `minAgree`).
  */
-export function denseRotation(segs, { pmin = PMIN, tol = 0.1, bin = DENSE_BIN, minPower = 0.4, minAgree = 2 } = {}) {
+export function denseRotation(segs, { pmin = PMIN, tol = 0.1, bin = DENSE_BIN, minPower = 0.4, minAgree = 2, exclude = [] } = {}) {
   const segments = segs.map((S) => {
     const span = S.t[S.t.length - 1] - S.t[0], pmax = span / 2, R = { name: S.name, n: S.t.length, span, range: quantile(S.f, 0.95) - quantile(S.f, 0.05), ls: null, lsPower: null, acf: null, acfHeight: null };
     if (pmax > pmin) { const freqs = rotationGrid(S.t, { pmin, pmax, oversample: 10 }), pw = lombScargle(S.t, S.f, null, freqs); let j = 0; for (let i = 1; i < pw.length; i++) if (pw[i] > pw[j]) j = i; R.ls = 1 / freqs[j]; R.lsPower = pw[j]; }
@@ -407,12 +407,16 @@ export function denseRotation(segs, { pmin = PMIN, tol = 0.1, bin = DENSE_BIN, m
   // 3.56 d for 11.95), so each segment's period is its Lomb-Scargle peak and the ACF is reported as a check
   // except when the ACF is at twice the LS peak: two spot groups half a turn apart put the LS peak at half the
   // period, which the ACF's choice of its higher second peak sees through (TOI-837, sectors 37 and 90: LS 1.51 and
-  // 1.48 d, ACF 3.04 and 2.98 for 3.00)
-  for (const s of segments) { s.acfAgrees = s.ls > 0 && s.acf > 0 && [0.5, 1, 2].some((k) => Math.abs(s.acf / (k * s.ls) - 1) <= tol); s.period = s.ls > 0 && s.acf > 0 && Math.abs(s.acf / (2 * s.ls) - 1) <= tol ? s.acf : s.ls; }
+  // 1.48 d, ACF 3.04 and 2.98 for 3.00); the period is then twice the LS peak, not the ACF's lag, which is a whole number
+  // of bins: on ZTF's nightly bins all 491 field seasons so chosen over the survey came out whole days (8.00, 9.00, …)
+  for (const s of segments) { s.acfAgrees = s.ls > 0 && s.acf > 0 && [0.5, 1, 2].some((k) => Math.abs(s.acf / (k * s.ls) - 1) <= tol); s.period = s.ls > 0 && s.acf > 0 && Math.abs(s.acf / (2 * s.ls) - 1) <= tol ? 2 * s.ls : s.ls; }
   // a segment counts only with LS power of at least `minPower` and the ACF agreeing: on 30-min TESS bins every sector
   // of the six rotators found had 0.42 to 0.94, the quiet hosts HD 209458 and WASP-39 0.16 to 0.34 (with a 7-day
   // "period" in both sectors of HD 209458), so agreement between sectors alone is no test (chosen on these stars)
   for (const s of segments) s.detected = s.lsPower >= minPower && s.acfAgrees;
+  // `exclude`: period ranges [lo, hi] (d) a source makes by itself; a segment whose period falls there is not a detection
+  // and carries `excluded: true` (ZTF and the Moon: ZTF_EXCLUDE)
+  for (const s of segments) if (s.detected && exclude.some(([lo, hi]) => s.period >= lo && s.period <= hi)) { s.detected = false; s.excluded = true; }
   const each = segments.filter((s) => s.detected).map((s) => s.period), period = each.length ? median(each) : null;
   const agree = period ? each.filter((p) => Math.abs(p / period - 1) <= tol).length : 0;
   // reliable: `minAgree` detected segments agreeing. ZTF seasons shuffled over their nights still pass the rule 0 to
@@ -437,7 +441,11 @@ export const TESS_ROTATION_AUTHORS = ['SPOC', 'TESS-SPOC'];
 /** Over this period (d) a TESS period is suspect for a faint star (PDC takes part of a slow signal out: Kepler-17,
  *  V 14.3, 10.5 d for 11.9); over 13 d one sector cannot show two cycles. */
 export const TESS_LONG = 10, TESS_LONG_VMAG = 12;
-const NIGHT_SEG = { bin: 1, origin: 0, minBins: 15, clip: Infinity }, NIGHT_ROT = { bin: 1, pmin: 2 };
+/** ZTF periods (d) taken for moonlight, not rotation: over all 2,929 survey hosts 303 of 1,687 detected field seasons
+ *  (and 70 of 154 periods two seasons agreed on) fell in 28 to 32 d, the synodic month (29.53 d), against about 40 in
+ *  each neighbouring bin of the same width in log period. A star that does turn in 26 to 33.5 d is lost to ZTF here. */
+export const ZTF_EXCLUDE = [[26, 33.5]];
+const NIGHT_SEG = { bin: 1, origin: 0, minBins: 15, clip: Infinity }, NIGHT_ROT = { bin: 1, pmin: 2, exclude: ZTF_EXCLUDE };
 
 /**
  * Rotation from TESS sectors: parts [{ name, sector, author, t, f, mask }] (flux as delivered). Parts by other authors
