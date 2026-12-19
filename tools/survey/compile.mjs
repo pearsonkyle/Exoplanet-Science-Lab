@@ -14,7 +14,7 @@
 // Everything in it is ours: catalogue values appear only where a stage compared with them, and are named so.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { SURVEY_VERSION, planningEntry, packEphemerides } from '../../src/core/survey.js';
+import { SURVEY_VERSION, planningEntry, packEphemerides, sectorTiming } from '../../src/core/survey.js';
 import { ttvEstimate, ttvFromTable, readTtvTable, ttvModeCurve, ttvCurveAt } from '../../src/core/ttvtable.js';
 import { residualClean, residualViews } from '../../src/core/searchapi.js';
 import { companionWindows } from '../../src/core/followup.js';
@@ -104,7 +104,15 @@ const tallyRaw = read('public/archive/tally.json'), dirProd = arg('--products', 
 const archiveOf = (name) => { if (!tallyRaw) return null; try { const r = tallyTable(tallyRaw, { names: [name] })[0]; return r ? { rv_points: r.rv_distinct, rv_archives: r.rv_archives, rv_span_days: r.rv_span_days, rv_by: r.rv, transit_times: r.transit_times, transit_times_tess: r.transit_times_tess, transit_times_kepler: r.transit_times_kepler, transit_times_literature: r.transit_times_literature, transit_times_span_days: r.transit_times_span_days, spectra: r.spectra } : null; } catch { return null; } };
 // a planet too shallow to time transit by transit (tools/survey/shallow.mjs): how it was treated (`mode`: sectors, folded,
 // none), the fold at one period, and for one timed sector by sector its sector ephemerides and O − C; not the list of every transit
-const shallowOf = (name) => { const t = read(join(src, 'shallow', fileOf(name))); if (!t || !t.mode) return null; const { format, version, host, tic, planet, transits, sectors, ...rest } = t; return { ...rest, n_sectors: sectors.length, ...(t.mode === 'sectors' ? { sectors } : {}), transits: (transits || []).length }; };
+const shallowOf = (name) => { const t = read(join(src, 'shallow', fileOf(name))); if (!t || !t.mode) return null; const { format, version, host, tic, planet, transits, sectors, ...rest } = t;
+  // a planet found sector by sector: the O − C of its sectors' mid-times with its period search (sectorTiming)
+  const T = sectorTiming(t), oc = T && T.status === 'ok' ? { n: T.n, rms_min: T.rms_min, chi2r: T.ephemeris.chi2r, flags: T.flags, periodic: T.periodic ? { period_days: T.periodic.period_days, amp_min: T.periodic.amp_min, fap: T.periodic.fap, alias_risk: !!T.periodic.alias_risk } : null } : null;
+  return { ...rest, n_sectors: sectors.length, ...(t.mode === 'sectors' ? { sectors } : {}), transits: (transits || []).length, ...(oc ? { sector_oc: oc } : {}) }; };
+// every planet of the star in one fit, per mission (sysfit.mjs): each planet's numbers, the shared star's density
+for (const f of ls('system_fit')) { const t = read(join(src, 'system_fit', f)); if (!t || !keep(t.tic) || t.status !== 'ok') continue;
+  for (const x of t.planets) { const P = planetOf({ tic: t.tic, host: t.host, planet: x.planet }), cur = P.system_fit, w = (r) => (r.star.rho_star.hi - r.star.rho_star.lo) / r.star.rho_star.median;
+    if (cur && cur._w <= w(t)) continue;   // the mission where the star's density is best held
+    P.system_fit = { _w: w(t), mission: t.mission, built: t.built, converged: !!t.converged, planets: t.planets.map((y) => y.planet), windows: x.windows, parameters: x.parameters, rho_star: t.star.rho_star, warnings: t.warnings || [] }; } }
 const foldOf = (P) => { const f = P.fit; if (!f || f.status !== 'ok') return null;
   if (f.stacked) { const sp = read(join(src, 'shallow', 'products', fileOf(P.name)));
     if (!sp || !sp.windows) return null;
@@ -125,7 +133,7 @@ for (const s of [...sys.values()].sort((a, b) => a.tic - b.tic)) {
     const rstar = f && f.star && f.star.rstar ? f.star.rstar[0] : s.star && s.star.parameters && s.star.parameters.rstar ? s.star.parameters.rstar.median : null, b = f && f.parameters.b ? f.parameters.b.median : null;
     for (const m of [...(c.modes || []), ...(c.inner_modes || []), ...(c.ecc_modes || [])]) { const w = companionWindows([m], R, { rstar, b, per: P.timing.ephemeris.per })[0];
       if (w) m.seen = { searched: w.searched, peak: w.peak, above_noise: w.above_noise, noise_snr: w.noise_snr, noise_from: w.noise_from, depth_limit_ppm: w.depth_limit_ppm, radius_limit_rearth: w.radius_limit_rearth, b_coplanar: w.b_coplanar, transits_if_coplanar: w.transits_if_coplanar, listed: w.listed.length }; } };
-  for (const P of planets) { const c = companionOf(s, P); if (c) { P.companion_estimate = c; seenIn(P, c); } const fo = foldOf(P); if (fo) P.fit = { ...P.fit, fold: fo }; const ar = archiveOf(P.name); if (ar) P.archive = ar; const sh = shallowOf(P.name); if (sh) P.shallow = sh; }
+  for (const P of planets) { const c = companionOf(s, P); if (c) { P.companion_estimate = c; seenIn(P, c); } const fo = foldOf(P); if (fo) P.fit = { ...P.fit, fold: fo }; const ar = archiveOf(P.name); if (ar) P.archive = ar; const sh = shallowOf(P.name); if (sh) P.shallow = sh; if (P.system_fit) delete P.system_fit._w; }
   const rec = { format: 'esl-survey-system', version: SURVEY_VERSION, built, host: s.host, tic: s.tic, star: s.star, planets, search: s.search, followup: s.followup || null }, txt = JSON.stringify(rec);
   writeFileSync(join(to, 'systems', `${s.tic}.json`), txt); bytes += txt.length;
   const p = s.star && s.star.parameters;

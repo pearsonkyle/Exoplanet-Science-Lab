@@ -3,7 +3,7 @@
 // P and T0.
 //
 //   node tools/survey/joint.mjs --only "WASP-12 b,HD 80606 b" | --all [--planets-only] [--shard k/n] [--limit N] [--threads 6] [--redo]
-//     [--offline] [--refetch] [--useful 1] [--max-seconds 3600] [--circular] [--trend]
+//     [--offline] [--refetch] [--useful 1] [--max-seconds 3600] [--circular] [--trend] [--no-limits: no fit where no set is useful]
 //     [--max-points 5000] [--nlive 100]: the light-curve points and live points of the joint fit. Rp/R★, P and T0 are
 //     bounded by the transit-only fit, so the joint fit takes a quarter of the points that fit could (the record says
 //     how many windows): with 20,000 points and 200 live points 19 of the first 21 joint fits stopped unsampled or
@@ -40,15 +40,18 @@ const fileOf = (name) => planetFile(name.trim());
 const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
 
 if (!isMainThread) {
-  parentPort.on('message', ({ file, star, sets, start, meta, ld, others, around, stacked }) => {
+  parentPort.on('message', ({ file, star, sets, start, meta, ld, others, around, stacked, limitOnly }) => {
     try {
       // a planet folded by the shallow stage: its stacked windows, already at their own times
       const p = JSON.parse(readFileSync(stacked ? join(out, 'shallow', 'products', file) : join(dirIn, file), 'utf8')), t = stacked ? null : read(join(out, 'timing', file)); let eph = null, shifts = stacked && p.shifts ? new Map(p.shifts) : null;
       if (ld && ld.u) p.ld_prior = { law: 'quadratic', u: ld.u, sigma: ld.sigma || 0.1 };   // the global fit's limb-darkening prior
       if (t && t.ephemeris) { eph = { t0: t.ephemeris.t0, per: t.ephemeris.per, t0_err: t.ephemeris.t0_err, per_err: t.ephemeris.per_err }; if (t.candidate && t.oc) shifts = timingShifts(t.oc, p.windows.map((w) => w.epoch)).shifts; }
       const all = sets.flatMap((s) => s.t), span = Math.max(...all) - Math.min(...all);
-      const r = jointFit(p, star, sets, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds, ecc: start.ecc, omega: start.omega, mplanet: start.mplanet, others, around, ...(workerData.maxPoints > 0 ? { maxPoints: workerData.maxPoints } : {}), ...(workerData.nlive > 0 ? { nlive: workerData.nlive } : {}), circular: workerData.circular, trend: workerData.trend, trendSpan: span });
+      const r = jointFit(p, star, sets, { ephemeris: eph, shifts, maxSeconds: workerData.maxSeconds, ecc: start.ecc, omega: start.omega, mplanet: start.mplanet, others, around, ...(workerData.maxPoints > 0 ? { maxPoints: workerData.maxPoints } : {}), ...(workerData.nlive > 0 ? { nlive: workerData.nlive } : {}), circular: workerData.circular || !!limitOnly, trend: workerData.trend, trendSpan: span });
       if (r.status === 'ok') for (const v of Object.values(r.parameters)) for (const k of Object.keys(v)) v[k] = +v[k].toPrecision(12);
+      // sets too coarse for the planet: an amplitude they show is not the planet's (another star, or the set's own
+      // noise: K2-124's 17 Gaia velocities scatter by 73 km/s), so it is never reported as detected; the limit stands
+      if (limitOnly && r.status === 'ok' && r.rv) { if (r.rv.detected) { r.rv.variation = true; (r.warnings = r.warnings || []).push(`The velocities vary (K ${r.parameters.k_ms.median.toPrecision(3)} m/s) far beyond what this planet can cause: another star or the sets' own noise, not the planet. Only the upper limit is kept.`); } r.rv.detected = false; }
       const rec = { format: 'esl-survey-joint', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), planet: p.planet, host: p.host, tic: p.tic, star, ephemeris_prior: eph ? 'timing stage' : 'catalogue', ...meta, ...r };
       writeFileSync(join(dirJ, file), JSON.stringify(rec)); parentPort.postMessage({ file, rec });
     } catch (e) { parentPort.postMessage({ file, error: e.message }); }
@@ -106,14 +109,21 @@ if (!isMainThread) {
     const U = usefulSets(V.sets, kExp, { useful }), about = Object.fromEntries(V.sets.map((s) => [s.name, s.about]));
     const meta = { catalogue: c ? { k_ms: c.K, mass_mjup: c.mass, ecc: c.ecc, omega: c.omega } : null, planets_of_star: c ? perHost.get(c.host) : null,
       velocities: { file: V.file, retrieved: V.retrieved, k_expected: +kExp.toPrecision(4), k_expected_from: kFrom, useful, used: U.scores.filter((s) => U.used.some((u) => u.name === s.name)).map((s) => ({ ...s, about: about[s.name] })), left: U.left.map((s) => ({ ...s, about: about[s.name] })) } };
-    if (!U.used.length) { noUse++; writeFileSync(join(dirJ, file), JSON.stringify({ ...base, status: 'no useful velocities', ...meta, warnings: [`None of the ${V.sets.length} velocity sets can show an amplitude of ${kExp.toPrecision(2)} m/s.`] })); continue; }
+    // no set can show the expected amplitude: the sets are fitted all the same (circular, no other planet) for an upper
+    // limit on K and the mass, which rules out a star or a brown dwarf; never reported as a mass (limit_only). --no-limits:
+    // the old record, no fit
+    let limitOnly = false;
+    if (!U.used.length) { const all = usefulSets(V.sets, kExp, { useful: 0 });
+      if (has('--no-limits') || !all.used.length) { noUse++; writeFileSync(join(dirJ, file), JSON.stringify({ ...base, status: 'no useful velocities', ...meta, warnings: [`None of the ${V.sets.length} velocity sets can show an amplitude of ${kExp.toPrecision(2)} m/s.`] })); continue; }
+      limitOnly = true; U.used = all.used; meta.velocities.used = all.scores.filter((s) => all.used.some((u) => u.name === s.name)).map((s) => ({ ...s, about: about[s.name] })); meta.velocities.left = all.left.map((s) => ({ ...s, about: about[s.name] })); }
     // the star's other planets as velocity signals, the strongest expected first
-    const others = c ? (byHost.get(c.host) || []).filter((x) => x.name !== fit.planet && x.per > 0).map((x) => ({ suffix: x.name.split(' ').pop().replace(/[^A-Za-z0-9]/g, '') || 'x', name: x.name, per: x.per, per_err: x.per_err, tmid: x.tmid, ecc: x.ecc, omega: x.omega, k: x.K > 0 ? x.K : semiAmplitude(x.per, 0, 90, x.mass > 0 ? x.mass : massGuess(x.radj > 0 ? x.radj * 11.209 : 2) || 0.02, M) }))
+    const others = !limitOnly && c ? (byHost.get(c.host) || []).filter((x) => x.name !== fit.planet && x.per > 0).map((x) => ({ suffix: x.name.split(' ').pop().replace(/[^A-Za-z0-9]/g, '') || 'x', name: x.name, per: x.per, per_err: x.per_err, tmid: x.tmid, ecc: x.ecc, omega: x.omega, k: x.K > 0 ? x.K : semiAmplitude(x.per, 0, 90, x.mass > 0 ? x.mass : massGuess(x.radj > 0 ? x.radj * 11.209 : 2) || 0.02, M) }))
       .sort((a, b) => b.k - a.k) : [];
     const extra = others.length ? [`The star's other catalogued planets (${others.map((x) => x.name).join(', ')}) enter as velocity signals with free amplitudes, as many as the velocities can hold (rv.others lists those fitted).`] : [];
     // Rp/R★, P and T0 within 10σ of the transit-only fit: the sampler's calls go to what the velocities add
     const band = (x, n = 10) => { const s = 0.5 * (x.hi - x.lo); return s > 0 ? [x.median - n * s, x.median + n * s] : null; }, around = { rprs: band(P.rprs), per: band(P.per), t0: band(P.t0) };
-    jobs.push({ file, others, around, stacked: !!fit.stacked, ld: fit.priors && fit.priors.ld, star: { mstar: fit.star.mstar, rstar: fit.star.rstar }, sets: U.used.map((s) => ({ name: s.name, t: s.t, v: s.v, e: s.e })), start: { ecc: c && c.ecc > 0 ? c.ecc : fit.ecc ?? 0, omega: c && c.omega != null ? c.omega : fit.omega ?? 90, mplanet: c && c.mass > 0 ? c.mass : null }, meta: { ...meta, in_transit_left_out: inTransit, star_from: fit.star.from, notes: [...extra, ...(inTransit ? [`${inTransit} velocities taken during a transit are left out (the Rossiter-McLaughlin effect is not modelled).`] : [])] } });
+    if (limitOnly) meta.notes = [`No set can show the expected ${kExp.toPrecision(2)} m/s (${kFrom}): fitted for upper limits on K and the mass only, on a circular orbit.`];
+    jobs.push({ file, others, around, limitOnly, stacked: !!fit.stacked, ld: fit.priors && fit.priors.ld, star: { mstar: fit.star.mstar, rstar: fit.star.rstar }, sets: U.used.map((s) => ({ name: s.name, t: s.t, v: s.v, e: s.e })), start: { ecc: c && c.ecc > 0 ? c.ecc : fit.ecc ?? 0, omega: c && c.omega != null ? c.omega : fit.omega ?? 90, mplanet: c && c.mass > 0 ? c.mass : null }, meta: { ...meta, ...(limitOnly ? { limit_only: true } : {}), in_transit_left_out: inTransit, star_from: fit.star.from, notes: [...(meta.notes || []), ...extra, ...(inTransit ? [`${inTransit} velocities taken during a transit are left out (the Rossiter-McLaughlin effect is not modelled).`] : [])] } });
   }
   console.log(`${todo.length} planets: ${jobs.length} to fit, ${noRv} without velocities, ${noUse} with none useful; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 

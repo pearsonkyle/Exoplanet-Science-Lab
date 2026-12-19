@@ -6,6 +6,7 @@ import { K2_SURVEY_QUALITY, transitMask } from '../../src/core/lcprep.js';
 import { k2RollCorrect } from '../../src/core/k2.js';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { hostLightCurves, downloadLightCurve } from '../tess/mast.mjs';
 import { partFromLcFits } from '../../src/photometry/prep.js';
@@ -53,7 +54,14 @@ export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR 
   const tag = { tess: 'S', kepler: 'Q', k2: 'C' }[mission] || 'S', root = lc || join(REPO, 'data-src', mission, 'lc');
   const K = knownTransits(readTables(), { tic }), rho = K.rho || 1, dir = join(root, String(tic)), listF = join(dir, 'list.json'), parts = [], skipped = [];
   let lcs;
-  if (existsSync(listF)) lcs = JSON.parse(readFileSync(listF, 'utf8'));
+  // a packed host (system.mjs --from-pack): the light curve as used, <lc>/lightcurve.csv.gz (each part over its median,
+  // K2's roll already taken out), read instead of MAST's files: the stages after the timing run again without a download
+  const csvF = join(root, 'lightcurve.csv.gz');
+  if (!existsSync(listF) && !existsSync(join(root, `${tic}.json`)) && existsSync(csvF)) { const by = new Map();
+    for (const line of gunzipSync(readFileSync(csvF)).toString('utf8').split('\n').slice(1)) { if (!line) continue; const [t, f, e, part] = line.split(','); if (!by.has(part)) by.set(part, { t: [], f: [], e: [] }); const b = by.get(part); b.t.push(+t); b.f.push(+f); b.e.push(e === '' ? NaN : +e); }
+    for (const [name, b] of by) parts.push({ name, sector: +(name.match(/\d+/) || [NaN])[0], t: Float64Array.from(b.t), f: Float64Array.from(b.f), e: Float64Array.from(b.e), fromCsv: true });
+    lcs = []; }
+  else if (existsSync(listF)) lcs = JSON.parse(readFileSync(listF, 'utf8'));
   else if (existsSync(join(root, `${tic}.json`))) lcs = JSON.parse(readFileSync(join(root, `${tic}.json`), 'utf8'));   // the timing tool's list (tess_times.mjs --keep-raw)
   else if (mission !== 'tess') throw new Error(`no ${mission} light curves of TIC ${tic} in ${root}: run tools/tess/tess_times.mjs --mission ${mission} --keep-raw first`);
   else if (fetch) { mkdirSync(dir, { recursive: true }); lcs = await hostLightCurves(tic); writeFileSync(listF, JSON.stringify(lcs)); }

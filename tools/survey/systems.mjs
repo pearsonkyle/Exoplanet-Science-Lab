@@ -38,7 +38,7 @@ export function toiHosts() {
   return { fresh: [...fresh].sort(), known: [...known].sort(), candidates: candidates.length };
 }
 // a host packed by an older version of the survey is "old (<version>)": --stale runs those again
-const state = (h) => { const S = existsSync(join(STORE, slug(h), 'system.json')) ? read(join(STORE, slug(h), 'system.json')) : null; return S ? (S.version === SURVEY_VERSION ? 'done' : `old (${S.version || 'no version'})`) : state0(h); };
+const state = (h) => { const S = existsSync(join(STORE, slug(h), 'system.json')) ? read(join(STORE, slug(h), 'system.json')) : null; return S ? (S.version === SURVEY_VERSION || (/0\.2$/.test(S.version || '') && !refreshPlan(h, true)) ? 'done' : `old (${S.version || 'no version'})`) : state0(h); };
 // a host whose times stage failed (MAST did not answer: system.mjs says "times stage failed") is "to do" again: it was never measured
 const state0 = (h) => { if (!existsSync(join(LOG, slug(h) + '.json'))) return 'to do'; const L = read(join(LOG, slug(h) + '.json')) || {}; return L.status === 'failed' && /times stage failed/.test(L.tail || '') ? 'to do' : L.status || 'failed'; };
 
@@ -54,23 +54,61 @@ if (has('--index')) {
   console.log(`${rows.length} systems in ${join(STORE, 'index.json')}`); process.exit(0);
 }
 
-if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
+if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known') && !has('--refresh')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
 // --toi: the stars with open TESS candidates and no confirmed transiting planet (--toi-known: the archive's hosts that carry one, to run again with --redo)
 let hosts = has('--toi') ? toiHosts().fresh : has('--toi-known') ? toiHosts().known : transitHosts().map((h) => h.host);
 if (arg('--hosts')) { const want = arg('--hosts').split(',').map((s) => s.trim()); hosts = want; }
-if (has('--stale')) hosts = hosts.filter((h) => state(h).startsWith('old'));
+// --refresh: packed hosts whose record lacks what the current stages add, rerun from the packed copy (system.mjs
+// --from-pack: no MAST) with every other stage kept as packed; the pack step's comparison keeps the packed record when
+// nothing is gained. --refresh-version V: only hosts packed by that version (default: any but older than 0.2, which
+// need the full run of --stale). --refresh --plan: what each host would rerun, counted.
+// (a declaration, so --list can call it: a host packed by 0.2 with nothing for the current stages to add is current)
+function refreshPlan(h, any = false) {
+  const dir = join(STORE, slug(h)), S = read(join(dir, 'system.json')); if (!S) return null;
+  const V = String(S.version || ''); if (V === SURVEY_VERSION || (!any && (arg('--refresh-version') ? V !== arg('--refresh-version') : /0\.1$/.test(V)))) return null;
+  const cad = Object.fromEntries((S.data || []).map((d) => [d.mission, Math.max(...(d.files || []).map((f) => f.cadence_s || 120))]));
+  const run = new Set();
+  for (const p of S.planets || []) {
+    for (const m of p.missions || []) {
+      // a stacked fit without windows, or on data slower than 2 min (its windows were once fitted as 2-min exposures)
+      if (m.shallow && m.shallow.mode && m.shallow.mode !== 'none' && (!m.fit || m.fit.status !== 'ok' || (cad[m.mission] || 120) > 150)) run.add('shallow');
+      if (m.shallow && m.shallow.mode === 'not run') run.add('shallow');
+      // the sectors' own O − C is written with the record: a rerun with every stage kept adds it
+      if (m.shallow && m.shallow.mode === 'sectors' && !m.shallow.sector_oc) run.add('record');
+    }
+    const j = p.joint && p.joint.status.replace(/:.*/, '');
+    if (!j || ['no useful velocities', 'not fitted', 'velocity search incomplete', 'no posterior'].includes(j)) run.add('joint');
+  }
+  if ((S.planets || []).length > 1 && !(S.planets || []).some((p) => p.system_fit)) run.add('system');
+  // a residual search that failed (a stage stopped at 0 s when an earlier batch was killed) is run again
+  for (const d of S.data || []) if (!(S.residual || []).some((r) => r.mission === d.mission)) run.add('residual');
+  if (!run.size) return null;
+  // a run already held at this version (it gained nothing over the packed copy) is not repeated: nothing has changed
+  const H = !has('--redo') && read(join(STORE, '_held', slug(h), 'why.json')); if (H && H.version === SURVEY_VERSION) return null;
+  const skip = ['times', 'windows', 'residual', 'multi', 'shallow', 'joint', 'system'].filter((k) => !run.has(k));
+  return { run: [...run], skip };
+}
+if (has('--refresh')) { hosts = (arg('--hosts') ? hosts : readdirSync(STORE).filter((d) => !d.startsWith('_') && existsSync(join(STORE, d, 'system.json'))).map((d) => (read(join(STORE, d, 'system.json')) || {}).host || d)).filter((h) => refreshPlan(h));
+  if (has('--plan')) { const n = {}; for (const h of hosts) { const k = refreshPlan(h).run.join('+'); n[k] = (n[k] || 0) + 1; } console.log(`${hosts.length} hosts to refresh:`, n); process.exit(0); } }
+else if (has('--stale')) hosts = hosts.filter((h) => state(h).startsWith('old') && (!arg('--older-than') || cmpV(state(h).replace(/^old \(|\)$/g, ''), arg('--older-than')) < 0));
 else if (!has('--redo')) hosts = hosts.filter((h) => state(h) === 'to do');
+function cmpV(a, b) { const x = String(a).replace(/^[^\d]*/, '').split('.').map(Number), y = String(b).replace(/^[^\d]*/, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; }
+// --exclude "A,B": hosts another batch is running (a gap rerun), left alone
+if (arg('--exclude')) { const ex = new Set(arg('--exclude').split(',').map((x) => x.trim())); hosts = hosts.filter((h) => !ex.has(h)); }
 if (arg('--shard')) { const [k, n] = arg('--shard').split('/').map(Number); hosts = hosts.filter((_, i) => i % n === k - 1); }
 if (arg('--limit')) hosts = hosts.slice(0, +arg('--limit'));
 mkdirSync(LOG, { recursive: true }); mkdirSync(WORK, { recursive: true });
 const nT = Math.max(1, +arg('--threads', 6)), t0 = Date.now(), count = { done: 0, 'no data': 0, failed: 0 }; let next = 0;
 console.log(`${hosts.length} hosts, ${nT} at a time; store ${STORE}, work ${WORK}`);
 const one = (host) => new Promise((res) => {
-  const t = Date.now(), args = [join(REPO, 'tools/survey/system.mjs'), '--host', host, '--out', WORK, '--pack', STORE, '--max-seconds', arg('--max-seconds', '900'), ...(has('--no-null') ? ['--no-null'] : []), ...(has('--toi') || has('--toi-known') ? ['--toi'] : [])];
+  const R = has('--refresh') ? refreshPlan(host) : null;
+  // planned at the start, current by now (another run packed it): nothing to do, never a full run in its place
+  if (has('--refresh') && !R) { console.log(`${host}: current, skipped`); res(); return; }
+  const t = Date.now(), args = [join(REPO, 'tools/survey/system.mjs'), '--host', host, '--out', WORK, '--pack', STORE, '--max-seconds', arg('--max-seconds', '900'), ...(R ? ['--from-pack', STORE, '--skip', R.skip.join(','), '--joint-missing'] : []), ...(has('--no-null') ? ['--no-null'] : []), ...(has('--toi') || has('--toi-known') ? ['--toi'] : [])];
   const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
   c.on('close', (code) => {
     const ok = code === 0 && existsSync(join(STORE, slug(host), 'system.json')), none = /no mission has a light curve/.test(out), status = ok ? 'done' : none ? 'no data' : 'failed';
-    writeFileSync(join(LOG, slug(host) + '.log'), out); if (!ok) writeFileSync(join(LOG, slug(host) + '.json'), JSON.stringify({ host, status, code, seconds: Math.round((Date.now() - t) / 1000), built: new Date().toISOString().slice(0, 10), tail: out.trim().split('\n').slice(-3).join(' | ').slice(0, 400) })); else rmSync(join(LOG, slug(host) + '.json'), { force: true });
+    writeFileSync(join(LOG, slug(host) + '.log'), out); if (ok) rmSync(join(LOG, slug(host) + '.json'), { force: true }); if (!ok) writeFileSync(join(LOG, slug(host) + '.json'), JSON.stringify({ host, status, code, seconds: Math.round((Date.now() - t) / 1000), built: new Date().toISOString().slice(0, 10), tail: out.trim().split('\n').slice(-3).join(' | ').slice(0, 400) })); else rmSync(join(LOG, slug(host) + '.json'), { force: true });
     if (!has('--keep-work')) rmSync(join(WORK, slug(host)), { recursive: true, force: true });
     count[status]++; const n = count.done + count['no data'] + count.failed;
     console.log(`${n}/${hosts.length} ${host}: ${status} in ${((Date.now() - t) / 60000).toFixed(1)} min (${count.done} done, ${count['no data']} without data, ${count.failed} failed; ${((Date.now() - t0) / 3600000).toFixed(2)} h)`); res(); });

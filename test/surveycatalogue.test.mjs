@@ -80,4 +80,8 @@ check('a planet not recovered has no ephemeris and no numbers, only why', d.peri
   check('a report\'s fold is read into the figure\'s shape: bins, model in the same bins, rms of the residuals, the fit\'s number of windows; no file, no fold', F && F.hours.join() === hrs.join() && F.binned_model[2] === 0.999 && F.model.flux[2] === 0.999 && Math.abs(F.rms_ppm - 100) < 0.1 && F.windows === 41 && F.half_hours === 2 && F.from_report === true && reportFold(join(d, 'none.csv'), {}) === null, `rms ${F && F.rms_ppm} ppm`);
   rmSync(d, { recursive: true, force: true }); }
 
+// a fit of sets too coarse for the planet: limits only, even when K comes out above 3σ
+{ const S2 = JSON.parse(JSON.stringify(S)); S2.planets[0].joint = { ...S2.planets[0].joint, limit_only: true }; const r = catalogueRows(S2)[0];
+  check('a limit-only velocity fit gives no mass, only its upper limit', r.rv_detected === 0 && r.mass == null && r.mass_upper95 === 1.08 && r.rv_status === 'upper limit only', `rv_status ${r.rv_status}, mass ${r.mass}, upper ${r.mass_upper95}`); }
+
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

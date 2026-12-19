@@ -86,7 +86,7 @@ export const isProminent = (p, floor = NaN) => !!p && !(p.snr <= (Number.isFinit
   && ((p.flag === 'threshold' && !(p.snr_robust < 7.1)) || (p.flag === 'candidate' && !!p.repeats));
 
 const fin = Number.isFinite;
-export const SURVEY_VERSION = 'esl-survey 0.2';
+export const SURVEY_VERSION = 'esl-survey 0.3';
 export const SURVEY_LIMITS = { minLinear: 3, minPeriodic: 10, firmPeriodic: 15, minQuadratic: 8, minSectors: 2, fap: 1e-3, dBic: 10, sigma: 3 };
 
 /** Upper tail of chi-square with k degrees of freedom at x (regularised incomplete gamma, series / continued fraction). */
@@ -151,6 +151,27 @@ export function mergeProducts(products) {
  *   periodic: { period_epochs, period_days, amp_min, amp_err_min, fap, fap_bootstrap, d_bic, power, alias_risk } | null,
  *   flags: ['excess scatter', 'period change candidate', 'periodic candidate'], candidate: any flag, notes: [] }
  */
+/**
+ * The O − C of a planet found sector by sector (tools/survey/shallow.mjs, mode 'sectors'): the sectors' mid-times above
+ * their control search, through timingAnalysis (a line, the scatter about it, the period search). sh: the shallow
+ * record; ephemeris: the catalogue's { per, tmid } for the drift. Returns timingAnalysis's result, or null.
+ */
+export function sectorTiming(sh, ephemeris = null) {
+  if (!sh || sh.mode !== 'sectors' || !sh.ephemeris || !sh.ephemeris.oc) return null;
+  let rows = sh.ephemeris.oc.filter((r) => r.detected && fin(r.t) && r.err_min > 0);
+  // a sector whose mid-time lies more than an eighth of an orbit from the line through the others is another cycle or
+  // another dip, not this planet's transit: left out one at a time, the farthest first (Kepler-9 c's last quarter,
+  // 1.26 orbits after the one before), and counted
+  const per = sh.ephemeris.per, left_out = [];
+  while (rows.length >= 4 && per > 0) { const E = rows.map((r) => r.epoch), T = rows.map((r) => r.t), n = rows.length;
+    let worst = -1, dmax = 0;
+    for (let i = 0; i < n; i++) { let sx = 0, sy = 0, sxx = 0, sxy = 0; for (let j = 0; j < n; j++) if (j !== i) { sx += E[j]; sy += T[j]; sxx += E[j] * E[j]; sxy += E[j] * T[j]; }
+      const m = n - 1, b = (m * sxy - sx * sy) / (m * sxx - sx * sx), a = (sy - b * sx) / m, d = Math.abs(T[i] - (a + b * E[i])); if (d > dmax) { dmax = d; worst = i; } }
+    if (dmax <= per / 8) break; left_out.push(rows[worst].sector); rows = rows.filter((_, i) => i !== worst); }
+  const T = timingAnalysis({ planet: sh.planet ?? null, ephemeris, times: rows.map((r) => ({ epoch: r.epoch, bjd_tdb: r.t, err: r.err_min / 1440, sector: r.sector, bad: [] })) });
+  T.left_out = left_out; return T;
+}
+
 export function timingAnalysis(product, opts = {}) {
   const L = { ...SURVEY_LIMITS, ...(opts.limits || {}) }, all = (product.times || []).length, K = keptTimes(product), n = K.length;
   const out = { planet: product.planet ?? null, n, n_all: all, sectors: [...new Set(K.map((r) => r.sector).filter((s) => s != null))].length, span_days: n ? K[n - 1].t - K[0].t : 0,

@@ -108,6 +108,18 @@ check('a sector where something else dips is set aside and does not raise the th
   check('the stacked windows hold none of the masked points', inDip === 0 && SPk.product.windows.length > 0, `${SPk.product.windows.length} windows`);
 }
 
+// long cadence (Kepler and K2, 29.4 min): a planet of 1.5 h duration has 3 points inside each transit. The stacked
+// product keeps a window per transit and carries the cadence as its exposure (once: no window, or 120 s)
+{
+  const LC = 1765.5 / 86400, Q = { ...P, per: 3.1, ars: 12, inc: 89.5, rprs: 0.02 }, R = rng(5), g = () => Math.sqrt(-2 * Math.log(R() + 1e-300)) * Math.cos(2 * Math.PI * R()), t = [], f = [];
+  const durL = 1.5 / 24, m = makeTransit({ ...Q, tmid: 0 });
+  for (let x = 2459000; x < 2459090; x += LC) { const ph = x - Q.t0 - Math.round((x - Q.t0) / Q.per) * Q.per; t.push(x); f.push(m(ph) + 1e-4 * g()); }
+  const L = prepareSearch(Float64Array.from(t), Float64Array.from(f)), eph = { t0: Q.t0, per: Q.per, t0_err: 1e-3, per_err: 1e-5 };
+  const rngs = [{ sector: 1, a: t[0], b: t[t.length - 1] }], SPl = stackedProduct(L, linearRows(rngs, eph), eph, { dur: durL, planet: 'X b' }), n = Math.round(90 / Q.per);
+  const ex = [...new Set(SPl.product.times.map((r) => r.exptime_s))];
+  check('long cadence, 1.5 h transits: a window per transit, its exposure the cadence', Math.abs(SPl.transits - n) <= 1 && ex.length === 1 && Math.abs(ex[0] - 1765.5) < 1, `${SPl.transits} windows of ${n} transits; exposure ${ex.join(', ')} s`);
+}
+
 // the rule on its own, with the numbers of HD 23472 d (116 ppm, 15 sectors): five sectors sit just above the control
 // (SNR 5.2 to 5.7 against 5.1) with depths biased high, and the fold has more signal than they do: it stays folded
 {

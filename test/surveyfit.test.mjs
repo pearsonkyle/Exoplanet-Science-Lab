@@ -2,7 +2,7 @@
 // simulated product of 15 transits in three sectors, fitted here by nested sampling and there by least squares with
 // the same priors. a/R★ is not sampled in either: it follows from Kepler's law with M★ and R★.
 import { readFileSync } from 'node:fs';
-import { globalFit, globalData, windowFits, jointFit, usefulSets, massGuess } from '../src/core/surveyfit.js';
+import { globalFit, globalData, windowFits, jointFit, usefulSets, massGuess, systemFit } from '../src/core/surveyfit.js';
 import { buildProblem } from '../src/core/model.js';
 
 let ok = true;
@@ -163,5 +163,47 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
   const cut = globalFit(products[0], star, { maxCalls: 3000 });
   check('a fit stopped with under 10 effective samples gives no intervals: status "no posterior", the best values only', cut.status === 'no posterior' && !cut.parameters && cut.converged === false && cut.effective_samples < 10 && cut.best.rprs > 0 && /no uncertainties/.test(cut.warnings.join(' ')),
     `${cut.status}, ${cut.effective_samples?.toFixed(1)} effective samples after ${cut.ncalls} calls`);
+}
+// ---- 8. every planet of one star in one fit (systemFit): each window models its own planet only (data.segments[s].planets
+// of buildProblem), the star shared. Reference: test/make_systemfit_reference.py (two planets, batman, scipy's least squares) ----
+{
+  const ref = JSON.parse(readFileSync(new URL('./systemfit_reference.json', import.meta.url), 'utf8')), { products } = JSON.parse(readFileSync(new URL('./fixtures/survey/system_simulated.json', import.meta.url), 'utf8'));
+  // (a) the mask, exactly: with c's transit put inside one of b's windows, the likelihood of both together with each window
+  // modelling its own planet is the sum of the two single-planet likelihoods; with every planet in every window it is not
+  const [Gb, Gc] = products.map((p) => globalData(p)), mid = 0.5 * (Gb.data.t[0] + Gb.data.t[Gb.data.segments.length ? 40 : 0]);
+  const vb = { rprs: 0.06, inc: 87.6, per: 2.6311, tmid: 2459000.221 - 2457000, ecc: 0, omega: 90, ld0: 0.4, ld1: 0.25, mstar: 0.9, rstar: 0.85, mplanet: 0 }, vc = { ...vb, rprs: 0.032, inc: 88.6, per: 7.0473, tmid: mid };
+  const one = (G, v) => buildProblem({ data: G.data, values: v, ldLaw: 'quadratic', kepler: true, free: [{ key: 'rprs', prior: { type: 'uniform', a: 0.001, b: 0.5 } }] }).loglike([v.rprs]);
+  const cat = (A, B, T) => { const o = new T(A.length + B.length); o.set(A); o.set(B, A.length); return o; }, nb = Gb.data.segments.length;
+  const both = (mask) => ({ t: cat(Gb.data.t, Gc.data.t, Float64Array), f: cat(Gb.data.f, Gc.data.f, Float64Array), e: cat(Gb.data.e, Gc.data.e, Float64Array), epoch: cat(Gb.data.epoch, Gc.data.epoch.map((x) => x + nb), Int32Array), regressors: [cat(Gb.data.regressors[0], Gc.data.regressors[0], Float64Array)],
+    segments: [...Gb.data.segments.map((g) => ({ ...g, ...(mask ? { planets: [''] } : {}) })), ...Gc.data.segments.map((g) => ({ ...g, ...(mask ? { planets: ['c'] } : {}) }))] });
+  const vs = { ...vb, 'rprs@c': vc.rprs, 'inc@c': vc.inc, 'per@c': vc.per, 'tmid@c': vc.tmid, 'ecc@c': 0, 'omega@c': 90, 'mplanet@c': 0 };
+  const sys = (mask) => buildProblem({ data: both(mask), values: vs, ldLaw: 'quadratic', kepler: true, planets: ['', 'c'], free: [{ key: 'rprs', prior: { type: 'uniform', a: 0.001, b: 0.5 } }] }).loglike([vb.rprs]);
+  const sum = one(Gb, vb) + one(Gc, vc), lm = sys(true), lu = sys(false);
+  check('each window models its own planet: the system\'s ln L is the sum of the single planets\' (to 1e-9), and differs with every planet in every window', Math.abs(lm - sum) < 1e-9 * Math.abs(sum) && Math.abs(lu - sum) > 1, `ln L ${lm.toFixed(4)} against ${sum.toFixed(4)}; unmasked ${lu.toFixed(4)}`);
+  // (b) the fit against least squares with batman
+  const F = systemFit(products.map((product) => ({ product })), { mstar: ref.prior.mstar, rstar: ref.prior.rstar }), Rf = Object.fromEntries(ref.names.map((k, i) => [k, { v: ref.estimate[i], s: ref.sigma[i] }]));
+  const ours = F.status === 'ok' ? { ...Object.fromEntries(F.planets.flatMap((p, j) => ['rprs', 'inc', 'per'].map((k) => [`${k}_${j}`, p.parameters[k]]))), u1: F.star.ld0, u2: F.star.ld1, mstar: F.star.mstar, rstar: F.star.rstar } : {};
+  const rows = Object.entries(ours).map(([k, o]) => ({ k, d: (o.median - Rf[k].v) / Rf[k].s, ratio: 0.5 * (o.hi - o.lo) / Rf[k].s }));
+  // (0.6σ: the inclination's posterior is cut at 90°, so its median sits off least squares' best value; on this
+  // simulation b's is +0.56σ, every other parameter within 0.42σ)
+  check('two planets of one star: every parameter within 0.6σ of scipy\'s least squares with batman, uncertainties within 40% of its', F.status === 'ok' && F.converged && rows.every((r) => Math.abs(r.d) < 0.6 && r.ratio > 0.6 && r.ratio < 1.4),
+    `${rows.map((x) => `${x.k} ${x.d >= 0 ? '+' : ''}${x.d.toFixed(2)}σ (σ ratio ${x.ratio.toFixed(2)})`).join(', ')}; ${F.points} points, ${F.ncalls} calls, ${F.seconds?.toFixed(0)} s`);
+  const tr = ref.planets.map((p) => [['rprs', p.rprs], ['inc', p.inc], ['per', p.per]]), truth = F.status === 'ok' ? tr.flatMap((L, j) => L.map(([k, v]) => { const q = F.planets[j].parameters[k]; return (v - q.median) / (v > q.median ? q.hi - q.median : q.median - q.lo); })) : [9];
+  check('the true values lie within 2.5σ; one stellar density gives both planets\' a/R★', truth.every((x) => Math.abs(x) < 2.5) && F.planets.every((p) => Math.abs(p.parameters.ars.median / (215.032 * Math.cbrt(F.star.mstar.median * (p.parameters.per.median / 365.25) ** 2) / F.star.rstar.median) - 1) < 0.01),
+    `truth at ${truth.map((x) => x.toFixed(1)).join(', ')}σ; a/R★ ${F.planets?.map((p) => p.parameters.ars.median.toFixed(2)).join(' and ')}`);
+  // (d) bounds from each planet's own fit (sysfit.mjs passes ±10σ): Rp/R★ and P taken as given, T0 given five orbits
+  // later and moved back to the fit's epoch, widened by five periods' band; a planet without them keeps the wide box
+  if (F.status === 'ok') {
+    const band = (x, n = 10) => { const h = 0.5 * (x.hi - x.lo); return [x.median - n * h, x.median + n * h]; }, P0 = F.planets[0].parameters, per = P0.per.median;
+    const around = { rprs: band(P0.rprs), per: band(P0.per), t0: band(P0.t0).map((v) => v + 5 * per) };
+    const B = systemFit([{ product: products[0], around }, { product: products[1] }], { mstar: ref.prior.mstar, rstar: ref.prior.rstar }, { maxCalls: 1500 });
+    // the box is centred on the fit's own epoch (nE orbits from the product's T0), |nE − 5| orbits from the one given
+    const b0 = B.planets[0].bounds, b1 = B.planets[1].bounds, nE = B.planets[0].nE, near = (a, b, tol = 1e-9) => Math.abs(a - b) < tol * Math.max(1, Math.abs(b));
+    const half = 10 * 0.5 * (P0.t0.hi - P0.t0.lo) + Math.abs(nE - 5) * 0.5 * (around.per[1] - around.per[0]), mid = P0.t0.median + nE * per;
+    const okT = Math.abs(0.5 * (b0.t0[0] + b0.t0[1]) - mid) < 1e-5 && near(0.5 * (b0.t0[1] - b0.t0[0]), half, 1e-3);
+    check('bounds from a planet\'s own fit: Rp/R★ and P as given, T0 moved to the fit\'s epoch and widened by the period\'s band over the orbits between, the other planet unbounded',
+      b0.from_own_fit && !b1.from_own_fit && near(b0.rprs[0], around.rprs[0]) && near(b0.rprs[1], around.rprs[1]) && near(b0.per[0], around.per[0]) && okT && b0.t0[0] < P0.t0.median && b0.t0[1] > P0.t0.median && b1.rprs[1] - b1.rprs[0] > 2 * (b0.rprs[1] - b0.rprs[0]),
+      `Rp/R★ ${b0.rprs.map((v) => v.toFixed(4)).join('–')} (wide: ${b1.rprs.map((v) => v.toFixed(3)).join('–')}); T0 ±${(1440 * 0.5 * (b0.t0[1] - b0.t0[0])).toFixed(2)} min`);
+  }
 }
 process.exit(ok ? 0 : 1);

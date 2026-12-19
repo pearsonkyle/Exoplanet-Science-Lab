@@ -170,7 +170,7 @@ export function parameterRows(S, P) {
   }
   // transits with the archives' velocities in one fit (tools/survey/joint.mjs): a K under 3σ is an upper limit
   const j = P.joint && P.joint.status === 'ok' ? P.joint : null;
-  if (j) { const G = 'Transits and velocities', p = j.parameters, cj = j.catalogue || {}, det = j.rv.detected, sets = `${j.rv.points} velocities: ${j.used.map((v) => `${v.name} (${v.n})`).join(', ')}${j.left.length ? `; too coarse for this planet: ${j.left.join(', ')}` : ''}${j.converged ? '' : '; the sampler did not converge, the uncertainties are approximate'}`;
+  if (j) { const G = 'Transits and velocities', p = j.parameters, cj = j.catalogue || {}, det = j.rv.detected, sets = `${j.rv.points} velocities: ${j.used.map((v) => `${v.name} (${v.n})`).join(', ')}${j.left.length ? `; too coarse for this planet: ${j.left.join(', ')}` : ''}${j.converged ? '' : '; the sampler did not converge, the uncertainties are approximate'}${j.rv.variation ? '; they vary far beyond what this planet can cause (another star, or the sets\' own noise): only the limit is kept' : ''}`;
     const eOk = p.ecc && p.ecc.median > 2.45 * 0.5 * (p.ecc.hi - p.ecc.lo), w = p.omega && p.omega.median < 0 ? { median: p.omega.median + 360, lo: p.omega.lo + 360, hi: p.omega.hi + 360 } : p.omega;
     add(G, 'Velocity amplitude K', '$K$', det ? p.k_ms : `< ${num(p.k_ms.upper95, 1)} m/s (95%)`, det ? ' m/s' : '', det ? 'm\\,s$^{-1}$' : '', cv(cj.k_ms), sets);
     add(G, 'Mass Mp', '$M_p$', det ? (p.mplanet.median >= 0.1 ? p.mplanet : p.mplanet_earth) : `< ${p.mplanet.upper95 >= 0.1 ? `${num(p.mplanet.upper95, 3)} MJ` : `${num(p.mplanet_earth.upper95, 1)} M⊕`} (95%)`, det ? (p.mplanet.median >= 0.1 ? ' MJ' : ' M⊕') : '', det ? (p.mplanet.median >= 0.1 ? '$M_{\\rm J}$' : '$M_\\oplus$') : '', cj.mass_mjup > 0 ? `${+cj.mass_mjup.toPrecision(3)} MJ` : '', 'with the inclination of the same fit');
@@ -191,6 +191,15 @@ export function parameterRows(S, P) {
     add(G, 'a/R★', '$a/R_\\star$', p.ars, '', '', '', 'Kepler\'s law with M★ and R★');
     add(G, 'Duration T14', '$T_{14}$', p.t14_h, ' h', 'h');
     mu.bands.forEach((b, i) => { const s = i ? `_band${i + 1}` : ''; add(G, `Limb darkening u1, ${b.label}`, `$u_1$ (${b.label})`, p[`ld0${s}`]); add(G, `Limb darkening u2, ${b.label}`, `$u_2$ (${b.label})`, p[`ld1${s}`]); }); }
+  // every transiting planet of the star in one fit (tools/survey/sysfit.mjs): one stellar density gives every a/R★
+  const sf = P.system_fit;
+  if (sf) { const G = `All ${sf.planets.length} planets in one fit (${sf.mission})`, p = sf.parameters;
+    add(G, 'Rp/R★', '$R_p/R_\\star$', p.rprs, '', '', '', `${sf.windows} windows; with ${sf.planets.filter((n) => n !== P.name).join(', ')}${sf.converged ? '' : '; the sampler did not converge, the uncertainties are approximate'}`);
+    add(G, 'Impact parameter b', '$b$', p.b);
+    add(G, 'Inclination i', '$i$', p.inc, '°', 'deg');
+    add(G, 'a/R★', '$a/R_\\star$', p.ars, '', '', '', 'Kepler\'s law with the star shared by all planets');
+    add(G, 'Duration T14', '$T_{14}$', p.t14_h, ' h', 'h');
+    add(G, 'Stellar density ρ★', '$\\rho_\\star$', sf.rho_star, ' g/cm³', 'g\\,cm$^{-3}$', '', sf.warnings.length ? sf.warnings.join(' ') : 'one density for every planet'); }
   const one = (v, e) => ({ median: v, lo: v - e, hi: v + e });
   // every mission's times with the literature's (tools/survey/baseline.mjs): a flag is a candidate, never a detection
   const bl = P.baseline;
@@ -210,6 +219,7 @@ export function parameterRows(S, P) {
     const e = sh.ephemeris;
     add('Transit times', 'Mean period P', '$\\bar P$', one(e.per, e.per_err), ' d', 'd', cv(c.ephemeris_period_days ?? c.period_days), `${e.n} sectors' mid-times; ${sh.detected} of ${sh.n_sectors} sectors above the control search`);
     add('Transit times', 'Local period, sector by sector', '$P_{\\rm local}$', `${Math.min(...sh.sectors.map((r) => r.per)).toFixed(3)} to ${Math.max(...sh.sectors.map((r) => r.per)).toFixed(3)} d`, '', '', c.period_days ? `${c.period_days} (osculating)` : '', 'the period wanders with the timing variations');
+    if (sh.sector_oc && sh.sector_oc.periodic) { const pr = sh.sector_oc.periodic; add('Transit times', 'Strongest period in the sectors\' O−C', '$P_{\\rm TTV}$', { median: pr.period_days, lo: NaN, hi: NaN }, ' d', 'd', '', `±${num(pr.amp_min, 1)} min over ${sh.sector_oc.n} sectors; false-alarm probability ${pr.fap < 1e-3 ? pr.fap.toExponential(0) : num(pr.fap, 3)}${pr.alias_risk ? '; may be an alias of the sampling' : ''}`); }
     if (e.ttv) add('Transit times', 'O−C half-amplitude', '$A_{\\rm TTV}$', { median: e.ttv.amp_min, lo: NaN, hi: NaN }, ' min', 'min', '', `a sinusoid of ${e.ttv.period_days.toFixed(1)} d (${e.ttv.from}); scatter about it ${num(e.rms_min, 0)} min`);
   }
   return rows;
@@ -484,7 +494,7 @@ function searchCard(S) {
     return `not in the catalogues; ${Math.abs(100 * (p.per / nb.per - 1)).toFixed(0)}% from ${nb.P.name}'s period${left ? `, and still there with ${nb.P.name} subtracted at its own transit times (SNR ${left.snr.toFixed(1)}): not that planet's transits` : res ? `, and gone once ${nb.P.name} is subtracted: that planet` : ''}`;
   };
   return h('div', { class: 'card', id: 'searchCard', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, 'Search for transits'),
-    h('p', { class: 'hint' }, `${R.sectors.length} TESS sector${R.sectors.length > 1 ? 's' : ''}, ${R.points.toLocaleString()} points over ${num(R.span, 0)} d.${clean ? ' Green: the periodogram without the aliases of the signals found.' : ''} ${R.new.length ? `${R.new.length} signal${R.new.length > 1 ? 's are' : ' is'} not matched to a known planet: unvetted.` : 'Every signal found is a known planet or candidate.'}`),
+    h('p', { class: 'hint' }, `${R.sectors.length} TESS sector${R.sectors.length > 1 ? 's' : ''}, ${R.points.toLocaleString()} points over ${num(R.span, 0)} d.${clean ? ' Green: the periodogram without the aliases of the signals found.' : ''} ${R.new.length ? `${R.new.length} signal${R.new.length > 1 ? 's are' : ' is'} not matched to a known planet: unvetted.` : 'Every signal found is a known planet or candidate.'}`, clean ? [' ', h('a', { href: `${ROOT}analyze/classifier/#alias`, title: 'The Classifier page shows the nine folds the alias network reads and lets you try it on simulated planets' }, 'How an alias is recognised')] : null),
     h('div', { style: 'margin-top:6px' }, figure('cvSearch', `Transit-search periodogram of ${S.host}, as observed and without aliases`, `${stem(S.host)}_search`, `${S.host}: transit-search periodogram (ESL survey, ${R.sectors.length} TESS sectors)`, render, () => 'period_days,snr,sde,snr_without_aliases\n' + sp.periods.map((x, i) => `${x},${sp.snr[i]},${sp.sde[i]},${clean ? clean[i] : ''}`).join('\n') + '\n')),
     h('div', { class: 'tried', style: 'padding:0;margin-top:8px' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'searchTable' },
       h('thead', {}, h('tr', {}, ['Period (d)', 'Depth (ppm)', 'Duration (h)', 'SNR', 'Transits', 'Rules say', 'Is'].map((x) => h('th', { style: x === 'Is' ? 'text-align:left' : '' }, x)))),

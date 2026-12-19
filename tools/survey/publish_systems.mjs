@@ -40,7 +40,7 @@ if (process.argv[2] === 'fetch') {
 }
 
 const dry = has('--dry-run'), want = arg('--hosts') ? new Set(arg('--hosts').split(',').map((s) => slug(s.trim()))) : null;
-let folders = readdirSync(STORE, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '_log' && existsSync(join(STORE, e.name, 'system.json')) && !WORK.some((w) => existsSync(join(w, e.name))) && (!want || want.has(e.name))).map((e) => e.name).sort();
+let folders = readdirSync(STORE, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('_') && existsSync(join(STORE, e.name, 'system.json')) && !WORK.some((w) => existsSync(join(w, e.name))) && (!want || want.has(e.name))).map((e) => e.name).sort();
 const tmp = join(tmpdir(), 'esl-systems-publish'); mkdirSync(tmp, { recursive: true });
 const have = new Map();   // release -> Set of asset names (asked once per release)
 const assetsOf = (tag) => { if (have.has(tag)) return have.get(tag); const r = sh('gh', ['release', 'view', tag, '-R', GH, '--json', 'assets']); let set = null; if (r.ok) set = new Set(JSON.parse(r.out).assets.map((a) => a.name));
@@ -66,7 +66,7 @@ A.built = new Date().toISOString().slice(0, 10); writeFileSync(assetsF, JSON.str
 
 // ---- the small files: index, README, ignore rules, one commit of systems/ only ----
 sh(process.execPath, [join(REPO, 'tools/survey/systems.mjs'), '--index', '--store', STORE]);
-writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n# ZTF light curves as fetched from IRSA (tools/survey/rotation.mjs keeps only the nights, ztf_nights.csv.gz)\n/*/ztf/\n');
+writeFileSync(join(STORE, '.gitignore'), '# large files are release assets (assets.json; tools/survey/publish_systems.mjs in the app repository)\n/_log/\n/_held/\n/*/*/products/\n/*/*/shallow/products/\n/*/*/lightcurve.csv.gz\n/*/*/residual.json\n# ZTF light curves as fetched from IRSA (tools/survey/rotation.mjs keeps only the nights, ztf_nights.csv.gz)\n/*/ztf/\n');
 writeFileSync(join(STORE, 'README.md'), `# ESL survey: one folder per host, every mission
 
 Each host of a known transiting planet through the ESL survey on its TESS, Kepler and K2 light curves

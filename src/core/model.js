@@ -319,6 +319,9 @@ export function buildProblem(spec) {
 
   // ---- planets: which key each planet reads for each field
   const sfx = spec.planets && spec.planets.length ? spec.planets : [''], nPl = sfx.length;
+  // a segment may model some of the planets only (data.segments[s].planets: their suffixes): a fit of every planet of a
+  // star on windows that each hold one planet's transit, the others divided out (systemFit of src/core/surveyfit.js)
+  const segMask = data && data.segments && nPl > 1 && data.segments.some((g) => g && Array.isArray(g.planets)) ? Int32Array.from({ length: Math.max(1, data.segments.length) }, (_, s) => { const g = data.segments[s]; if (!g || !Array.isArray(g.planets)) return -1; let m = 0; for (const x of g.planets) { const q = sfx.indexOf(x); if (q >= 0) m |= 1 << q; } return m; }) : null;
   const has = (k) => spec.values[k] !== undefined || keys.includes(k);
   const names = sfx.map((s) => Object.fromEntries(PLANET_FIELDS.map((fld) => [fld, s && has(planetKey(fld, s)) ? planetKey(fld, s) : fld])));
   const pv = sfx.map(() => ({ rprs: 0, ars: 0, inc: 0, per: 0, tmid: 0, ecc: 0, omega: 0, mplanet: 0, K: undefined }));
@@ -485,14 +488,15 @@ export function buildProblem(spec) {
           // the star is dimmed by every transit (product); a planet's own light (phase curve, eclipse) is added once,
           // not multiplied in: the product of two "star + planet" curves counted the star's light twice (Fp_b x Fp_c, ~1e-6)
           m = 1; let add = 0; const two = [0, 0];
-          for (let p = 0; p < nPl; p++) { const fp = FL[p]; if (fp.two) { fp.two(t[i], two); lcPl[p][i] = two[0] + two[1]; m *= two[0]; add += two[1]; } else { const x = fp(t[i]); lcPl[p][i] = x; m *= x; } }
+          const mk = segMask ? segMask[s] : -1;
+          for (let p = 0; p < nPl; p++) { if (!((mk >> p) & 1)) { lcPl[p][i] = 1; continue; } const fp = FL[p]; if (fp.two) { fp.two(t[i], two); lcPl[p][i] = two[0] + two[1]; m *= two[0]; add += two[1]; } else { const x = fp(t[i]); lcPl[p][i] = x; m *= x; } }
           m += add;
         } else {
           // average over the exposure (transits may overlap); keep each planet's own average for plots
-          const dt = segDt[s], two = [0, 0]; m = 0; for (let p = 0; p < nPl; p++) lcPl[p][i] = 0;
+          const dt = segDt[s], two = [0, 0], mk = segMask ? segMask[s] : -1; m = 0; for (let p = 0; p < nPl; p++) lcPl[p][i] = 0;
           for (let j = 0; j < ns; j++) {
             const tj = t[i] + (j - (ns - 1) / 2) * dt; let prod = 1, add = 0;
-            for (let p = 0; p < nPl; p++) { const fp = FL[p]; if (fp.two) { fp.two(tj, two); lcPl[p][i] += (two[0] + two[1]) / ns; prod *= two[0]; add += two[1]; } else { const x = fp(tj); lcPl[p][i] += x / ns; prod *= x; } }
+            for (let p = 0; p < nPl; p++) { if (!((mk >> p) & 1)) { lcPl[p][i] += 1 / ns; continue; } const fp = FL[p]; if (fp.two) { fp.two(tj, two); lcPl[p][i] += (two[0] + two[1]) / ns; prod *= two[0]; add += two[1]; } else { const x = fp(tj); lcPl[p][i] += x / ns; prod *= x; } }
             m += prod + add;
           }
           m /= ns;
