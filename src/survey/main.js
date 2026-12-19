@@ -9,7 +9,7 @@ import { magnitudeToFlux } from '../core/sed.js';
 import { PASSBANDS } from '../core/passbands.js';
 import { axisLabel } from '../ui/figstyle.js';
 import { siteJson, fetchOr } from '../site/net.js';
-import { systemsBases } from '../site/systems.js';
+import { systemsBases, systemsIndex } from '../site/systems.js';
 import { fetchTessProduct, TESS_DATA_REPO, gunzipText } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { ttvCurveAt } from '../core/ttvtable.js';
@@ -386,7 +386,7 @@ function followCard(S) {
         marks: peaks.map((p) => ({ x: p.per, color: th.warn })), bands: zoneBands(rsp, th, W < 560), xLabel: axisLabel('Period (d)'), yLabel: 'SNR', title: title || '' }, th); };
     const csv = () => 'period_days,snr,snr_without_aliases,searched,running_median,scatter,level\n' + rsp.periods.map((x, i) => [x, rsp.snr[i], rsp.snr_clean ? rsp.snr_clean[i] ?? '' : '', y[i] == null ? 0 : 1, L.trend[i] ?? '', L.scatter[i] ?? '', L.level[i] ?? ''].join(',')).join('\n') + '\n';
     const st = ex.filter((z) => z.kind !== 'untested');
-    kids.push(h('p', { class: 'hint', id: 'followHow' }, `${R.sectors.length} ${MIS()} ${PART()}s with ${names} subtracted at ${R.masked.length > 1 ? 'their' : 'its'} measured transit times, searched from ${R.pmin} to ${rsp.periods.reduce((a, b) => Math.max(a, b), 0).toFixed(0)} d.${st.length ? ` Grey: periods where an orbit beside ${[...new Set(st.map((z) => z.name))].join(' or ')} would not be stable (${st.map((z) => `${z.lo.toFixed(2)}–${z.hi.toFixed(2)} d`).join(', ')}), left out.` : ''}`),
+    kids.push(h('p', { class: 'hint', id: 'followHow' }, `${(R.missions || []).length > 1 ? `${R.sectors.length} parts of ${R.missions.map((m) => ({ tess: 'TESS', kepler: 'Kepler', k2: 'K2' })[m] || m).join(' and ')} as one light curve,` : `${R.sectors.length} ${MIS()} ${PART()}s`} with ${names} subtracted at ${R.masked.length > 1 ? 'their' : 'its'} measured transit times, searched from ${R.pmin} to ${rsp.periods.reduce((a, b) => Math.max(a, b), 0).toFixed(0)} d.${st.length ? ` Grey: periods where an orbit beside ${[...new Set(st.map((z) => z.name))].join(' or ')} would not be stable (${st.map((z) => `${z.lo.toFixed(2)}–${z.hi.toFixed(2)} d`).join(', ')}), left out.` : ''}`),
       h('div', { style: 'margin-top:6px' }, figure('cvFollow', `Transit-search periodogram of ${S.host} with the known planets subtracted, the level of the periodogram around each period, and the peaks above it`, `${stem(S.host)}_residual_search`, `${S.host}: periodogram with ${names.length > 40 ? 'the known planets' : names} subtracted (ESL survey)`, render, csv, 270)),
       h('p', { class: peaks.length ? 'note' : 'hint', id: 'followSummary' }, peaks.length
         ? `${peaks.length === 1 ? 'One peak stands' : `${peaks.length} peaks stand`} ${L.sigma} or more scatters above the periodogram around ${peaks.length === 1 ? 'it' : 'them'}. ${peaks.length === 1 ? 'A candidate' : 'Candidates'} for follow-up, not ${peaks.length === 1 ? 'a detection' : 'detections'}.`
@@ -565,6 +565,19 @@ function showSystem(S, open = null) {
     reportBar(S), orbitCard(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
   redraw();
 }
+// the latest batch of the full survey (systems/index.json's `latest`, tools/survey/systems.mjs --index --latest): each
+// host opens from its packed page; none of them has been looked at by hand
+async function latestCard() {
+  const X = await systemsIndex().catch(() => null), I = X && X.index; if (!I || !(I.latest || []).length || !$('app')) return;
+  const by = new Map((I.systems || []).map((s) => [s.folder, s])), rows = I.latest.map((f) => by.get(f)).filter(Boolean);
+  const timed = (s) => s.planets.reduce((a, p) => a + (p.timed || 0), 0);
+  $('app').append(h('div', { class: 'card', id: 'latest', style: 'padding:12px 14px;margin-top:12px' }, h('h2', { style: 'margin-top:0' }, 'Latest from the full survey'),
+    h('p', { class: 'hint' }, `${rows.length} system${rows.length === 1 ? '' : 's'} of the latest batch (${I.built}, ${I.version || ''}), those with the most light-curve data first; ${(I.systems || []).length} systems packed in all. Computed by the pipeline and not looked at by hand: flags are candidates, not detections.`),
+    h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'latestSystems' },
+      h('thead', {}, h('tr', {}, ['Star', 'Missions', 'Planets', 'Transits timed', 'Light-curve points'].map((x) => h('th', {}, x)))),
+      h('tbody', {}, [...rows].sort((a, b) => (b.points || 0) - (a.points || 0)).map((s) => h('tr', {}, h('td', {}, h('a', { href: `?system=${encodeURIComponent(s.host)}` }, s.host)), h('td', {}, (s.missions || []).join(', ') || '—'),
+        h('td', {}, s.planets.map((p) => p.name).join(', ')), h('td', {}, String(timed(s))), h('td', {}, s.points ? s.points.toLocaleString('en-US') : '—')))))))));
+}
 function showList(I, missing = null) {
   V.draw = []; if (V.orbit) { V.orbit.stop(); V.orbit = null; }
   { const h1 = document.querySelector('#survey h1'); if (h1) h1.textContent = 'Survey'; }
@@ -624,7 +637,7 @@ async function start() {
   try {
     V.index = await siteJson(`${ROOT}survey/index.json`, 'The survey\'s list of systems');
     if (!V.index || !V.index.systems) throw new Error('no list');
-    if (!want) return showList(V.index);
+    if (!want) { showList(V.index); latestCard(); return; }
     const e = entryOf(V.index, want);
     if (!e) { const S = (await fromSystems(want)) || (await fromArchive(want)); if (!S) return showList(V.index, want); showSystem(S, want); }
     else showSystem(await siteJson(`${ROOT}survey/systems/${e.tic}.json`, `The survey's results for ${e.host}`), want);

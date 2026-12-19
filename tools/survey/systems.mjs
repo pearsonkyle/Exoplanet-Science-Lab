@@ -48,14 +48,18 @@ if (has('--list')) { const n = {}; for (const h of transitHosts()) { const st = 
 if (has('--index')) {
   const rows = [];
   for (const d of existsSync(STORE) ? readdirSync(STORE).sort() : []) { const S = read(join(STORE, d, 'system.json')); if (!S) continue;
-    rows.push({ host: S.host, folder: d, tic: S.tic ?? null, built: S.built, missions: (S.data || []).map((m) => m.mission), planets: (S.planets || []).map((p) => ({ name: p.planet, timed: p.missions.reduce((a, r) => a + (r.timed || 0), 0), transits: p.missions.reduce((a, r) => a + (r.transits || 0), 0), flags: (p.timing && p.timing.flags) || [] })),
+    rows.push({ host: S.host, folder: d, tic: S.tic ?? null, built: S.built, version: S.version || null, points: (S.data || []).reduce((a, m) => a + ((m.lightcurve && m.lightcurve.points) || m.points || 0), 0), missions: (S.data || []).map((m) => m.mission), planets: (S.planets || []).map((p) => ({ name: p.planet, timed: p.missions.reduce((a, r) => a + (r.timed || 0), 0), transits: p.missions.reduce((a, r) => a + (r.transits || 0), 0), flags: (p.timing && p.timing.flags) || [] })),
       listed: (S.residual || []).reduce((a, r) => a + ((r.listed || []).length), 0) }); }
-  writeFileSync(join(STORE, 'index.json'), JSON.stringify({ format: 'esl-systems-index', built: new Date().toISOString().slice(0, 10), systems: rows }));
+  // --latest LOG: the hosts a batch packed (its "n/N HOST: done" lines), in the order they finished: the survey page's
+  // "Latest from the full survey" (src/survey/main.js)
+  const latest = arg('--latest') ? [...readFileSync(arg('--latest'), 'utf8').matchAll(/^\d+\/\d+ (.+?): done in /gm)].map((m) => slug(m[1])).filter((f) => rows.some((r) => r.folder === f && r.version === SURVEY_VERSION)) : [];   // a host the batch held back (_held/) keeps its older record: not listed as new
+  writeFileSync(join(STORE, 'index.json'), JSON.stringify({ format: 'esl-systems-index', built: new Date().toISOString().slice(0, 10), version: SURVEY_VERSION, ...(latest.length ? { latest } : {}), systems: rows }));
   console.log(`${rows.length} systems in ${join(STORE, 'index.json')}`); process.exit(0);
 }
 
-if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known') && !has('--refresh')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
+if (!has('--all') && !arg('--hosts') && !has('--toi') && !has('--toi-known') && !has('--refresh') && !has('--queue')) { console.error('--all, --hosts "A,B", --list or --index'); process.exit(2); }
 // --toi: the stars with open TESS candidates and no confirmed transiting planet (--toi-known: the archive's hosts that carry one, to run again with --redo)
+let QUEUE = null;
 let hosts = has('--toi') ? toiHosts().fresh : has('--toi-known') ? toiHosts().known : transitHosts().map((h) => h.host);
 if (arg('--hosts')) { const want = arg('--hosts').split(',').map((s) => s.trim()); hosts = want; }
 // --refresh: packed hosts whose record lacks what the current stages add, rerun from the packed copy (system.mjs
@@ -65,7 +69,10 @@ if (arg('--hosts')) { const want = arg('--hosts').split(',').map((s) => s.trim()
 // (a declaration, so --list can call it: a host packed by 0.2 with nothing for the current stages to add is current)
 function refreshPlan(h, any = false) {
   const dir = join(STORE, slug(h)), S = read(join(dir, 'system.json')); if (!S) return null;
-  const V = String(S.version || ''); if (V === SURVEY_VERSION || (!any && (arg('--refresh-version') ? V !== arg('--refresh-version') : /0\.1$/.test(V)))) return null;
+  const V = String(S.version || ''), REST = ['times', 'windows', 'residual', 'combined', 'multi', 'shallow', 'joint', 'system'];
+  // a host of the current version: only the stage added since (the search over all its missions as one light curve)
+  if (V === SURVEY_VERSION) return any && (S.data || []).filter((d) => d.lightcurve).length >= 2 && !(S.residual || []).some((r) => r.combined && !r.status) && !(read(join(STORE, '_held', slug(h), 'why.json')) || {}).combined_tried ? { run: ['combined'], skip: REST.filter((k) => k !== 'combined') } : null;
+  if ((!any && (arg('--refresh-version') ? V !== arg('--refresh-version') : /0\.1$/.test(V)))) return null;
   const cad = Object.fromEntries((S.data || []).map((d) => [d.mission, Math.max(...(d.files || []).map((f) => f.cadence_s || 120))]));
   const run = new Set();
   for (const p of S.planets || []) {
@@ -82,14 +89,30 @@ function refreshPlan(h, any = false) {
   if ((S.planets || []).length > 1 && !(S.planets || []).some((p) => p.system_fit)) run.add('system');
   // a residual search that failed (a stage stopped at 0 s when an earlier batch was killed) is run again
   for (const d of S.data || []) if (!(S.residual || []).some((r) => r.mission === d.mission)) run.add('residual');
+  // the search over all missions as one light curve (Kepler and TESS together), where the host has two with a light curve
+  if ((S.data || []).filter((d) => d.lightcurve).length >= 2 && !(S.residual || []).some((r) => r.combined && !r.status)) run.add('combined');
   if (!run.size) return null;
   // a run already held at this version (it gained nothing over the packed copy) is not repeated: nothing has changed
   const H = !has('--redo') && read(join(STORE, '_held', slug(h), 'why.json')); if (H && H.version === SURVEY_VERSION) return null;
-  const skip = ['times', 'windows', 'residual', 'multi', 'shallow', 'joint', 'system'].filter((k) => !run.has(k));
+  const skip = ['times', 'windows', 'residual', 'combined', 'multi', 'shallow', 'joint', 'system'].filter((k) => !run.has(k));
   return { run: [...run], skip };
 }
-if (has('--refresh')) { hosts = (arg('--hosts') ? hosts : readdirSync(STORE).filter((d) => !d.startsWith('_') && existsSync(join(STORE, d, 'system.json'))).map((d) => (read(join(STORE, d, 'system.json')) || {}).host || d)).filter((h) => refreshPlan(h));
-  if (has('--plan')) { const n = {}; for (const h of hosts) { const k = refreshPlan(h).run.join('+'); n[k] = (n[k] || 0) + 1; } console.log(`${hosts.length} hosts to refresh:`, n); process.exit(0); } }
+if (has('--refresh')) { hosts = (arg('--hosts') ? hosts : readdirSync(STORE).filter((d) => !d.startsWith('_') && existsSync(join(STORE, d, 'system.json'))).map((d) => (read(join(STORE, d, 'system.json')) || {}).host || d)).filter((h) => refreshPlan(h, has('--any')));
+  if (has('--plan')) { const n = {}; for (const h of hosts) { const k = refreshPlan(h, has('--any')).run.join('+'); n[k] = (n[k] || 0) + 1; } console.log(`${hosts.length} hosts to refresh:`, n); process.exit(0); } }
+// --queue: every host that needs work, each with the run it needs (a host packed by 0.2 refreshed from its pack, a new
+// or 0.1 host, or one named in --full FILE, run in full), largest data first: light-curve points packed, else the TESS
+// inventory's bytes (about 110 per point). --stop-after N starts N hosts, then waits for them and stops.
+else if (has('--queue')) {
+  const full = new Set(arg('--full') ? readFileSync(arg('--full'), 'utf8').split(/[,\n]/).map((x) => x.trim()).filter(Boolean) : []);
+  const inv = new Map(); try { for (const e of JSON.parse(readFileSync(join(REPO, 'data-src/tess/inventory.json'), 'utf8')).hosts) inv.set(e.host, e); } catch { /* no inventory: packed sizes only */ }
+  const Q = [];
+  for (const h of hosts) { const st = state(h), S = read(join(STORE, slug(h), 'system.json'));
+    const pts = S ? (S.data || []).reduce((a, d) => a + ((d.lightcurve && d.lightcurve.points) || d.points || 0), 0) : Math.round(((inv.get(h) || {}).bytesChosen || 0) / 110);
+    const kind = full.has(h) || st === 'to do' || /0\.1\)$/.test(st) ? 'full' : refreshPlan(h, true) ? 'refresh' : null;
+    if (kind) Q.push({ h, kind, pts }); }
+  Q.sort((a, b) => b.pts - a.pts); QUEUE = new Map(Q.map((q) => [q.h, q])); hosts = Q.map((q) => q.h);
+  if (has('--plan')) { const n = { full: 0, refresh: 0 }; for (const q of Q) n[q.kind]++; console.log(`${Q.length} hosts queued:`, n); console.log(Q.slice(0, +arg('--stop-after', 20)).map((q, i) => `${i + 1}\t${q.h}\t${q.kind}\t${q.pts}`).join('\n')); process.exit(0); }
+  if (arg('--stop-after')) hosts = hosts.slice(0, +arg('--stop-after')); }
 else if (has('--stale')) hosts = hosts.filter((h) => state(h).startsWith('old') && (!arg('--older-than') || cmpV(state(h).replace(/^old \(|\)$/g, ''), arg('--older-than')) < 0));
 else if (!has('--redo')) hosts = hosts.filter((h) => state(h) === 'to do');
 function cmpV(a, b) { const x = String(a).replace(/^[^\d]*/, '').split('.').map(Number), y = String(b).replace(/^[^\d]*/, '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d; } return 0; }
@@ -101,9 +124,9 @@ mkdirSync(LOG, { recursive: true }); mkdirSync(WORK, { recursive: true });
 const nT = Math.max(1, +arg('--threads', 6)), t0 = Date.now(), count = { done: 0, 'no data': 0, failed: 0 }; let next = 0;
 console.log(`${hosts.length} hosts, ${nT} at a time; store ${STORE}, work ${WORK}`);
 const one = (host) => new Promise((res) => {
-  const R = has('--refresh') ? refreshPlan(host) : null;
+  const R = has('--refresh') || (QUEUE && QUEUE.get(host).kind === 'refresh') ? refreshPlan(host, !!QUEUE || has('--any')) : null;
   // planned at the start, current by now (another run packed it): nothing to do, never a full run in its place
-  if (has('--refresh') && !R) { console.log(`${host}: current, skipped`); res(); return; }
+  if ((has('--refresh') || (QUEUE && QUEUE.get(host).kind === 'refresh')) && !R) { console.log(`${host}: current, skipped`); res(); return; }
   const t = Date.now(), args = [join(REPO, 'tools/survey/system.mjs'), '--host', host, '--out', WORK, '--pack', STORE, '--max-seconds', arg('--max-seconds', '900'), ...(R ? ['--from-pack', STORE, '--skip', R.skip.join(','), '--joint-missing'] : []), ...(has('--no-null') ? ['--no-null'] : []), ...(has('--toi') || has('--toi-known') ? ['--toi'] : [])];
   const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
   c.on('close', (code) => {

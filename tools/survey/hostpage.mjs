@@ -43,9 +43,16 @@ export function buildHostPage(dir) {
     // the stage layout compile.mjs reads: that mission's timing, fits, shallow records and residual search; the host's star, joint fits, fits of several missions and baseline
     for (const d of ['timing', 'fit', 'shallow']) if (existsSync(join(md, d))) cpSync(join(md, d), join(T, d), { recursive: true });
     for (const d of ['stars', 'joint', 'baseline', 'multi']) if (existsSync(join(dir, d))) cpSync(join(dir, d), join(T, d), { recursive: true });
+    // a planet timed in two missions or more (Kepler and TESS): the O − C, ephemeris, flags and period search of all its
+    // times on one line (the host's timing/, mergeProducts), each row of the page's mission keeping its product epoch (the fold's shifts)
+    if (existsSync(join(dir, 'timing')) && existsSync(join(T, 'timing'))) for (const f of readdirSync(join(dir, 'timing')).filter((x) => x.endsWith('.json'))) {
+      const J = read(join(dir, 'timing', f)), own = read(join(T, 'timing', f)); if (!J || !own || !(J.missions || []).length || J.missions.length < 2 || J.status !== 'ok') continue;
+      const pe = new Map((own.oc || []).map((r) => [r.t.toFixed(7), r.product_epoch ?? r.epoch])), { format, ...rest } = J;
+      writeFileSync(join(T, 'timing', f), JSON.stringify({ ...own, ...rest, product: own.product, candidate_of_tess: own.candidate_of_tess, oc_own: own.oc, oc: (J.oc || []).map((r) => ({ ...r, product_epoch: pe.has(r.t.toFixed(7)) ? pe.get(r.t.toFixed(7)) : null })) })); }
     // the fit of every planet of the star in the page's mission (sysfit.mjs writes one file per mission)
     if (existsSync(join(dir, 'system_fit', `${m}.json`))) { mkdirSync(join(T, 'system_fit'), { recursive: true }); cpSync(join(dir, 'system_fit', `${m}.json`), join(T, 'system_fit', `${m}.json`)); }
-    if (existsSync(join(md, 'residual.json'))) { mkdirSync(join(T, 'residual'), { recursive: true }); cpSync(join(md, 'residual.json'), join(T, 'residual', `${S.tic}.json`)); }
+    // the residual search: over all the host's missions as one light curve where there is one (combined/), else the page mission's
+    { const rf = existsSync(join(dir, 'combined', 'residual.json')) ? join(dir, 'combined', 'residual.json') : join(md, 'residual.json'); if (existsSync(rf)) { mkdirSync(join(T, 'residual'), { recursive: true }); cpSync(rf, join(T, 'residual', `${S.tic}.json`)); } }
     // the stacked windows of shallow planets, where the folder keeps them (gzipped)
     if (existsSync(join(T, 'shallow', 'products'))) for (const f of readdirSync(join(T, 'shallow', 'products')).filter((x) => x.endsWith('.json.gz'))) { writeFileSync(join(T, 'shallow', 'products', f.replace(/\.gz$/, '')), gunzipSync(readFileSync(join(T, 'shallow', 'products', f)))); rmSync(join(T, 'shallow', 'products', f)); }
     mkdirSync(join(T, 'products'), { recursive: true });

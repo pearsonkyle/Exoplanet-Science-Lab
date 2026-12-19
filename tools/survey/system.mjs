@@ -3,7 +3,7 @@
 // search for a period in it, and the search for further transits with the known planets subtracted.
 //
 //   node tools/survey/system.mjs --host "Kepler-9" [--out data-src/systems] [--missions tess,kepler,k2]
-//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual,multi,system,rotation: stages already done; shallow or
+//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual,combined,multi,system,rotation: stages already done; shallow or
 //        windows: only that half of fit] [--no-null] [--from-pack STORE: start from STORE/<host>/, no MAST, times kept]
 //        [--offline: no request for the star's magnitudes or velocities beyond what is on disk]
 //        [--pack DIR: also write DIR/<host>/, the copy for the data repository]
@@ -54,7 +54,7 @@ const NAME = { tess: 'TESS', kepler: 'Kepler', k2: 'K2' }, read = (f) => { try {
 if (arg('--from-pack')) {
   const src = join(arg('--from-pack'), slug), packed = read(join(src, 'system.json')); if (!packed) { console.error(`no packed record in ${src}`); process.exit(2); }
   rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
-  for (const d of ['stars', 'vizier', 'rv', 'joint', 'baseline', 'multi', 'system_fit', 'timing']) if (existsSync(join(src, d))) cpSync(join(src, d), join(root, d), { recursive: true });
+  for (const d of ['stars', 'vizier', 'rv', 'joint', 'baseline', 'multi', 'system_fit', 'timing', 'combined']) if (existsSync(join(src, d))) cpSync(join(src, d), join(root, d), { recursive: true });
   const gunz = (from, to) => { if (!existsSync(from)) return; mkdirSync(to, { recursive: true }); for (const f of readdirSync(from)) if (f.endsWith('.json.gz')) writeFileSync(join(to, f.replace(/\.gz$/, '')), gunzipSync(readFileSync(join(from, f)))); };
   const kept = [];
   for (const m of ['tess', 'kepler', 'k2']) { const ms = join(src, m); if (!existsSync(join(ms, 'products'))) continue; kept.push(m); const dir = join(root, m), sv = join(dir, 'survey');
@@ -207,15 +207,20 @@ for (const rec of P) { const file = planetFile(rec.planet), B = read(join(root, 
       k_ms: three('k_ms', 4), mplanet: three('mplanet', 4), mplanet_earth: three('mplanet_earth', 4), ecc: three('ecc', 3), omega: three('omega', 4), rprs: three('rprs'), inc: three('inc', 4), others: J.rv.others || [], catalogue: J.catalogue || null, warnings: J.warnings || [] }; } }
 
 // ---- the residual searches ----
+// every mission's light curve as one (Kepler and TESS: a period tested over the whole baseline, each planet subtracted
+// at the times all missions measured), where a host has two or more; <root>/combined/residual.json
+const MR = M.filter((x) => x.tic && x.lc), combinedF = join(root, 'combined', 'residual.json');
+if (MR.length >= 2 && !skip.has('combined')) run('combined-residual', 'tools/survey/residual.mjs', ['--tic', String(MR[0].tic), '--mission', MR.map((x) => x.m).join(','), '--lc', MR.map((x) => join(x.dir, 'lc')).join(','), '--products', MR.map((x) => x.out).join(','), '--survey', MR.map((x) => x.sv).join(','), '--out', combinedF, ...(has('--no-null') ? ['--no-null'] : [])]);
 const R = [];
-for (const x of M) { const r = read(join(x.sv, 'residual', `${x.tic}.json`)); if (!r) { R.push({ mission: NAME[x.m], status: 'not run' }); continue; }
+for (const x of [...M, ...(MR.length >= 2 ? [{ m: 'combined', combined: MR.map((y) => NAME[y.m]) }] : [])]) { const r = x.combined ? read(combinedF) : read(join(x.sv, 'residual', `${x.tic}.json`)), label = x.combined ? x.combined.join(' + ') : NAME[x.m];
+  if (!r) { R.push({ mission: label, ...(x.combined ? { combined: true } : {}), status: 'not run' }); continue; }
   // (listed: read as a candidate, or above the search's threshold, with two transits or more in the data; a period the
   // data do not show twice, an alias, a period not stable beside a known planet and a single event stay in the table
   // of the strongest dips with what they were read as)
   const L = listedDips(r).listed.filter((p) => (p.flag === 'candidate' || p.flag === 'threshold') && p.transits >= 2), dip = (p) => ({ per: q(p.per, 7), depth_ppm: q(p.depth * 1e6, 4), dur_h: q(p.dur * 24, 3), snr: q(p.snr, 4), transits: p.transits, flag: p.flag || null, note: (p.flags || []).join('; ') || null });
-  R.push({ mission: NAME[x.m], points: r.points, span_days: q(r.span, 6), white_ppm: q(r.white * 1e6, 4), floor_snr: q(r.floor_snr, 3), pmin: r.pmin, pmax: q(r.pmax, 5), trial_periods: r.trial_periods, subtracted: (r.masked || []).map((k) => k.name || `P ${k.period} d`),
+  R.push({ mission: label, ...(x.combined ? { combined: true } : {}), points: r.points, span_days: q(r.span, 6), white_ppm: q(r.white * 1e6, 4), floor_snr: q(r.floor_snr, 3), pmin: r.pmin, pmax: q(r.pmax, 5), trial_periods: r.trial_periods, subtracted: (r.masked || []).map((k) => k.name || `P ${k.period} d`),
     strongest: (r.peaks || []).slice(0, 5).map(dip), listed: L.map(dip), limits: r.limits || null });
-  if (r.spectrum && r.spectrum.periods) { writeFileSync(join(root, 'figures', `residual_${x.m}.svg`), periodogramFigure(`${host}, ${NAME[x.m]}: periodogram with the known planets subtracted`, r)); } }
+  if (r.spectrum && r.spectrum.periods) { writeFileSync(join(root, 'figures', `residual_${x.m}.svg`), periodogramFigure(`${host}, ${label}: periodogram with the known planets subtracted`, r)); } }
 
 const sed = read(join(root, 'stars', `${M[0].tic}.json`)), sedP = sed && sed.status === 'ok' ? sed.parameters : null, sv3 = (v, n = 4) => (v ? { value: q(v.median, n), lo: q(v.lo, n), hi: q(v.hi, n) } : null);
 const S = { format: 'esl-system', version: SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host, tic: M[0].tic,
@@ -260,7 +265,7 @@ L.push('', '## Search with the known planets subtracted', '', 'A dip listed here
 for (const r of R) { if (r.status) { L.push(`**${r.mission}:** ${r.status}.`, ''); continue; }
   L.push(`**${r.mission}:** ${r.subtracted.length ? r.subtracted.join(', ') + ' subtracted; ' : ''}${r.points.toLocaleString('en')} points over ${r.span_days} d, white noise ${r.white_ppm} ppm; periods ${r.pmin} to ${r.pmax} d; the periodogram's noise floor is SNR ${r.floor_snr}. ${r.listed.length ? `Listed: ${r.listed.map((d) => `${d.per} d (${d.depth_ppm} ppm, SNR ${d.snr}, ${d.transits} transits)`).join('; ')}.` : 'Nothing is listed.'}`, '');
   if (r.strongest.length) { L.push('| Strongest dips left | Depth (ppm) | Duration (h) | SNR | Transits | Read as |', '|---|---|---|---|---|---|'); for (const d of r.strongest) L.push(`| ${d.per} d | ${d.depth_ppm} | ${d.dur_h} | ${d.snr} | ${d.transits} | ${d.flag || ''}${d.note ? ` (${String(d.note).replace(/\|/g, '/')})` : ''} |`); L.push(''); }
-  if (existsSync(join(root, 'figures', `residual_${r.mission.toLowerCase()}.svg`))) L.push(`![Periodogram, ${r.mission}](figures/residual_${r.mission.toLowerCase()}.svg)`, ''); }
+  if (existsSync(join(root, 'figures', `residual_${r.combined ? 'combined' : r.mission.toLowerCase()}.svg`))) L.push(`![Periodogram, ${r.mission}](figures/residual_${r.combined ? 'combined' : r.mission.toLowerCase()}.svg)`, ''); }
 writeFileSync(join(root, 'report.md'), L.join('\n') + '\n');
 console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times), ${readdirSync(join(root, 'figures')).length} figure files; ${((Date.now() - t0all) / 60000).toFixed(1)} min`);
 
@@ -274,7 +279,7 @@ if (arg('--pack')) {
   else if (prev) { rmSync(join(arg('--pack'), '_held', slug), { recursive: true, force: true }); console.log(`  replaces the packed record: ${cmp.better.join('; ')}`); }
   for (const f of ['system.json', 'report.md', 'times.csv']) cpSync(join(root, f), join(dest, f));
   for (const f of ['rotation.json', 'ztf_nights.csv.gz']) if (existsSync(join(root, f))) cpSync(join(root, f), join(dest, f));
-  for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi', 'system_fit']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
+  for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi', 'system_fit', 'combined']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
   for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
     for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));
       for (const d of ['fit', 'timing']) if (existsSync(join(x.sv, d, f))) cpSync(join(x.sv, d, f), join(md, d, f)); }

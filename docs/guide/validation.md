@@ -629,6 +629,25 @@ search, more transits timed (by over a tenth and two), a fit of several missions
 survey version. Otherwise the run goes to `_held/<host>/` with `why.json`, which is not published. A rerun of the same
 version that gains nothing is not written again.
 
+**Kepler or K2 with TESS in one search and one O − C** (2026-12-18). A host with light curves from two missions or more
+gets a third residual search over all of them as one light curve (`system.mjs` stage `combined`, `residual.mjs
+--mission kepler,tess --lc a,b --products a,b --survey a,b`, written to `<host>/combined/residual.json`, listed in
+`system.json`'s `residual` with `combined: true`): every planet is subtracted at the times each mission measured, and
+`boxSpectrum` takes the five seasons as separate seasons (incoherent sums, then each peak refined over the whole
+baseline). The host's page shows that search and, for a planet timed in two missions, the O − C of `mergeProducts` (all
+its times on one line, with the period search of that O − C; the fold's shifts still come from the page mission's own
+O − C, `oc_own`). Kepler-186 (Kepler Q1 to Q17 with TESS, 1,152,007 points over 5,595 d, 1.6 million trial periods, null
+test on): 1 h 57 min on one thread; the five planets subtracted at 663 measured times; the strongest dips left are at
+SNR 8.1 or less, and none is listed: the light curve upside down gives SNR 8.5. The Kepler-only search of the same star
+has the same leading dips (14.069 d SNR 7.4, 38.937 d SNR 7.2; 14.069 d is not Hill-stable beside Kepler-186 d); with
+TESS added they reach 8.0 and 7.8. The noise floor is higher on the joined light curve (SNR 6.4 against 3.5), so a dip
+there is read against its own floor and null test, never against the Kepler-only numbers. First batch of the queue
+(2026-12-19: the 99 hosts with the most light-curve data, all Kepler with TESS): the combined search ran on all 99 and
+lists 32 dips on 14 hosts, against 55 in the Kepler-only searches and 14 in the TESS-only ones. Most listed dips of all
+three are at 40 to 100 d with SNR 8 to 30, flag `threshold`, which reads more like the long-period end of the search
+than like planets: not looked at by hand, candidates only. Kepler-16's 41.08 d is the eclipsing binary itself. The
+other hosts with two missions get the stage as the queue comes round to them.
+
 **Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
 WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
 transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period
