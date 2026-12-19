@@ -12,7 +12,7 @@
 //
 // Resumable: a host whose large files have not changed since its archive was uploaded is not uploaded again. Only
 // paths under systems/ (and the allow-list line of .gitignore) are committed: other changes in the checkout are left
-// alone. A host the batch is still working on (its folder in --work) is left for the next run. Needs gh, logged in.
+// alone. A host a batch is still working on (its folder in --work, comma-separated for several batches) is left for the next run. Needs gh, logged in.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
-const STORE = arg('--store', join(REPO, 'data-src/systems')), DATA = join(STORE, '..'), WORK = arg('--work', '/tmp/esl-systems'), GH = 'pearsonkyle/Exoplanet-Science-Lab-data', RELEASES = 8;
+const STORE = arg('--store', join(REPO, 'data-src/systems')), DATA = join(STORE, '..'), WORK = arg('--work', '/tmp/esl-systems').split(','), GH = 'pearsonkyle/Exoplanet-Science-Lab-data', RELEASES = 8;
 const read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } }, slug = (h) => h.replace(/[^\w.-]+/g, '_');
 const sh = (cmd, args, opts = {}) => { const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26, ...opts }); return { ok: r.status === 0, out: (r.stdout || '') + (r.stderr || '') }; };
 /** The release a host's archive is in: a hash of its folder name, so the answer never depends on the other hosts. */
@@ -40,7 +40,7 @@ if (process.argv[2] === 'fetch') {
 }
 
 const dry = has('--dry-run'), want = arg('--hosts') ? new Set(arg('--hosts').split(',').map((s) => slug(s.trim()))) : null;
-let folders = readdirSync(STORE, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '_log' && existsSync(join(STORE, e.name, 'system.json')) && !existsSync(join(WORK, e.name)) && (!want || want.has(e.name))).map((e) => e.name).sort();
+let folders = readdirSync(STORE, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name !== '_log' && existsSync(join(STORE, e.name, 'system.json')) && !WORK.some((w) => existsSync(join(w, e.name))) && (!want || want.has(e.name))).map((e) => e.name).sort();
 const tmp = join(tmpdir(), 'esl-systems-publish'); mkdirSync(tmp, { recursive: true });
 const have = new Map();   // release -> Set of asset names (asked once per release)
 const assetsOf = (tag) => { if (have.has(tag)) return have.get(tag); const r = sh('gh', ['release', 'view', tag, '-R', GH, '--json', 'assets']); let set = null; if (r.ok) set = new Set(JSON.parse(r.out).assets.map((a) => a.name));
