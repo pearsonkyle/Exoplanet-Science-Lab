@@ -78,9 +78,10 @@ export function catalogueRows(S) {
     if (B) { const f = B.fit; o.fit_mission = B.mission; iv(o, 'rprs', f.rprs); iv(o, 'inc', f.inc); iv(o, 'b', f.b); iv(o, 'ars', f.ars); iv(o, 't14', f.t14_h); iv(o, 'depth', f.depth_ppm); o.fit_converged = f.converged ? 1 : 0; }
     if (star) { iv(o, 'star_teff', star.teff); iv(o, 'star_radius', star.rstar); o.star_scatter = star.scatter_mag ?? null; }
     const J = P.joint;
-    if (J) { o.rv_status = J.status;
-      if (J.status === 'ok') { o.rv_points = J.velocities ?? null; o.rv_detected = J.detected ? 1 : 0; o.rv_converged = J.converged ? 1 : 0;
-        if (J.detected) { iv(o, 'k', J.k_ms); iv(o, 'mass', J.mplanet); }
+    // a fit of sets too coarse for the planet (limit_only) gives upper limits only, whatever K comes out at
+    if (J) { o.rv_status = J.status === 'ok' && J.limit_only ? 'upper limit only' : J.status; const det = J.detected && !J.limit_only;
+      if (J.status === 'ok') { o.rv_points = J.velocities ?? null; o.rv_detected = det ? 1 : 0; o.rv_converged = J.converged ? 1 : 0;
+        if (det) { iv(o, 'k', J.k_ms); iv(o, 'mass', J.mplanet); }
         o.k_upper95 = J.k_ms ? J.k_ms.upper95 ?? null : null; o.mass_upper95 = J.mplanet ? J.mplanet.upper95 ?? null : null;
         // an eccentricity is quoted when it is 2.45 of its own errors from zero (the fit's rule for "consistent with zero")
         const e = J.ecc, eOk = J.detected && e && fin(e.value) && e.value >= 2.45 * 0.5 * (e.hi - e.lo);

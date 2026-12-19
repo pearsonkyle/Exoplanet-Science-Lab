@@ -3,7 +3,8 @@
 // search for a period in it, and the search for further transits with the known planets subtracted.
 //
 //   node tools/survey/system.mjs --host "Kepler-9" [--out data-src/systems] [--missions tess,kepler,k2]
-//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual: stages already done] [--no-null]
+//        [--max-seconds 1800: each global fit] [--skip times,star,fit,joint,residual,multi,system: stages already done; shallow or
+//        windows: only that half of fit] [--no-null] [--from-pack STORE: start from STORE/<host>/, no MAST, times kept]
 //        [--offline: no request for the star's magnitudes or velocities beyond what is on disk]
 //        [--pack DIR: also write DIR/<host>/, the copy for the data repository]
 //
@@ -30,23 +31,50 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { gzipSync } from 'node:zlib';
+import { tmpdir } from 'node:os';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { mergeProducts, timingAnalysis, listedDips, SURVEY_VERSION } from '../../src/core/survey.js';
+import { mergeProducts, timingAnalysis, sectorTiming, listedDips, SURVEY_VERSION } from '../../src/core/survey.js';
 import { globalFold } from '../../src/core/surveyfit.js';
 import { planetFile, transitSnr } from '../../src/core/tessproducts.js';
 import { loadStar } from './starlc.mjs';
 import { ocFigure, foldFigure, periodogramFigure, baselineFigure } from './figures.mjs';
 import { buildHostPage } from './hostpage.mjs';
+import { compareSystems } from '../../src/core/surveycompare.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
 const host = arg('--host'); if (!host) { console.error('--host "NAME"'); process.exit(2); }
 const slug = host.replace(/[^\w.-]+/g, '_'), root = join(arg('--out', join(REPO, 'data-src/systems')), slug), missions = arg('--missions', 'tess,kepler,k2').split(','), skip = new Set((arg('--skip') || '').split(',').filter(Boolean));
 const NAME = { tess: 'TESS', kepler: 'Kepler', k2: 'K2' }, read = (f) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+// --from-pack STORE: the work folder rebuilt from this host's packed copy (STORE/<host>/), so stages run again without
+// MAST: the products, fits, timing, shallow records, residual searches, star, velocities and joint fits are put back
+// where the stages read them, and the light curve as used (lightcurve.csv.gz) is what loadStar reads. The times stage
+// is skipped (it needs MAST's files); --skip names the other stages kept as packed.
+if (arg('--from-pack')) {
+  const src = join(arg('--from-pack'), slug), packed = read(join(src, 'system.json')); if (!packed) { console.error(`no packed record in ${src}`); process.exit(2); }
+  rmSync(root, { recursive: true, force: true }); mkdirSync(root, { recursive: true });
+  for (const d of ['stars', 'vizier', 'rv', 'joint', 'baseline', 'multi', 'system_fit', 'timing']) if (existsSync(join(src, d))) cpSync(join(src, d), join(root, d), { recursive: true });
+  const gunz = (from, to) => { if (!existsSync(from)) return; mkdirSync(to, { recursive: true }); for (const f of readdirSync(from)) if (f.endsWith('.json.gz')) writeFileSync(join(to, f.replace(/\.gz$/, '')), gunzipSync(readFileSync(join(from, f)))); };
+  const kept = [];
+  for (const m of ['tess', 'kepler', 'k2']) { const ms = join(src, m); if (!existsSync(join(ms, 'products'))) continue; kept.push(m); const dir = join(root, m), sv = join(dir, 'survey');
+    gunz(join(ms, 'products'), join(dir, 'out'));
+    for (const d of ['fit', 'timing']) if (existsSync(join(ms, d))) cpSync(join(ms, d), join(sv, d), { recursive: true });
+    if (existsSync(join(ms, 'shallow'))) { mkdirSync(join(sv, 'shallow'), { recursive: true }); for (const f of readdirSync(join(ms, 'shallow'))) if (f.endsWith('.json')) cpSync(join(ms, 'shallow', f), join(sv, 'shallow', f)); gunz(join(ms, 'shallow', 'products'), join(sv, 'shallow', 'products')); }
+    if (existsSync(join(ms, 'residual.json')) && packed.tic) { mkdirSync(join(sv, 'residual'), { recursive: true }); cpSync(join(ms, 'residual.json'), join(sv, 'residual', `${packed.tic}.json`)); }
+    if (existsSync(join(ms, 'lightcurve.csv.gz'))) { mkdirSync(join(dir, 'lc'), { recursive: true }); cpSync(join(ms, 'lightcurve.csv.gz'), join(dir, 'lc', 'lightcurve.csv.gz')); } }
+  missions.splice(0, missions.length, ...kept.filter((m) => missions.includes(m))); skip.add('times');
+  console.log(`  from the packed copy (${packed.version}, built ${packed.built}): ${missions.join(', ')}; kept as packed: ${[...skip].join(', ')}`);
+}
 mkdirSync(join(root, 'logs'), { recursive: true });
 const run = (label, script, args, env = {}) => { const t0 = Date.now(), r = spawnSync(process.execPath, [join(REPO, script), ...args], { cwd: REPO, env: { ...process.env, ESL_STARS_DIR: join(root, 'stars'), ...env }, encoding: 'utf8', maxBuffer: 1 << 28 });
   writeFileSync(join(root, 'logs', `${label}.log`), (r.stdout || '') + (r.stderr || '')); console.log(`  ${label}: ${r.status === 0 ? 'done' : 'FAILED'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); return r.status === 0; };
 const q = (v, n = 6) => (Number.isFinite(v) ? +v.toPrecision(n) : null), t0all = Date.now();
+// one run per host at a time, whatever batch started it (two runs on a host would pack over each other): a lock with
+// this process's id; a lock whose process has ended is taken over
+{ const LK = join(tmpdir(), 'esl-locks'), lk = join(LK, slug); mkdirSync(LK, { recursive: true });
+  const other = (() => { try { const pid = +readFileSync(lk, 'utf8'); if (pid && pid !== process.pid) { process.kill(pid, 0); return pid; } } catch { /* none, or ended */ } return 0; })();
+  if (other) { console.error(`busy: another run (process ${other}) holds ${host}; not run`); process.exit(4); }
+  writeFileSync(lk, String(process.pid)); process.on('exit', () => { try { if (readFileSync(lk, 'utf8') === String(process.pid)) rmSync(lk); } catch { /* gone */ } }); }
 console.log(`${host}: ${root}`);
 
 // ---- per mission: times, that mission's ephemeris, the global fits, the residual search ----
@@ -61,7 +89,13 @@ for (const m of missions) {
   // that mission it would read as done; failed, systems.mjs runs it again
   if (timesFailed.length) { console.error(`times stage failed on ${timesFailed.join(', ')}: host not measured`); process.exit(1); }
   const files = existsSync(out) ? readdirSync(out).filter((f) => f.endsWith('.json')) : [];
-  if (!files.length) { console.log(`  ${NAME[m]}: no light curve, or no transit in it`); continue; }
+  if (!files.length) {
+    // the times tool's own reason, so a host in _log says why (no light curve at MAST, or the catalogue lacks a period,
+    // mid-time or duration: circumbinary planets, single transits)
+    const tl = (() => { try { return readFileSync(join(root, 'logs', `${m}-times.log`), 'utf8'); } catch { return ''; } })();
+    const why = /no planet with a period, mid-time and duration/.test(tl) ? 'light curves, but no planet with a catalogue period, mid-time and duration'
+      : /\b[1-9]\d* [\w ]*light curves?:/.test(tl) ? 'light curves, but no transit measured in them' : 'no light curve';
+    console.log(`  ${NAME[m]}: ${why}`); continue; }
   const prods = files.map((f) => read(join(out, f))).filter((p) => p && p.host === host), tic = prods[0] && prods[0].tic;
   if (!prods.length) continue;
   run(`${m}-timing`, 'tools/survey/timing.mjs', ['--in', out, '--out', sv]);
@@ -83,8 +117,8 @@ for (const m of missions) {
   // its own fit; the others get the fit of their timed windows
   const snrMed = (p) => { const v = p.times.filter((r) => !r.bad.length && r.chi2r !== undefined).map(transitSnr).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 0; };
   const shallow = prods.filter((p) => { const g = p.times.filter((r) => !r.bad.length).length; return g < 0.5 * p.times.length || (g < 0.8 * p.times.length && snrMed(p) < 7); }).map((p) => p.planet);
-  if (!skip.has('fit') && tic) for (const name of shallow) run(`${m}-shallow-${planetFile(name).replace(/\.json$/, '')}`, 'tools/survey/shallow.mjs', ['--tic', String(tic), '--planet', name, '--mission', m, '--lc', join(dir, 'lc'), '--products', out, '--survey', sv, '--fit', '--offline', '--max-seconds', arg('--max-seconds', '1800')]);
-  if (!skip.has('fit') && prods.some((p) => !shallow.includes(p.planet))) run(`${m}-fit`, 'tools/survey/fit.mjs', ['--in', out, '--out', sv, '--only', prods.filter((p) => !shallow.includes(p.planet)).map((p) => p.planet).join(','), '--redo', '--max-seconds', arg('--max-seconds', '1800'), '--no-individual']);
+  if (!skip.has('fit') && !skip.has('shallow') && tic) for (const name of shallow) run(`${m}-shallow-${planetFile(name).replace(/\.json$/, '')}`, 'tools/survey/shallow.mjs', ['--tic', String(tic), '--planet', name, '--mission', m, '--lc', join(dir, 'lc'), '--products', out, '--survey', sv, '--fit', '--offline', '--max-seconds', arg('--max-seconds', '1800')]);
+  if (!skip.has('fit') && !skip.has('windows') && prods.some((p) => !shallow.includes(p.planet))) run(`${m}-fit`, 'tools/survey/fit.mjs', ['--in', out, '--out', sv, '--only', prods.filter((p) => !shallow.includes(p.planet)).map((p) => p.planet).join(','), '--redo', '--max-seconds', arg('--max-seconds', '1800'), '--no-individual']);
   if (!skip.has('residual') && tic) run(`${m}-residual`, 'tools/survey/residual.mjs', ['--tic', String(tic), '--mission', m, '--lc', join(dir, 'lc'), '--products', out, '--survey', sv, '--out', join(sv, 'residual', `${tic}.json`), ...(has('--no-null') ? ['--no-null'] : [])]);
   // the light curve as used, for the data repository
   let lc = null;
@@ -100,7 +134,9 @@ if (!M.length) { console.error('no mission has a light curve with a transit of t
 if (!skip.has('joint')) {
   const best = new Map();
   for (const x of M) for (const p of x.prods) { const f = read(join(x.sv, 'fit', planetFile(p.planet))), r = f && f.status === 'ok' && f.parameters.rprs; if (!r) continue; const w = (r.hi - r.lo) / r.median; if (!best.has(p.planet) || w < best.get(p.planet).w) best.set(p.planet, { w, x }); }
-  for (const x of M) { const names = [...best].filter(([, b]) => b.x === x).map(([n]) => n); if (!names.length) continue;
+  // --joint-missing: only the planets without a joint fit that used velocities (a refresh: the converged ones are kept)
+  const hasJoint = (n) => { const j = read(join(root, 'joint', planetFile(n))); return j && j.status === 'ok' && !j.limit_only; };
+  for (const x of M) { const names = [...best].filter(([, b]) => b.x === x).map(([n]) => n).filter((n) => !has('--joint-missing') || !hasJoint(n)); if (!names.length) continue;
     run(`${x.m}-joint`, 'tools/survey/joint.mjs', ['--in', x.out, '--out', x.sv, '--to', root, '--rv', root, '--only', names.join(','), '--redo', '--max-seconds', arg('--max-seconds', '1800'), '--threads', '2', ...(has('--offline') ? ['--offline'] : [])]); }
 }
 
@@ -127,7 +163,14 @@ for (const name of planets) {
       shape: { rprs: q(p.shape.rprs, 4), ars: q(p.shape.ars, 4), inc: q(p.shape.inc, 4) }, ephemeris: tm && tm.ephemeris ? { t0: tm.ephemeris.t0, per: tm.ephemeris.per, t0_err: q(tm.ephemeris.t0_err, 3), per_err: q(tm.ephemeris.per_err, 3), rms_min: q(tm.rms_min, 3), flags: tm.flags } : null,
       fit: f ? { status: f.status, converged: !!f.converged, windows: f.windows, rprs: three('rprs'), inc: three('inc', 4), b: three('b', 3), ars: three('ars', 4), t14_h: three('t14_h', 4), depth_ppm: three('depth_ppm', 4), per: three('per', 9), t0: three('t0', 11), warnings: f.warnings || [] } : null };
     const sh = x.shallow.includes(name) ? read(join(x.sv, 'shallow', file)) : null, sp = f && f.stacked ? read(join(x.sv, 'shallow', 'products', file)) : null;
-    if (x.shallow.includes(name)) row.shallow = sh ? { mode: sh.mode, fold_snr: sh.fold ? q(sh.fold.snr, 3) : null, fold_depth_ppm: sh.fold ? q(sh.fold.depth * 1e6, 3) : null, transits: (sh.transits || []).length, ephemeris: sh.ephemeris ? { t0: sh.ephemeris.t0, per: sh.ephemeris.per, t0_err: q(sh.ephemeris.t0_err, 3), per_err: q(sh.ephemeris.per_err, 3) } : null } : { mode: 'not run' };
+    // a planet found sector by sector: its sectors' mid-times (those above their control search only) through the same
+    // timing analysis as timed transits: a line, the scatter about it, the period search of its O − C
+    let secT = null;
+    if ((secT = sectorTiming(sh, p.ephemeris))) {
+      if (secT.status === 'ok') writeFileSync(join(root, 'figures', file.replace(/\.json$/, `_${x.m}_sectors_oc.svg`)), ocFigure(`${name}, ${NAME[x.m]} sectors`, secT.oc.map((r) => ({ t: r.t, oc: r.oc_min, err: r.err_min, mission: NAME[x.m] })), secT)); }
+    if (x.shallow.includes(name)) row.shallow = sh ? { mode: sh.mode, fold_snr: sh.fold ? q(sh.fold.snr, 3) : null, fold_depth_ppm: sh.fold ? q(sh.fold.depth * 1e6, 3) : null, transits: (sh.transits || []).length, ephemeris: sh.ephemeris ? { t0: sh.ephemeris.t0, per: sh.ephemeris.per, t0_err: q(sh.ephemeris.t0_err, 3), per_err: q(sh.ephemeris.per_err, 3) } : null,
+      ...(secT ? { sector_oc: secT.status === 'ok' ? { n: secT.n, left_out: secT.left_out, rms_min: q(secT.rms_min, 3), chi2r: q(secT.ephemeris.chi2r, 4), flags: secT.flags, periodic: secT.periodic ? { period_days: q(secT.periodic.period_days, 5), amp_min: q(secT.periodic.amp_min, 4), amp_err_min: q(secT.periodic.amp_err_min, 3), fap: q(secT.periodic.fap, 3), alias_risk: !!secT.periodic.alias_risk } : null } : { status: secT.status, n: secT.n } } : {}) } : { mode: 'not run' };
+    if (secT && secT.status === 'ok') rec.sector_oc = true;
     if (f && f.status === 'ok') { try { const shifts = sp ? new Map(sp.shifts || []) : tm && tm.candidate && tm.oc ? new Map(tm.oc.map((r) => [r.product_epoch ?? r.epoch, r.oc_min / 1440])) : null, fold = globalFold(sp || p, null, f, { shifts, bins: sp ? 61 : 121 }); if (fold) { row.fold_rms_ppm = fold.rms_ppm; writeFileSync(join(root, 'figures', file.replace(/\.json$/, `_${x.m}_fold.svg`)), foldFigure(`${name}, ${NAME[x.m]}`, fold)); writeFileSync(join(root, 'figures', file.replace(/\.json$/, `_${x.m}_fold.csv`)), 'hours_from_mid_transit,flux,flux_err,model\n' + fold.hours.map((h, i) => `${h},${fold.flux[i]},${fold.err[i]},${fold.binned_model[i]}`).join('\n') + '\n'); } } catch (err) { row.fold_error = err.message; } }
     rec.missions.push(row);
   }
@@ -137,9 +180,17 @@ writeFileSync(join(root, 'times.csv'), csv.join('\n') + '\n');
 
 // ---- a planet with fits in two missions or more: all its transits in one fit, limb darkening per band (multifit.mjs) ----
 if (!skip.has('multi') && M.filter((x) => existsSync(join(x.sv, 'fit'))).length > 1) run('multi', 'tools/survey/multifit.mjs', ['--root', root, '--missions', M.map((x) => x.m).join(','), '--max-seconds', arg('--max-seconds', '900')]);
+// ---- every planet of the star in one fit per mission, one stellar density for all (sysfit.mjs) ----
+if (!skip.has('system') && P.length > 1) run('system', 'tools/survey/sysfit.mjs', ['--root', root, '--missions', M.map((x) => x.m).join(','), '--redo', '--max-seconds', String(Math.max(3600, +arg('--max-seconds', '1800')))]);
+const SF = M.map((x) => read(join(root, 'system_fit', `${x.m}.json`))).filter((r) => r && r.status === 'ok');
 // ---- the long baseline (every mission's times with the literature's) and the joint fits, per planet ----
 run('baseline', 'tools/survey/baseline.mjs', ['--timing', join(root, 'timing'), '--fit', join(M[0].sv, 'fit'), '--joint', join(root, 'joint'), '--to', root]);
 for (const rec of P) { const file = planetFile(rec.planet), B = read(join(root, 'baseline', file)), J = read(join(root, 'joint', file)), U = read(join(root, 'multi', file));
+  // the fit of the whole system: this planet's numbers in the mission where the star's density is best held
+  { const best = SF.filter((r) => r.planets.some((x) => x.planet === rec.planet)).sort((a, b) => (a.star.rho_star.hi - a.star.rho_star.lo) / a.star.rho_star.median - (b.star.rho_star.hi - b.star.rho_star.lo) / b.star.rho_star.median)[0];
+    if (best) { const x = best.planets.find((y) => y.planet === rec.planet), pr = x.parameters, three = (k, n = 5) => (pr[k] ? { value: q(pr[k].median, n + 2), lo: q(pr[k].lo, n + 2), hi: q(pr[k].hi, n + 2) } : null);
+      rec.system_fit = { mission: best.mission, planets: best.planets.length, converged: !!best.converged, windows: x.windows, rprs: three('rprs'), inc: three('inc', 4), b: three('b', 3), ars: three('ars', 4), t14_h: three('t14_h', 4), depth_ppm: three('depth_ppm', 4), per: three('per', 9), t0: three('t0', 11),
+        rho_star: { value: q(best.star.rho_star.median, 4), lo: q(best.star.rho_star.lo, 4), hi: q(best.star.rho_star.hi, 4) }, warnings: best.warnings || [] }; } }
   if (U && U.status === 'ok') { const pr = U.parameters, three = (k, n = 5) => (pr[k] ? { value: q(pr[k].median, n + 2), lo: q(pr[k].lo, n + 2), hi: q(pr[k].hi, n + 2) } : null);
     rec.multi = { status: 'ok', missions: U.missions, converged: !!U.converged, windows: U.windows, bands: U.bands, rprs: three('rprs'), inc: three('inc', 4), b: three('b', 3), ars: three('ars', 4), t14_h: three('t14_h', 4), depth_ppm: three('depth_ppm', 4), per: three('per', 9), t0: three('t0', 11),
       single: U.single.map((x) => ({ mission: x.mission, rprs: q(x.rprs.median, 6), rprs_err: q(0.5 * (x.rprs.hi - x.rprs.lo), 3) })), rprs_between_missions_sigma: U.rprs_between_missions_sigma, warnings: U.warnings || [] }; }
@@ -151,7 +202,7 @@ for (const rec of P) { const file = planetFile(rec.planet), B = read(join(root, 
   // a planet without a fit of its single transits (shallow treatment, or not recovered) has nothing for the velocities to join
   if (!J && !skip.has('joint')) rec.joint = { status: 'not fitted: no fit of single transits to join the velocities to', sets_left: [] };
   if (J) { const pr = J.parameters, three = (k, n = 5) => (pr && pr[k] ? { value: q(pr[k].median, n), lo: q(pr[k].lo, n), hi: q(pr[k].hi, n), ...(pr[k].upper95 != null ? { upper95: q(pr[k].upper95, n) } : {}) } : null);
-    rec.joint = J.status !== 'ok' ? { status: J.status, sets_left: ((J.velocities && J.velocities.left) || []).map((v) => v.name) } : { status: 'ok', converged: !!J.converged, velocities: J.rv.points, sets: J.rv.sets.map((v) => ({ name: v.name, n: v.n, rms: q(v.rms, 3), jitter: q(v.jitter, 3) })), sets_left: ((J.velocities && J.velocities.left) || []).map((v) => v.name), detected: !!J.rv.detected, ecc_free: !!J.rv.ecc_free,
+    rec.joint = J.status !== 'ok' ? { status: J.status, sets_left: ((J.velocities && J.velocities.left) || []).map((v) => v.name) } : { status: 'ok', ...(J.limit_only ? { limit_only: true } : {}), converged: !!J.converged, velocities: J.rv.points, sets: J.rv.sets.map((v) => ({ name: v.name, n: v.n, rms: q(v.rms, 3), jitter: q(v.jitter, 3) })), sets_left: ((J.velocities && J.velocities.left) || []).map((v) => v.name), detected: !!J.rv.detected && !J.limit_only, ...(J.rv.variation ? { variation: true } : {}), ecc_free: !!J.rv.ecc_free,
       k_ms: three('k_ms', 4), mplanet: three('mplanet', 4), mplanet_earth: three('mplanet_earth', 4), ecc: three('ecc', 3), omega: three('omega', 4), rprs: three('rprs'), inc: three('inc', 4), others: J.rv.others || [], catalogue: J.catalogue || null, warnings: J.warnings || [] }; } }
 
 // ---- the residual searches ----
@@ -189,8 +240,10 @@ for (const p of P) {
   else L.push('', `**Timing:** ${t && t.n ? `${t.n} time${t.n > 1 ? 's' : ''}: too few for a line` : 'no transit could be timed one by one'}.`);
   if (p.multi) { const u = p.multi, pm = (v, d) => `${v.value.toFixed(d)} +${(v.hi - v.value).toFixed(d)} −${(v.value - v.lo).toFixed(d)}`;
     L.push('', `**${u.missions.join(' and ')} in one fit** (${u.bands.map((b) => `${b.label} ${b.windows} transits`).join(', ')}; one Rp/R★, limb darkening per band): Rp/R★ ${pm(u.rprs, 5)}, i ${pm(u.inc, 2)}°, P ${u.per.value} d (+${(u.per.hi - u.per.value).toExponential(1)} −${(u.per.value - u.per.lo).toExponential(1)}), ${u.converged ? 'converged' : 'not converged'}. Each mission alone: ${u.single.map((x) => `${x.mission} ${x.rprs} ± ${x.rprs_err}`).join(', ')} (${Math.abs(u.rprs_between_missions_sigma)}σ apart).${u.warnings.filter((w) => /doubtful/.test(w)).map((w) => ' ' + w).join('')}`); }
+  if (p.system_fit) { const u = p.system_fit, pm = (v, d) => `${v.value.toFixed(d)} +${(v.hi - v.value).toFixed(d)} −${(v.value - v.lo).toFixed(d)}`;
+    L.push('', `**All ${u.planets} planets of the star in one fit** (${u.mission}; one stellar density, ${pm(u.rho_star, 3)} g/cm³, every a/R★ from it): Rp/R★ ${pm(u.rprs, 5)}, i ${pm(u.inc, 2)}°, b ${pm(u.b, 3)}, a/R★ ${pm(u.ars, 2)}${u.converged ? '' : ' (not converged: the uncertainties are approximate)'}.${u.warnings.length ? ' ' + u.warnings.join(' ') : ''}`); }
   if (p.joint && p.joint.status === 'ok') { const j = p.joint, c = j.catalogue || {}, pm2 = (v, d, u = '') => `${v.value.toFixed(d)} +${(v.hi - v.value).toFixed(d)} −${(v.value - v.lo).toFixed(d)}${u}`;
-    L.push('', `**Transits and velocities in one fit** (${j.velocities} velocities: ${j.sets.map((v) => `${v.name}, ${v.n}`).join('; ')}${j.sets_left.length ? `; left out as too coarse for this planet: ${j.sets_left.join(', ')}` : ''}): ${j.detected ? `K ${pm2(j.k_ms, 2, ' m/s')}, mass ${pm2(j.mplanet, 4, ' M Jup')} (${j.mplanet_earth.value.toFixed(1)} M⊕)` : `the amplitude is not measured: K < ${j.k_ms.upper95} m/s, mass < ${j.mplanet.upper95} M Jup (95%)`}${j.ecc ? `, e ${pm2(j.ecc, 3)}${j.ecc.value > 2.45 * 0.5 * (j.ecc.hi - j.ecc.lo) ? `, ω ${pm2(j.omega.value < 0 ? { value: j.omega.value + 360, lo: j.omega.lo + 360, hi: j.omega.hi + 360 } : j.omega, 1, '°')}` : ` (consistent with zero: under ${j.ecc.upper95} at 95%)`}` : ', e held'}.${c.k_ms ? ` The catalogue: K ${c.k_ms} m/s${c.mass_mjup ? `, ${c.mass_mjup} M Jup` : ''}${c.ecc != null ? `, e ${c.ecc}` : ''}.` : ''}${j.others.length ? ` Also fitted as velocity signals: ${j.others.map((o) => `${o.name} (K ${o.k_ms.toFixed(1)} m/s)`).join(', ')}.` : ''}${j.converged ? '' : ' The sampler did not converge: the uncertainties are approximate.'}`); }
+    L.push('', `**Transits and velocities in one fit** (${j.velocities} velocities: ${j.sets.map((v) => `${v.name}, ${v.n}`).join('; ')}${j.sets_left.length ? `; left out as too coarse for this planet: ${j.sets_left.join(', ')}` : ''}): ${j.detected ? `K ${pm2(j.k_ms, 2, ' m/s')}, mass ${pm2(j.mplanet, 4, ' M Jup')} (${j.mplanet_earth.value.toFixed(1)} M⊕)` : `${j.limit_only ? 'the sets are too coarse for this planet' : 'the amplitude is not measured'}: K < ${j.k_ms.upper95} m/s, mass < ${j.mplanet.upper95} M Jup (95%)${j.variation ? '; the velocities vary far beyond what the planet can cause (another star, or the sets\' own noise)' : ''}`}${j.ecc ? `, e ${pm2(j.ecc, 3)}${j.ecc.value > 2.45 * 0.5 * (j.ecc.hi - j.ecc.lo) ? `, ω ${pm2(j.omega.value < 0 ? { value: j.omega.value + 360, lo: j.omega.lo + 360, hi: j.omega.hi + 360 } : j.omega, 1, '°')}` : ` (consistent with zero: under ${j.ecc.upper95} at 95%)`}` : ', e held'}.${c.k_ms ? ` The catalogue: K ${c.k_ms} m/s${c.mass_mjup ? `, ${c.mass_mjup} M Jup` : ''}${c.ecc != null ? `, e ${c.ecc}` : ''}.` : ''}${j.others.length ? ` Also fitted as velocity signals: ${j.others.map((o) => `${o.name} (K ${o.k_ms.toFixed(1)} m/s)`).join(', ')}.` : ''}${j.converged ? '' : ' The sampler did not converge: the uncertainties are approximate.'}`); }
   else if (p.joint) L.push('', `**Velocities:** ${p.joint.status}.`);
   if (p.baseline && p.baseline.quadratic && (p.baseline.groups.literature || Object.keys(p.baseline.groups).length > 1)) { const b = p.baseline;
     L.push('', `**Long baseline:** ${b.n} times over ${b.span_years} yr (${Object.entries(b.groups).map(([k, v]) => `${k} ${v}`).join(', ')}): dP/dt ${b.quadratic.dPdt_ms_yr} ± ${b.quadratic.err_ms_yr} ms/yr (ΔBIC ${b.quadratic.d_bic}).${b.flags.length ? ` Flag: ${b.flags.join(', ')} (a candidate, not a detection: apsidal precession, a companion's pull and the star's acceleration along the line of sight give the same curve)${b.q_star ? `; as decay, Q′★ ${b.q_star.toExponential(2)}` : ''}.` : ` No flag${b.q_star_lower95 ? `; Q′★ above ${b.q_star_lower95.toExponential(1)} (95%) if the planet raises the tide` : ''}.`}`);
@@ -207,9 +260,14 @@ console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times)
 
 // ---- the copy for the data repository: this host's files only, the products gzipped, no raw files and no logs ----
 if (arg('--pack')) {
-  const dest = join(arg("--pack"), slug), fileOf = planetFile; rmSync(dest, { recursive: true, force: true }); mkdirSync(dest, { recursive: true });
+  // the packed copy is what the data repository and the survey page hold: it is replaced only when this run is more
+  // extensive (compareSystems: nothing lost, something gained); otherwise this run goes to <pack>/_held/<host>/ with why
+  const prev = read(join(arg('--pack'), slug, 'system.json')), cmp = compareSystems(prev, S), held = !cmp.replace;
+  const dest = held ? join(arg('--pack'), '_held', slug) : join(arg('--pack'), slug), fileOf = planetFile; rmSync(dest, { recursive: true, force: true }); mkdirSync(dest, { recursive: true });
+  if (held) { writeFileSync(join(dest, 'why.json'), JSON.stringify({ host, built: S.built, version: S.version, kept: prev && prev.version, better: cmp.better, worse: cmp.worse }, null, 1)); console.log(`  HELD: the packed record is kept (${cmp.worse.length ? 'this run loses: ' + cmp.worse.join('; ') : 'nothing gained'})${cmp.better.length ? '; it gains: ' + cmp.better.join('; ') : ''}`); }
+  else if (prev) { rmSync(join(arg('--pack'), '_held', slug), { recursive: true, force: true }); console.log(`  replaces the packed record: ${cmp.better.join('; ')}`); }
   for (const f of ['system.json', 'report.md', 'times.csv']) cpSync(join(root, f), join(dest, f));
-  for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
+  for (const d of ['timing', 'figures', 'stars', 'rv', 'joint', 'baseline', 'multi', 'system_fit']) if (existsSync(join(root, d))) cpSync(join(root, d), join(dest, d), { recursive: true });
   for (const x of M) { const md = join(dest, x.m); for (const d of ['products', 'fit', 'timing']) mkdirSync(join(md, d), { recursive: true });
     for (const p of x.prods) { const f = fileOf(p.planet); if (existsSync(join(x.out, f))) writeFileSync(join(md, 'products', f + '.gz'), gzipSync(readFileSync(join(x.out, f))));
       for (const d of ['fit', 'timing']) if (existsSync(join(x.sv, d, f))) cpSync(join(x.sv, d, f), join(md, d, f)); }

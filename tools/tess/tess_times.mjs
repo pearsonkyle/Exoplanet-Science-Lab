@@ -35,7 +35,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync,
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { hostLightCurves, missionLightCurves, downloadLightCurve, lcRank } from './mast.mjs';
+import { hostLightCurves, missionLightCurves, downloadLightCurve, lcRank, ticPosition } from './mast.mjs';
 import { planetFile, transitSnr } from '../../src/core/tessproducts.js';
 import { toiCandidates, addCandidates, TOI_URL } from './toi.mjs';
 import { partFromLcFits, prepareParts } from '../../src/photometry/prep.js';
@@ -103,7 +103,11 @@ const ldOf = (h) => interpLDGrid(LDG, h.teff || 5800, h.logg || 4.4, h.feh || 0,
 async function lightCurves(h) {
   const listFile = join(LC, `${h.tic}.json`);
   if (OFFLINE) return JSON.parse(readFileSync(listFile, 'utf8'));
-  const out = MISSION === 'tess' ? await hostLightCurves(h.tic) : await missionLightCurves(MISSION, { ra: h.ra, dec: h.dec }); put(listFile, JSON.stringify(out)); return out;
+  // Kepler and K2 files carry positions of about 2000, the catalogue Gaia's of 2016: a star moving 0.4"/yr is outside
+  // the search's 6" (Kepler-42, Kepler-444 were found with no Kepler data). The TIC's position is for epoch 2000, and
+  // its KIC number picks the Kepler target itself.
+  const at2000 = MISSION === 'tess' ? null : await ticPosition(h.tic).catch(() => null);
+  const out = MISSION === 'tess' ? await hostLightCurves(h.tic) : await missionLightCurves(MISSION, { ra: at2000 ? at2000.ra : h.ra, dec: at2000 ? at2000.dec : h.dec, kic: MISSION === 'kepler' && at2000 ? at2000.kic : null }); put(listFile, JSON.stringify(out)); return out;
 }
 async function download(tic, p) {
   const dir = join(LC, String(tic)), f = join(dir, p.name); mkdirSync(dir, { recursive: true });
@@ -190,12 +194,12 @@ async function oneHost(h) {
     // a long season in pieces of four orbits (60 days at least): the departures are not a line over a year
     const pieces = seasons.flatMap((se) => { const n = Math.max(1, Math.ceil((se.b - se.a) / Math.max(4 * p.per, 60))), w = (se.b - se.a) / n; return Array.from({ length: n }, (_, i) => ({ a: se.a + i * w, b: se.a + (i + 1) * w })); });
     for (const se of pieces) { const here = X.M.rows.filter((r) => r.tc > se.a && r.tc < se.b); if (!here.length || here.some((r) => !r.bad.length)) continue;
-      const o = seasonEphemeris(S.t, S.f, S.e, base, { a: se.a, b: se.b, others: planets.filter((q) => q !== p).map((q) => ({ ...q, oc: ocTable((measured.get(q.name) || { M: { rows: [] } }).M.rows, q, { reach: 0, extra: q.found }) })) });
+      const o = seasonEphemeris(S.t, S.f, S.e, base, { a: se.a, b: se.b, others: planets.filter((q) => q !== p).map((q) => ({ ...q, oc: ocTable(((measured.get(q.name) || {}).M || { rows: [] }).rows, q, { reach: 0, extra: q.found }) })) });
       if (process.env.ESL_DEBUG) console.log(`  ${p.name}: season ${se.a.toFixed(0)} to ${se.b.toFixed(0)}: ${JSON.stringify({ ...o, epochs: o.epochs.length })}`);
       if (o.found) { p.found.push(...o.epochs); console.log(`  ${p.name}: ${o.transits} transit${o.transits > 1 ? 's' : ''} of BJD ${se.a.toFixed(0)} to ${se.b.toFixed(0)} found ${(o.shift * 1440).toFixed(0)} min from the prediction${o.drift ? `, drifting ${(o.drift * 1440).toFixed(1)} min per orbit` : ''} (joined SNR ${o.snr.toFixed(1)}, ${o.z.toFixed(1)} above the grid's scatter)`); } }
   }
   for (let pass = 1; pass <= 6; pass++) {
-    const again = todo.filter((p) => { const X = measured.get(p.name); if (!X || X.settled) return false; if (!strong(X.M)) { X.settled = true; return false; } const tab = ocTable(X.M.rows, p, { reach: 2.4 * p.t14, extra: p.found }); if (!tab) { X.settled = true; return false; } p.oc = tab; return true; });
+    const again = todo.filter((p) => { const X = measured.get(p.name); if (!X || !X.M || X.settled) return false; if (!strong(X.M)) { X.settled = true; return false; } const tab = ocTable(X.M.rows, p, { reach: 2.4 * p.t14, extra: p.found }); if (!tab) { X.settled = true; return false; } p.oc = tab; return true; });
     if (!again.length) break;
     R = prepareParts(parts, planets, { window: Math.max(0.5, 3 * t14max), durations: 3, divideOthers: true });
     for (const p of again) { const before = measured.get(p.name);

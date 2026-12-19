@@ -1,7 +1,7 @@
 // The survey's timing stage (src/core/survey.js): the ephemeris, chi-square probability and curvature against numpy
 // and scipy (test/make_survey_reference.py); how often noise is flagged; injected signals; systems with known TTVs.
 import { readFileSync } from 'node:fs';
-import { mergeProducts, timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent, baselineAnalysis, tidalQuality, BASELINE_LIMITS } from '../src/core/survey.js';
+import { mergeProducts, timingAnalysis, chi2Tail, keptTimes, SURVEY_LIMITS, matchByTimes, bandOffsets, magnitudeCheck, robustStats, planningEntry, surveyEphemeris, packEphemerides, ephemerisLookup, surveyHeading, isProminent, baselineAnalysis, tidalQuality, BASELINE_LIMITS, sectorTiming } from '../src/core/survey.js';
 import { residualViews } from '../src/core/searchapi.js';
 import { surveySummary, surveySystem } from '../src/core/surveyapi.js';
 import { nbody } from '../src/core/nbody.js';
@@ -246,5 +246,15 @@ function series(rand, { per = 1 + 9 * rand(), sectors = 3 + Math.floor(rand() * 
   check('times of two missions counted on one line: every epoch the true one (up to one offset)', new Set(dE).size === 1 && M.ambiguous === 0 && M.times.length === 430 && M.missions.find((m) => m.mission === 'Kepler').kept === 399, `${M.times.length} times, offset ${dE[0]}; Kepler ${M.missions.find((m) => m.mission === 'Kepler').kept} kept, TESS ${M.missions.find((m) => m.mission === 'TESS').kept}`);
   check('the joint ephemeris is the injected one within 3σ, and its period error is smaller than that of Kepler alone', A.status === 'ok' && Math.abs(A.ephemeris.per - per) < 3 * A.ephemeris.per_err && A.ephemeris.per_err < 0.9 * timingAnalysis(K).ephemeris.per_err && M.times[0].sector === 'Q1' && M.times[M.times.length - 1].sector.startsWith('S'), `P ${A.ephemeris.per.toFixed(8)} ± ${A.ephemeris.per_err.toExponential(1)} d against ${per}; Kepler alone ± ${timingAnalysis(K).ephemeris.per_err.toExponential(1)}`);
   check('no product with two kept times: nothing to merge', mergeProducts([{ planet: 'Y', times: [{ epoch: 0, bjd_tdb: 1, err: 0.001, bad: ['low signal'] }] }]) === null && mergeProducts([]) === null);
+}
+
+// ---- the O − C of a planet found sector by sector (sectorTiming): the sectors' mid-times on a line, the one far off left out ----
+{
+  const P = 38.95, t0 = 2455047.3, rows = [0, 2, 5, 11, 13, 16, 18, 21, 23, 25, 28, 30, 33].map((E, i) => ({ sector: 3 + i, epoch: E, t: t0 + P * E + 0.004 * ((i * 7) % 5 - 2), err_min: 8.6, detected: true }));
+  rows.push({ sector: 17, epoch: 34, t: t0 + P * 33 + 49.2, err_min: 8.6, detected: true }, { sector: 18, epoch: 36, t: t0 + P * 36, err_min: 8.6, detected: false });
+  const T = sectorTiming({ mode: 'sectors', ephemeris: { per: 39.11, oc: rows } });
+  check('sector mid-times: a sector 1.26 orbits after the one before is left out, one below its control is not used, the period is the line\'s', T.status === 'ok' && T.n === 13 && T.left_out.length === 1 && T.left_out[0] === 17 && Math.abs(T.ephemeris.per - P) < 1e-3,
+    `${T.n} times, left out sector ${T.left_out.join(', ')}; P ${T.ephemeris.per.toFixed(4)} d`);
+  check('a planet not found sector by sector has no sector O − C', sectorTiming({ mode: 'folded', ephemeris: { per: 3, oc: [] } }) === null && sectorTiming(null) === null);
 }
 process.exit(ok ? 0 : 1);

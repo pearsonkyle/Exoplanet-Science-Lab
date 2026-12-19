@@ -207,16 +207,22 @@ export function localTransits(rows, lo = -Infinity, hi = Infinity) {
 export function stackedProduct(L, rows, eph, opts = {}) {
   const dur = opts.dur, half = opts.half ?? 2.5 * dur, list = localTransits(rows, L.t[0], L.t[L.t.length - 1]), windows = [], times = [], shifts = new Map();
   for (const x of list) {
-    const S = sliceL(L, x.tc - half, x.tc + half); if (S.t.length < 20) continue;
+    const S = sliceL(L, x.tc - half, x.tc + half); if (S.t.length < 8) continue;
+    // the cadence of this window (Kepler's and K2's long cadence is 29.4 min, TESS's 2 min to 30 min): the points asked
+    // for scale with it, so a transit of 1.5 h at long cadence (3 points inside) is kept, and the exposure the fit
+    // integrates over is this cadence, not 2 min (stacked fits on long-cadence data once used 120 s)
+    const dts = []; for (let i = 1; i < S.t.length; i++) { const d = S.t[i] - S.t[i - 1]; if (d > 0) dts.push(d); } dts.sort((a, b) => a - b);
+    const dt = dts.length ? dts[dts.length >> 1] : 120 / 86400, minPts = Math.min(20, Math.max(8, Math.floor((0.6 * 2 * half) / dt))), minIn = Math.min(5, Math.max(2, Math.floor((0.6 * dur) / dt)));
+    if (S.t.length < minPts) continue;
     let inside = 0; for (let i = 0; i < S.t.length; i++) if (Math.abs(S.t[i] - x.tc) < dur / 2) inside++;
-    if (inside < 5) continue;
+    if (inside < minIn) continue;
     const epoch = Math.round((x.tc - eph.t0) / eph.per); if (shifts.has(epoch)) continue;
     // times relative to BJD 2457000, as the products store them
     const off = off0(L) ? 2457000 : 0;
     const ok = opts.keep ? Array.from(S.t, (_, i) => opts.keep[S.i0 + i] !== 0) : null, pick = (a) => (ok ? a.filter((_, i) => ok[i]) : a);
-    if (ok && ok.filter(Boolean).length < 20) continue;
+    if (ok && ok.filter(Boolean).length < minPts) continue;
     windows.push({ epoch, sector: x.sector ?? 0, t: pick(Array.from(S.t, (v) => v - off)), f: pick(Array.from(S.f, (v) => v / L.base)), e: pick(Array.from(S.sigma)) });
-    times.push({ epoch, sector: x.sector ?? 0, bjd_tdb: x.tc + (off ? 0 : 2457000), err: null, chi2r: 1, beta: Math.max(1, L.noise.beta(dur)), exptime_s: opts.exptime_s || 120, bad: [] });
+    times.push({ epoch, sector: x.sector ?? 0, bjd_tdb: x.tc + (off ? 0 : 2457000), err: null, chi2r: 1, beta: Math.max(1, L.noise.beta(dur)), exptime_s: opts.exptime_s || Math.round(dt * 86400), bad: [] });
     shifts.set(epoch, x.tc - (eph.t0 + epoch * eph.per));
   }
   const tm = eph.t0 + (off0(L) ? 0 : 2457000);

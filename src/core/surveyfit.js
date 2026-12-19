@@ -343,3 +343,80 @@ export function jointFit(product, star, rv, opts = {}) {
   // velocities' parameters do not gain from every transit, while the sampler's time goes with the points
   return globalFit(product, star, { maxCalls: JOINT_FIT_DEFAULTS.maxCalls, maxPoints: JOINT_FIT_DEFAULTS.maxPoints, ...opts, rv });
 }
+
+/**
+ * Every transiting planet of one star in one fit (one mission): each planet's windows (the other planets divided out,
+ * as the timing products hold them; its measured timing variations taken out by its shifts) model that planet only
+ * (data.segments[s].planets of buildProblem), each planet has its own Rp/R★, inclination, period and T0, and the star
+ * is shared: one M★ and R★ under their priors, so every planet's a/R★ follows from one stellar density by Kepler's law
+ * (never sampled), and one pair of limb-darkening coefficients. Circular orbits.
+ * planets: [{ product, shifts (Map epoch -> days | null), ephemeris ({ t0, per, t0_err, per_err } | null: the product's),
+ *   around ({ rprs, per, t0: [lo, hi] } from the planet's own fit, optional) }],
+ * at least two; star as in globalFit; opts as globalFit's (maxPoints is shared equally among the planets).
+ * Returns { status: 'ok' | 'no windows' | 'no star' | 'too few planets' | 'no posterior', planets: [{ planet, suffix,
+ * windows, windows_available, points, parameters: { rprs, inc, per, t0, ars, b, t14_h, depth_ppm } }], star:
+ * { ld0, ld1, mstar, rstar, rho_star } (each { median, lo, hi, best }), converged, ncalls, seconds, points, warnings }.
+ */
+export function systemFit(planets, star, opts = {}) {
+  const o = { ...GLOBAL_FIT_DEFAULTS, ...opts }, warnings = [], t0c = Date.now();
+  if (!(star && star.mstar && star.rstar && star.mstar[0] > 0 && star.rstar[0] > 0)) return { status: 'no star', warnings: ['The star\'s mass and radius are needed: a/R★ follows from them.'] };
+  const use = (planets || []).filter((p) => p && p.product && p.product.windows && p.product.windows.length);
+  if (use.length < 2) return { status: 'too few planets', warnings };
+  const M = star.mstar[0], R = star.rstar[0], sM = star.mstar[1] > 0 ? star.mstar[1] : o.mstarFrac * M, sR = star.rstar[1] > 0 ? star.rstar[1] : o.rstarFrac * R;
+  const parts = [];
+  for (const p of use) { const G = globalData(p.product, { shifts: p.shifts || null, maxPoints: Math.floor(o.maxPoints / use.length), binAbove: Math.floor(o.binAbove / use.length), binSeconds: o.binSeconds, binCadence: o.binCadence });
+    if (G.windows < 1) { warnings.push(`${p.product.planet}: no usable window, left out.`); continue; } parts.push({ p, G }); }
+  if (parts.length < 2) return { status: parts.length ? 'too few planets' : 'no windows', warnings };
+  const sfx = parts.map((_, j) => (j === 0 ? '' : `p${j + 1}`)), key = (k, j) => (j === 0 ? k : `${k}@${sfx[j]}`);
+  // the windows of all planets, one after the other; each segment names its planet
+  const N = parts.reduce((a, x) => a + x.G.points, 0), t = new Float64Array(N), f = new Float64Array(N), e = new Float64Array(N), ep = new Int32Array(N), xr = new Float64Array(N), segments = [];
+  let k = 0;
+  parts.forEach(({ G }, j) => { const s0 = segments.length; for (let i = 0; i < G.points; i++, k++) { t[k] = G.data.t[i]; f[k] = G.data.f[i]; e[k] = G.data.e[i]; ep[k] = G.data.epoch[i] + s0; xr[k] = G.data.regressors[0][i]; }
+    for (const sg of G.data.segments) segments.push({ ...sg, planets: [sfx[j]], planet: j }); });
+  const free = [], values = { ld0: 0, ld1: 0, mstar: M, rstar: R }, info = [];
+  parts.forEach(({ p, G }, j) => {
+    const prod = p.product, sh = prod.shape || {}, eph = p.ephemeris || { per: prod.ephemeris.per, t0: prod.ephemeris.tmid };
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < G.points; i++) { lo = Math.min(lo, G.data.t[i]); hi = Math.max(hi, G.data.t[i]); }
+    const nE = Math.round((0.5 * (lo + hi) + TREF - eph.t0) / eph.per), tc = eph.t0 + nE * eph.per, span = Math.max(eph.per, hi - lo), nL = Math.round((hi + TREF - eph.t0) / eph.per);
+    const k0 = sh.rprs > 0 ? sh.rprs : 0.05, ars0 = arsFromKepler(eph.per, M, 0, R), incLo = Math.max(40, Math.acos(Math.min(0.999, (1 + 2 * k0) / (0.7 * ars0))) / DEG - 3);
+    const dT = eph.t0_err > 0 ? Math.max(20 * eph.t0_err, 1 / 1440) : 15 / 1440, dP = eph.per_err > 0 ? Math.max(20 * eph.per_err, (1 / 1440) * eph.per / span) : (30 / 1440) * eph.per / span;
+    const fr = [{ key: key('rprs', j), prior: { type: 'uniform', a: Math.max(0.003, 0.3 * k0), b: Math.min(0.8, 3 * k0) } }, { key: key('inc', j), prior: { type: 'uniform', a: incLo, b: 90 } },
+      { key: key('per', j), prior: { type: 'uniform', a: eph.per - dP, b: eph.per + dP } }, { key: key('tmid', j), prior: { type: 'uniform', a: tc - TREF - dT, b: tc - TREF + dT } }];
+    // bounds from the planet's own fit (p.around: { rprs, per, t0 (BJD): [lo, hi] }), as the joint fit takes them: the
+    // sampler starts near each planet's answer and spends its calls on what the shared star adds
+    if (p.around) fr.forEach((f, i) => { if (i === 1) return; const r = p.around[['rprs', 'inc', 'per', 't0'][i]]; if (!r || !(r[1] > r[0])) return;
+      // T0 moved to this fit's reference epoch, widened by the period's band over the cycles between
+      const Pa = p.around.per ? 0.5 * (p.around.per[0] + p.around.per[1]) : eph.per, n = i === 3 ? Math.round((tc - 0.5 * (r[0] + r[1])) / Pa) : 0, s0 = i === 3 ? n * Pa - TREF : 0,
+        w = i === 3 && p.around.per ? Math.abs(n) * 0.5 * (p.around.per[1] - p.around.per[0]) : 0,
+        lo = Math.max(f.prior.a, r[0] + s0 - w), hi = Math.min(f.prior.b, r[1] + s0 + w); if (hi > lo) { f.prior.a = lo; f.prior.b = hi; } });
+    free.push(...fr);
+    values[key('rprs', j)] = Math.min(fr[0].prior.b, Math.max(fr[0].prior.a, k0));
+    Object.assign(values, { [key('inc', j)]: Math.max(incLo + 1, Math.min(90, sh.inc ?? 88)), [key('per', j)]: eph.per, [key('tmid', j)]: tc - TREF, [key('ecc', j)]: 0, [key('omega', j)]: 90, [key('mplanet', j)]: 0 });
+    for (const sg of segments) if (sg.planet === j) sg.supersample = supersampleFor(sg.exptime, eph.per, k0, ars0);
+    info.push({ planet: prod.planet, suffix: sfx[j], nE, nL, windows: G.windows, windows_available: G.windows_available, points: G.points,
+      bounds: { rprs: [fr[0].prior.a, fr[0].prior.b], per: [fr[2].prior.a, fr[2].prior.b], t0: [fr[3].prior.a + TREF, fr[3].prior.b + TREF], from_own_fit: !!p.around } });
+  });
+  // limb darkening: the first planet's prior (one star, one band)
+  const ldp = parts[0].p.product.ld_prior, u = (ldp && ldp.u) || [0.35, 0.25], sig = (ldp && ldp.sigma) || o.ldSigma; values.ld0 = u[0]; values.ld1 = u[1];
+  free.push({ key: 'ld0', prior: { type: 'truncnormal', a: u[0], b: sig, lo: 0, hi: 1.2 } }, { key: 'ld1', prior: { type: 'truncnormal', a: u[1], b: sig, lo: -0.5, hi: 0.9 } },
+    { key: 'mstar', prior: { type: 'truncnormal', a: M, b: sM, lo: Math.max(0.05, M - 5 * sM), hi: M + 5 * sM } }, { key: 'rstar', prior: { type: 'truncnormal', a: R, b: sR, lo: Math.max(0.05, R - 5 * sR), hi: R + 5 * sR } });
+  segments.forEach((sg) => { delete sg.planet; });
+  const prob = buildProblem({ data: { t, f, e, epoch: ep, regressors: [xr], segments }, values, ldLaw: 'quadratic', kepler: true, planets: sfx, free });
+  const keys = prob.keys, ix = Object.fromEntries(keys.map((x, i) => [x, i])), d = prob.ndim;
+  const loglike = (th) => (th[ix.ld0] + th[ix.ld1] > 1 ? -1e300 : prob.loglike(th));
+  const ns = new MiniNest({ ndim: d, loglike, transform: prob.transform, nlive: o.nlive, seed: o.seed ?? 42, maxCalls: o.maxCalls, maxSeconds: o.maxSeconds, names: keys });
+  while (!ns.step(100)) { /* to its end or its budget */ }
+  const res = ns.result(), n = res.n, best = res.maxPoint, seconds = (Date.now() - t0c) / 1000;
+  if (!res.converged && !(res.ess >= MIN_EFFECTIVE)) { warnings.push(`The sampler stopped (${res.stopReason || 'budget'}) with ${res.ess >= 1 ? res.ess.toFixed(1) : 'under 1'} effective samples: no uncertainties can be given.`);
+    return { status: 'no posterior', planets: info, effective_samples: res.ess, converged: false, ncalls: res.ncalls, seconds, points: N, warnings }; }
+  const quant = (v) => { const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b]); let c = 0, kq = 0; const q = [0.16, 0.5, 0.84], out = []; for (const i of idx) { c += res.weights[i]; while (kq < 3 && c >= q[kq]) { out.push(v[i]); kq++; } } while (out.length < 3) out.push(v[idx[n - 1]]); return out; };
+  const summary = (fn) => { const v = new Float64Array(n); for (let i = 0; i < n; i++) v[i] = fn(res.samples.subarray(i * d, i * d + d)); const [lo, median, hi] = quant(v); return { median, lo, hi, best: fn(best) }; };
+  const starOut = { ld0: summary((th) => th[ix.ld0]), ld1: summary((th) => th[ix.ld1]), mstar: summary((th) => th[ix.mstar]), rstar: summary((th) => th[ix.rstar]), rho_star: summary((th) => rhoFromMR(th[ix.mstar], th[ix.rstar])) };
+  const out = info.map((pl, j) => { const g = (x) => (th) => th[ix[key(x, j)]], ars = (th) => arsFromKepler(th[ix[key('per', j)]], th[ix.mstar], 0, th[ix.rstar]);
+    const parameters = { rprs: summary(g('rprs')), inc: summary(g('inc')), per: summary(g('per')), t0: summary((th) => th[ix[key('tmid', j)]] + TREF), t0_last: summary((th) => th[ix[key('tmid', j)]] + TREF + (pl.nL - pl.nE) * th[ix[key('per', j)]]),
+      ars: summary(ars), b: summary((th) => impactParameter(ars(th), th[ix[key('inc', j)]], 0, 90)), t14_h: summary((th) => 24 * transitDuration(th[ix[key('per', j)]], ars(th), th[ix[key('inc', j)]], th[ix[key('rprs', j)]], 0, 90)), depth_ppm: summary((th) => 1e6 * th[ix[key('rprs', j)]] ** 2) };
+    if (parameters.b.median > 1 - parameters.rprs.median) warnings.push(`${pl.planet}: a grazing transit; its Rp/R★ is a lower limit.`);
+    return { ...pl, parameters }; });
+  if (!res.converged) warnings.push(`The sampler stopped before it converged (${res.stopReason || 'budget'}): the uncertainties are approximate.`);
+  return { status: 'ok', planets: out, star: starOut, converged: !!res.converged, ncalls: res.ncalls, seconds, points: N, priors: { ld: { u, sigma: sig }, mstar: [M, sM], rstar: [R, sR] }, warnings };
+}

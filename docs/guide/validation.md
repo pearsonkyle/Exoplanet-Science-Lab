@@ -556,6 +556,79 @@ of T0 and P: on the simulation 0.18 min at n = 114 (T0 at the middle ±0.11 min,
 ephemeris stays at the weighted mean epoch, where T0 and P are uncorrelated (the planner uses that), and reports T0 at
 the latest transit beside it.
 
+**Stacked fits on long cadence** (`stackedProduct` in `src/core/shallow.js`; `test/shallow.test.mjs`). Until
+2026-12-18 the stacked windows of a planet too shallow to time were given a 2-minute exposure whatever the data's
+cadence, and a window needed 5 points inside the transit and 20 in all. On Kepler's and K2's long cadence (29.4 min)
+that did two things: about 1,800 stacked fits integrated the model over 2 minutes instead of 29.4 (the transit fitted
+too sharp, so b, i and Rp/R★ are biased; their size per planet was not measured), and 301 planets with transits shorter
+than about 2.5 h got no window at all ("no windows", though the fold had found them: Kepler-1281 b at SNR 16.5). The
+exposure is now each window's own cadence and the point counts scale with it. Check: 29 injected transits of 1.5 h at
+29.4 min give 29 windows with an exposure of 1766 s (before: none). Kepler-1281 b from its packed light curve: 416
+windows, Rp/R★ 0.0173 ± 0.0008, 298 ± 29 ppm against the fold's 262 ppm. Every stacked fit on data slower than 2 min
+is fitted again (below).
+
+**Every planet of a star in one fit** (`systemFit` in `src/core/surveyfit.js`, `tools/survey/sysfit.mjs`, stage
+`system` of `system.mjs`; `test/surveyfit.test.mjs` section 8, reference `test/make_systemfit_reference.py`: batman
+and scipy's least squares). Each planet's windows (the other planets divided out, as the products hold them) model
+that planet only (`data.segments[s].planets` of `buildProblem`); each planet has its own Rp/R★, i, P and T0, the star
+one M★ and R★ under their priors and one pair of limb-darkening coefficients, so every a/R★ follows from one stellar
+density. Circular orbits. Checks: with a second planet's transit put inside the first planet's window, ln L of the
+masked pair equals the sum of the two single-planet ln L to 1e-9 (53,753.7797 both; 52,635.07 without the mask). Two
+simulated planets (12 and 9 transits, 9,388 points): every parameter within 0.56σ of the least squares (b's
+inclination +0.56σ, its posterior being cut at 90°; every other within 0.42σ), uncertainties 0.73 to 1.17 of its,
+the true values within 2.2σ; 375,000 calls, 13 min on a loaded machine. Planets whose own fits ask for stellar
+densities more than 3σ apart are named in the record's warnings (an eccentric orbit, a blend, or a planet of another
+star). The multi-planet model functions (`aliases`, `multiepoch`, `phasemodel`, `nbodyphoto`, `viability`,
+`exomoon` tests) pass unchanged with the mask in place. On real hosts each planet's Rp/R★, P and T0 are bounded at
+±10σ of its own fit (T0 moved to the fit's epoch with the fit's own period and widened by the period's band over the
+orbits between; checked in section 8), at most 20,000 points shared by the planets and an hour per mission: without
+the bounds Kepler-9's three planets (35,000 points, 16 parameters) stopped at 30 min with one effective sample. With
+them: converged in 20 min (18,000 points, 472,000 calls); ρ★ 1.44 ± 0.05 g/cm³ against 1.42 to 1.57 from the three
+single fits; Rp/R★ 0.0782, 0.0758, 0.0130 against 0.0780, 0.0762, 0.0135.
+
+**Velocities too coarse for the planet** (`tools/survey/joint.mjs`). A planet whose archive velocities cannot show its
+expected amplitude (`usefulSets`: K √(N/2)/σ under 1; mostly Gaia RVS at km/s) was given no joint fit ("no useful
+velocities"). Those sets are now fitted anyway, on a circular orbit with no other planet, for upper limits on K and
+the mass (`limit_only` in the record): they can rule out a star or a brown dwarf, never weigh a planet. The catalogue
+gives such a fit's limits and never a mass, whatever K comes out at (`test/surveycatalogue.test.mjs`). An amplitude
+such sets do show is not the planet's (K2-124: 17 Gaia velocities with an rms of 73 km/s gave K 52 km/s for a planet of
+0.03 MJ): the record says `detected: false` with `variation: true`, and the report and page give the limit only and
+name another star or the sets' own noise.
+
+**Joint against transit-only radius ratios.** Of the 34 joint fits of 2026-12-17, 31 give Rp/R★ within 2σ of the
+planet's transit-only fit. Three do not: Kepler-37 d (−3.8σ), Kepler-409 b (−2.4σ) and Kepler-22 b (−2.1σ), each
+with a free eccentricity the velocities barely hold (0.38, 0.81, 0.82), which trades against the transit's duration
+and so its depth. The survey's radius ratio is the transit-only fit's; a joint fit's is not quoted where e is free
+and unconstrained.
+
+**The O − C of planets found sector by sector** (`sectorTiming` in `src/core/survey.js`). A planet too shallow to
+time transit by transit whose sectors were each searched for their own period and phase (`shallow.mjs`, mode
+`sectors`) now has the mid-times of the sectors above their control search put through `timingAnalysis`: a line, the
+scatter about it, the period search. Its strongest O − C period is on the page and in `system.json`
+(`shallow.sector_oc`). Few sectors (often under ten) make the period search weak; a period there is a candidate.
+
+**A timing-tool crash that dropped a mission (2026-12-10 to 12-18).** In the season search of `tools/tess/tess_times.mjs`, a
+star with two or more planets in one mission, one of them with no transit in the data and another with a season of
+only rejected times, threw (`M.rows` of a planet not measured) and lost the whole mission; before the times stage's
+exit code was checked (commit 94d96df) the host was packed without it. Found on EPIC 212587672 (TESS). Among the
+packed hosts of several planets at 0.2, 28 had no TESS record while MAST lists TESS light curves for them, and two
+(Kepler-42, Kepler-444) no Kepler record: all 30 are run again in full. Hosts at 0.1 are run in full anyway. A
+`system.mjs` run now holds a lock per host, so two batches never pack one host at once.
+
+**Fast stars missed in Kepler and K2.** The Kepler and K2 light curves were looked up by position within 6", with the
+catalogue's (Gaia, 2016) position; the files carry positions of about 2000, so a star moving over 0.4"/yr was not
+found (Kepler-42, Kepler-444: "no light curve"). The search now uses the TIC's position at epoch 2000 and, for Kepler,
+the target of the star's KIC number (`ticPosition` in `tools/tess/mast.mjs`). Asking MAST for every packed host at
+0.2 or 0.3 without a Kepler or K2 record (1,950 hosts, file lists only) found eight with Kepler light curves (Kepler-42,
+-444, -874, -921, -1939, -1942, -1946, -1964) and none with K2; they are run again in full, and hosts at 0.1 are.
+
+**Replacing a published host** (`compareSystems` in `src/core/surveycompare.js`; `test/surveycompare.test.mjs`).
+`system.mjs --pack` writes over a packed (and published) host only when the new record loses nothing and gains
+something: a planet, a better fit treatment (converged over not converged over none), a joint fit, a star, a residual
+search, more transits timed (by over a tenth and two), a fit of several missions or of the whole system, or a newer
+survey version. Otherwise the run goes to `_held/<host>/` with `why.json`, which is not published. A rerun of the same
+version that gains nothing is not written again.
+
 **Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
 WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
 transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period
