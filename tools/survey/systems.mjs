@@ -52,7 +52,7 @@ if (has('--index')) {
       listed: (S.residual || []).reduce((a, r) => a + ((r.listed || []).length), 0) }); }
   // --latest LOG: the hosts a batch packed (its "n/N HOST: done" lines), in the order they finished: the survey page's
   // "Latest from the full survey" (src/survey/main.js)
-  const latest = arg('--latest') ? [...readFileSync(arg('--latest'), 'utf8').matchAll(/^\d+\/\d+ (.+?): done in /gm)].map((m) => slug(m[1])).filter((f) => rows.some((r) => r.folder === f && r.version === SURVEY_VERSION)) : [];   // a host the batch held back (_held/) keeps its older record: not listed as new
+  const latest = arg('--latest') ? [...readFileSync(arg('--latest'), 'utf8').matchAll(/^\d+\/\d+ (.+?): done in /gm)].map((m) => slug(m[1])).filter((f) => rows.some((r) => r.folder === f && r.version === SURVEY_VERSION)) : ((read(join(STORE, 'index.json')) || {}).latest || []).filter((f) => rows.some((r) => r.folder === f));   // without --latest the last batch stays (publish_systems.mjs rewrites the index)   // a host the batch held back (_held/) keeps its older record: not listed as new
   writeFileSync(join(STORE, 'index.json'), JSON.stringify({ format: 'esl-systems-index', built: new Date().toISOString().slice(0, 10), version: SURVEY_VERSION, ...(latest.length ? { latest } : {}), systems: rows }));
   console.log(`${rows.length} systems in ${join(STORE, 'index.json')}`); process.exit(0);
 }
