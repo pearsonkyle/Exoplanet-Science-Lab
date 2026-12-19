@@ -34,6 +34,10 @@ export const CATALOGUE_COLUMNS = [
   ['star_teff', 'K', 'Effective temperature of the host from the survey\'s SED fit'], ['star_teff_lo', 'K', ''], ['star_teff_hi', 'K', ''],
   ['star_radius', 'R_Sun', 'Radius of the host from the SED fit'], ['star_radius_lo', 'R_Sun', ''], ['star_radius_hi', 'R_Sun', ''],
   ['star_scatter', 'mag', 'Median scatter of the fitted magnitudes about the SED model (the fits use the radius only under 0.05)'],
+  ['star_prot', 'd', 'Rotation period of the host: a reliable TESS period (two sectors agreeing, no caution), else a reliable ZTF one (two seasons); empty when neither'],
+  ['star_prot_source', '', 'Where star_prot comes from: TESS, ZTF g or ZTF r'],
+  ['star_prot_tess', 'd', 'Period from the TESS sectors (PDCSAP, transits masked), reliable or not'], ['star_prot_tess_sectors', '', 'Sectors that found it, of those used ("2/3")'],
+  ['star_prot_tess_caution', '', 'Why a TESS period may be off (over 10 d on a star fainter than V 12; over 13 d)'],
   ['rv_status', '', 'ok: transits and archive velocities fitted together; otherwise why not'],
   ['rv_points', '', 'Velocities in that fit'],
   ['rv_detected', '', '1: the velocity amplitude is measured at 3σ or more'],
@@ -77,6 +81,9 @@ export function catalogueRows(S) {
     const B = bestFit([...M, ...(P.multi && P.multi.status === 'ok' ? [{ mission: P.multi.missions.join('+'), fit: P.multi }] : [])]);
     if (B) { const f = B.fit; o.fit_mission = B.mission; iv(o, 'rprs', f.rprs); iv(o, 'inc', f.inc); iv(o, 'b', f.b); iv(o, 'ars', f.ars); iv(o, 't14', f.t14_h); iv(o, 'depth', f.depth_ppm); o.fit_converged = f.converged ? 1 : 0; }
     if (star) { iv(o, 'star_teff', star.teff); iv(o, 'star_radius', star.rstar); o.star_scatter = star.scatter_mag ?? null; }
+    const RT = S.rotation;
+    if (RT) { if (RT.best) { o.star_prot = RT.best.period; o.star_prot_source = RT.best.source; }
+      if (RT.tess) { o.star_prot_tess = RT.tess.period ?? null; o.star_prot_tess_sectors = `${RT.tess.detected}/${RT.tess.sectors}`; o.star_prot_tess_caution = RT.tess.caution || null; } }
     const J = P.joint;
     // a fit of sets too coarse for the planet (limit_only) gives upper limits only, whatever K comes out at
     if (J) { o.rv_status = J.status === 'ok' && J.limit_only ? 'upper limit only' : J.status; const det = J.detected && !J.limit_only;

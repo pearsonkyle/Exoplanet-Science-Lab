@@ -1,0 +1,701 @@
+{
+ "note": "Gaia DR4 (CC BY-NC 3.0 IGO): epoch photometry rows from the bulk repository and the hosts bundle rows, written by tools/rotation/build_rotation.mjs --fixtures",
+ "stars": {
+  "HD 189733": {
+   "dr3": "1827242816201846144",
+   "dr4": "1827242816201846144",
+   "rotation": {
+    "source_id": "1827242816201846144",
+    "best_rotation_period": 10.80159136106398,
+    "best_rotation_period_error": 1.51775,
+    "best_rotation_period_fap": 1.2410466686698768e-8,
+    "num_segments": 8,
+    "num_valid_segments": 5,
+    "segments_start_time": [
+     1762.8632924060753,
+     1795.4187464706404,
+     2461.5562246990908,
+     2515.2071940647634,
+     2561.0125015933227,
+     2654.572006642176,
+     2726.2733255958155,
+     1762.8632924060753
+    ],
+    "segments_end_time": [
+     1891.8488210357928,
+     1932.407336793427,
+     2568.016800900446,
+     2654.572006642176,
+     2685.3114809849208,
+     2792.6367558544307,
+     2837.333695866418,
+     3623.0511628669487
+    ],
+    "segments_rotation_period": [
+     2.6939469172000523,
+     2.542833868516919,
+     9.951875064790212,
+     8.527225079277319,
+     11.649587492149251,
+     12.010764681026972,
+     11.980622465375102,
+     11.868504488076155
+    ],
+    "segments_rotation_period_error": [
+     0.00012990649,
+     0.000116311625,
+     9.754709e-7,
+     6.649098e-7,
+     6.114051e-7,
+     4.8050026e-7,
+     7.44458e-7,
+     0.00006886729
+    ],
+    "segments_rotation_period_fap": [
+     0.00028577118,
+     0.06919389,
+     1.0001485e-9,
+     1.4062345e-8,
+     3.9663142e-8,
+     7.3266517e-9,
+     0.0000029163014,
+     4.733138e-14
+    ],
+    "segments_g_activity_index": [
+     0.01793467,
+     0.01793467,
+     0.017009782,
+     0.02064161,
+     0.020393277,
+     0.016160253,
+     0.016160253,
+     0.02187218
+    ],
+    "segments_bp_activity_index": [
+     0.024708731,
+     0.024708731,
+     0.020737136,
+     0.024622474,
+     0.024591465,
+     0.020528672,
+     0.020528672,
+     0.02571461
+    ],
+    "segments_rp_activity_index": [
+     0.03480218,
+     0.034935243,
+     0.025518522,
+     0.021398738,
+     0.021398738,
+     0.014912576,
+     0.014912576,
+     0.029203784
+    ],
+    "max_activity_index_g": 0.02064161,
+    "max_activity_index_g_error": 0.0031004199,
+    "min_fit_amplitude": 0.018723758,
+    "max_fit_amplitude": 0.022024434,
+    "mean_fit_amplitude": 0.020757616,
+    "g_unspotted": 7.434041,
+    "bp_unspotted": 7.91399,
+    "rp_unspotted": 6.8097935,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.97920775,
+     "solarlike": 0.97920775,
+     "planet": 0.00015699863
+    }
+   ],
+   "file": "1827242816201846144.json"
+  },
+  "HD 209458": {
+   "dr3": "1779546757669063552",
+   "dr4": "1779546757669063552",
+   "rotation": null,
+   "classifiers": null,
+   "file": "1779546757669063552.json"
+  },
+  "GJ 436": {
+   "dr3": "4017860992519744384",
+   "dr4": "4017860992519744384",
+   "rotation": null,
+   "classifiers": null,
+   "file": "4017860992519744384.json"
+  },
+  "HD 97658": {
+   "dr3": "3997075206232885888",
+   "dr4": "3997075206232885888",
+   "rotation": {
+    "source_id": "3997075206232885888",
+    "best_rotation_period": 4.202210059860672,
+    "best_rotation_period_error": 0.010709197,
+    "best_rotation_period_fap": 0.01082789011816395,
+    "num_segments": 4,
+    "num_valid_segments": 2,
+    "segments_start_time": [
+     3210.7747280690774,
+     3420.080050603566,
+     3452.9854142233257,
+     1758.4364367779497
+    ],
+    "segments_end_time": [
+     3304.4873800605606,
+     3487.8661805686206,
+     3587.4018388420386,
+     3637.4900073664326
+    ],
+    "segments_rotation_period": [
+     0.6733341979019462,
+     4.209782605884224,
+     4.194637513837121,
+     1.0384451445469833
+    ],
+    "segments_rotation_period_error": [
+     0.0000038754797,
+     0.0017864164,
+     0.0004497321,
+     1.5121375e-7
+    ],
+    "segments_rotation_period_fap": [
+     1,
+     0.008657184,
+     0.012998596,
+     0.0019044864
+    ],
+    "segments_g_activity_index": [
+     0.002440199,
+     0.0030727612,
+     0.003397508,
+     0.0044497945
+    ],
+    "segments_bp_activity_index": [
+     0.011372278,
+     0.006224526,
+     0.006397172,
+     0.0099051185
+    ],
+    "segments_rp_activity_index": [
+     0.038464103,
+     0.033289697,
+     0.033289697,
+     0.030124186
+    ],
+    "max_activity_index_g": 0.003397508,
+    "max_activity_index_g_error": 0.002966135,
+    "min_fit_amplitude": 0.0026850177,
+    "max_fit_amplitude": 0.0027768207,
+    "mean_fit_amplitude": 0.0027309193,
+    "g_unspotted": 7.542746,
+    "bp_unspotted": null,
+    "rp_unspotted": null,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": null,
+   "file": "3997075206232885888.json"
+  },
+  "GJ 1214": {
+   "dr3": "4393265392168829056",
+   "dr4": "4393265392168829056",
+   "rotation": {
+    "source_id": "4393265392168829056",
+    "best_rotation_period": 18.597147977131257,
+    "best_rotation_period_error": 0.00024805331,
+    "best_rotation_period_fap": 7.59400348795086e-11,
+    "num_segments": 6,
+    "num_valid_segments": 1,
+    "segments_start_time": [
+     2025.4673269842972,
+     2399.2573990500578,
+     2451.2307297855164,
+     2495.5333381056266,
+     2574.9787860760875,
+     1717.73776894739
+    ],
+    "segments_end_time": [
+     2127.4912088519714,
+     2497.03426867798,
+     2575.2289412647883,
+     2625.851067389329,
+     2674.5004597580983,
+     3564.504183731065
+    ],
+    "segments_rotation_period": [
+     0.5375302580602824,
+     19.518172876136827,
+     13.520846227593985,
+     42.34942413052307,
+     4.346167712297863,
+     18.597147977131257
+    ],
+    "segments_rotation_period_error": [
+     0.0000017928338,
+     5.8962655e-7,
+     5.292465e-7,
+     1.5295069e-7,
+     0.0000025675854,
+     0.00024805331
+    ],
+    "segments_rotation_period_fap": [
+     1,
+     0.000031916534,
+     0.0000015817855,
+     0.0004158659,
+     0.08686222,
+     7.594003e-11
+    ],
+    "segments_g_activity_index": [
+     0.003173534,
+     0.034555994,
+     0.034491092,
+     0.014128023,
+     0.010603595,
+     0.022318352
+    ],
+    "segments_bp_activity_index": [
+     0.0100823175,
+     0.061770212,
+     0.061770212,
+     0.038462427,
+     0.037968487,
+     0.05276963
+    ],
+    "segments_rp_activity_index": [
+     0.0038922543,
+     0.02750805,
+     0.02353661,
+     0.008409273,
+     0.010524551,
+     0.017451828
+    ],
+    "max_activity_index_g": 0.034491092,
+    "max_activity_index_g_error": 0.001969072,
+    "min_fit_amplitude": 0.04675115,
+    "max_fit_amplitude": 0.04675115,
+    "mean_fit_amplitude": 0.04675115,
+    "g_unspotted": 13.001467,
+    "bp_unspotted": 14.888094,
+    "rp_unspotted": 11.66459,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.99333775,
+     "solarlike": 0.99333775,
+     "planet": 0.0002835393
+    }
+   ],
+   "file": "4393265392168829056.json"
+  },
+  "WASP-39": {
+   "dr3": "3643098875168270592",
+   "dr4": "3643098875168270592",
+   "rotation": null,
+   "classifiers": null,
+   "file": "3643098875168270592.json"
+  },
+  "AU Mic": {
+   "dr3": "6794047652729201024",
+   "dr4": "6794047652729201024",
+   "rotation": {
+    "source_id": "6794047652729201024",
+    "best_rotation_period": 2.4902493254126097,
+    "best_rotation_period_error": 0.000010080752,
+    "best_rotation_period_fap": 0.00004728067908170834,
+    "num_segments": 4,
+    "num_valid_segments": 1,
+    "segments_start_time": [
+     2080.649617226778,
+     2128.879138496522,
+     2168.168547522188,
+     1720.7755770781557
+    ],
+    "segments_end_time": [
+     2173.59754076712,
+     2267.2546579968107,
+     2284.259278282207,
+     3611.750427182065
+    ],
+    "segments_rotation_period": [
+     4.884283949487621,
+     20.27629944701027,
+     4.685387252165644,
+     2.4902493254126097
+    ],
+    "segments_rotation_period_error": [
+     0.000002621286,
+     2.837036e-7,
+     0.00084374094,
+     0.000010080752
+    ],
+    "segments_rotation_period_fap": [
+     0.00024561366,
+     0.12861285,
+     0.00053008297,
+     0.00004728068
+    ],
+    "segments_g_activity_index": [
+     0.023327196,
+     0.016394079,
+     0.02891781,
+     0.069141656
+    ],
+    "segments_bp_activity_index": [
+     0.0294164,
+     0.008989031,
+     0.044351272,
+     0.10190018
+    ],
+    "segments_rp_activity_index": [
+     0.021505136,
+     0.017608987,
+     0.013470228,
+     0.055388846
+    ],
+    "max_activity_index_g": 0.02891781,
+    "max_activity_index_g_error": 0.0031080167,
+    "min_fit_amplitude": 0.048847295,
+    "max_fit_amplitude": 0.048847295,
+    "mean_fit_amplitude": 0.048847295,
+    "g_unspotted": 7.8514915,
+    "bp_unspotted": 8.88738,
+    "rp_unspotted": 6.7962093,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.939805,
+     "solarlike": 0.939805,
+     "planet": 0.0000052452087
+    }
+   ],
+   "file": "6794047652729201024.json"
+  },
+  "V1298 Tau": {
+   "dr3": "51886335968692480",
+   "dr4": "51886335968692480",
+   "rotation": {
+    "source_id": "51886335968692480",
+    "best_rotation_period": 2.0410986004324707,
+    "best_rotation_period_error": 0.051291138,
+    "best_rotation_period_fap": 0.0007975399701867358,
+    "num_segments": 3,
+    "num_valid_segments": 2,
+    "segments_start_time": [
+     1710.427011751131,
+     1834.54844591506,
+     1710.427011751131
+    ],
+    "segments_end_time": [
+     1836.1233367994635,
+     1923.3185773303549,
+     3564.5399512615263
+    ],
+    "segments_rotation_period": [
+     2.077366912209041,
+     2.004830288655901,
+     45.751159970778815
+    ],
+    "segments_rotation_period_error": [
+     0.00006393044,
+     0.000114606104,
+     0.0045651007
+    ],
+    "segments_rotation_period_fap": [
+     0.0015549641,
+     0.000040115843,
+     0.0000037205577
+    ],
+    "segments_g_activity_index": [
+     0.025582347,
+     0.025582347,
+     0.07768511
+    ],
+    "segments_bp_activity_index": [
+     0.020674106,
+     0.020674106,
+     0.08100638
+    ],
+    "segments_rp_activity_index": [
+     0.016525969,
+     0.016525969,
+     0.06339425
+    ],
+    "max_activity_index_g": 0.025582347,
+    "max_activity_index_g_error": 0.0021323538,
+    "min_fit_amplitude": 0.02546606,
+    "max_fit_amplitude": 0.026809458,
+    "mean_fit_amplitude": 0.02613776,
+    "g_unspotted": 10.0656,
+    "bp_unspotted": 10.535009,
+    "rp_unspotted": null,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "OvrCv",
+     "best": "",
+     "prob": null,
+     "solarlike": 0.5452975,
+     "planet": 0.000005722046
+    },
+    {
+     "classifier": "Ovr",
+     "best": "",
+     "prob": null,
+     "solarlike": 0.5452975,
+     "planet": 0.000005722046
+    }
+   ],
+   "file": "51886335968692480.json"
+  },
+  "TOI-837": {
+   "dr3": "5251470948229949568",
+   "dr4": "5251470948229949568",
+   "rotation": {
+    "source_id": "5251470948229949568",
+    "best_rotation_period": 1.2866565180289058,
+    "best_rotation_period_error": 8.9433985e-7,
+    "best_rotation_period_fap": 6.9738434003791124e-9,
+    "num_segments": 1,
+    "num_valid_segments": 1,
+    "segments_start_time": [
+     1774.2496470629058
+    ],
+    "segments_end_time": [
+     3626.7848905884725
+    ],
+    "segments_rotation_period": [
+     1.2866565180289058
+    ],
+    "segments_rotation_period_error": [
+     8.9433985e-7
+    ],
+    "segments_rotation_period_fap": [
+     6.9738433e-9
+    ],
+    "segments_g_activity_index": [
+     0.026255092
+    ],
+    "segments_bp_activity_index": [
+     0.028840207
+    ],
+    "segments_rp_activity_index": [
+     0.025505668
+    ],
+    "max_activity_index_g": null,
+    "max_activity_index_g_error": null,
+    "min_fit_amplitude": 0.018073797,
+    "max_fit_amplitude": 0.018073797,
+    "mean_fit_amplitude": 0.018073797,
+    "g_unspotted": 10.354386,
+    "bp_unspotted": 10.663904,
+    "rp_unspotted": 9.869205,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.9920686,
+     "solarlike": 0.9920686,
+     "planet": 0.00027781725
+    }
+   ],
+   "file": "5251470948229949568.json"
+  },
+  "Kepler-17": {
+   "dr3": "2086449761846310784",
+   "dr4": "2086449761846310784",
+   "rotation": {
+    "source_id": "2086449761846310784",
+    "best_rotation_period": 4.4452642180504895,
+    "best_rotation_period_error": 0.000011246834,
+    "best_rotation_period_fap": 4.753755993902478e-8,
+    "num_segments": 1,
+    "num_valid_segments": 1,
+    "segments_start_time": [
+     1767.950198653055
+    ],
+    "segments_end_time": [
+     3659.156128993554
+    ],
+    "segments_rotation_period": [
+     4.4452642180504895
+    ],
+    "segments_rotation_period_error": [
+     0.000011246834
+    ],
+    "segments_rotation_period_fap": [
+     4.753756e-8
+    ],
+    "segments_g_activity_index": [
+     0.031221433
+    ],
+    "segments_bp_activity_index": [
+     0.036212843
+    ],
+    "segments_rp_activity_index": [
+     0.036760062
+    ],
+    "max_activity_index_g": null,
+    "max_activity_index_g_error": null,
+    "min_fit_amplitude": 0.01896996,
+    "max_fit_amplitude": 0.01896996,
+    "mean_fit_amplitude": 0.01896996,
+    "g_unspotted": 14.117848,
+    "bp_unspotted": 14.489181,
+    "rp_unspotted": 13.563129,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.9683133,
+     "solarlike": 0.9683133,
+     "planet": 0.0002656579
+    }
+   ],
+   "file": "2086449761846310784.json"
+  },
+  "CoRoT-2": {
+   "dr3": "4287820848378092672",
+   "dr4": "4287820848378092672",
+   "rotation": {
+    "source_id": "4287820848378092672",
+    "best_rotation_period": 0,
+    "best_rotation_period_error": 0,
+    "best_rotation_period_fap": 0,
+    "num_segments": 4,
+    "num_valid_segments": 0,
+    "segments_start_time": [
+     1882.6834836390242,
+     3040.048980969181,
+     3160.404151679605,
+     1757.4298324300394
+    ],
+    "segments_end_time": [
+     1975.8941264040575,
+     3167.4817945367026,
+     3258.176474977892,
+     3620.3572592622804
+    ],
+    "segments_rotation_period": [
+     2.1762933172390606,
+     0.7933333443357212,
+     1.037780778594768,
+     19.6438723445053
+    ],
+    "segments_rotation_period_error": [
+     0.00013107082,
+     0.000042912936,
+     0.000042723277,
+     0.0006107295
+    ],
+    "segments_rotation_period_fap": [
+     0.41310808,
+     1,
+     1,
+     0.04877948
+    ],
+    "segments_g_activity_index": [
+     0.009999513,
+     0.03565974,
+     0.06508003,
+     0.03143001
+    ],
+    "segments_bp_activity_index": [
+     0.015172097,
+     0.04181646,
+     0.07170273,
+     0.03771428
+    ],
+    "segments_rp_activity_index": [
+     0.03241243,
+     0.035267632,
+     0.059923682,
+     0.02876828
+    ],
+    "max_activity_index_g": 0.03565974,
+    "max_activity_index_g_error": 0.001497434,
+    "min_fit_amplitude": null,
+    "max_fit_amplitude": null,
+    "mean_fit_amplitude": 0,
+    "g_unspotted": 12.229731,
+    "bp_unspotted": 12.691824,
+    "rp_unspotted": 11.585151,
+    "cycle_period": null,
+    "cycle_period_fap": null
+   },
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.9021747,
+     "solarlike": 0.9021747,
+     "planet": 0.000020623207
+    },
+    {
+     "classifier": "OvrCv",
+     "best": "SOLARLIKE",
+     "prob": 0.8308903,
+     "solarlike": 0.8308903,
+     "planet": 0.000011086464
+    }
+   ],
+   "file": "4287820848378092672.json"
+  },
+  "K2-33": {
+   "dr3": "6245758900889486720",
+   "dr4": "6245758900889486720",
+   "rotation": null,
+   "classifiers": [
+    {
+     "classifier": "OvrCv",
+     "best": "YSO",
+     "prob": 0.99688894,
+     "solarlike": 0.055446267,
+     "planet": 0.00003671646
+    },
+    {
+     "classifier": "Ovr",
+     "best": "YSO",
+     "prob": 0.9949122,
+     "solarlike": 0.039809287,
+     "planet": 0.00002527237
+    }
+   ],
+   "file": "6245758900889486720.json"
+  },
+  "WASP-10": {
+   "dr3": "1909762228985058944",
+   "dr4": "1909762228985058944",
+   "rotation": null,
+   "classifiers": [
+    {
+     "classifier": "Ovr",
+     "best": "SOLARLIKE",
+     "prob": 0.9964971,
+     "solarlike": 0.9964971,
+     "planet": 0.00019234419
+    }
+   ],
+   "file": "1909762228985058944.json"
+  }
+ }
+}

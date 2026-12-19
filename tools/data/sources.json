@@ -169,6 +169,42 @@
       "redistribute": "yes",
       "credit": "Hersbach et al. 2020, QJRMS 146, 1999 (ERA5; Copernicus Climate Change Service) via Open-Meteo.com; NASA Langley Research Center POWER Project, CERES SYN1deg (Doelling et al. 2013, JTECH 30, 1072)",
       "used_by": "tools/weather/build_climate.mjs -> public/climate/*.json"
+    },
+    {
+      "id": "gaia-dr4-variability",
+      "path": "data-src/rotation",
+      "match": "*",
+      "pack": "tar",
+      "what": "Gaia DR4 for the NASA archive's planet hosts: DR3 -> DR4 ids (dr3_neighbourhood), vari_rotation_modulation and vari_classifier_result rows (TAP CSV), and the bulk repository's list of epoch-photometry files; plus the epoch rows in test/fixtures/gaia-dr4/ and the bundle public/rotation/",
+      "origin": "https://gea.esac.esa.int/tap-server/tap (TAP); https://gaia-dr4.eu-1.cdn77-storage.com/Gaia/gdr4/Photometry/EpochPhotometry/ (bulk files, read in place by range requests)",
+      "licence": "CC BY-NC 3.0 IGO (Gaia DR4; not the site's MIT licence: non-commercial use only, with credit)",
+      "redistribute": "check",
+      "credit": "Gaia Collaboration 2026, Gaia Data Release 4; ESA/Gaia/DPAC (acknowledgement text in src/core/rotation.js CREDIT)",
+      "used_by": "tools/rotation/build_rotation.mjs -> public/rotation/hosts.json, epoch_files.json, test/fixtures/gaia-dr4/; the Star page reads the epoch files itself"
+    },
+    {
+      "id": "rotation-tess",
+      "path": "data-src/rotation-tess",
+      "match": "*",
+      "pack": "tar",
+      "what": "TESS light curves (SPOC 2 min, else TESS-SPOC) of ten planet hosts for the rotation study: eight with published rotation periods, two quiet controls; with each host's planets from the NASA archive for the transit mask",
+      "origin": "https://stpubdata.s3.us-east-1.amazonaws.com/ (MAST's public AWS bucket); https://exoplanetarchive.ipac.caltech.edu/TAP (planets)",
+      "licence": "public domain (NASA mission data, MAST)",
+      "redistribute": "yes",
+      "credit": "TESS mission, NASA; SPOC (Jenkins et al. 2016); TESS-SPOC (Caldwell et al. 2020); MAST",
+      "used_by": "tools/rotation/tess_rotation.mjs, tess_inject.mjs -> tools/rotation/tess_rotation.json, tess_inject.json, test/fixtures/dense-rotation/tess_*.json"
+    },
+    {
+      "id": "rotation-ground",
+      "path": "data-src/rotation-ground",
+      "match": "*",
+      "pack": "tar",
+      "what": "Ground-survey light curves of the same hosts: SuperWASP DR1 (2004-2008) and ZTF g and r (2018 on), for the rotation study",
+      "origin": "https://exoplanetarchive.ipac.caltech.edu/TAP (superwasptimeseries) and /data/ETSS/SuperWASP/TBL/DR1/; https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves",
+      "licence": "public (SuperWASP DR1 through the NASA Exoplanet Archive; ZTF public data releases, IRSA): use with the acknowledgements",
+      "redistribute": "yes",
+      "credit": "Butters et al. 2010, A&A 520, L10 (SuperWASP DR1); Bellm et al. 2019, PASP 131, 018002 and Masci et al. 2019, PASP 131, 018003 (ZTF); NASA Exoplanet Archive; IRSA",
+      "used_by": "tools/rotation/ground_rotation.mjs -> tools/rotation/ground_rotation.json, test/fixtures/dense-rotation/ztf_*.json"
     }
   ]
 }

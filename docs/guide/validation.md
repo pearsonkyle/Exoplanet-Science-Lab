@@ -2853,6 +2853,193 @@ cost less than the tables.
   checked headlessly on a built copy, where one model took 291 ms with the four default gases and 830-880 ms with
   all twelve. The offline check was not rerun after that change.
 
+## Stellar rotation (Gaia DR4, TESS, ZTF)
+
+Code: `src/core/rotation.js` (no DOM), the Star page's card "Rotation and variability (Gaia DR4)"
+(`src/star/rotationcard.js`, figure `renderRotation` in `src/star/plots.js`), the SED fit's per-band `var`
+(`src/core/sed.js`). Data: `tools/rotation/build_rotation.mjs` writes `public/rotation/hosts.json` (Gaia DR4's
+`vari_rotation_modulation` and `vari_classifier_result` rows of the archive's planet hosts, through ESA's TAP and
+`dr3_neighbourhood`: 4,536 hosts, 4,367 with a DR4 source, 2,366 in the rotation table, 1,369 classified) and
+`public/rotation/epoch_files.json` (the sizes of the bulk repository's 33,470 epoch-photometry files in 1,788 regions).
+A star's G, BP and RP epochs are read in the browser straight from the bulk repository (zstd Parquet, by HTTP range:
+the file is found from the footers' source_id ranges, then only that star's pages are read; HD 189733: 3.1 MB in 31
+requests, 5 s). Test: `test/rotation.test.mjs` (29 checks, about 3 min; references from
+`.venv-sed/bin/python -I test/make_rotation_reference.py`: numpy, astropy 6.0.1).
+
+Method. Epochs kept: finite positive flux and error, G with at least one CCD, BP and RP without the truncation flag
+(bit 13 of `phot_ccd_proc_flags`), and within 6 robust widths (1.4826 MAD, at least three median errors) of the median.
+Times TCB → TDB through `src/core/timescale.js`. Each band's mean is taken out per 300-day window (Gaia's calibration
+and slow activity), then the generalised Lomb-Scargle periodogram (Zechmeister & Kürster 2009) of each band with 20 or
+more epochs, 0.2 to 60 d, averaged over the bands; the false-alarm probability is Baluev's (2008) on G's own
+periodogram. Amplitudes per band: the rms beyond the errors (√(robust variance − median error²)), the 5 to 95 % range
+and twice the sinusoid's amplitude at the period.
+
+| Check | Result |
+| --- | --- |
+| Epochs kept, 13 stars × 3 bands, against numpy | the same epochs; medians equal |
+| BJD_TDB against astropy.time (TCB → TDB) | equal to 1e-5 s |
+| Periodogram (G, five frequencies per star) against astropy `LombScargle` (`method='cython'`; its default `fast` method is an approximation, 2.6e-3 off) | 2.4e-10 |
+| Period and peak power of the bands' average | the same period for all 13; power to 9.8e-10 |
+| Baluev FAP | 4.7e-6 in log10 |
+| rms, 5-95 % range, sinusoid peak-to-peak against numpy | 3e-11 mag |
+| Injections on the real sampling of the 13 stars, 8 mmag semi-amplitude, P = 1.3 to 20 d | a steady sinusoid: 78 of 78; spots whose phase is redrawn every 90 days: 13 of 78 |
+
+Against published periods (each from years of space or ground monitoring, at other epochs than Gaia's):
+
+| Star | Literature (d) | Ours (d), FAP | DR4 `best_rotation_period` (d) |
+| --- | --- | --- | --- |
+| HD 189733 | 11.953 (Henry & Winn 2008) | 11.886, 2e-12 | 10.802 |
+| AU Mic | 4.863 (Plavchan et al. 2020) | 4.868, 4e-5 | 2.490 (half) |
+| V1298 Tau | 2.865 (David et al. 2019) | 3.044, 1.0 | 2.041 |
+| TOI-837 | 3.004 (Bouma et al. 2020) | 2.987, 3e-8 | 1.287 |
+| Kepler-17 | 11.89 (Désert et al. 2011) | 0.697, 0.10 | 4.445 |
+| CoRoT-2 | 4.522 (Lanza et al. 2009) | 0.234, 0.89 | none |
+| K2-33 | 6.29 (Mann et al. 2016) | 26.75, 5e-6 | none |
+| WASP-10 | 11.91 (Smith et al. 2009) | 2.416, 4e-6 | none |
+
+Ours: 3 of 8 within 5 % (V1298 Tau 6 % off), and where the highest peak is wrong the published period is not among the
+next four either. The rule (300-day windows, the three bands averaged) was chosen on these eight stars, so 3 of 8 is
+not an independent score. DR4's own table: none of the five with a period. A FAP under 1e-5 at a wrong period
+(K2-33, WASP-10) shows that on Gaia's sampling (bursts about two months apart, spots that change within weeks) the
+FAP does not say whether a period is right. Against DR4's table on the hosts where it has a period between 0.3 and
+50 d from at least three valid segments (39 stars, `tools/rotation/compare_dr4.mjs`): the same period 11, ours double
+1, DR4's in our top five 7, different 20. The card therefore shows a period as a candidate, with DR4's beside it.
+
+Amplitudes. The rms beyond the errors in G (mmag): WASP-39 1.0, HD 209458 1.0, HD 97658 1.4, GJ 436 3.3,
+HD 189733 6.9, GJ 1214 7.7, Kepler-17 9.0, K2-33 9.5, TOI-837 11.8, CoRoT-2 12.7, AU Mic 19.4, V1298 Tau 21.6. These
+do not depend on a period being found. For quiet stars they include what is left of Gaia's calibration (about a
+millimagnitude), so they are upper limits there; BP of the M dwarfs is faint (GJ 1214's BP 18.7 mmag is mostly noise
+the errors do not cover).
+
+SED fit with the variability term (`tools/rotation/sed_variability.mjs`, `sed_variability.json`). Each magnitude taken
+at another epoch than Gaia's gets the star's rms in quadrature (bluer than BP: BP's; redder than RP: RP's; in
+between: linear in wavelength); Gaia's own mean magnitudes get none. The six stars of `test/sed_benchmarks.json`,
+magnitudes only, the priors of `test/sed.test.mjs`, three seeds each, with and without:
+
+| Star | rms G/BP/RP (mmag) | Teff (K) without → with | R★ (R☉) without → with | fitted scatter (mmag) |
+| --- | --- | --- | --- | --- |
+| HD 209458 | 1.0 / 2.6 / 3.3 | 6088 ± 30 → 6088 ± 31 | 1.1617 ± 0.0117 → 1.1624 ± 0.0119 | 7.0 → 6.9 |
+| HD 189733 | 6.9 / 9.4 / 8.4 | 5027 ± 19 → 5027 ± 20 | 0.7632 ± 0.0070 → 0.7636 ± 0.0071 | 7.0 → 6.0 |
+| GJ 436 | 3.3 / 4.7 / 2.9 | 3423 ± 41 → 3423 ± 41 | 0.4299 ± 0.0138 → 0.4303 ± 0.0136 | 99.3 → 98.9 |
+| HD 97658 | 1.4 / 2.6 / 5.3 | 5175 ± 31 → 5175 ± 31 | 0.7421 ± 0.0099 → 0.7421 ± 0.0098 | 39.7 → 38.5 |
+| GJ 1214 | 7.7 / 18.7 / 6.4 | 2997 ± 20 → 2998 ± 20 | 0.2221 ± 0.0048 → 0.2222 ± 0.0048 | 85.3 → 86.4 |
+| WASP-39 | 0.9 / 0.5 / 0.9 | 5501 ± 94 → 5506 ± 97 | 0.9196 ± 0.0103 → 0.9194 ± 0.0101 | 4.2 → 4.1 |
+
+No change: every shift in Teff and R★ is within the spread of the three seeds and under a tenth of the error, and
+ln Z moves by −0.05 to +0.28. The reason is that the fit already has a free scatter term, which at 4 to 99 mmag is
+larger than any of these stars' variability; on HD 189733, the most variable, the term takes over part of what the
+scatter absorbed (7.0 → 6.0 mmag) and nothing else moves. The term stays optional (a switch on the card): it makes the
+error budget explicit rather than better on these stars, and it could matter for a star more variable than its
+fitted scatter (young stars like AU Mic, 19 mmag) — not tested, as no such star is among the benchmarks.
+
+### Rotation from TESS and ground surveys
+
+Can the light curves the survey already uses give a host's rotation, and is there a second source to trust? Code:
+`segmentsFrom`, `acfPeriod`, `denseRotation`, `seasonsOf` in `src/core/rotation.js`; studies
+`tools/rotation/tess_rotation.mjs`, `tess_inject.mjs`, `ground_rotation.mjs` (their JSON beside them); checks in section 7
+of `test/rotation.test.mjs` against numpy + astropy (`test/make_rotation_reference.py`, `test/rotation_dense_reference.json`).
+
+Not the survey's flux. `prepareParts` flattens each sector with a window of hours chosen for transits: on HD 189733
+it leaves 0.3 to 0.9 ppt of a 6 to 12 ppt modulation and no rotation period (6.0, 1.3, 7.6 d for 11.95). Rotation is
+measured on the flux as delivered (`prepareParts` keeps it as `raw`), transits of the archive's planets masked
+(1.5 durations).
+
+Method. Each sector (TESS) or season (ground; split at gaps over 30 d, ZTF also per field) on its own, since each
+pipeline normalises its segments separately: divided by its median; binned, 30 min for TESS, one point per night for
+ground surveys (bins from noon UT; with 30-min bins SuperWASP's highest peak is the one-day alias in most seasons);
+flares over 4 robust widths above a running median of half a day dropped (against the sector's median instead, the
+bright half of a large spot modulation went too: AU Mic sector 1, 44 ppt left as 15, its period read as a third).
+Then the Lomb-Scargle peak (0.2 d, or 2 d for nights, to half the segment), the autocorrelation period (McQuillan,
+Aigrain & Mazeh 2013; the second ACF peak only when 1.2 times the first, else noise doubles a plain sinusoid about half
+the time) and the 5-95 % range. A segment's period is its LS peak, or the ACF's when that is twice the LS peak (two
+spot groups: TOI-837 sectors 37 and 90, LS 1.51 and 1.48 d, ACF 3.04 and 2.98 for 3.00). A segment counts as a
+detection at LS power 0.4 or more with the ACF agreeing (its half, equal or double); the star's period is the median of
+its detections; `reliable` needs two of them within 10 %. The 0.4 was chosen on these stars: every TESS sector of the six
+rotators found had 0.42 to 0.94, the quiet hosts 0.16 to 0.34.
+
+| Check | Result |
+| --- | --- |
+| Binning, masking, flare clip, LS, ACF, detection rule against numpy + astropy (two synthetic light curves; 10 TESS hosts and 6 ZTF sets of real segments) | the same bins; LS power, periods and ranges to 3.7e-10; the same detections |
+| Synthetic: two spot groups at 4.3 d (TESS-like, with flares and masked transits); 9.7 d on ground nights with nightly offsets | 4.28 d; 9.74 d |
+| Injections into the real PDCSAP of HD 209458 (0.6 ppt range), 0.5 ppt semi-amplitude, 4 phases × 2 sectors | detected at the right period 8 of 8 from 1 to 11 d, 3 of 8 at 13 d, 0 at 16 and 20 d |
+| The same into WASP-39 (V = 12.1, 3.3 ppt range) | 0.5 ppt: 0 of 8 anywhere; 2 ppt: 8 of 8 at 1-2 d falling to 3 of 8 at 13 d, 0 at 16 and 20 d |
+| Transits left in, quiet hosts | HD 209458: 3.52 d (its orbit) in one sector; WASP-39: 4.04 d (orbit 4.055). Masking is needed |
+
+Against the literature (the same eight stars as above; TESS PDCSAP, transits masked):
+
+| Star | Literature (d) | TESS (d), sectors detected | ZTF (d), seasons detected | SuperWASP |
+| --- | --- | --- | --- | --- |
+| HD 189733 (V 7.7) | 11.953 | 12.08, 3 of 3 | saturated | 38 points |
+| AU Mic (V 8.8) | 4.863 | 4.85, 3 of 3 | saturated | nothing detected |
+| V1298 Tau (V 10.1) | 2.865 | 2.93, 2 of 2 | saturated | nothing detected |
+| TOI-837 (V 10.6) | 3.004 | 2.98, 7 of 7 | south of ZTF | none |
+| Kepler-17 (V 14.3) | 11.89 | 10.53, 2 of 9 (11 % short) | r 12.22, 3 of 10; g 12.01, 2 of 8 | nothing detected |
+| CoRoT-2 (V 12.5) | 4.522 | 4.58, 1 of 2 | g 4.59, 3 of 9 | none |
+| K2-33 (V 15.8) | 6.29 | 6.08, 1 of 1 | r 6.24, 1 of 7; g 8.04, 2 of 8 (disagree) | none |
+| WASP-10 (V 12.4) | 11.91 | none | g 11.00, 1 of 3 | nothing detected |
+| HD 209458, WASP-39 (quiet) | none | none | | |
+
+TESS: six of eight within 5 % (the 12-day HD 189733 included, being bright), no false detection on the quiet hosts.
+The two misses are the faint 12-day stars: PDC's cotrending takes out part of a slow signal when the star is faint
+(Kepler-17's PDCSAP range is like SAP's, but its sectors' peaks fall at 1 to 8 d in seven of nine), and SAP is no way round it: on the quiet
+hosts SAP gives 12.9 to 13.9 d in three of four sectors, TESS's 13.7-day orbit in the scattered light. A TESS period over about 10 d, from a star
+fainter than about V = 12, is not to be trusted; over 13 d a sector cannot give one.
+
+ZTF (IRSA, 2018 on, `catflags` < 32768, nights): the second source for stars fainter than V ≈ 12 (it saturates there)
+north of −30°. With two agreeing seasons, right for Kepler-17 in both bands (12.0 to 12.2 d, which shows TESS's 10.5 is
+PDC's) and CoRoT-2, and wrong for none; K2-33 and WASP-10 get no period. Each season shuffled over its own nights still
+passes the detection rule 0 to 16 % of the time (20 shuffles per season), so one season is no evidence. ZTF's rms beyond
+its errors (each field and season about its own median, then pooled) is 1.2 to 2.2 times Gaia's on three of the four
+stars (Kepler-17 10.8 and 17.5 mmag in r and g for Gaia's 9.0; WASP-10 10.3 for 7.6; K2-33 16.8 and 20.6 for 9.5) and
+nothing on CoRoT-2 (Gaia 12.7), whose quoted g errors (23 mmag) are as large as its scatter although its nights show the
+4.6-day spots: its errors are no calibration of the star's scatter, so as an amplitude it is at best an upper bound,
+and Gaia's rms stays the SED fit's term. (The median of the seasons' own values, used first, gave CoRoT-2 6.5 or 0
+mmag depending on 33 masked points; pooled, 2,288 of the survey's 4,296 bands have scatter within their errors.)
+
+SuperWASP DR1 (NASA Exoplanet Archive, 2004 to 2008): no detection on any of the five stars it holds, raw or detrended
+(`TAMFLUX2`); the archive holds 38 points of HD 189733. Not a source for this.
+
+Where it is used. The survey's stage `rotation` (`tools/survey/rotation.mjs`, run by `system.mjs`; `--all` for hosts
+already packed) reads each host's packed TESS light curve (`tess/lightcurve.csv.gz`: PDCSAP over each part's median,
+before the transit search's flattening), masks the planets at the survey's own ephemerides, and reads ZTF by position;
+it writes `rotation.json` (every segment) and `rotation` in `system.json` (`rotationSummary`: one period, from TESS when
+reliable and without a caution, else from the ZTF band with more agreeing seasons, else none). The catalogue carries it
+as `star_prot`, `star_prot_source` and the TESS columns; the system page lists it in the star's table. On the copies of
+six packed hosts it gives AU Mic 4.85 d and HD 189733 12.08 d (TESS), CoRoT-2 4.59 d (ZTF g) and Kepler-17 12.22 d
+(ZTF r; TESS's 10.53 d carries the caution), and none for HD 209458 and K2-33, as in the study above. The Star page's
+"Rotation from TESS" reads the SPOC and TESS-SPOC files from MAST's bucket in the browser and runs the same
+`tessRotation` (HD 189733: 12.08 d, three of three sectors; HD 209458: no detection). IRSA sends no CORS header, so a
+page cannot read ZTF: the stage also writes `ztf_nights.csv.gz` (about 11 kB: ZTF binned per night, transits masked,
+per field and season, both bands, with ZTF's credit), which goes to the data repository with `rotation.json`, and the
+Star page shows a planet host's survey record from there (periods per band and season, the nights, the fold). IRSA's
+tables as fetched stay local (`<host>/ztf/`, left out of the data repository by `publish_systems.mjs`). Section 8 of `test/rotation.test.mjs` checks the wrappers (authors, cautions, ZTF's table, the summary's
+choice) on the fixtures and a synthetic ZTF table.
+
+The pass over all packed hosts (2026-12-18, 2,950 hosts, none failed). The first run showed two faults of ZTF's nightly
+bins, both fixed before anything was published. Moonlight: 303 of 1,687 detected field seasons, and 70 of the 154 periods
+two seasons agreed on, fell in 28 to 32 d (the synodic month, 29.53 d), against about 40 seasons in each neighbouring bin
+of the same width in log period; ZTF periods of 26 to 33.5 d are now set aside (`ZTF_EXCLUDE`, 347 field seasons; a star
+that turns in that range gets no ZTF period). Whole days: where the autocorrelation stood at twice the Lomb-Scargle peak
+the period was the autocorrelation's lag, a whole number of nights, and all 491 field seasons so chosen came out at
+8.00, 9.00, 10.00 d and so on; the period is now twice the Lomb-Scargle peak (also in the numpy reference), and 139 of
+the 1,347 detected seasons lie within 0.05 d of a whole day, the 10 % chance gives. After both: 2,630 hosts have TESS
+sectors, 110 a reliable TESS period (14 with the caution); 2,312 have ZTF, 83 a reliable ZTF period in at least one band,
+55 of those on exactly two agreeing seasons (the least the rule allows: treat them as candidates for a second look). The
+period in `system.json` comes from TESS for 96 hosts and from ZTF for 73. AU Mic, HD 189733, CoRoT-2 and Kepler-17 keep the
+periods above; none of these counts has been compared with a published rotation catalogue.
+
+Not compared or not done. The Gaia epochs are read from the bulk repository only: DataLink's `EPOCH_PHOTOMETRY` (and
+`vari_epoch_flags`, the variability pipeline's own epoch rejection, which the bulk files do not carry) were not used,
+so our epoch selection may differ from DR4's. The TESS study used MAST's AWS bucket (MAST's portal API did not answer
+on 2026-12-18), SPOC and TESS-SPOC only (QLP's flux is detrended). Kepler and K2 light curves were not tried here
+(Kepler-17's and K2-33's published periods come from them). ASAS-SN was not tried (its Sky Patrol is read through its own
+client); KELT, in the same archive, has no light curve of HD 189733 and was not tried on the others. The thresholds (LS power 0.4, ACF ratio 1.2, two seasons) were chosen on
+these ten stars and the injections, not on an independent sample. The unocculted-spot correction for transmission spectra (Rackham et al. 2018) and gyrochronology were not
+started. Licence: Gaia DR4 data are CC BY-NC 3.0 IGO (credit ESA/Gaia/DPAC), not the site's MIT: `public/rotation/`
+and `test/fixtures/gaia-dr4/` carry DR4 values and are recorded in `tools/data/sources.json`; the owner decides before
+they are published. The TESS and ZTF segments in `test/fixtures/dense-rotation/` are public data (NASA; ZTF with its
+acknowledgement, `tools/data/sources.json`).
+
 ## Sessions, saved analyses, exports
 
 An analysis is one JSON document (`docs/FORMAT.md`, `src/core/session.js`): system, data, priors, sampler and,

@@ -17,7 +17,8 @@
 // A Gaia XP spectrum (src/core/xp.js) can be added: the model at the observer, smoothed to XP's resolution, against
 // its 2 nm samples, with the covariance of xp.js and one more sampled parameter, the amplitude of XP's calibration
 // systematics (which also takes up the mismatch of the model atmospheres); the spectrum's points are not given the
-// magnitudes' excess scatter.
+// magnitudes' excess scatter. A band may carry its own extra error `var`, the star's variability between epochs
+// (src/core/rotation.js variabilityErrors, from Gaia DR4's epoch photometry): added in quadrature like the scatter.
 import { MiniNest } from './nested.js';
 import { stellarFlux, bolometric, tailShape } from './stellarspec.js';
 import { extinctionF99 } from './extinction.js';
@@ -82,7 +83,8 @@ const gauss = (u) => {   // inverse normal CDF (Acklam), |error| < 1.2e-9
 
 /**
  * Fit a star.
- *   obs: [{ band (a name of PASSBANDS), mag, err }]   at least three bands
+ *   obs: [{ band (a name of PASSBANDS), mag, err, var? }]   at least three bands; var (mag): the star's variability
+ *        between epochs, added in quadrature for a magnitude taken at another time than the others (rotation.js)
  *   priors: { plx: [mas, err] (optional; without it only theta is found, not the radius),
  *             teff: [lo, hi] (the grid's range), logg: [value, sigma] | null (uniform over the grid),
  *             feh: [value, sigma] | null (uniform over the grid), avMax (0.2 mag; 0 fixes A_V = 0) }
@@ -101,6 +103,7 @@ const gauss = (u) => {   // inverse normal CDF (Acklam), |error| < 1.2e-9
 export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive = 300, seed = 42, maxCalls = 4e5, xp = null, xpRange = [360, 1000] } = {}) {
   if (!obs || obs.length < 3) throw new Error('an SED fit needs at least three magnitudes');
   for (const o of obs) if (!Number.isFinite(o.mag) || !(o.err >= 0)) throw new Error(`${o.band}: a magnitude and its error are needed`);
+  const V2 = obs.map((o) => (o.var > 0 ? o.var * o.var : 0));   // the star's own variability between epochs (rotation.js variabilityErrors)
   const P = prepareSed(grid, obs, { rv }), g = grid, tR = priors.teff || [g.teff[0], g.teff[g.teff.length - 1]], avMax = priors.avMax ?? 0.2, plx = priors.plx || null;
   const gmag = obs.find((o) => o.band === 'Gaia G' && o.use !== false)?.mag ?? null, XPd = xp ? prepareXp(xp, xpPoints(xp, { range: xpRange, gmag })) : null, XPop = xp ? xpOperator(P.edges, xp.wl) : null, xm = xp ? new Float64Array(xp.wl.length) : null;
   if (XPd && XPd.m < 20) throw new Error(`only ${XPd.m} points of the XP spectrum lie in ${xpRange[0]}-${xpRange[1]} nm`);
@@ -118,7 +121,7 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
   const loglike = (t) => {
     let at; try { at = sedMagnitudes(P, { teff: t[0], logg: t[1], feh: t[2], theta: Math.pow(10, t[3]), av: t[4] }, m); } catch { return -1e300; }   // a corner of the grid without a model (hot stars at log g 5.5): not a star
     const s2 = Math.exp(2 * t[5]); let L = 0;
-    for (let j = 0; j < obs.length; j++) { const v = obs[j].err ** 2 + floor * floor + s2, r = obs[j].mag - m[j]; L -= 0.5 * (r * r / v + Math.log(2 * Math.PI * v)); }
+    for (let j = 0; j < obs.length; j++) { const v = obs[j].err ** 2 + V2[j] + floor * floor + s2, r = obs[j].mag - m[j]; L -= 0.5 * (r * r / v + Math.log(2 * Math.PI * v)); }
     if (xp) L += xpLogLike(XPd, XPop.apply(at.flux, xm), Math.exp(t[jx])).logL;
     return Number.isFinite(L) ? L : -1e300;
   };
@@ -140,7 +143,7 @@ export function fitSed(grid, obs, { priors = {}, rv = 3.1, floor = 0.02, nlive =
     add('lum', Lv, (4 * Math.PI * ((1000 / best[6]) * PC) ** 2 * fbolOf(best)) / LSUN);
   }
   const at = sedMagnitudes(P, { teff: best[0], logg: best[1], feh: best[2], theta: Math.pow(10, best[3]), av: best[4] }), s2 = Math.exp(2 * best[5]); let chi2 = 0;
-  const bands = obs.map((o, j) => { const r = o.mag - at.mags[j]; chi2 += (r * r) / (o.err ** 2 + floor * floor + s2); return { band: o.band, pivot: P.bands[j].band.pivot, mag: o.mag, err: o.err, model: at.mags[j], residual: r }; });
+  const bands = obs.map((o, j) => { const r = o.mag - at.mags[j]; chi2 += (r * r) / (o.err ** 2 + V2[j] + floor * floor + s2); return { band: o.band, pivot: P.bands[j].band.pivot, mag: o.mag, err: o.err, ...(o.var > 0 ? { var: o.var } : {}), model: at.mags[j], residual: r }; });
   // the posterior in the quantities one reads (not the sampled logs), for corner plots and tables: one row per sample
   const cols = [['teff', 'Teff (K)', (t) => t[0]], ['theta_mas', 'θ (mas)', (t) => Math.pow(10, t[3])], ...(plx ? [['rstar', 'R (R☉)', (t) => (0.5 * Math.pow(10, t[3]) * MAS * (1000 / t[6]) * PC) / RSUN], ['lum', 'L (L☉)', null]] : []),
     ...(avMax > 0 ? [['av', 'A_V (mag)', (t) => t[4]]] : []), ['logg', 'log g', (t) => t[1]], ['feh', '[Fe/H]', (t) => t[2]], ['scatter_mag', 'scatter (mag)', (t) => Math.exp(t[5])], ...(xp ? [['xp_sys', 'XP systematics', (t) => Math.exp(t[jx])]] : [])];

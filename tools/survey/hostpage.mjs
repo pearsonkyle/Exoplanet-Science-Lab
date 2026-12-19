@@ -55,7 +55,7 @@ export function buildHostPage(dir) {
     if (r.status !== 0 || !page) return { ok: false, why: (r.stderr || r.stdout || 'compile wrote nothing').trim().split('\n').pop().slice(0, 200) };
     // the host's own name and built date; which mission the cards show and which others the host has
     const others = (S.data || []).map((x) => x.mission).filter((x) => KEY[x] !== m), name = Object.keys(KEY).find((k) => KEY[k] === m);
-    const out = { ...page, host: S.host, built: S.built, version: S.version, source: 'systems', folder: basename(dir), mission: name, other_missions: others,
+    const out = { ...page, host: S.host, built: S.built, version: S.version, source: 'systems', folder: basename(dir), mission: name, other_missions: others, rotation: S.rotation || null,
       // which planets are TESS candidates, from the host's record
       planets: page.planets.map((P) => { const q = (S.planets || []).find((x) => x.planet === P.name); P = q && q.candidate ? { ...P, candidate_of_tess: true } : P;
         // a shallow planet of a folder packed without its stacked windows: the fold the host's report drew from them (figures/<planet>_<mission>_fold.csv),

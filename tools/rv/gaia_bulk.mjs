@@ -15,13 +15,8 @@ import { compressors } from 'hyparquet-compressors';
 export const BULK = 'https://gaia-dr4.eu-1.cdn77-storage.com/Gaia/gdr4/Spectroscopy/RvsEpochParametersSingle/';
 export const BULK_COLUMNS = ['source_id', 'transit_id', 'obs_time_rv', 'radial_velocity', 'radial_velocity_error', 'raw_radial_velocity_error', 'rv_invalid_reason', 'grvs_mag', 'rv_systematic_corr'];
 
-/** A source's region path: base pixel (hex) and 12 base-4 digits of its level-12 nested HEALPix index. */
-export function regionPath(sourceId) {
-  const hp = BigInt(sourceId) >> 35n;
-  let s = (hp >> 24n).toString(16).toUpperCase();
-  for (let k = 22n; k >= 0n; k -= 2n) s += ((hp >> k) & 3n).toString();
-  return s;
-}
+export { regionPath } from '../../src/core/rotation.js';   // the same region scheme as the epoch photometry
+import { regionPath } from '../../src/core/rotation.js';
 
 /** The repository's file list (_data_file_sizes.txt) -> Map region -> [{ path, bytes }]. */
 export function readFileList(text) {

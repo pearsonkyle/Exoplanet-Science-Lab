@@ -16,6 +16,8 @@ import { SPEC_THEME, PRINT_THEME } from '../spectra/plots.js';
 import { renderSed } from './plots.js';
 import { EXAMPLES } from './examples.js';
 import { fetchXp, XP_WL } from '../core/xp.js';
+import { mountRotation } from './rotationcard.js';
+import { mountTessRotation } from './tessrotcard.js';
 
 const h = (tag, props = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -31,7 +33,7 @@ const S = { name: first, obs: [], priors: {}, result: null, ready: false, busy: 
 const blankPriors = () => ({ plx: '', plxErr: '', logg: '', loggErr: '', feh: '', fehErr: '', avMax: 0.1 });
 // S.xp: the star's Gaia DR3 XP spectrum { spec: { source_id, wl [nm], flux, err }, use, note } | { none: why } | null (not asked)
 function loadExample(name) {
-  const e = EXAMPLES[name]; S.name = name; S.obs = e.obs.map((o) => ({ ...o, use: o.use !== false })); S.priors = { ...blankPriors(), ...e.priors }; S.known = e.known || null; S.result = null;
+  const e = EXAMPLES[name]; S.name = name; S.gaiaId = e.xp?.source_id ?? null; S.obs = e.obs.map((o) => ({ ...o, use: o.use !== false })); S.priors = { ...blankPriors(), ...e.priors }; S.known = e.known || null; S.result = null;
   S.xp = e.xp ? { spec: { source_id: e.xp.source_id, wl: Array.from(XP_WL), flux: e.xp.flux, err: e.xp.err }, use: true, note: 'VizieR I/355/xpsample, errors only' } : { none: 'Gaia DR3 has no XP spectrum of this star' };
 }
 loadExample(first);
@@ -50,7 +52,7 @@ worker.onmessage = (ev) => {
   S.lastError = null;
   S.result = m; S.result.priors = S.sent.priors;
   // every fit is kept, so that fits of the same magnitudes can be compared by their evidence
-  S.runs.push({ n: S.runs.length + 1, star: S.name, bands: S.sent.obs.map((o) => o.band).sort().join('|') + (S.sent.xp ? '|XP' : ''), nb: S.sent.obs.length + (S.sent.xp ? ' + XP' : ''), what: describeRun(S.sent.priors), logZ: m.sampler.logZ, logZerr: m.sampler.logZerr, teff: m.parameters.teff, theta: m.parameters.theta_mas, chi2: m.chi2 });
+  S.runs.push({ n: S.runs.length + 1, star: S.sent.star, bands: S.sent.obs.map((o) => o.band).sort().join('|') + (S.sent.xp ? '|XP' : ''), nb: S.sent.obs.length + (S.sent.xp ? ' + XP' : ''), what: describeRun(S.sent.priors), logZ: m.sampler.logZ, logZerr: m.sampler.logZerr, teff: m.parameters.teff, theta: m.parameters.theta_mas, chi2: m.chi2 });
   showResult();
   { const w = fitWaiters; fitWaiters = []; for (const f of w) f(); }
 };
@@ -62,7 +64,7 @@ function priorsForFit() {
   if (Number.isFinite(n(p.feh)) && n(p.fehErr) > 0) out.feh = [n(p.feh), n(p.fehErr)];
   return out;
 }
-const describeRun = (p) => [p.avMax > 0 ? `A_V free to ${p.avMax}` : 'A_V = 0', p.logg ? `log g ${p.logg[0]} ± ${p.logg[1]}` : 'log g free', p.feh ? `[Fe/H] ${p.feh[0]} ± ${p.feh[1]}` : '[Fe/H] free', p.plx ? 'parallax' : 'no parallax'].join('; ');
+const describeRun = (p) => [p.avMax > 0 ? `A_V free to ${p.avMax}` : 'A_V = 0', p.logg ? `log g ${p.logg[0]} ± ${p.logg[1]}` : 'log g free', p.feh ? `[Fe/H] ${p.feh[0]} ± ${p.feh[1]}` : '[Fe/H] free', p.plx ? 'parallax' : 'no parallax', ...(p.variability ? ['Gaia DR4 variability added to other epochs\' errors'] : [])].join('; ');
 
 // ---- looking a star up: the site's catalogue for planet hosts (position, spectroscopic values), then VizieR for the magnitudes
 let catIndex = null;
@@ -103,7 +105,7 @@ async function lookup() {
     const failed = [['2MASS', tmass], ['AllWISE', wise], ['Tycho-2', tycho]].filter((x) => x[1] == null).map((x) => x[0]);
     const ph = photometryFrom({ gaia, tmass: tmass || [], wise: wise || [], tycho: tycho || [] });
     S.obs = ph.obs.map((o) => ({ ...o })); if (ph.plx) { priors.plx = ph.plx[0]; priors.plxErr = ph.plx[1]; priors.avMax = suggestAv(1000 / ph.plx[0]); }
-    S.priors = priors; S.known = known; S.result = null;
+    S.priors = priors; S.known = known; S.result = null; S.gaiaId = ph.ids.gaia ? String(ph.ids.gaia).replace(/\D/g, '') : String(gaia.Source); ROT.setStar({ name: S.name, dr3: S.gaiaId }); TROT.setStar({ name: S.name });
     if (failed.length) notes.push(`No answer from ${failed.join(', ')}: press Look up again in a moment, or add those magnitudes by hand.`);
     const off = ph.obs.filter((o) => !o.use); if (off.length) notes.push('Listed but not used: ' + off.map((o) => `${o.band} (${o.why})`).join(', ') + '.');
     if (ph.gaia && Number.isFinite(ph.gaia.teff)) notes.push(`Gaia's own estimate, for comparison only: ${ph.gaia.teff.toFixed(0)} K.`);
@@ -117,11 +119,11 @@ async function lookup() {
 
 function fit() {
   if (!S.ready || S.busy) return;
-  const obs = S.obs.filter((o) => o.use && Number.isFinite(Number(o.mag)) && Number(o.err) >= 0 && PASSBANDS[o.band]).map((o) => ({ band: o.band, mag: Number(o.mag), err: Number(o.err) }));
+  const obs = ROT.errorsFor(S.obs.filter((o) => o.use && Number.isFinite(Number(o.mag)) && Number(o.err) >= 0 && PASSBANDS[o.band]).map((o) => ({ band: o.band, mag: Number(o.mag), err: Number(o.err) })));
   if (obs.length < 3) { setStatus('stRun', 'At least three magnitudes are needed.', 'warn'); return; }
   const xp = S.xp && S.xp.spec && S.xp.use ? S.xp.spec : null;
   S.busy = true; S.seq++; $('bFit').disabled = true; setStatus('stRun', `Fitting ${obs.length} magnitudes${xp ? ' and the XP spectrum' : ''} …`);
-  S.sent = { obs, priors: priorsForFit(), xp: !!xp };
+  S.sent = { star: S.name, obs, priors: { ...priorsForFit(), ...(obs.some((o) => o.var > 0) ? { variability: true } : {}) }, xp: !!xp };
   worker.postMessage({ type: 'fit', id: S.seq, obs, priors: S.sent.priors, options: xp ? { xp: { source_id: xp.source_id, wl: xp.wl, flux: xp.flux, err: xp.err } } : {} });
 }
 
@@ -152,6 +154,10 @@ $('app').append(h('div', { class: 'cols' },
     h('h2', {}, 'Result'),
     h('div', { id: 'resTable' }),
     h('div', { id: 'warnings' }),
+    h('h2', {}, 'Rotation and variability (Gaia DR4)'),
+    h('div', { id: 'rotCard' }),
+    h('h2', {}, 'Rotation from TESS'),
+    h('div', { id: 'tessRotCard' }),
     h('h2', {}, 'Posterior'),
     h('div', { class: 'bar' }, h('button', { class: 'btn sm', onclick: () => saveCorner() }, 'Save corner plot'), h('button', { class: 'btn sm', onclick: () => saveSamples() }, 'Save samples (CSV)')),
     h('div', { class: 'card pad6', style: 'overflow:auto' }, h('canvas', { id: 'cvCorner', role: 'img', 'aria-label': 'Corner plot of the posterior' })),
@@ -168,6 +174,15 @@ $('app').append(h('div', { class: 'cols' },
       h('p', {}, 'Models: PHOENIX-ACES (Husser et al. 2013), the spectra this site also uses for limb darkening, integrated over the disc; 2300 to 8000 K, log g 4 to 5.5, [Fe/H] −0.5 to +0.5, 0.1 to 5.5 µm, with a blackbody tail beyond. Extinction: Fitzpatrick (1999) with R_V = 3.1. Sampler: the nested sampler of the light-curve fits. One scatter term is fitted and added to every error bar, because zero points and models are good to a few hundredths of a magnitude, not to the catalogues\' quoted errors.'),
       h('p', {}, 'The Gaia XP spectrum: the model is smoothed by the spectrum\'s own line-spread function (its width was measured on 25 CALSPEC flux standards: 4 to 31 nm across BP, 5 to 38 nm across RP) and compared point by point. The errors of neighbouring points are correlated, and Gaia\'s calibration departs from the standards by about 2 % in wiggles a few nanometres long and 0.6 % over 70 nm; that pattern, with an amplitude fitted for each star, is added to the errors. The browser gets the published errors only (VizieR); Python and the MCP server can use the exact covariance from the Gaia archive.'),
       h('p', {}, 'Limits: single main-sequence stars within the grid; no giants or hot stars, no binaries, no dust shells or activity. One model grid only, where codes such as AstroARIADNE average several. Checks and what was not compared are on the Methods page, Validation tab.')))));
+
+const ROT = mountRotation($('rotCard'), h, { onUse: () => fit() });
+// a planet host's planets (for the transit mask) and V magnitude, from the site's catalogue
+async function hostInfo(name) {
+  const L = await lookupHost(await catalogue(), name, fetchCat); if (!L) return null;
+  const val = (P, k) => (P.values[k] && Number.isFinite(P.values[k].value) ? P.values[k].value : null);
+  return { host: L.host, vmag: L.system?.sy_vmag ?? null, planets: systemFromRows(L.rows).planets.map((P) => ({ name: P.planet, per: val(P, 'per'), tmid: val(P, 'tmid'), t14: val(P, 't14'), rprs: val(P, 'rprs'), ars: val(P, 'ars'), inc: val(P, 'inc') })) };
+}
+const TROT = mountTessRotation($('tessRotCard'), h, { hostInfo });
 
 function buildPriors() {
   const host = $('priorRows'); host.innerHTML = '';
@@ -189,7 +204,7 @@ function buildXp() {
   host.append(h('label', { style: 'display:flex;gap:8px;align-items:center' }, h('input', { type: 'checkbox', id: 'xpUse', checked: x.use, onchange: (e) => { x.use = e.target.checked; draw(); } }),
     `Fit it with the magnitudes: Gaia DR3 ${x.spec.source_id}, ${x.spec.wl.length} points (${x.note})`));
 }
-function buildAll() { $('example').value = EXAMPLES[S.name] ? S.name : $('example').value; $('name').value = S.name; for (const id of ['samplerTable', 'runsTable']) if ($(id)) $(id).innerHTML = ''; if ($('latex')) $('latex').value = ''; setStatus('stEx', (EXAMPLES[S.name] && EXAMPLES[S.name].about) || ''); buildPriors(); buildObs(); buildXp(); draw(); showResult(); }
+function buildAll() { ROT.setStar({ name: S.name, dr3: S.gaiaId }); TROT.setStar({ name: S.name }); $('example').value = EXAMPLES[S.name] ? S.name : $('example').value; $('name').value = S.name; for (const id of ['samplerTable', 'runsTable']) if ($(id)) $(id).innerHTML = ''; if ($('latex')) $('latex').value = ''; setStatus('stEx', (EXAMPLES[S.name] && EXAMPLES[S.name].about) || ''); buildPriors(); buildObs(); buildXp(); draw(); showResult(); }
 
 // ------------------------------------------------------------------------------------------------- result
 function sedData() {

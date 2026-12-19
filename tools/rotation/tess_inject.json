@@ -1,0 +1,276 @@
+{
+ "built": "2026-12-18",
+ "periods": [
+  1,
+  2,
+  3,
+  5,
+  8,
+  11,
+  13,
+  16,
+  20
+ ],
+ "amps": [
+  0.0005,
+  0.002
+ ],
+ "stars": {
+  "HD 209458": {
+   "tic": "420814525",
+   "sectors": 2,
+   "orbit": [
+    3.52474859
+   ],
+   "plain": {
+    "masked": [
+     7.6875,
+     6.982070267502521
+    ],
+    "transitsIn": [
+     3.520833333333333,
+     1.1742572722617877
+    ],
+    "range": 0.0006147586506871083
+   },
+   "grid": [
+    {
+     "amp": 0.0005,
+     "period": 1,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 2,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 3,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 5,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 8,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 11,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 13,
+     "recovered": 3,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 16,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 20,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 1,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 2,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 3,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 5,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 8,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 11,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 13,
+     "recovered": 4,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 16,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 20,
+     "recovered": 0,
+     "of": 8
+    }
+   ]
+  },
+  "WASP-39": {
+   "tic": "181949561",
+   "sectors": 2,
+   "orbit": [
+    4.0552941
+   ],
+   "plain": {
+    "masked": [
+     10.67920344254083,
+     6.1952288764970085
+    ],
+    "transitsIn": [
+     4.041666666666666,
+     0.5798490081450401
+    ],
+    "range": 0.0033341908673961695
+   },
+   "grid": [
+    {
+     "amp": 0.0005,
+     "period": 1,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 2,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 3,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 5,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 8,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 11,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 13,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 16,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.0005,
+     "period": 20,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 1,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 2,
+     "recovered": 8,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 3,
+     "recovered": 7,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 5,
+     "recovered": 5,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 8,
+     "recovered": 4,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 11,
+     "recovered": 4,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 13,
+     "recovered": 3,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 16,
+     "recovered": 0,
+     "of": 8
+    },
+    {
+     "amp": 0.002,
+     "period": 20,
+     "recovered": 0,
+     "of": 8
+    }
+   ]
+  }
+ }
+}
