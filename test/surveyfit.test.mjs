@@ -197,13 +197,14 @@ const r = globalFit(product, { mstar: ref.prior.mstar, rstar: ref.prior.rstar })
     const band = (x, n = 10) => { const h = 0.5 * (x.hi - x.lo); return [x.median - n * h, x.median + n * h]; }, P0 = F.planets[0].parameters, per = P0.per.median;
     const around = { rprs: band(P0.rprs), per: band(P0.per), t0: band(P0.t0).map((v) => v + 5 * per) };
     const B = systemFit([{ product: products[0], around }, { product: products[1] }], { mstar: ref.prior.mstar, rstar: ref.prior.rstar }, { maxCalls: 1500 });
-    // the box is centred on the fit's own epoch (nE orbits from the product's T0), |nE − 5| orbits from the one given
+    // the box is centred on the fit's own epoch (nE orbits from the product's T0), |k| orbits from the one given
     const b0 = B.planets[0].bounds, b1 = B.planets[1].bounds, nE = B.planets[0].nE, near = (a, b, tol = 1e-9) => Math.abs(a - b) < tol * Math.max(1, Math.abs(b));
-    const half = 10 * 0.5 * (P0.t0.hi - P0.t0.lo) + Math.abs(nE - 5) * 0.5 * (around.per[1] - around.per[0]), mid = P0.t0.median + nE * per;
+    // (the given T0 carried by whole orbits to the fit's epoch, the product's orbit nE, whatever epoch the own fit reported it at)
+    const m0 = 0.5 * (around.t0[0] + around.t0[1]), k = Math.round((products[0].ephemeris.tmid + nE * per - m0) / per), mid = m0 + k * per, half = 10 * 0.5 * (P0.t0.hi - P0.t0.lo) + Math.abs(k) * 0.5 * (around.per[1] - around.per[0]);
     const okT = Math.abs(0.5 * (b0.t0[0] + b0.t0[1]) - mid) < 1e-5 && near(0.5 * (b0.t0[1] - b0.t0[0]), half, 1e-3);
     check('bounds from a planet\'s own fit: Rp/R★ and P as given, T0 moved to the fit\'s epoch and widened by the period\'s band over the orbits between, the other planet unbounded',
-      b0.from_own_fit && !b1.from_own_fit && near(b0.rprs[0], around.rprs[0]) && near(b0.rprs[1], around.rprs[1]) && near(b0.per[0], around.per[0]) && okT && b0.t0[0] < P0.t0.median && b0.t0[1] > P0.t0.median && b1.rprs[1] - b1.rprs[0] > 2 * (b0.rprs[1] - b0.rprs[0]),
-      `Rp/R★ ${b0.rprs.map((v) => v.toFixed(4)).join('–')} (wide: ${b1.rprs.map((v) => v.toFixed(3)).join('–')}); T0 ±${(1440 * 0.5 * (b0.t0[1] - b0.t0[0])).toFixed(2)} min`);
+      b0.from_own_fit && !b1.from_own_fit && near(b0.rprs[0], around.rprs[0]) && near(b0.rprs[1], around.rprs[1]) && near(b0.per[0], around.per[0]) && okT && b0.t0[0] < mid && b0.t0[1] > mid && b1.rprs[1] - b1.rprs[0] > 2 * (b0.rprs[1] - b0.rprs[0]),
+      `Rp/R★ ${b0.rprs.map((v) => v.toFixed(4)).join('–')} (wide: ${b1.rprs.map((v) => v.toFixed(3)).join('–')}); T0 ±${(1440 * 0.5 * (b0.t0[1] - b0.t0[0])).toFixed(2)} min at orbit ${nE} of the product`);
   }
 }
 process.exit(ok ? 0 : 1);
