@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent references for src/core/psd.js, written to test/psd_reference.json (read by test/psd.test.mjs).
 #
 #   .venv-phot/bin/python test/make_psd_reference.py

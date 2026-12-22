@@ -310,3 +310,12 @@ reproduced") and checking them; run from a checkout (the data are under `public/
   `exomoon` and `nbody` are only checked to load, keep their keys and run.
 - The figures were looked at for the three-planet example only; their content is not asserted by tests.
 - Thread safety: one engine per process behind a lock. For parallel fits use processes.
+
+## Required attribution
+
+Work that uses this software or the project's processed data products must cite these three papers (a condition of
+the [licence](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/LICENSE), which is otherwise MIT):
+
+- Pearson, Palafox & Griffith 2018, MNRAS 474, 478, https://doi.org/10.1093/mnras/stx2761
+- Pearson 2019, AJ 158, 243, https://doi.org/10.3847/1538-3881/ab4e1c
+- Pearson et al. 2022, AJ 164, 178, https://doi.org/10.3847/1538-3881/ac8dee

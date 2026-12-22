@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Puts the built docs (docs/.vitepress/dist) under dist/docs/ next to the built app, as GitHub Pages serves them,
 // adds what search engines read (tools/seo/build.mjs) and .nojekyll (no Jekyll processing of folders that start with an underscore).
 import { cpSync, rmSync, writeFileSync, existsSync } from 'node:fs';

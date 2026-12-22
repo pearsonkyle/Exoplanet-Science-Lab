@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Architectures and training sets of the event classifier compared (docs/ML.md): the networks of Pearson, Palafox &
 // Griffith (2018) (a flux vector interpolated across gaps; MLP and 1D CNN) against the masked networks of
 // src/core/nn.js, each trained on synthetic noise and on injections into real TESS light curves, and scored on

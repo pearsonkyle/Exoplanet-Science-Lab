@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The training sets of the transit classifier (src/core/mlsets.js): the event window against analytic limits (a
 // uniform star crossed centrally: depth k², width at half depth P/π asin(1/(a/R★))), its error scale against white
 // noise, gaps and cadences; the injected examples; and a network trained on them (src/core/nn.js) from scratch.

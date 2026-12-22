@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Optical constants of aerosol materials for src/core/optical.js, from the compilation of Kitzmann & Heng (2018).
 
     .venv/bin/python -I tools/opacity/build_optical.py data-src/tholin/Titan_tholin.dat

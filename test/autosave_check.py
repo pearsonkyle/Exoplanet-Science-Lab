@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Browser check of the analyzer's autosave (src/ui/autosave.js): fits and the run history survive a page change and a
 reload in the same tab; a new tab starts clean; ?fresh starts clean.
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Light-curve jitter and dilution in buildProblem (src/core/model.js).
 //   Jitter: the marginal likelihood (a1 integrated out) and chi-square at four points against a direct numerical
 //   evaluation (test/make_lcnoise_reference.py: scipy quad over a1); the maximum-likelihood jitter of each epoch against

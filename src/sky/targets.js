@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What the Observe page knows about exoplanet hosts beyond their positions: the name index for the search box and
 // the one-row-per-planet table for the card. Both are fetched on demand, never at page load:
 //   catalog/index.json (0.3 MB)        names and aliases, on the first use of the search box or a ?planet= link

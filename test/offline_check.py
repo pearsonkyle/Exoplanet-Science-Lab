@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Offline check of the built site: the service worker (dist/sw.js, tools/sw/) saves every page, script, worker and
 # data file; with the connection cut every page still opens and works from the saved copy, the site bar says
 # "Offline", and a live archive query shows a notice naming the archive instead of an error.

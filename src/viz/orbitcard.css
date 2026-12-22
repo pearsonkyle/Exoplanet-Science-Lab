@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The 3D figure of a system on the survey's pages (src/viz/orbitcard.js): the analyzer's scene in a box of its own.
    The controls over it are the analyzer's (stage.css). */
 .orbitcard .oc-stage { position: relative; height: clamp(300px, 52vh, 520px); border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); touch-action: none; }

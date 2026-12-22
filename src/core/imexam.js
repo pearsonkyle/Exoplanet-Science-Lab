@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Image examination, as IRAF's imexam and DS9's analysis tools do it: radial profiles with Gaussian and Moffat
 // fits, curves of growth and half-flux diameters, line cuts, region statistics, a pixel table, the focus across
 // the field (FWHM, ellipticity and elongation direction of every star, mapped and summarised), and a ranking of

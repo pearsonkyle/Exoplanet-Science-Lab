@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The Observe page: a full-window sky with controls laid over it. Colours come from src/site/site.css. */
 html, body.skypage { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body.skypage { display: flex; flex-direction: column; height: 100dvh; }

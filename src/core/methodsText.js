@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // "How to cite and report": a methods paragraph for a paper, written from a session document (docs/FORMAT.md), and
 // the BibTeX of exactly the references that session's model components need. Pure functions: no DOM, no I/O.
 //
@@ -15,7 +15,7 @@
 //
 // The bibliography is the one of the Methods page, methods and validation alike (src/validation/refs.js, pure data).
 
-import { REFS } from '../validation/refs.js';
+import { REFS, ATTRIBUTION } from '../validation/refs.js';
 import { describeKey, dataSummary } from './exportScript.js';
 import { specFromSession } from './session.js';
 import { A1_PRIOR_WIDTH, GAMMA_PRIOR_WIDTH } from './model.js';
@@ -92,7 +92,7 @@ const priorText = (p, time) => (p.type === 'categorical' ? `one of {${p.values.m
  * opts.year       year printed in the software's BibTeX entry (default: the year of session.created).
  *
  * Returns { text, bibtex, keys, notes }: the paragraph (plain text, citation keys in square brackets), the BibTeX of
- * exactly those keys (the software first), the keys, and a list of things the author still has to state or check.
+ * exactly those keys (the software first, then the three papers LICENSE requires), the keys, and a list of things the author still has to state or check.
  */
 export function methodsParagraph(session, opts = {}) {
   const s = session, d = s.data || {}, fit = s.fit || { free: [] }, free = fit.free || [], res = s.result || null, notes = [];
@@ -112,6 +112,8 @@ export function methodsParagraph(session, opts = {}) {
   if (nTr) kinds.push(plural(nTr, 'mid-transit time'));
   if (nEc) kinds.push(plural(nEc, 'mid-eclipse time'));
   out.push(`We fitted ${list(kinds) || 'no data'} of ${s.name || 'the system'}${kinds.length > 1 ? ' jointly' : ''} with ${SOFTWARE.name}${version ? ' ' + version : ''} ${cite(SOFTWARE_KEY)}${np > 1 ? `, with ${np} planets (${planets.map((p) => p.letter).join(', ')}) in one model` : ''}.`);
+
+  out.push(`The software and its data products build on the work of ${cite(...ATTRIBUTION)}.`);   // the attribution condition of LICENSE
 
   // ---- light curve
   if (L) {

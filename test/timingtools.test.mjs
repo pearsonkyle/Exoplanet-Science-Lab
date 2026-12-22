@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The assistant's timing and dynamics tools on a session document (src/assistant/ops.js: measureTimesOf,
 // companionSearchOf, addCompanionInto, stabilityOf, setNbody) and the optional model terms the session api turns on
 // (src/assistant/docApi.js enableKeys). References:

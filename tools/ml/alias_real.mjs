@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The alias decision on real systems (docs/ML.md): the confirmed planets of the held-out stars, in real TESS sectors.
 //   A. Each planet presented at its period, at 2P, 3P, P/2 and P/3, as observed and with white noise added down to a
 //      total SNR of 12 and of 8: the period after the search's rules, after the network, after both.

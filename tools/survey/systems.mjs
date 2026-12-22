@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey on every mission, host by host: tools/survey/system.mjs for each host of a known transiting planet
 // (TESS, Kepler and K2 light curves from MAST, every transit timed, the global fits, the joint O−C, the search with
 // the known planets subtracted), resumable, several hosts at a time.

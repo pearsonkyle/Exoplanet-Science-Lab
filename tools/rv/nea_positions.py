@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Positions of the stars of the NASA Exoplanet Archive's radial-velocity tables, from the Sesame name resolver
 (SIMBAD, then NED and VizieR) on the CfA VizieR mirror (the CDS site was down on 2026-12-06).
 

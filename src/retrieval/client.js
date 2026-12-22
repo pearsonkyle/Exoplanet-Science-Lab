@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A retrieval worker and the files it needs, for a page: the tables are fetched (from the browser's cache when the
 // page has them already) and handed over, a fit reports its progress, and stop() ends the worker so that the fit
 // stops at once. Used by the Retrieval page and by the Atmosphere page's fit.

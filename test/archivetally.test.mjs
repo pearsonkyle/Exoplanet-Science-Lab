@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The archive tally (src/core/archivetally.js): positions put on catalogue hosts along their proper-motion track, and
 // the counts summed. References: the haversine separation against a hand computation, the 0.60" of Butler et al. 2017's
 // GJ 436 entry from its track (test/rvsources.test.mjs), and the exact unique count of the Analyze page's search.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Is a new record of a survey host more extensive than the one already there? (tools/survey/system.mjs --pack asks
 // before it replaces a packed host; the data repository and the survey page read the packed copy.)
 // A record is replaced only when nothing it held is lost and something is gained: a planet more, a fit that converged

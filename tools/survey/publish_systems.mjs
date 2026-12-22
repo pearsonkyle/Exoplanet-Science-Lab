@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's systems into the data repository (pearsonkyle/Exoplanet-Science-Lab-data), stored two ways:
 //   plain git       systems/<host>/: system.json, report.md, times.csv, timing/, figures/, <mission>/fit/, <mission>/timing/
 //                   (about 50 kB a host), systems/index.json, systems/assets.json, systems/README.md
@@ -15,6 +15,7 @@
 // Resumable: a host whose large files have not changed since its archive was uploaded is not uploaded again. Only
 // paths under systems/ (and the allow-list line of .gitignore) are committed: other changes in the checkout are left
 // alone. A host a batch is still working on (its folder in --work, comma-separated for several batches) is left for the next run. Needs gh, logged in.
+import { attributionMarkdown } from './attribution.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,7 +93,8 @@ one. \`index.json\` lists the systems; \`catalogue.csv\` is the survey as one ta
 
 A dip listed in a report is a candidate to look at, never a detection. Reports are made by a program and most have
 not been read by a person.
-`);
+
+${attributionMarkdown()}`);
 const gi = join(DATA, '.gitignore'), giText = readFileSync(gi, 'utf8'); if (!/^!\/systems\/$/m.test(giText)) writeFileSync(gi, giText.replace(/^!\/survey\/$/m, '!/survey/\n!/systems/'));
 const g = (...a) => sh('git', ['-C', DATA, ...a]);
 // the page files (systems/<host>/page.json.gz) are read by the site from raw.githubusercontent.com: plain git, not LFS

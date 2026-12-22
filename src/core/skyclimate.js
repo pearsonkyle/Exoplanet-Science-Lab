@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The climate of an observing site: how cloudy its nights are, week by week through the year, from hourly records
 // of past years (tools/weather/fetch_climate.mjs: ERA5 through Open-Meteo, NASA POWER's CERES cloud amount). No DOM;
 // test/skyclimate.test.mjs. Method (docs/guide/weather.md):

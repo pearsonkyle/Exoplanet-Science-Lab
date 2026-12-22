@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What every figure of the site has in common, on screen and saved (docs/guide/style.md, "Figures").
 // No DOM here: the render functions call these on whatever 2D context they are given.
 

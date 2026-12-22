@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A tiny static server for dist/ (app + docs on one origin, as on GitHub Pages): node tools/docs/serve.mjs dist 4173
 import { createServer } from 'node:http';
 import { readFile, stat, appendFile } from 'node:fs/promises';

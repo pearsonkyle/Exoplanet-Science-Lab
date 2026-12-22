@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 import { fetchOr, siteJson } from './site/net.js';
 import { activeParams, STAR_PARAMS, toTransitParams, buildProblem, infoCriteria, autoSupersample, A1_PRIOR_WIDTH, PLANET_FIELDS, planetKey, jitterKey, lcJitterKey, ECC_PARAMS } from './core/model.js';
 import { RV_SOURCES, findRadialVelocities as searchRVArchives, uniqueOf, PAPER_RANK } from './core/rvsources.js';

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Observability calculations (src/core/observability.js) against astropy.
 // Reference: test/observability_reference.json from test/make_observability_reference.py: 400 random combinations of
 // six sites, dates from 2024 to 2031 and targets (ICRS -> AltAz with the full astropy chain, no refraction), the Sun

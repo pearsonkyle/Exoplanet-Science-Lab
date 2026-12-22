@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for src/core/rm.js (Rossiter-McLaughlin anomaly), written to test/rm_reference.json.
 #
 #   .venv/bin/python test/make_rm_reference.py

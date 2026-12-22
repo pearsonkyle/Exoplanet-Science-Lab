@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The observing project record (src/site/project.js): normalisation, merging, step states, advancing, addresses,
 // fit records, and storage through a stand-in for localStorage. No page needed.
 import { STEPS, normalize, newProject, merge, stepStates, currentStep, advance, stepHref, fitRecord, loadProject, saveProject, PROJECT_KEY } from '../src/site/project.js';

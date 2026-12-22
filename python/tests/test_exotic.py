@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The EXOTIC-style layer (esl.multi_fitter) and the comparison with EXOTIC itself.
 
 References: test/exotic_reference.json and test/exotic_fits.json (EXOTIC 4.3.1 and pylightcurve 4.0.4, written by

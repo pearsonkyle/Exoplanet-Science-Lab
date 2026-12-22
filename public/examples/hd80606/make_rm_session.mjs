@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Builds rm_session.json, the Rossiter–McLaughlin example of HD 80606 b:  node public/examples/hd80606/make_rm_session.mjs
 // Velocities only (HD80606_RV.csv, the compilation of EXOTIC's sample data) and the five mid-times of the joint example.
 // The two nights with velocities in transit, SOPHIE 2009 February 14 (Moutou et al. 2009) and HIRES 2009 June 5

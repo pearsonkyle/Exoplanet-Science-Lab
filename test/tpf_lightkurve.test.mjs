@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Target pixel files read and reduced here against lightkurve 2.6 on the same real files (test/make_lightkurve_reference.py):
 // TESS (WASP-18, sector 2, 700 cadences), Kepler (TrES-2, quarter 1) and K2 (K2-3, campaign 1, a 10 × 10 px crop of the
 // first 1,200 cadences). Quality presets, times as BJD_TDB, the pipeline-aperture light curve (flux, error, centroids,

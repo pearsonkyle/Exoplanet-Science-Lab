@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A synthetic night for ?demo=2: frames built in memory as real FITS bytes, so they go through exactly the same
 // path as a folder of files. A field with a target and comparison stars, guiding drift with a jump, seeing that
 // changes, airmass extinction, thin cloud (2% transparency changes), and a 1.2% transit on the target.

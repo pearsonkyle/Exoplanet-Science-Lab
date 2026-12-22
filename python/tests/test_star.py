@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """SED fitting through Python: the same star as test/sed.test.mjs fits in JavaScript."""
 from pathlib import Path
 

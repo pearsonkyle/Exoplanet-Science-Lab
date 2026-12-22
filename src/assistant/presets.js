@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The model servers the set-up card offers before "Custom…", and the diagnosis of a connection to one.
 //
 // PRESETS is the only place in the site where a model server's address is written: LM Studio on this computer, the

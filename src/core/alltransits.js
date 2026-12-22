@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Every transit of a planet as rows of one picture: a row per transit, all missions in order of time, the flux in bins
 // of the time from mid-transit (the survey page's "Every transit"). Nothing is fitted but each row's own straight
 // baseline outside the transit. No DOM, no network.

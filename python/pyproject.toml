@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 [build-system]
 requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
@@ -10,7 +10,7 @@ dynamic = ["version"]
 description = "Exoplanet transit, radial-velocity and timing models with a nested sampler: the numerics of exoplanet.science, from Python"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = { text = "MIT AND LicenseRef-ESL-Attribution" }
 authors = [{ name = "Kyle A. Pearson" }]
 keywords = ["exoplanets", "transits", "radial velocity", "nested sampling", "astronomy"]
 classifiers = [
@@ -18,7 +18,6 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Scientific/Engineering :: Astronomy",
   "Typing :: Typed",
-  "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
   "numpy>=1.22",
@@ -51,7 +50,7 @@ artifacts = ["esl/_core/esl_core.js", "esl/_core/esl_ld_spectral.js", "esl/_core
 packages = ["esl"]
 
 [tool.hatch.build.targets.sdist]
-include = ["esl", "tests", "examples", "README.md", "bundle.manifest.json"]
+include = ["esl", "tests", "examples", "README.md", "LICENSE", "bundle.manifest.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The Atmosphere page's "Download everything" (src/atmosphere/bundle.js): the files hold what the page plots, at the
 // sampling promised, and the Python script in the bundle redraws the figures from them when Python is at hand.
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';

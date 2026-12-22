@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Limb darkening for ANY bandpass from the wavelength-resolved table (src/data/ld_spectral.js, built from
 // PHOENIX specific intensities by tools/build_ld_spectral.py; accuracy measured in test/ldspec.test.mjs).
 //

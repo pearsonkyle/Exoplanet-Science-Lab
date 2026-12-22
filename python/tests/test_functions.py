@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Limb darkening, ephemerides, periodogram, derived quantities, readers, the catalogue."""
 import numpy as np
 import pytest

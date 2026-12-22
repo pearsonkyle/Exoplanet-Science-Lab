@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL survey's packed hosts in the data repository (systems/<folder>/, tools/survey/publish_systems.mjs): where
 // pages read them, and one host's small files. `?systemsbase=/path/` reads another copy on this site first (a path of
 // this origin only: the dev server's /data-src/systems/ before a batch is published).

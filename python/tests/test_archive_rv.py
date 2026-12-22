@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Archive radial velocities through Python: esl.find_radial_velocities on the bundles kept with the site (offline),
 the same search as the web page and the MCP tool (src/core/rvarchive.js)."""
 from pathlib import Path

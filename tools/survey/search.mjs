@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's search stage: our transit search on every star of the TESS timing survey, to find signals that are
 // not a known planet or TOI of that star. One star at a time through tools/tess/search_tess.mjs (MAST light curves,
 // prepared, searched; each known planet and TOI refitted at its own ephemeris), its output cut down to what the

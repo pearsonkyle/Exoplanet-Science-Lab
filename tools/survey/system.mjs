@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // One host through the whole survey, on every mission that observed it: its TESS, Kepler and K2 light curves from
 // MAST, every transit timed, a global fit of each planet per mission, the times of all missions on one O−C with the
 // search for a period in it, and the search for further transits with the known planets subtracted.
@@ -31,6 +31,7 @@
 // and stars/, rv/, joint/, baseline/, rotation.json, ztf_nights.csv.gz (the nights measured on; not ztf/: IRSA stays its source).
 // Each stage is the survey's own tool, run with this folder as its data folder, so a batch is this command per host.
 // A flagged dip is a candidate to look at, never a detection.
+import { attributionMarkdown } from './attribution.mjs';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -269,6 +270,7 @@ for (const r of R) { if (r.status) { L.push(`**${r.mission}:** ${r.status}.`, ''
   L.push(`**${r.mission}:** ${r.subtracted.length ? r.subtracted.join(', ') + ' subtracted; ' : ''}${r.points.toLocaleString('en')} points over ${r.span_days} d, white noise ${r.white_ppm} ppm; periods ${r.pmin} to ${r.pmax} d; the periodogram's noise floor is SNR ${r.floor_snr}. ${r.listed.length ? `Listed: ${r.listed.map((d) => `${d.per} d (${d.depth_ppm} ppm, SNR ${d.snr}, ${d.transits} transits)`).join('; ')}.` : 'Nothing is listed.'}`, '');
   if (r.strongest.length) { L.push('| Strongest dips left | Depth (ppm) | Duration (h) | SNR | Transits | Read as |', '|---|---|---|---|---|---|'); for (const d of r.strongest) L.push(`| ${d.per} d | ${d.depth_ppm} | ${d.dur_h} | ${d.snr} | ${d.transits} | ${d.flag || ''}${d.note ? ` (${String(d.note).replace(/\|/g, '/')})` : ''} |`); L.push(''); }
   if (existsSync(join(root, 'figures', `residual_${r.combined ? 'combined' : r.mission.toLowerCase()}.svg`))) L.push(`![Periodogram, ${r.mission}](figures/residual_${r.combined ? 'combined' : r.mission.toLowerCase()}.svg)`, ''); }
+L.push(attributionMarkdown());
 writeFileSync(join(root, 'report.md'), L.join('\n') + '\n');
 console.log(`  wrote system.json, report.md, times.csv (${csv.length - 1} times), ${readdirSync(join(root, 'figures')).length} figure files; ${((Date.now() - t0all) / 60000).toFixed(1)} min`);
 

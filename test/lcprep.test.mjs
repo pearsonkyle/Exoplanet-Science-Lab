@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Light-curve preparation for transit fitting (src/core/lcprep.js) against wotan 2.1, the owner's TOI extraction code
 // (EXOTIC examples/toi-3planet/toi1873_extract.py, copied into the reference script) and lightkurve 2.6
 // (test/make_lcprep_reference.py): biweight trend with and without transit masks, transit mask and T14, EXOTIC's

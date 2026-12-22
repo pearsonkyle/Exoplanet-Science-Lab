@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The project as the assistant knows it, carried from page to page: where the user observes from, the planet, the
 // event they planned, the data loaded, the fits made (with their headline numbers), the files produced. It is built
 // only from tool results (what the pages returned), kept in the browser's storage (store.js) and put, as a short

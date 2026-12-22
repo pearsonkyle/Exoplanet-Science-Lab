@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Cameras for the local helper (``python -m esl.bridge``) and for observing from Python (``esl.observe``).
 
 Every backend has the same small interface, close to ASCOM's ICamera so the helper can serve it as an Alpaca

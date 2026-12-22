@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A conversation with the assistant as training data: one JSON object per conversation, in the OpenAI chat
 // fine-tuning shape that most SFT pipelines read (TRL's SFTTrainer with tools, axolotl's chat_template, LLaMA-Factory
 // "sharegpt"/"openai" formats after a field map):

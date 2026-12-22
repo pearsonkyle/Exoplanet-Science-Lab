@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* Photometry page. Colours are the tokens of src/site/site.css. */
 .photpage main { width: min(1500px, 100%); padding: 18px max(18px, env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
 .phead { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 10px; }

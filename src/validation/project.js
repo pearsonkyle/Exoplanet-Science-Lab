@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Section 5 of the validation part of the Methods page (tab "Validation"): one card per entry of topics.js, rendered from its declarative description and the
 // stored output of its tests (public/validation/project.json, or a JSON file of the topic's own with the same shape).
 // Nothing here knows about a particular topic: to add a section, add an entry to topics.js (recipe in validation/README.md).

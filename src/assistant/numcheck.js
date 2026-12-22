@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The check made on every final answer of the assistant: the numbers it quotes must be numbers a tool returned.
 // A language model drops uncertainties and now and then invents a conversion (hours from days, percent from a
 // fraction); the app cannot stop it writing, but it can compare what was written with what the tools said and,

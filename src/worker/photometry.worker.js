@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Web Worker for image photometry: reads the frames, measures them, searches the apertures, runs the GP.
 // Messages in: { type: 'stack', id, files, cfg, cal: { bias, dark, flat: [files] } } | { type: 'tpf', id, buffer, cfg }
 //              | { type: 'candidate', id, buffer, mask, cfg } | { type: 'gp', id, lc, opts } | { type: 'sff', id, lc, opts } | { type: 'regress', id, lc, spec, opts } | { type: 'stop' }

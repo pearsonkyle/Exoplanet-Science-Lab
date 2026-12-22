@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """FastChem at points off the nodes of the shipped chemistry grid, for test/chemistry.test.mjs (-> chem_reference.json).
 Run:  .venv-rt/bin/python test/make_chem_reference.py     (needs data-src/fastchem, see tools/chem/README.md)
 Also the elemental budget at each point (carbon and oxygen in the species the table keeps, over the total), and the

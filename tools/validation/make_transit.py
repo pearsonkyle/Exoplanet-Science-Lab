@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Transit light curves: every installed code against a quadrature truth, on a grid of geometries and limb darkening laws.
 #   .venv-validation/bin/python tools/validation/make_transit.py      (from the project root; about 2 minutes)
 # Writes public/validation/transit.json. Stores the truth at full precision and each code's (flux - truth).

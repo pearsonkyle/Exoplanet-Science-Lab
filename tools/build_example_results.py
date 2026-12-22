@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Run every worked example of the analyzer in a headless browser and store the finished session (data, priors,
 # posterior draws) under public/examples/results/<id>.json, so the example opens with its results in place.
 # Needs the dev server (npm run dev, port 5173) or, to be safe from hot reloads while files are being edited, a built

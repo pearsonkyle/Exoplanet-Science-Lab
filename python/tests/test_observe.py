@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """esl.observe: a short sequence on the simulated camera, files written with the core's headers and read back with
 the core's FITS reader (the same code the Photometry page uses), and the header bytes identical to what the
 browser writes for the same frame (encodeFits)."""

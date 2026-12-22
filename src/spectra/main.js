@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Spectroscopy page: spectra over time (files or a simulation) -> cleaning and binning -> white-light fit ->
 // one fit per channel in a pool of workers -> spectrum, diagnostics, exports.
 // The science is src/core/spectroscopy.js (tested in test/spectroscopy.test.mjs); this file is the UI.

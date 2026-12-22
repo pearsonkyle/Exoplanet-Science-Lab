@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Downloads the Terrarium tiles that test/horizon.test.mjs needs (a sector of +-SECTOR degrees around the bearing of
 // each peak) and writes them as compact fixtures (see tiles.mjs). To keep them small, the pixels that the profile of
 // that sector never reads are set to zero: the fixtures are the real tiles inside the wedge and blank outside it.

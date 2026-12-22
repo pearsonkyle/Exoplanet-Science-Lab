@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Observing sequences (src/core/sequence.js) run on a simulated clock through real nights: the transit of
 // HAT-P-32 b seen from Kitt Peak (a Plan event of findObservableEvents), the window, altitude and Sun limits,
 // the cooler, calibration before and after, the meridian pause. The reference is the sky itself

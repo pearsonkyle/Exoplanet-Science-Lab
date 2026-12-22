@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Checks for the calculations added or changed by the science-core audit (2026-11-15). Each line names its
 // independent reference: an analytic limit, quadrature done here, or a published value.
 //   node test/audit.test.mjs            AUDIT_SEEDS=32 for a tighter sampler check (default 12, about 15 s)

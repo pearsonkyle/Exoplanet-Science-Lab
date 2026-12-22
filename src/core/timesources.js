@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Published mid-transit times: the catalogues read, how their rows become BJD_TDB times, and which rows are the same
 // measurement in two catalogues. The builder (tools/timing/build_timing.mjs) uses this to write the site's copy
 // (public/timing/), which the Timing tab, the MCP server and Python read through timingOf() below.

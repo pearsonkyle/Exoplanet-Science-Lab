@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Several transits in one fit: EXOTIC's examples/multiple_transit/multi_fit_example.py.
 
 Five simulated nights, each with its own airmass trend; the planet's radius, inclination, mid-transit time and

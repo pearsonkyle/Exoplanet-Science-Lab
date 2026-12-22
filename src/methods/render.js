@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Renders src/methods/content.js as HTML (the Methods page) and as Markdown (docs/METHODS.md). Pure functions of
 // their arguments, no DOM: the page sets the returned strings as innerHTML, tools/build_methods_md.mjs writes them.
 //
@@ -11,6 +11,7 @@
 
 import { texToMathML } from './tex.js';
 import { formatValue } from '../core/exportScript.js';
+import { ATTRIBUTION } from '../validation/refs.js';
 import { vid } from '../validation/anchors.js';
 
 const SITE = 'https://exoplanet.science/';
@@ -134,12 +135,14 @@ export function buildHtml(D, root = '../') {
     h += `<article class="mex${rows.some((r) => r.bad) ? ' bad' : ''}"><h4>${esc(ex.title)}${ex.id ? ` <code>${ex.id}.json</code>` : ''}</h4><dl><dt>Data</dt><dd>${esc(ex.data)}</dd><dt>Terms</dt><dd>${esc(ex.licence)}</dd>${ex.cite.length ? `<dt>Cite</dt><dd>${ex.cite.map((k) => I(`[@${k}]`)).join('; ')}</dd>` : ''}${R ? `<dt>Stored run</dt><dd>${esc(runLine(R))}</dd>` : ''}<dt>Outcome</dt><dd class="${/NOT/.test(ex.verdict) ? 'warn' : ''}">${esc(ex.verdict)}</dd><dt>Regenerate</dt><dd><code>${esc(ex.command)}</code></dd></dl>`;
     h += tableHtml(['Quantity', 'This code', 'Published or reference', 'Source of the comparison value'], rows.map((r) => [esc(r.what), numNw(r.mine) + (r.bad ? ' <span class="pill bad">not reproduced</span>' : ''), numNw(r.published), r.anchor ? `<a href="#${vid(r.anchor)}">${esc(r.source)}</a>` : esc(r.source)])) + '</article>';
   }
-  h += '<h3>Third-party data in the site and their terms</h3><p>As far as the files in this repository state them. The project itself has no licence file yet.</p>';
+  h += '<h3>Third-party data in the site and their terms</h3><p>As far as the files in this repository state them. The project\'s own licence is `LICENSE`: MIT with an attribution condition.</p>';
   h += tableHtml(['Data', 'Where', 'Terms as stated in the repository', 'Cite'], D.DATA_TERMS.map((r) => [esc(r[0]), `<code>${esc(r[1])}</code>`, esc(r[2]), r[3].map((k) => I(`[@${k}]`)).join('; ')]));
   const reproducibility = h + '</section>';
 
   // ---- how to cite (the interactive part is added by the page)
   h = plain('cite', 'How to cite and report');
+  h += `<h3>Required attribution</h3><p>The licence asks one thing of every use: work that uses this software or its processed data products (the survey’s times, fits and catalogue, the look-up tables, the trained models) must cite these three papers. The draft paragraph below includes them.</p><ol class="vrefs" id="attribution">${ATTRIBUTION.map((k) => refEntryHtml(k, D.REFS[k]).replace(/ id="[^"]*"/, '')).join('')}</ol>`;
+  h += '<h3>What a paper should state</h3>';
   h += `<p>A result from this software can be reported like any other fit, provided the paper states: the software and its version; the model components and the limb-darkening law with the source of its coefficients; every free parameter with its prior, and what was held fixed (in particular $a/R_\\star$ and the stellar mass and radius); the sampler settings and the outcome (convergence, likelihood calls, effective samples, $\\ln Z$ with its uncertainty, any sampler warning); the time standard of the data; and where the session file with the posterior draws is archived.</p>`.replace(/\$([^$]+)\$/g, (_, x) => texToMathML(x));
   h += '<p>The function <code>methodsParagraph(session)</code> in <code>src/core/methodsText.js</code> writes a draft of that paragraph from a session file, with the BibTeX of exactly the references its model components need. Choose a stored example or load your own exported session; nothing leaves your browser.</p>';
   h += '<div id="citeTool"></div>';
@@ -207,12 +210,13 @@ export function buildMarkdown(D) {
     out.push(`- Outcome: ${ex.verdict}`, `- Regenerate: \`${ex.command}\``, '');
     out.push(mdTable(['Quantity', 'This code', 'Published or reference', 'Source of the comparison value'], rows.map((r) => [cell(r.what), cell(r.mine) + (r.bad ? ' **NOT REPRODUCED**' : ''), cell(r.published), cell(r.source)])), '');
   }
-  out.push('### Third-party data in the site and their terms', '', 'As far as the files in this repository state them. The project itself has no licence file yet.', '', mdTable(['Data', 'Where', 'Terms as stated in the repository', 'Cite'], D.DATA_TERMS.map((r) => [cell(r[0]), '`' + r[1] + '`', cell(r[2]), r[3].map((k) => I(`[@${k}]`)).join('; ')])), '');
+  out.push('### Third-party data in the site and their terms', '', 'As far as the files in this repository state them. The project\'s own licence is `LICENSE`: MIT with an attribution condition.', '', mdTable(['Data', 'Where', 'Terms as stated in the repository', 'Cite'], D.DATA_TERMS.map((r) => [cell(r[0]), '`' + r[1] + '`', cell(r[2]), r[3].map((k) => I(`[@${k}]`)).join('; ')])), '');
 
   head('cite', 'How to cite and report');
   out.push(I(String.raw`A result from this software can be reported like any other fit, provided the paper states: the software and its version; the model components and the limb-darkening law with the source of its coefficients; every free parameter with its prior, and what was held fixed (in particular $a/R_\star$ and the stellar mass and radius); the sampler settings and the outcome (convergence, likelihood calls, effective samples, $\ln Z$ with its uncertainty, any sampler warning); the time standard of the data; and where the session file with the posterior draws is archived.`), '');
   out.push('The function `methodsParagraph(session)` in `src/core/methodsText.js` writes a draft of that paragraph from a session file, with the BibTeX of exactly the references its model components need:', '', '```js', "import { methodsParagraph } from './src/core/methodsText.js';", "const { text, bibtex, keys, notes } = methodsParagraph(session, { ldSource, sliceUsed });", '```', '');
   if (D.sample) out.push(`Its output for the stored example \`${D.sample.name}\` (a draft to adapt; citation keys in square brackets match the BibTeX below):`, '', ...D.sample.text.split('\n').map((l) => '> ' + l), '', 'To state or check by hand:', '', ...D.sample.notes.map((x) => '- ' + x.replace(/\|/g, '/')), '', '```bibtex', D.sample.bibtex.trim(), '```', '');
+  out.push('### Required attribution', '', 'Work that uses this software or its processed data products (the survey\'s times, fits and catalogue, the look-up tables, the trained models) must cite these three papers (`LICENSE`):', '', ...ATTRIBUTION.map((k) => `- ${I(`[@${k}]`)}: ${D.REFS[k].title}, ${D.REFS[k].where}, doi:${D.REFS[k].doi}`), '');
   out.push('### Citing the software', '', 'Cite the software with its version (`CITATION.cff` at the repository root; BibTeX key `esl`), and the papers of the methods you used: the reference list below gives them, and `docs/references.bib` holds all of them. If the catalogue supplied your starting values, cite the original publications named by the provenance labels and the archive\'s own acknowledgement.', '');
 
   head('references', 'References');

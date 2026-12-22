@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A guided walk through a page: one element is lit at a time with a short card beside it.
 // startTour(steps, opts) -> { stop() }
 //   step: { target: css selector | () => Element | null, title, text (html), before?: () => void | Promise, place?: 'auto'|'top'|'bottom'|'left'|'right' }

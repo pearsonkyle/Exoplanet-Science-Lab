@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Bibliography and software table of the Validation page. Pure data, importable from Node.
 //
 // Every entry was checked on 2026-11-15 (the atmosphere entries on 2026-11-19) against Crossref (title, authors, journal, volume, page, year) and, where an
@@ -7,6 +7,9 @@
 // Add an entry here before citing it: cite('key') in the page code throws on an unknown key.
 
 const doi = (d) => 'https://doi.org/' + d, arx = (a) => 'https://arxiv.org/abs/' + a, ads = (b) => 'https://ui.adsabs.harvard.edu/abs/' + encodeURIComponent(b);
+
+/** The papers every use of the software or its data products must cite: the attribution condition of LICENSE. */
+export const ATTRIBUTION = ['pearson2018', 'pearson2019', 'pearson2022'];
 
 export const REFS = {
   agol2020: { short: 'Agol, Luger & Foreman-Mackey 2020', authors: 'Agol, E., Luger, R. & Foreman-Mackey, D.', year: 2020, title: 'Analytic Planetary Transit Light Curves and Derivatives for Stars with Polynomial Limb Darkening', where: 'AJ, 159, 123', doi: '10.3847/1538-3881/ab4fee', arxiv: '1908.03222' },
@@ -61,7 +64,7 @@ export const REFS = {
   verner1996: { short: 'Verner et al. 1996', authors: 'Verner, D. A., Ferland, G. J., Korista, K. T., Yakovlev, D. G.', year: 1996, title: 'Atomic data for astrophysics. II. New analytic fits for photoionization cross sections of atoms and ions', where: 'ApJ, 465, 487', doi: '10.1086/177435' },
   vernerferland1996: { short: 'Verner & Ferland 1996', authors: 'Verner, D. A., Ferland, G. J.', year: 1996, title: 'Atomic data for astrophysics. I. Radiative recombination rates for H-like, He-like, Li-like, and Na-like ions over a broad range of temperature', where: 'ApJS, 103, 467', doi: '10.1086/192284' },
   voronov1997: { short: 'Voronov 1997', authors: 'Voronov, G. S.', year: 1997, title: 'A practical fit formula for ionization rate coefficients of atoms and ions by electron impact: Z = 1-28', where: 'At. Data Nucl. Data Tables, 65, 1', doi: '10.1006/adnd.1997.0732' },
-  pearson2019: { short: 'Pearson et al. 2019', authors: 'Pearson, K. A., Griffith, C. A., Zellem, R. T., Koskinen, T. T., Roudier, G. M.', year: 2019, title: 'Ground-based spectroscopy of the exoplanet XO-2b using a systematic wavelength calibration', where: 'AJ, 157, 21', doi: '10.3847/1538-3881/aaf1ae' },
+  pearson2019xo2: { short: 'Pearson et al. 2019', authors: 'Pearson, K. A., Griffith, C. A., Zellem, R. T., Koskinen, T. T., Roudier, G. M.', year: 2019, title: 'Ground-based spectroscopy of the exoplanet XO-2b using a systematic wavelength calibration', where: 'AJ, 157, 21', doi: '10.3847/1538-3881/aaf1ae' },
   guillot2010: { short: 'Guillot 2010', authors: 'Guillot, T.', year: 2010, title: 'On the radiative equilibrium of irradiated planetary atmospheres', where: 'A&A, 520, A27', doi: '10.1051/0004-6361/200913396', arxiv: '1006.4702' },
   madhusudhan2009: { short: 'Madhusudhan & Seager 2009', authors: 'Madhusudhan, N. & Seager, S.', year: 2009, title: 'A Temperature and Abundance Retrieval Method for Exoplanet Atmospheres', where: 'ApJ, 707, 24', doi: '10.1088/0004-637X/707/1/24', arxiv: '0910.1347' },
   heng2017: { short: 'Heng & Kitzmann 2017', authors: 'Heng, K. & Kitzmann, D.', year: 2017, title: 'The theory of transmission spectra revisited: a semi-analytical method for interpreting WFC3 data and an unresolved challenge', where: 'MNRAS, 470, 2972', doi: '10.1093/mnras/stx1453' },
@@ -143,6 +146,7 @@ export const REFS = {
   ohta2005: { methods: true, short: 'Ohta, Taruya & Suto 2005', authors: 'Ohta, Y., Taruya, A. & Suto, Y.', year: 2005, title: 'The Rossiter-McLaughlin Effect and Analytic Radial Velocity Curves for Transiting Extrasolar Planetary Systems', where: 'ApJ, 622, 1118', doi: '10.1086/428344' },
   otegi2020: { methods: true, short: 'Otegi, Bouchy & Helled 2020', authors: 'Otegi, J. F., Bouchy, F. & Helled, R.', year: 2020, title: 'Revisited mass-radius relations for exoplanets below 120 Earth masses', where: 'A&A, 634, A43', doi: '10.1051/0004-6361/201936482' },
   parviainen2015ldtk: { methods: true, short: 'Parviainen & Aigrain 2015', authors: 'Parviainen, H. & Aigrain, S.', year: 2015, title: 'LDTK: Limb Darkening Toolkit', where: 'MNRAS, 453, 3822', doi: '10.1093/mnras/stv1857', note: 'First page as in the Crossref record (3822-3827).' },
+  pearson2018: { methods: true, short: 'Pearson, Palafox & Griffith 2018', authors: 'Pearson, K. A., Palafox, L. & Griffith, C. A.', year: 2018, title: 'Searching for exoplanets using artificial intelligence', where: 'MNRAS, 474, 478', doi: '10.1093/mnras/stx2761', arxiv: '1706.04319' },
   pearson2019: { methods: true, short: 'Pearson 2019', authors: 'Pearson, K. A.', year: 2019, title: 'A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning', where: 'AJ, 158, 243', doi: '10.3847/1538-3881/ab4e1c', arxiv: '1907.03377' },
   pont2006: { methods: true, short: 'Pont, Zucker & Queloz 2006', authors: 'Pont, F., Zucker, S. & Queloz, D.', year: 2006, title: 'The effect of red noise on planetary transit detection', where: 'MNRAS, 373, 231', doi: '10.1111/j.1365-2966.2006.11012.x' },
   rein2012: { methods: true, short: 'Rein & Liu 2012', authors: 'Rein, H. & Liu, S.-F.', year: 2012, title: 'REBOUND: an open-source multi-purpose N-body code for collisional dynamics', where: 'A&A, 537, A128', doi: '10.1051/0004-6361/201118085' },

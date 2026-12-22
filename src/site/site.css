@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* Shared look of the site: colour tokens, the navigation bar, and the plain page layout
    used by every section except the full-screen analyzer (which adds src/style.css). */
 :root {

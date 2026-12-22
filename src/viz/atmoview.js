@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What the 3D atmosphere view draws, computed without three.js so it can be tested in Node (test/atmosphere.test.mjs):
 // the display radius of each level, radial colour strips for the cutaway, and the colour of starlight that has
 // crossed the limb at each impact parameter.

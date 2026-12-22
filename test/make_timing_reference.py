@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for src/core/timesources.js: HJD_TDB -> BJD_TDB with astropy (independent of the site's own light-time
 code). Run: .venv-sed/bin/python -I test/make_timing_reference.py  -> test/timing_reference.json"""
 import json, os

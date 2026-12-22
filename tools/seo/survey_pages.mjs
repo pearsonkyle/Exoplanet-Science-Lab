@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // One page per surveyed system in the built site, for search engines and for links: dist/survey/<slug>/index.html.
 // Each is the built survey page with its own title, description and a plain summary of the results in the markup
 // (the planets, our ephemeris, the transits timed, flags; what the follow-up search flagged), and names its system in
@@ -58,7 +58,7 @@ export function planetSummary(S, P) {
   const html = `<section id="static-summary"><h2>${esc(P.name)}</h2><p>A planet${P.candidate_of_tess ? ' candidate' : ''} of <a href="../${systemSlug(S)}/">${esc(host)}</a>${S.tic ? ` (TIC ${S.tic})` : ''}.</p>${factsHtml(S, P.name)}<p class="hint">Built ${esc(S.built || '')} (${esc(S.version || '')}). The figures and the full tables load with the page.</p></section>`;
   return { title, description, html };
 }
-const jsonLd = (name, description, S) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Dataset', name, description, keywords: ['exoplanet', 'transit timing', 'TESS', S.host, ...(S.planets || []).map((p) => p.name)].filter(Boolean), creator: { '@type': 'Organization', name: 'Exoplanet Science Lab' }, dateModified: S.built || undefined, license: 'https://opensource.org/licenses/MIT', isAccessibleForFree: true }).replace(/</g, '\\u003c')}</script>`;
+const jsonLd = (name, description, S) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Dataset', name, description, keywords: ['exoplanet', 'transit timing', 'TESS', S.host, ...(S.planets || []).map((p) => p.name)].filter(Boolean), creator: { '@type': 'Organization', name: 'Exoplanet Science Lab' }, dateModified: S.built || undefined, license: 'https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/LICENSE', isAccessibleForFree: true }).replace(/</g, '\\u003c')}</script>`;
 
 /** Write the pages; returns their slugs. Nothing is written when the built survey page or its index is missing. */
 export function buildSurveyPages(dist = 'dist') {

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Derived system parameters, following the rows of Table 7 in Pearson et al.
 // (2022, arXiv:2208.14520) plus a few extras. Pure functions of the model
 // parameters and the stellar inputs, so they can be evaluated per posterior draw.

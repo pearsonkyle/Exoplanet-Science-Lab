@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The MCP tool classifier_train: trains the event network (the transit / no transit classifier of the transit search)
 // on one thread, validates it on light curves the training never saw, and writes the model and the validation into
 // the workspace. The same core as the site's Classifier page (src/core/vettrain.js).

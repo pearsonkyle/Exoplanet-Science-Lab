@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // TESS, Kepler and K2 products straight from the browser.
 //
 // mast.stsci.edu (the portal API, the Download/file endpoint, TESScut) sends no Access-Control-Allow-Origin

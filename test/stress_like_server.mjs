@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Likelihood server for the UltraNest comparison (test/stress_ultranest.py): evaluates one stress problem's
 // likelihood on unit-cube points sent over stdin, so UltraNest runs on exactly the function MiniNest sees.
 // Protocol (little-endian): request = int32 n, then n * d float64 (unit-cube points);

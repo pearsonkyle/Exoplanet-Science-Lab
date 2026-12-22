@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Training a network (src/core/nn.js) over several workers: each holds a copy of the net and makes its own examples;
 // every step the weights go out, each worker returns the gradient of its share of the batch, the gradients are added
 // and Adam takes one step. The same two halves run in a browser (the worker half inside a Web Worker,

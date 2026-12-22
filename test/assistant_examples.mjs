@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Every worked example driven end to end through the assistant's harness and a real model, without a browser
 // (the same tools on a session document as the MCP server). Not part of `npm test`.
 //   ESL_LLM=<base URL> node test/assistant_examples.mjs [id ...]        (ESL_LLM_MODEL, ESL_LLM_KEY, ESL_STEPS optional)

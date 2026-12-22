@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What search engines and link previews read, written into the built site (dist/) by tools/docs/assemble.mjs:
 //   - a canonical URL, Open Graph and Twitter card tags in every page that has none
 //   - sitemap.xml: every page except the redirect stubs (robots "noindex")

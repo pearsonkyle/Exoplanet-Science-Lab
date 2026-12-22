@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's timing stage on every product of the TESS timing survey (data-src/tess/out/<planet>.json):
 // our own ephemeris, the O-C residuals, the search for a period and for a changing period (src/core/survey.js).
 //

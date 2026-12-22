@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Matching a star's spectrum against the model grid of src/core/stellarspec.js: effective temperature, gravity and
 // metallicity from the shape of a low-resolution spectrum, as SpecMatch-type codes do at high resolution with lines.
 //

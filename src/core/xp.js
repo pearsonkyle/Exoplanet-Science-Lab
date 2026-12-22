@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Gaia DR3 XP spectra (BP and RP, 336-1020 nm, sampled every 2 nm) as data for the SED fit (src/core/sed.js).
 //
 // What a sampled XP spectrum is. Gaia publishes each star's BP and RP spectra as 55 coefficients each of a set of basis

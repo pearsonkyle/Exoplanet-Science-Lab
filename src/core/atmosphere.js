@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // One-dimensional atmosphere structure for the radiative transfer models (transmission.js, emission.js):
 // a pressure grid, a temperature-pressure profile, mixing ratios, mean molecular weight and hydrostatic radii.
 //

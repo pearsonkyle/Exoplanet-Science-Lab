@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Photometry on images: background, centroids, aperture and PSF photometry, source detection, tracking stars
 // from frame to frame, and the choice of aperture / sky annulus / comparison star by residual scatter, the way
 // EXOTIC does it (exotic/exotic.py: aperPhot, skybg_phot, fit_centroid and the loop over `apers` and `annuli`).

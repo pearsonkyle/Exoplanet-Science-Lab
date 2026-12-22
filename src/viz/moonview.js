@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Where a planet's moon is drawn in the system view (scene.js and fallback2d.js). No three.js and no DOM, so the
 // placement can be checked in Node (test/scene.test.mjs). The geometry is the model's: core/exomoon.js.
 

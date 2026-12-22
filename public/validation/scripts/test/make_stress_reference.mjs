@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Brute-force references for the transit problems of the stress suite (test/stress_reference.json).
 //
 //   node test/make_stress_reference.mjs                 every problem that asks for a reference, one after another

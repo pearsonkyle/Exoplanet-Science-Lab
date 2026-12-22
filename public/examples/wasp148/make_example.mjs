@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Builds the WASP-148 example: the timing of b (the ESL survey's TESS times and the published ground-based ones) and
 // the SOPHIE radial velocities of the discovery paper, fitted together with an N-body model of b and the
 // non-transiting planet c.

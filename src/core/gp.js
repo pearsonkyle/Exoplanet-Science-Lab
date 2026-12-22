@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Gaussian-process regression with a Gaussian (squared-exponential) kernel, used to remove the part of a light
 // curve's residuals that follows the star's position on the detector (the way Spitzer intrapixel systematics
 // are handled: flux residual as a smooth function of the x and y centroid, optionally of time too).

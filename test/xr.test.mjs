@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The arithmetic of the immersive mode (src/sky/xrInput.js): rays, picking, the menu's hit test, the thumbstick
 // and grip mappings, and the compass alignment. No WebXR here: the references are closed forms, src/core/astro.js
 // (itself tested against astropy) and the star catalogue of the page.

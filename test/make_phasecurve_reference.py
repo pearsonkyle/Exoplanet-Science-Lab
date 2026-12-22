@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # References for test/phasecurve.test.mjs, written to test/phasecurve_reference.json.
 #
 # Each part needs its own interpreter (the packages do not share an environment); a part replaces its own

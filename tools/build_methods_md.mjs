@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The Methods document in its three generated forms, from one source (src/methods/content.js):
 //
 //   node tools/build_methods_md.mjs            write docs/METHODS.md, docs/references.bib and src/methods/results.generated.js
@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as CONTENT from '../src/methods/content.js';
 import { TOPICS } from '../src/validation/topics.js';
-import { REFS } from '../src/validation/refs.js';
+import { REFS, ATTRIBUTION } from '../src/validation/refs.js';
 import { methodsParagraph, allBibtex } from '../src/core/methodsText.js';
 
 const P = (p) => fileURLToPath(new URL('../' + p, import.meta.url)), check = process.argv.includes('--check');
@@ -57,6 +57,7 @@ for (const s of CONTENT.SECTIONS) for (const k of s.refs || []) { if (!REFS[k]) 
 for (const ex of CONTENT.EXAMPLES) for (const k of ex.cite) { if (!REFS[k]) throw new Error(`example ${ex.title}: unknown reference ${k}`); cited.add(k); }
 for (const d of CONTENT.DATA_TERMS) for (const k of d[3]) cited.add(k);
 for (const k of ['skilling2006', 'neal2003', 'husser2013', 'danby1987', 'luger2019', 'wisdom1991', 'rein2015whfast', 'rein2015ias15']) cited.add(k);   // methodsText.js
+for (const k of ATTRIBUTION) cited.add(k);   // "Required attribution" under How to cite
 const orphans = Object.keys(REFS).filter((k) => REFS[k].methods && !cited.has(k));
 if (orphans.length) throw new Error('references marked methods: true but not cited by the Methods document: ' + orphans.join(', '));
 

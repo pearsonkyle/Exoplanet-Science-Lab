@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The weather of a site (src/plan/weatherpanel.js): Plan's "Weather and satellite" box and the observatory pages. */
 .wx-grid { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .wx-grid { grid-template-columns: minmax(0, 1fr); } }

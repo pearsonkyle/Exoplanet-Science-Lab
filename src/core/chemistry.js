@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Equilibrium chemistry from a table: volume mixing ratios of the gases the atmosphere model uses, as a function of
 // temperature, pressure, metallicity and C/O. The table (public/chem/equilibrium.eslc) is computed with FastChem
 // (Stock et al. 2018, MNRAS 479, 865; Stock et al. 2022; Kitzmann et al. 2024) by tools/chem/build_chem.py; this

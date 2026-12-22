@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The animation's rate: simulated time per second of real time, on a logarithmic slider of round steps
 // (30 s/s up to 100 d/s). defaultRate() picks a step from the system: slow enough to watch a transit, or an
 // eclipse's ingress when the planet's own light is in the model, or the whole orbit when that is what loops.

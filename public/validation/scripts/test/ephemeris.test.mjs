@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Ephemeris fitting against an independent reference (exact rational arithmetic, cross-checked with numpy.polyfit; see make_ephemeris_reference.py),
 // exact recovery without noise, error-bar coverage by Monte Carlo, and published period-change rates.
 import { readFileSync } from 'node:fs';

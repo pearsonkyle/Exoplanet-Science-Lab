@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A planet with a moon in front of a limb-darkened star: geometry, photometry, timing, search.
 //
 // ---------------------------------------------------------------------------------------------

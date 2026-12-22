@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Opacity tables (src/core/opacity.js): the file format, interpolation, the mixing of k-distributions, and the tables
 // the app ships (public/opacity) against values read straight from the ExoMolOP and HITRAN source files
 // (test/make_rt_reference.py -> rt_reference.json, sections "tables" and "cia"). Tolerances are stated in each check.

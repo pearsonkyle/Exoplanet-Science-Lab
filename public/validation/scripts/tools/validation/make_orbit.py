@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Orbit and timing: Kepler's equation, periastron and eclipse times, transit durations.
 #   .venv-validation/bin/python tools/validation/make_orbit.py
 # Writes public/validation/orbit.json. Truth in 30-digit arithmetic (mpmath); durations by root finding on the orbit.

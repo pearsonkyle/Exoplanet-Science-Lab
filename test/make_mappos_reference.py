@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for the positivity test of eclipse maps (src/core/phasecurve.js mapMinimum), written to
 # test/mappos_reference.json.
 #

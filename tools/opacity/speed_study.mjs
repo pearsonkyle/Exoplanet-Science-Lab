@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 import { readFileSync } from 'node:fs';
 // How fast a model runs, and what cutting the tables to the data's range, joining bins and the WebAssembly kernel cost in
 // accuracy:  node tools/opacity/speed_study.mjs   (numbers quoted in docs/guide/validation.md, "Speed").

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // O-C (observed minus calculated) diagram for transit timing.
 // renderOC() is a pure drawing routine, like renderLightCurve(): the same code draws the
 // on-screen panel and the exported figure.

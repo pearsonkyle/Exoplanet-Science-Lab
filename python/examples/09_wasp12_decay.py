@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The orbital decay of WASP-12 b from every published mid-transit time the site keeps (TESS and the literature,
 each transit once), as in the web page's example "Orbital decay of WASP-12 b from the published times".
 

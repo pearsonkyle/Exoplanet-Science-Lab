@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What the TESS rotation of tess_rotation.mjs can recover: sinusoids injected into the real PDCSAP sectors of quiet
 // hosts (cached by tess_rotation.mjs: run it with --stars first), transits masked, each sector on its own. Also the
 // planets' transits left in on the plain light curve: does the periodogram then find the orbit?

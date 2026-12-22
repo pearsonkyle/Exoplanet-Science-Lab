@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for test/aavso.test.mjs: EXOTIC's own AAVSO report writer (exotic/output_files.py OutputFiles.aavso) run on
 a fixed fit, read only, in the owner's conda environment. The report is written to a temporary directory and stored.
 

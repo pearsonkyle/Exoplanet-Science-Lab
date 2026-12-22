@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Exoplanet Science Lab for Python.
 
 The model, likelihood and nested sampler of https://exoplanet.science, executed from Python: the package bundles

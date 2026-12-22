@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Published relations used to estimate a value a catalogue does not give. No DOM.
 //
 // Every relation has an entry in RELATIONS with its citation, what it needs and where it holds; the functions

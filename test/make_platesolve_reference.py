@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for test/platesolve.test.mjs (src/core/platesolve.js).
 
 Run with .venv-phot/bin/python (astropy 6, photutils, scipy); part B needs the network (VizieR).

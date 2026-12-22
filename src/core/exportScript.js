@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Text exports of a session (docs/FORMAT.md): a Python script that reproduces the analysis with the
 // `exoplanet-science-lab` package (python/, import name `esl`), a Markdown report, and LaTeX tables.
 // Pure functions of the session: no DOM, no I/O. The application offers the strings as downloads.

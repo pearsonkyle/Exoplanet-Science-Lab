@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The opening page: what do you want to do (Plan, Acquire, Analyze), which kinds of data,
 // and which system. A system is found in the bundled NASA Exoplanet Archive snapshot
 // (core/catalog.js), shown with where every value came from and the physical checks it

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 /** Approximate blackbody colour (display RGB) for an effective temperature. */
 export function teffToRGB(T) {
   const t = Math.min(Math.max(T, 1500), 30000) / 100;

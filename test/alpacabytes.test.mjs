@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Alpaca ImageBytes (src/core/alpacabytes.js): the header and the [x][y] pixel order of the ASCOM Alpaca API
 // specification ("ImageBytes - Alpaca's Rapid Image Transfer Protocol"), and byte for byte against the Python
 // helper's encoder (esl.cameras.encode_imagebytes), whose output alpyca, the ASCOM Initiative's own client, decodes

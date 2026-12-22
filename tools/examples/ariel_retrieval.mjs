@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // End to end on simulated Ariel data: a hot Jupiter observed in transit, in eclipse and over a phase curve, then
 // retrieved. Two planets, the same but for their aerosols: one clear, one hazy with a cloud deck.
 //

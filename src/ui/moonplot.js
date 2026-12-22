@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Planet + moon panels: the light curve with the moon's effects shown in isolation, the sky view of
 // star, planet and moon, and the search map over the moon's period and phase.
 // Pure drawing routines taking a theme (LC_THEMES), like renderLightCurve() and renderRV(), so the

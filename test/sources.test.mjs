@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Catalogue plug-ins, matching between catalogues, merged rows and gap filling (src/core/sources/).
 // The hand-made cases test the rules; the snapshots under public/ (skipped with a FAIL if they have not been built)
 // give the numbers quoted in the README: how many planets match, at which stage, and what is left over.

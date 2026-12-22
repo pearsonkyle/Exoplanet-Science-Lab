@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Source files of the build tools, backed up as release assets of the data repository (tools/data/README.md).
 //
 //   node tools/data/sources.mjs status                      what is here, its size, whether it may be published

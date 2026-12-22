@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Runs one adapter from codes.py on one case in a process of its own, because some compiled kernels can take the
 # interpreter down (PyAstronomy's occultnl does for small planets):  python ext_isolated.py <adapter name>  < case.json  > flux.json
 import json, sys, os

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Screenshots for README.md (docs/screens/*.webp), taken from the running site.
 
     npm run dev                                         # or a built copy: ESL_BASE=http://localhost:4199

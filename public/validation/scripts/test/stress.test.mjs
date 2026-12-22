@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Stress suite for the nested sampler: problems with known answers that probe the ways a fit goes wrong
 // (strong correlations, curved ridges, the a/R* - inclination degeneracy, period aliases, narrow posteriors
 // in wide priors, plateaus and walls, funnels, many parameters, HD 80606 b with wide priors).

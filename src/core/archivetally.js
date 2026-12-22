@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What the public archives hold for each planet and its star: the tally the Search page, the MCP server and Python
 // show next to the catalogues (public/archive/tally.json, built monthly by tools/archive/build_tally.mjs).
 //

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Clock offset estimation (src/core/clocksync.js) against simulated servers whose true offset is known: random,
 // asymmetric network delays, whole-second (HTTP Date) and millisecond resolution, a server hiccup. The reference
 // here is the simulation's truth; the claim tested is that the true offset lies inside the reported bound, and

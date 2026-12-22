@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The companion explorer on the Timing tab (Dynamics): where an unseen planet can be, what its orbit looks like, and
 // what it does to the transit times. Three linked views (src/ui/companionplot.js):
 //   map     period ratio × mass: the grid search's Δχ² surface and the posterior's companions; hover to look, click

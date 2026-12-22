@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent references for src/core/exomoon.js, written to test/exomoon_reference.json.
 #
 #   python3.12 -m venv .venv-moon

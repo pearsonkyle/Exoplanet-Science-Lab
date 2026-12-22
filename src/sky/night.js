@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // "Play the night": the span of time to run through for a target, and the scrubber that shows it (twilight, the
 // target's altitude, the transit window). The astronomy is in src/core/astro.js.
 import * as A from '../core/astro.js';

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The AAVSO Exoplanet Watch report (src/core/aavso.js) against EXOTIC's own writer (exotic/output_files.py
 // OutputFiles.aavso and exotic/utils.py round_to_2), run read-only in the owner's conda environment by
 // test/make_aavso_reference.py. The reports must be identical character for character, apart from the SOFTWARE line.

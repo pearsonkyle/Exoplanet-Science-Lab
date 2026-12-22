@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reproduce an analysis exported from the web application.
 
 public/examples/results/*.json are sessions the application wrote, each with the result the browser obtained.

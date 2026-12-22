@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for test/horizon.test.mjs: where a peak of known position and height appears from a
 # viewpoint, from WGS84 geodesy (astropy EarthLocation -> geocentric vectors -> local east-north-up), not from the
 # spherical ray march of src/core/horizon.js and not from the elevation tiles.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The session of test/session.test.mjs (EXOTIC's three-planet example, masses free), built the same way,
 // for the tests that compare Python with JavaScript. `variant`: 'masses' (3 free, as session.test.mjs) or
 // 'exotic' (masses, trend and jitter free: EXOTIC's default for this toy).

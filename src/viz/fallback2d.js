@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Canvas-2D stand-in used when three.js or WebGL is unavailable (offline,
 // blocked CDN, no GPU). Same interface as scene.js, much plainer picture.
 

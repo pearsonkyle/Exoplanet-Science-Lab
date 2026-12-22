@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What "Download everything" on the Atmosphere page puts in its zip: the model as it was run, every quantity the
 // page plots as a CSV file, and a Python script (numpy + matplotlib only) that redraws the figures from them.
 // Pure: bundleFiles(...) -> [{ name, data: string }]; no DOM, so test/bundle.test.mjs runs it in Node.

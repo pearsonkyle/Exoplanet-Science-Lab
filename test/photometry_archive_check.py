@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # The photometry page's archive, zip and "Prepare for transit fitting" paths, driven headlessly in Chromium against a
 # built copy of the site (not part of `npm test`; it downloads from the public MAST bucket, about 30 MB):
 #

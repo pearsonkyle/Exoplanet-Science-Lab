@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The floating windows and gestures of the immersive mode (src/sky/xrPanel.js): hit zones in canvas pixels, the
 // window geometry (facing, moving, resizing), the menu's tabs, and the gesture state machines fed synthetic poses
 // and button states frame by frame. No WebXR here; the references are closed forms and xrInput.js's rayPanel.

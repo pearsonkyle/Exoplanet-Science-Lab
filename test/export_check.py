@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Exercises zoom, the white/dark figure exports and the PDF writer in headless Chrome.
 import sys, base64, os
 from playwright.sync_api import sync_playwright

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Thermal emission spectrum of a layered atmosphere (atmosphere.js), without scattering.
 //
 // Along a direction with cosine mu from the vertical, the intensity leaving the top is the formal solution

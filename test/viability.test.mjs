@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Physical-viability priors (src/core/physical.js, spec.physical in buildProblem).
 //   1. Gladman (1993) eq. 21 against a numpy transcription (test/make_viability_reference.py) on 200 random pairs, and its
 //      circular limit against 2 sqrt(3) mutual Hill radii (the analytic small-mass limit) and scipy's root.

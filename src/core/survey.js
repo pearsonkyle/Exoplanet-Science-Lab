@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL survey, stage 2: from one planet's measured mid-transit times (a product of the TESS timing survey,
 // src/core/tesstimes.js) to our own ephemeris, the O-C residuals from it, and a search of those residuals for a
 // period and for a changing period. No N-body: a planet is only *flagged* here (docs/ARCHIVE.md, "The survey").

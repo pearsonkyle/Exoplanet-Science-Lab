@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Light curves stored as FITS binary tables: TESS and Kepler/K2 light-curve files (SPOC, TESS-SPOC, QLP, K2SFF,
 // EVEREST, ...) and any table with a time column and a flux column. The result is CSV text that the analyzer's
 // parseLightCurve reads like any other file, so every later step is shared.

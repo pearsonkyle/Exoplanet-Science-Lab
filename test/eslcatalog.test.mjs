@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL catalogue (public/esl-catalog/, built by tools/build_esl_catalog.py) read back through
 // src/core/sources/eslcatalog.js and compared with the live merge it was packed from: buildTable for the values,
 // provenance and estimates, systemFromRows / suggestPriors for the priors. Also the manifest: checksums, sizes, counts.

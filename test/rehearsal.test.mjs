@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Rehearsals (src/core/rehearsal.js): a real planet's transit simulated at the time it can be seen. References:
 // the transit model itself (src/core/transit.js, validated against batman in test/physics.test.mjs) for the
 // contact times, the ephemeris for the epoch, observability.js for the sky, and the injected light curve for the

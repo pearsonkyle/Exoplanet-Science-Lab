@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Builds the TOI-1873 worked examples from the owner's EXOTIC analysis of the real TESS and NEID data (read only):
 #   .venv/bin/python public/examples/toi1873/make_example.py [path to EXOTIC/examples/toi-3planet]
 # Writes, in this folder:

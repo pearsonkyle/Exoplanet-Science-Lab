@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Reference values for test/fits.test.mjs, test/photometry.test.mjs and test/gp.test.mjs.
 #
 #   python3 -m venv .venv-phot && .venv-phot/bin/pip install astropy photutils numpy scipy scikit-learn

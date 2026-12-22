@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Photometric detrending (src/core/detrend.js, and the regressor and kernel terms of buildProblem in src/core/model.js)
 // against independent references:
 //   numpy (lstsq, SVD) and a closed-form uniform-disc transit for PLD and the centroid polynomial, numpy lstsq for the

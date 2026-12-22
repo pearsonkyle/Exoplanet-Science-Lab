@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Build public/observatories/sites.json: the observatories the Plan page offers on its globe and in its list.
 
 Nothing here is typed from memory. Coordinates and elevations come from two public lists; which observatories to

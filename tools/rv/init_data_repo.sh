@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # One-time set-up of the archive-copy repository from what is in data-src/ now (run from the repository root):
 #
 #   sh tools/rv/init_data_repo.sh https://github.com/<owner>/Exoplanet-Science-Lab-data.git

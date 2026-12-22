@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Check fit: the Rossiter–McLaughlin effect of HD 80606 b from the velocities bundled with the examples
 // (public/examples/hd80606/HD80606_RV.csv, the compilation distributed with EXOTIC's sample data).
 //

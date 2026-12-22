@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The climate of each observatory of the planner, from the hourly records of tools/weather/fetch_climate.mjs
 // (data-src/climate/<source>/<site>/<year>.json), with src/core/skyclimate.js: each night's cloud (Sun below −12°),
 // folded by week and month of the year, per source; the two sources' agreement night by night. Writes

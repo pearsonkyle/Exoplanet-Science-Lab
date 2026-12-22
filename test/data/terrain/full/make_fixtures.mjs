@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Fixtures for the whole-circle check of test/horizon.test.mjs: every Terrarium tile that the profile of two
 // observatories needs (Kitt Peak, Mauna Kea), as compact fixtures (../tiles.mjs) that keep only the pixels the
 // profile reads. The PNGs are kept in a cache folder for the Python reference (make_reference.py, which decodes them

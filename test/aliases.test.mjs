@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Period aliases (src/core/aliases.js; nalias / palias in buildProblem).
 //   1. TOI-1873 d, the owner's case (EXOTIC/examples/toi-3planet/README.md): three transits 900.191 and 900.186 d apart,
 //      TESS coverage of 16 sectors (test/make_alias_reference.py stores it as merged intervals). The scan must allow

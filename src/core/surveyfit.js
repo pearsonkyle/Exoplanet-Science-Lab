@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's global fit of one planet: every transit window of a TESS product in one light-curve model with a
 // linear ephemeris, sampled (MiniNest), so each number has an uncertainty. The model and likelihood are buildProblem's
 // (src/core/model.js). a/R★ is not sampled: it follows from Kepler's law with the star's mass and radius, which are

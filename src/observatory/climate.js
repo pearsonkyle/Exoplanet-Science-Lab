@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The cloud climate of an observatory, drawn (public/climate/<id>.json from tools/weather/build_climate.mjs, method in
 // src/core/skyclimate.js and docs/guide/weather.md): every past night's cloud folded on the day of the year (faint
 // dots), the weekly median and quartiles of the primary source (band and line), the other source's median (dashed),

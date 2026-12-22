@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Generates the reference pages of the documentation site from the code itself, so they cannot drift:
 //   docs/reference/core/<module>.md   every exported function and constant of src/core with its doc comment
 //   docs/reference/core/index.md      the list of modules with their header comment

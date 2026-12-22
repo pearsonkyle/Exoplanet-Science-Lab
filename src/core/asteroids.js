@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The brightest asteroids, offline: osculating elements from the JPL Small-Body Database (SBDB API, orbit solutions
 // as of 2026-11-16, epoch JD 2461200.5 TDB = 2026-06-09.0, ecliptic and equinox J2000) propagated as two-body
 // Keplerian orbits about the Sun. Positions are geocentric, astrometric (light time, no aberration) in J2000, or

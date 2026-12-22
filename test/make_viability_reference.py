@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for src/core/physical.js (physical-viability priors), written to test/viability_reference.json.
 #
 #   .venv/bin/python test/make_viability_reference.py

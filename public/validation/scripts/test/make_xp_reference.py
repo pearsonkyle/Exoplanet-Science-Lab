@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference values for test/xp.test.mjs (Gaia DR3 XP spectra in the SED fit, src/core/xp.js).
 
     .venv-sed/bin/python -I test/make_xp_reference.py           (numpy, scipy, astropy)

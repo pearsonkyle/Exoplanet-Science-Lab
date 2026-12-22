@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference values for test/haze.test.mjs: Mie efficiencies from scipy's spherical Bessel functions.
 
     .venv/bin/python test/make_haze_reference.py

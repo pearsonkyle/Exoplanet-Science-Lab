@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Named orbit points used by the system view (eventAnomaly / eventPosition / eventTime in core/kepler.js), checked against
 // direct evaluation of orbitPosition at independently obtained times (tmid, eventTimes().tecl and .tperi, tperi + P/2,
 // and the upward zero crossing of Z found by bisection), and against the analytic distances and impact parameters.

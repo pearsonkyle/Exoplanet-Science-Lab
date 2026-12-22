@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The archive-bucket inventory of the photometry page (src/photometry/mast.js): what each file name in the public
 // stpubdata bucket is, and the one-product-per-sector choice of the owner's TOI extraction (cadence_policy). With
 // ESL_NET=1 the real listings of TOI-1873 (TIC 328933398, SPOC 2 min and 20 s, TESS-SPOC and QLP FFI products), Kepler

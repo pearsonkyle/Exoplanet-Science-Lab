@@ -1,0 +1,54 @@
+MIT License
+
+Copyright (c) 2019-2026 Kyle A. Pearson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+
+Attribution condition (SPDX: LicenseRef-ESL-Attribution)
+
+The permission above is granted subject to one further condition. If you use
+this software, or processed data products made by this project (among them the
+ESL survey's transit times, fits, light-curve products, catalogue and
+periodograms, the look-up tables and the trained models), in a publication,
+data set, website, product or other work that you make available to others, that
+work must give attribution to all three of these papers:
+
+  1. Pearson, K. A., Palafox, L. & Griffith, C. A. 2018, MNRAS, 474, 478,
+     "Searching for exoplanets using artificial intelligence"
+     https://doi.org/10.1093/mnras/stx2761
+
+  2. Pearson, K. A. 2019, AJ, 158, 243, "A Search for Multiplanet Systems with
+     TESS Using a Bayesian N-body Retrieval and Machine Learning"
+     https://doi.org/10.3847/1538-3881/ab4e1c
+
+  3. Pearson, K. A., Beichman, C., Fulton, B. J., et al. 2022, AJ, 164, 178,
+     "Utilizing a Global Network of Telescopes to Update the Ephemeris for the
+     Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling
+     of JWST"
+     https://doi.org/10.3847/1538-3881/ac8dee
+
+In a scholarly work, cite them in the reference list. In any other work, name
+them with their links where its credits, documentation or licence notices are.
+Copies and modified versions must keep this condition.
+
+This condition covers only what this project made. Data and software of others
+that are bundled here keep the terms of their own sources, which are listed in
+docs/guide/licences.md.

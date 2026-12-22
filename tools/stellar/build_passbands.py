@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Passbands for src/core/sed.js from the SVO Filter Profile Service (Rodrigo, Solano & Bayo 2012; Rodrigo & Solano 2020).
 
     .venv/bin/python -I tools/stellar/build_passbands.py data-src/svo

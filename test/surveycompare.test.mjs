@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Whether a new record of a survey host replaces the packed one (src/core/surveycompare.js).
 // Reference: records written by hand, each with the decision stated here: a converged fit lost to a shorter time
 // limit (HAT-P-7 once) is held, a fit gained replaces, an unchanged rerun of the same version is not written again.

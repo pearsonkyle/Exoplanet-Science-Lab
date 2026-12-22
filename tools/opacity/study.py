@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Candidate opacity tables for the resolution / size / speed study (tools/opacity/study.mjs reads them).
 
 Run:  .venv-rt/bin/python tools/opacity/study.py          (writes data-src/study/<candidate>/<species>.eslo, about 1.5 GB)

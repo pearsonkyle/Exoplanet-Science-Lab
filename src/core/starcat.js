@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A star's magnitudes and parallax from public catalogues, for the SED fit (src/core/sed.js): the queries to send
 // to VizieR (Ochsenbein, Bauer & Marcout 2000) and what to make of the answers. No network here: the page fetches the
 // URLs (through fetchOr) and hands the text back; test/sed.test.mjs runs this on stored answers.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The planner's targets: which rows of the catalogue table (src/core/sources, buildTable) have transits that can be
 // predicted, with the ephemeris chosen, and the filters of the page (catalogue, discovery method, name, depth,
 // magnitude, duration). No DOM: test/plan_targets.test.mjs counts what each filter leaves from Kitt Peak.

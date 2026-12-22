@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The assistant: the tool table, the handlers (against a fake api object, and against the session-document
 // api with real fits), and the harness loop against a scripted fake OpenAI-compatible endpoint.
 // No network. `node test/assistant.test.mjs` (about 15 s)

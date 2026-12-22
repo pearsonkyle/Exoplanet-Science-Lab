@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Trusted time for observing: how far this computer's clock is off, from NTP, gpsd or a GNSS-disciplined server,
 and the time scales an observer reads (UTC, JD, MJD, BJD_TDB, LST).
 

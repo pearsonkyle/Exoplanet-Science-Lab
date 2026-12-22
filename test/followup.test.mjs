@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The follow-up analyses for scripts: residualSearch (src/core/searchapi.js: the known planets taken out at their
 // measured times, then the periodogram of what is left) and systemDynamics (src/core/followup.js: simulated against
 // measured timing variations; the stability of a planet added). References: the injected numbers themselves

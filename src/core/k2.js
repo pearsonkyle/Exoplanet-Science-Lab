@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // K2 systematics: the spacecraft rolls about its boresight under solar pressure and the thrusters fire every 6 h to
 // bring it back, so the star slides along an arc on the detector and the flux follows the pixel response.
 // Two corrections are offered besides the self-flat-field (photometry.js sffDetrend):

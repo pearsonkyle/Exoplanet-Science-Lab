@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // NMEA parsing (src/core/nmea.js) against published example sentences: the RMC and GGA examples of
 // http://www.gpsinformation.org/dale/nmea.htm (Dale DePriest; 1994-03-23 12:35:19 UTC, 48°07.038' N 11°31.000' E,
 // 545.4 m) whose checksums 6A and 47 are given there, and the ZDA example of the NovAtel OEM7 manual

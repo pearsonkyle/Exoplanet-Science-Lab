@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // NMEA 0183 sentences from a GPS receiver (a USB "puck" read through Web Serial, gpsd's raw mode, a log file):
 // time from RMC and ZDA, position and fix quality from GGA. Any talker (GP, GN, GL, GA, BD). No DOM.
 //

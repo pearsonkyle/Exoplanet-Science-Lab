@@ -1,9 +1,10 @@
 cff-version: 1.2.0
 message: >-
-  If you use Exoplanet Science Lab in work that leads to a publication, please cite the software with the
-  version you used, and the papers of the methods your analysis relied on (docs/METHODS.md lists them by
-  section; docs/references.bib holds the BibTeX; the function methodsParagraph in src/core/methodsText.js
-  writes the list for a given session).
+  Attribution is a condition of the licence (LICENSE): work that uses this software or its processed data products
+  must cite Pearson, Palafox & Griffith 2018, Pearson 2019 and Pearson et al. 2022, the first three references below.
+  Please also cite the software with the version you used, and the papers of the methods your analysis relied on
+  (docs/METHODS.md lists them by section; docs/references.bib holds the BibTeX; the function methodsParagraph in
+  src/core/methodsText.js writes the list for a given session).
 type: software
 title: "Exoplanet Science Lab"
 abstract: >-
@@ -22,9 +23,26 @@ keywords:
   - transit timing
   - nested sampling
   - Bayesian inference
-license: MIT
+# MIT with an attribution condition: the format takes SPDX names only, so the text is given by its address
+license-url: "https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/LICENSE"
 repository-code: "https://github.com/pearsonkyle/Exoplanet-Science-Lab"
 references:
+  - type: article
+    title: "Searching for exoplanets using artificial intelligence"
+    authors:
+      - family-names: Pearson
+        given-names: Kyle A.
+      - family-names: Palafox
+        given-names: Leon
+      - family-names: Griffith
+        given-names: Caitlin A.
+    journal: "Monthly Notices of the Royal Astronomical Society"
+    volume: 474
+    issue: 1
+    start: 478
+    end: 491
+    year: 2018
+    doi: "10.1093/mnras/stx2761"
   - type: article
     title: "A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning"
     authors:
@@ -36,24 +54,6 @@ references:
     start: 243
     year: 2019
     doi: "10.3847/1538-3881/ab4e1c"
-  - type: article
-    title: "Utilizing Small Telescopes Operated by Citizen Scientists for Transiting Exoplanet Follow-up"
-    authors:
-      - family-names: Zellem
-        given-names: Robert T.
-      - family-names: Pearson
-        given-names: Kyle A.
-      - family-names: Blaser
-        given-names: Ethan
-      - family-names: Fowler
-        given-names: Martin
-      - name: "and others"
-    journal: "Publications of the Astronomical Society of the Pacific"
-    volume: 132
-    issue: 1011
-    start: "054401"
-    year: 2020
-    doi: "10.1088/1538-3873/ab7ee7"
   - type: article
     title: "Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST"
     authors:
@@ -72,3 +72,21 @@ references:
     start: 178
     year: 2022
     doi: "10.3847/1538-3881/ac8dee"
+  - type: article
+    title: "Utilizing Small Telescopes Operated by Citizen Scientists for Transiting Exoplanet Follow-up"
+    authors:
+      - family-names: Zellem
+        given-names: Robert T.
+      - family-names: Pearson
+        given-names: Kyle A.
+      - family-names: Blaser
+        given-names: Ethan
+      - family-names: Fowler
+        given-names: Martin
+      - name: "and others"
+    journal: "Publications of the Astronomical Society of the Pacific"
+    volume: 132
+    issue: 1011
+    start: "054401"
+    year: 2020
+    doi: "10.1088/1538-3873/ab7ee7"

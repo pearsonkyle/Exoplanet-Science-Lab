@@ -31,7 +31,7 @@
   },
   "description": "Plan, observe, reduce and fit exoplanet observations in the browser",
   "homepage": "https://exoplanet.science",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "https://github.com/pearsonkyle/Exoplanet-Science-Lab.git"

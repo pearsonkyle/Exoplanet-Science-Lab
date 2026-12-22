@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Time scales: the one leap-second table of the code and the clock offsets between UTC, TAI, TT, GPS and TDB.
 // No imports, no DOM: astro.js (sky view), observability.js (planner), fits.js (photometry) and fitsheader.js
 // (frames we write) all read the table from here.

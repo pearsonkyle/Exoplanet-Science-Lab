@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The Methods page: methods, validation and references in five tabs (src/methods/tabs.js). This module renders
 // src/methods/content.js (the same source as docs/METHODS.md) into the Methods, Reproducibility, References and How to
 // cite tabs; the Validation tab is filled by src/validation/main.js. It adds the one interactive part of the methods,

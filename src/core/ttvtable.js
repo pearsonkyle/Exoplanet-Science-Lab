@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A look-up table of transit timing variations: what an outer companion does to the transit times of an inner
 // planet, simulated once on a grid and read back in microseconds.
 //

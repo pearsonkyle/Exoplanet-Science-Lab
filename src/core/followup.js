@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A system's follow-up, for scripts: do the catalogued planets explain the timing variations measured, and could a
 // planet at a given period stay in the system? The survey's tool (tools/survey/dynamics.mjs), the MCP tool
 // system_dynamics and Python's esl.system_dynamics call systemDynamics, so they share one calculation.

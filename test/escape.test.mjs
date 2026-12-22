@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Escape and ionization estimates (src/core/escape.js, src/core/ionization.js) against: the table of the owner's
 // mass-fractionation notes (github.com/pearsonkyle/Exoplanet-Mass-Fractionation, Table 2), closed forms, textbook
 // values for hydrogen, and an independent evaluation of the published fits (a separate script written from the

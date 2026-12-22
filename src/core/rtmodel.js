@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The atmosphere forward model in one call: structure (atmosphere.js), gas and continuum extinction (opacity.js,
 // continuum.js), then the transmission and emission spectra (transmission.js, emission.js).
 //

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Earth satellites: two-line elements from CelesTrak (fetched by the browser, cached in localStorage), propagated
 // with SGP4 (satellite.js). Loaded only when the layer is switched on.
 //

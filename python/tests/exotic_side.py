@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Run by the EXOTIC interpreter (not by pytest): EXOTIC's own transit and radial-velocity models for the
 parameter sets and times given as JSON on stdin; JSON on the last line of stdout. Imports nothing of ESL."""
 import json

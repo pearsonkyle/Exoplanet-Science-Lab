@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The common fields every catalogue plug-in maps its columns onto, in ESL units:
 // periods, times and durations in days (times are JD, normally BJD_TDB as the catalogue gives them), depth as a
 // fraction, planet mass and radius in Jupiter units, stellar ones in solar units, a in au, angles in degrees,

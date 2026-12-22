@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Published mid-transit times (src/core/timesources.js) and the site's copy (public/timing/, tools/timing/build_timing.mjs).
 // References: astropy for HJD_TDB -> BJD_TDB (test/make_timing_reference.py); published period changes of WASP-12 b
 // and HAT-P-7 b (Wang et al. 2024, VizieR J/ApJS/270/14/table2); Kepler against TESS for the same planets.

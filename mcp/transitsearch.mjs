@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The MCP tools transit_search, transit_characterize and transit_residual_search (src/core/searchapi.js): a light curve from the session, a
 // workspace file or MAST's TESS light curves of a star; the search or one ephemeris vetted; results written to the
 // workspace (JSON, CSV of the spectrum and the folds, the prepared light curve) and summarised in the reply.

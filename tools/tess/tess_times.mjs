@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL TESS timing survey: every TESS transit of a catalogue planet measured by us (src/core/tesstimes.js).
 //
 //   node tools/tess/tess_times.mjs --planets "WASP-12 b,HAT-P-7 b,TrES-2 b,TOI-519 b"

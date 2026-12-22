@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for the eccentric layers of the TTV look-up table (src/core/ttvtable.js, ttvCell with eOut):
 # REBOUND (IAS15) integrates the same three bodies from the same elements and its mid-transit times of the inner
 # planet are written to test/ttvecc_reference.json. test/ttvtable.test.mjs reduces them with twoTermFit and compares

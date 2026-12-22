@@ -19,7 +19,7 @@ node test/<suite>.test.mjs          # the suites your change touches; npm test r
 - Report numbers with their check, and say so where something could not be compared.
 - New data need their source and its terms in [Licences and crawlers](docs/guide/licences.md).
 
-More in [Development and tests](docs/guide/development.md). By contributing you agree that your work is published under the repository's [MIT licence](LICENSE).
+More in [Development and tests](docs/guide/development.md). By contributing you agree that your work is published under the repository's [licence](LICENSE): MIT with the attribution condition.
 
 ## AI-assisted work
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Positional astronomy (src/core/astro.js) against astropy/ERFA and the JPL DE432s ephemeris: 65 instants between
 // 1975 and 2050 and five sites (see make_astro_reference.py). Every line prints the largest difference found.
 import { readFileSync } from 'node:fs';

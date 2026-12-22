@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The transit search for scripts (src/core/searchapi.js), shared by the MCP tools transit_search and
 // transit_characterize, Python's esl.transit_search and the Photometry page: preparation (trend out, transits kept),
 // the depth measured again with the transits masked from the trend, the JSON it returns, the verdicts, the choice of

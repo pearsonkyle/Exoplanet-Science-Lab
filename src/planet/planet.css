@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The static planet pages (planet/ and planet/<slug>/, written by tools/seo/planets.mjs): tables, key numbers, the O−C figure. */
 .planetpage .crumbs { font-size: 12px; color: var(--dim); margin: 0 0 10px; }
 .planetpage .crumbs a { color: var(--dim); }

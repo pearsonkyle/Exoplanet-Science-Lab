@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The per-planet archive tally through Python: esl.archive_holdings reads archive/tally.json and calls the core's
 archivetally.tallyTable, the same table as the Search page and the MCP tool archive_holdings."""
 from pathlib import Path

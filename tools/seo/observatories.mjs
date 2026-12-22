@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A page per observatory of the planner (public/observatories/sites.json), written into the built site:
 //   observatory/                every site, by region, with its latitude and the planner link
 //   observatory/<slug>/         one site: where it is, its time zone, its public archive, all-sky camera and weather

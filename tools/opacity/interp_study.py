@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """How should a k-table be interpolated in temperature? Each temperature node of ExoMolOP's R = 1000 k-tables is
 predicted from its two neighbours (which is the spacing the shipped tables have, keeping every second node) by four
 rules, and compared with the node's own values:

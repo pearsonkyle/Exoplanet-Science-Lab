@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Light-curve edits of the analyzer (src/ui/dataedit.js: trim, sigma clip, bin, keep) against values worked out
 // independently here: the weighted mean and its error written out term by term, the MAD scatter of a known sample,
 // and the white-noise scaling of binned errors (sigma / sqrt(N)).

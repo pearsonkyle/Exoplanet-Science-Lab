@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Reference for the time-standard conversions of the light-curve reader (src/core/data.js, test/timestd.test.mjs):
 # for targets and UTC dates, astropy's BJD_TDB and HJD_UTC of an event seen at the geocentre.
 #   .venv-phot/bin/python test/make_timestd_reference.py   ->  test/timestd_reference.json

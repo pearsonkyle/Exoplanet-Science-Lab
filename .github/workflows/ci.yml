@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # On every pull request and push: the app and the docs build, the MCP server and a quick set of science tests pass.
 # The full suite (npm test, about 15 min) and the Python tests run on demand: Actions → CI → Run workflow → full.
 name: CI

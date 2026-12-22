@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Physical-viability priors for multi-planet fits: configurations that cannot exist (crossing orbits, planets inside
 // each other's Hill spheres, too much angular-momentum deficit, a planet inside the star or its own Roche limit, chaotic
 // orbits) get zero prior mass. buildProblem (model.js) calls makePhysicalCheck once and the check at every likelihood

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """References for test/detrend.test.mjs (src/core/detrend.js and the kernel / regressor terms of buildProblem).
 
     .venv/bin/python test/make_detrend_reference.py          # numpy, scipy: synthetic data, PLD, ensemble weights

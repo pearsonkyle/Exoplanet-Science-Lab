@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The pieces of the core a scientist calls directly: models, limb darkening, ephemerides, the catalogue.
 
 Each function hands its arguments to the JavaScript core and returns numpy arrays or small pydantic models.

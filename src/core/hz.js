@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Habitable zone from the Kopparapu et al. (2013, 2014) effective-flux fits:
 //   S_eff = S_sun + a T + b T^2 + c T^3 + d T^4,  T = Teff - 5780 K  (2600-7200 K)
 //   d = sqrt(L / S_eff) AU

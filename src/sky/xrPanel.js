@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The floating windows of the immersive mode and the gestures that drive them, with no WebXR, three.js or DOM in
 // it, so that it runs in Node (test/xrpanel.test.mjs). xr.js draws the windows and feeds this file poses.
 //

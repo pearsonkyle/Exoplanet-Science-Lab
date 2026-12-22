@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The photometry page's "Prepare for transit fitting" chain (src/photometry/prep.js) on real files: TrES-2 from the
 // Kepler quarter 1 pixels (best aperture, lightkurve's default quality mask), split in two to stand for two sectors,
 // prepared with the archive ephemeris; K2-3 from the K2 crop with PLD; a SPOC-layout light-curve table. The pieces are

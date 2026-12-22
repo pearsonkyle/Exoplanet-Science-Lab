@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Condensation with rain-out: which gases leave the atmosphere as it gets cold, and where their clouds begin.
 //
 // Two kinds of condensate, each from published fits:

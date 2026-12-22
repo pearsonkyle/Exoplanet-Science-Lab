@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The terrain horizon in the browser: fetches and decodes the elevation tiles that src/core/horizon.js asks for,
 // keeps the tiles in IndexedDB (the PNG bytes as they came, at most MAX_TILES of them, the least recently used
 // dropped first) and the resulting profile in localStorage, one entry per place (rounded to 0.001 degree, about

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The mixing of k-distributions (random overlap, resorted, log mean back onto the g-points) for every layer and
 // bin: the inner loop of gasExtinction in src/core/opacity.js, line for line, compiled to WebAssembly.
 // Build: tools/wasm/build.sh (rustc with the wasm32-unknown-unknown target). The JavaScript in opacity.js is the

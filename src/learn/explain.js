@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What each worked example teaches: a short card shown when the example opens, in four parts that read in under a
 // minute — what you are looking at, two or three things to try (each a button that does it through the analyzer's
 // own API, so it is also undoable), how to read the result, and the physics in a few lines. No numbers are typed here:

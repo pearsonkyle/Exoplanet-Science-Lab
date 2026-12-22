@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Drives every function of window.__esl.api (src/ui/api.js) in headless Chromium: each call's return value, that a
 # changing call is exactly one undo step, that a call which cannot do what was asked throws an Error with a reason,
 # and that figure() returns a PNG of the size asked for, for every view.

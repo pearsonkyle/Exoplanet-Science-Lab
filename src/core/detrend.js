@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Photometric detrending: the columns a light curve is decorrelated against, and how they enter the one likelihood
 // (buildProblem in model.js). No DOM, runs in Node.
 //

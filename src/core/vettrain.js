@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Training and validating the event network outside a page's workers (scripts, the MCP tool classifier_train, Python's
 // esl.train_classifier), and the pieces the Classifier page shares with them: what the examples are made from, which
 // light curves are kept out of the training, and how the validation is counted. No DOM; the host supplies the bytes

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Stored results for worked examples whose session uses blocks the analyzer page does not carry yet ("physical",
 // "rm", the period alias "nalias"): the example's session file (src/ui/examples.js sessionFile + adjust) is run with
 // runSession, the same sampler and likelihood as the page, and written to public/examples/results/<id>.json with its

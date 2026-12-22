@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The 3D view of the Atmosphere page (three.js): the planet in transit in front of its star, and a cutaway of the
 // planet. What it draws is computed in src/viz/atmoview.js and src/core/colour.js (tested in Node); this file only
 // puts those colours on geometry. World frame as in the analyzer: +Z toward the observer, lengths in stellar radii.

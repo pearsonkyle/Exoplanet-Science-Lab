@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Anchors of the validation part of the Methods page (methods/, tab "Validation"). Pure, no DOM.
 //
 // The validation sections and the topic cards share one document with the per-technique Methods sections, whose ids

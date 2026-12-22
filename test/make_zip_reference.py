@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Zip archives for test/zip.test.mjs, written by Python's zipfile (an independent writer of the format).
 
   .venv/bin/python test/make_zip_reference.py

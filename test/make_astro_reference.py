@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Reference values for test/astro.test.mjs, from astropy (ERFA) and the JPL DE432s ephemeris.
 #
 #   python3 -m venv .venv-sky && .venv-sky/bin/pip install astropy jplephem

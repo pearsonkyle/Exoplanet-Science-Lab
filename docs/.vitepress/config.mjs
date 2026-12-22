@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Documentation site (VitePress). Built into dist/docs/ next to the web app, so the docs and the app share one
 // origin on GitHub Pages: the Browser API playground drives the real analyzer in an iframe.
 //   DOCS_BASE  the docs' path on the host: '/Exoplanet-Science-Lab/docs/' on github.io, '/docs/' on a custom domain
@@ -91,6 +91,6 @@ export default defineConfig({
     editLink: { pattern: repo + '/edit/main/docs/:path', text: 'Edit this page on GitHub' },
     search: { provider: 'local' },
     outline: { level: [2, 3] },
-    footer: { message: `MIT licensed · Kyle A. Pearson and contributors · <a href="${base}guide/licences.html">Licences</a> · Need it in bulk? Please <a href="${repo}">clone the repository</a> instead of crawling the site`, copyright: 'Everything runs in your browser: nothing you load is uploaded.' },
+    footer: { message: `MIT with <a href="${base}guide/licences.html#required-attribution">required attribution</a> · Kyle A. Pearson and contributors · <a href="${base}guide/licences.html">Licences</a> · Need it in bulk? Please <a href="${repo}">clone the repository</a> instead of crawling the site`, copyright: 'Everything runs in your browser: nothing you load is uploaded.' },
   },
 });

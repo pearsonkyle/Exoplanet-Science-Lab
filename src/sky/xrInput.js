@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The arithmetic of the immersive (WebXR) mode, with no WebXR, three.js or DOM in it, so that it runs in Node
 // (test/xr.test.mjs) and the same functions serve the headset, the emulator and the flat page.
 //

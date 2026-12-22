@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The analyzer's work kept across page changes: when the visitor (or the assistant) goes to the planner and comes back,
 // or reloads, the analysis and its fits are still there. One record per browser tab (its key lives in sessionStorage,
 // so a new tab starts clean and a test's fresh page is unaffected), in its own IndexedDB database beside the saved

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Least-squares fit of the real transit model to a candidate light curve, the equivalent of EXOTIC's
 // fit_lightcurve (exotic/exotic.py) + lc_fitter(mode='lm') (exotic/api/elca.py): the model is
 //     flux = a1 * exp(a2 * airmass) * transit(t; Rp/R*, T_mid, inclination | a/R*, P, e, omega, limb darkening)

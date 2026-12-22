@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Continuum opacity that needs no line list: Rayleigh scattering by H2, He and seven other gases, H- absorption, a
 // power-law haze, a layer of particles (Kitzmann & Heng 2018) and a grey cloud deck. Cross-sections are in cm^2 (per molecule, or as stated), wavelengths in micron.
 // Collision-induced absorption is tabulated, so it lives with the other tables in opacity.js.

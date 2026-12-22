@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Atmosphere page: a model description -> the forward model in a worker (src/core/rtmodel.js) -> spectrum, profiles,
 // opacities, maps and the 3D view. The science is in src/core (atmosphere, opacity, transmission, emission, continuum,
 // colour: tested in test/atmosphere.test.mjs, opacity.test.mjs, rt_reference.test.mjs); this file is the UI.

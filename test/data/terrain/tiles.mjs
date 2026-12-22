@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Reading and writing the terrain fixtures of test/horizon.test.mjs (Node only).
 //   decodePng(buffer)   a minimal PNG reader (8-bit RGB or RGBA, not interlaced: what the Terrarium tiles are)
 //   packTile / unpackTile   a fixture is the tile's elevations rounded to whole metres, as int16 differences along

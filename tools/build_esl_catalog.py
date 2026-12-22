@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Build the ESL catalogue: one versioned, offline copy of the NASA Exoplanet Archive and exoplanet.eu, merged,
 with gap-filled estimates and suggested priors for every planet.
 

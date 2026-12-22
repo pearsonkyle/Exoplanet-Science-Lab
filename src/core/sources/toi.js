@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // TESS Objects of Interest, from the NASA Exoplanet Archive's `toi` table (snapshot built by tools/build_catalog_table.py).
 import { readSnapshot, mapQuantities, newRecord } from './snapshot.js';
 import { C } from '../derive.js';

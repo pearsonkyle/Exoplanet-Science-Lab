@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Which velocities are the same observation published twice. Archives overlap: every HARPS spectrum is in ESO's
 // catalogue, in the HARPS RVBank (re-reduced with SERVAL) and on DACE; the Keck/HIRES survey is in Butler et al. 2017,
 // its correction by Tal-Or et al. 2019 and the California Legacy Survey; literature compilations repeat them again.

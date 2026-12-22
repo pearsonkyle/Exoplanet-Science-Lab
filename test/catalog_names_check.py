@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # The Analyze page on names outside the NASA archive's snapshot and on archive edge cases, at desktop and phone sizes
 # (issue #38 and its audit): a planet only the Exoplanet Encyclopaedia lists opens from the URL and from the start page;
 # its published times and the ESL TESS survey's windows (under its TOI name) load; a planet with only papers' reference

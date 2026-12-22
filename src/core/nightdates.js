@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Dates of observing nights as people (and language models) write them, resolved against today. No DOM.
 //
 //   resolveNight(text, today, { allowPast, end })  -> { date: 'YYYY-MM-DD', note? }

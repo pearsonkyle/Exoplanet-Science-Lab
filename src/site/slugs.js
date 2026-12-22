@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The addresses of the static pages the build writes (tools/seo/): one rule each, shared by the builders and by the
 // pages that link to them. No DOM.
 //   planet/<slug>/        planetSlug("WASP-12 b") = "wasp-12-b", "Teegarden's Star b" → "teegardens-star-b"

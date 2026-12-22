@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Generates the simulated example in this folder:  node public/examples/ttvpair/make_example.mjs
 // Two transiting warm Saturns just outside the 2:1 resonance (period ratio 2.04, a configuration like Kepler-9 b and c
 // in its periods only): every transit of both over 1460 days (a Kepler-length baseline), integrated with IAS15 in

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # End-to-end session with the site's assistant, driven only through the chat, in a headless browser against a real
 # model server. Not part of `npm test`. Needs a served copy of the site and Playwright in the project virtualenv.
 #

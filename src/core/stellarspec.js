@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Stellar spectra from a model-atmosphere grid: the flux leaving the surface as a function of effective temperature,
 // surface gravity and metallicity, and the pieces an SED fit is built from (resampling, synthetic photometry, the
 // flux at Earth for a given angular diameter). The grid (public/stellar/phoenix.esls, tools/stellar/build_spectra.py)

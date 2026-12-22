@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Condensation with rain-out (src/core/condensation.js): vapour pressures and condensation temperatures against
 // published values that the fits were not taken from, the cold trap on a profile whose answer is known, Jupiter's
 // cloud bases against an equilibrium cloud model, and the coupling to the chemistry and the self-consistent profile.

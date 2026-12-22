@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Gaia DR3 positions (epoch 2016.0) and proper motions for the stars of a radial-velocity bundle, from VizieR
 I/355/gaiadr3 on the CfA mirror (CDS was down on 2026-12-06), so that bundleCone (src/core/rvsources.js) finds a fast
 M dwarf from a position of any epoch.

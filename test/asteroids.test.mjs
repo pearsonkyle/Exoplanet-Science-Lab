@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The asteroid ephemeris of the Observe page (src/core/asteroids.js): bundled SBDB elements propagated as two-body
 // orbits, against JPL Horizons (full n-body integration) geocentric astrometric RA, Dec and visual magnitude at five
 // dates from 200 days before the epoch of the elements to a year after (test/asteroid_reference.json, written by

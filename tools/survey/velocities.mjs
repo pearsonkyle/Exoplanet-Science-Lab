@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The archive velocities of one survey star, kept as data-src/survey/rv/<tic>.csv (velocityCsv of
 // src/core/rvarchive.js: every archive of src/core/rvsources.js, each exposure once). A star that was asked and has
 // none gets rv/<tic>.none, so a batch does not ask again. Used by joint.mjs; dynamics.mjs writes the same file.

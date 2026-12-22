@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent references for src/core/periodogram.js, written to test/periodogram_reference.json.
 #
 #   1. astropy.timeseries.LombScargle: power on its own autofrequency grid in all four normalisations,

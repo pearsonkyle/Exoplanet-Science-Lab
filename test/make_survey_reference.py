@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for src/core/survey.js: weighted straight line and parabola through mid-transit times with numpy's
 least squares (covariance from the normal equations), chi-square tail probabilities from scipy, on a synthetic series
 and on the kept times of two fixtures (test/fixtures/survey/).

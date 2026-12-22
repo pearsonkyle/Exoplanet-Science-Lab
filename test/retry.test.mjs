@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // src/core/retry.js with a scripted fetch: which failures are asked again, how often, how long it can take.
 import { fetchRetry, askAgain, RETRY_MAX } from '../src/core/retry.js';
 

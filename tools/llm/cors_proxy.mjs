@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A CORS front for an OpenAI-compatible model server (vLLM, llama.cpp, ...) so the site's assistant can call it from a
 // browser. vLLM's --allowed-origins takes exact origins only; this matches them by pattern: pages served from this
 // computer (localhost, 127.x.x.x, [::1]), from a Tailscale address (100.x.x.x), and the site itself.

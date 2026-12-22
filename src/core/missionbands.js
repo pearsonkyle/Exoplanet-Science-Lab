@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Named wavelength ranges of space-mission spectroscopic modes, for limb darkening (ldspec.js takes any
 // [nm, nm] range) and for the spectroscopic simulator (spectroscopy.js). No DOM.
 //

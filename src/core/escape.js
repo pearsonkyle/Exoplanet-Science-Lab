@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Atmospheric escape driven by stellar extreme-ultraviolet light, as order-of-magnitude estimates:
 // the energy-limited mass-loss rate, the crossover mass above which a species is left behind, the fractionation of
 // what remains, and a time integral of both over the star's history.

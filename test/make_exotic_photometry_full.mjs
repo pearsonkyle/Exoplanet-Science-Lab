@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Runs this code on all 142 frames of EXOTIC's sample data and records the result next to EXOTIC's:
 //   node test/make_exotic_photometry_full.mjs [sample directory]     -> test/exotic_photometry_full.json
 // The committed test (exotic_photometry.test.mjs) runs on cut-outs of every third frame and checks that they

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The assistant's tools, declared once: name, a description written for a language model, JSON-schema
 // parameters and a few flags. The in-page assistant (tools.js + the analyzer's window.__esl.api) and the
 // MCP server (mcp/server.mjs + a session document) both take their tool list from this table, so the two

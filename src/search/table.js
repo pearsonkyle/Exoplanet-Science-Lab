@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A virtualised table: only the rows in view are in the DOM, so tens of thousands of rows scroll smoothly.
 // createTable(el, { rowHeight, cell(row, key) -> html, headCell(key) -> html, width(key), onSort(key), onSelect(row) })
 // returns { setData(rows, cols, keepScroll), select(row), scrollTo(row), resize(), message(html, cls) }.

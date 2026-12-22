@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Atmospheric retrieval: the forward model of src/core/rtmodel.js fitted to spectra with the site's nested sampler.
 //
 // A retrieval is described the way the light-curve fits are: free parameters, each with a prior of src/core/priors.js

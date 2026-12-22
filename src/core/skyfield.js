@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The geometry of a survey image of a target's field (the Observe page's "Survey image"): a gnomonic (TAN) plane
 // about the target, north up and east to the left, the cells of a mosaic laid on it, separations and position angles,
 // a scale bar, a detector outline, and the neighbours of the target in Gaia with their magnitude difference.

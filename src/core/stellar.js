@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Stellar mass and radius from spectroscopic parameters.
 //
 // Torres, Andersen & Gimenez (2010, A&ARv 18, 67), eqs. (3)-(4): polynomial

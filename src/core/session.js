@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL session: one JSON document that describes an analysis completely (the system, the data,
 // what is free with which priors, the sampler settings) and, once run, its result. It is what the
 // analyzer saves and exports, what the worked examples are stored as, and what the Python package and

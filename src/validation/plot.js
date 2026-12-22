@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Charts for the Validation page: plain canvas, no library. The draw functions are pure (canvas context, size, spec,
 // theme); `chart()` wraps one in a card with a title, a legend that toggles series, and a hover read-out.
 // Kinds: 'lines', 'bars', 'intervals' (mean ± 1σ per row and sampler), 'ranges' (lo to hi per row on a log axis).

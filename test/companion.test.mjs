@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The companion explorer's geometry (src/ui/companionplot.js) and the time left of a long job (src/site/jobs.js).
 import { orbitPoint, aAU, mapLayout } from '../src/ui/companionplot.js';
 import { etaSeconds } from '../src/site/jobs.js';

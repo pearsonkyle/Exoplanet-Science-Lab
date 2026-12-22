@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Runs every numerical test. `npm test`
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The ESL session as pydantic models, one-to-one with ``docs/FORMAT.md``.
 
 A session is one JSON document describing an analysis completely: the system, the data, what is free with

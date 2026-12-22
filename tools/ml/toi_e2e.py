@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """End to end on open TESS candidates, through the Python package (the same core as the page and the MCP tools):
 MAST light curves -> esl.transit_search(network=True) -> what is found against the TOIs' ephemerides, the event
 network's scores, the alias network's reading, and what is left in the periodogram once the signals are out.

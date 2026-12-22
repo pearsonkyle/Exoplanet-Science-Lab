@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Build the app's opacity tables (ESLO files, src/core/opacity.js) from ExoMolOP and HITRAN source files.
 
 Run:  .venv-rt/bin/python tools/opacity/build_opacity.py --help

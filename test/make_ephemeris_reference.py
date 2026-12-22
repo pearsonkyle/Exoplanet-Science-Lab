@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for src/core/ephemeris.js: the weighted normal equations solved in exact
 # rational arithmetic (fractions.Fraction), so the reference has no rounding at all. numpy.polyfit
 # (SVD, weights 1/sigma, unscaled covariance) is run alongside and its distance from the exact

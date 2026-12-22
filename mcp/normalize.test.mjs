@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The server's own tools take the argument shapes tool-calling models actually send (mcp/normalize.mjs), and
 // explain the ones they cannot take. Cases are the failing calls of gemma4-e4b-coder on the ESL v2 evaluation
 // (Quant-Tuner, 2026-11-26), and the documented shapes, which must give identical results.

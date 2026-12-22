@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The forecast of a site hour by hour over its 8 days (Open-Meteo, src/plan/weather.js readForecast): three panels
 // on one time axis, each with its own scale (never two scales on one panel): cloud (the total as a line over the low,
 // mid and high layers as strips), humidity (with the dew point's distance from the temperature, where dew forms), and

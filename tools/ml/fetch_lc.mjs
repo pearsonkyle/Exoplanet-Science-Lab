@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Real TESS light curves for the classifier's experiments (docs/ML.md): SPOC 2-min light curves of hosts of the ESL
 // TESS timing survey, kept compact (times and normalised PDCSAP flux after the default quality mask; the FITS files
 // are not kept: raw photometry stays at MAST), with the ephemerides of every known planet and TOI of the star, so

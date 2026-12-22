@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The follow-up analyses through Python (esl.residual_search, esl.system_dynamics): the core's residualSearch
 (src/core/searchapi.js) and systemDynamics (src/core/followup.js), the same code as the MCP tools
 transit_residual_search and system_dynamics and the survey's tools. Synthetic light curves made here with numpy; no

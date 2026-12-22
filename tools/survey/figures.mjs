@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's static figures (tools/survey/system.mjs): SVG on white, titled with the object, axes as "Quantity (unit)",
 // a legend, 1800 px wide (docs/guide/style.md). The numbers behind each are written beside it as CSV by the caller
 // (times.csv, <planet>_<mission>_fold.csv) or are in the stage's JSON (the periodogram: <mission>/survey/residual/).

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's global fits: every transit window of a planet's TESS product in one model, sampled, so Rp/R★, the
 // inclination, the ephemeris and what follows from them (a/R★, b, T14, depth) have uncertainties (src/core/surveyfit.js).
 //

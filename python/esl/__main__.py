@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Command line: ``python -m esl run session.json`` (or ``esl run ...`` once installed).
 
     esl info                               which engine and which build of the core

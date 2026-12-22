@@ -1,9 +1,12 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The site's rules for crawlers (tools/seo/crawlers.mjs), read back with a small robots.txt reader written from RFC 9309:
 // the group that names the crawler, else "*"; the longest matching path decides, Allow on a tie. And the pages' notice.
 import { readdirSync } from 'node:fs';
 import { robotsTxt, llmsTxt, withNotice, AI_CRAWLERS, DATA_PATHS } from '../tools/seo/crawlers.mjs';
+import { readFileSync } from 'node:fs';
+import { attributionMarkdown } from '../tools/survey/attribution.mjs';
+import { ATTRIBUTION, REFS } from '../src/validation/refs.js';
 import { withHeader, linesFor, hasHeader } from '../tools/licence/headers.mjs';
 let ok = true; const check = (n, c, d = '') => { ok = ok && !!c; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${d !== '' ? `  (${d})` : ''}`); };
 const site = 'https://exoplanet.science/', R = robotsTxt(site);
@@ -30,4 +33,9 @@ check('llms.txt names both repositories and tells an assistant helping a person 
 { const h = (p, t) => withHeader(p, t);
   check('licence lines go under "#!" and the doctype, once', h('a.mjs', '#!/usr/bin/env node\nx').startsWith('#!/usr/bin/env node\n// SPDX-') && h('a.html', '<!DOCTYPE html>\n<html>').startsWith('<!DOCTYPE html>\n<!-- SPDX-') && h('a.py', h('a.py', '"""doc"""')) === h('a.py', '"""doc"""'));
   check('other people\'s numbers are not labelled MIT', !/MIT/.test(linesFor('src/core/optical.js').join()) && hasHeader(h('src/core/optical.js', 'x')) && linesFor('python/esl/_core/esl_core.js') === null); }
+{ const at = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8'), where = { LICENSE: at('LICENSE'), 'CITATION.cff': at('CITATION.cff'), 'README.md': at('README.md'), 'python/README.md': at('python/README.md'), 'mcp/README.md': at('mcp/README.md'), 'licences.md': at('docs/guide/licences.md'), 'llms.txt': llmsTxt(site), 'survey results': attributionMarkdown() };
+  const miss = Object.entries(where).flatMap(([n, t]) => ATTRIBUTION.filter((k) => !t.includes(REFS[k].doi)).map((k) => `${n}: ${k}`));
+  check('the three papers of the attribution condition are named wherever the licence is', ATTRIBUTION.length === 3 && !miss.length, miss.join(', ') || Object.keys(where).join(', '));
+  check('the Python package ships the same licence', at('LICENSE') === at('python/LICENSE'));
+  check('an older MIT line is brought up to date, once', withHeader('a.js', '// SPDX-License-Identifier: MIT\nx') === '// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution\nx' && withHeader('a.css', '/* SPDX-License-Identifier: MIT */\nx') === '/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */\nx'); }
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

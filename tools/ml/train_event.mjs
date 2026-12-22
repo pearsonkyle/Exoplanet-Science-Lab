@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The event model the site ships (public/ml/event.eslm): the architecture chosen by tools/ml/experiments.mjs
 // (EVENT_SPEC of src/core/vetnet.js: masked convolutions, then the sequence kept in order), trained on injections into
 // the real light curves of the training stars and into synthetic noise, with gaps, three cadences and thinned (uneven)

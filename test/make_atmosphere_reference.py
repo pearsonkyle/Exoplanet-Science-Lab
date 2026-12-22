@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Independent references for src/core/atmosphere.js, transmission.js, emission.js, continuum.js and colour.js.
 
 Run:  .venv-rt/bin/python test/make_atmosphere_reference.py     (writes test/atmosphere_reference.json)

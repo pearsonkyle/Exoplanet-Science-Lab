@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Detrending diagnostics as pure render functions (ctx, W, H, data, theme): no DOM beyond the 2D context that
 // is passed in, so the same code draws on screen, into an export canvas, or on the analyzer page for any light
 // curve with centroids. The numbers come from src/core/psd.js.

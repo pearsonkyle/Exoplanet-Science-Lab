@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Matching the planets of two catalogues. No DOM.
 //
 // Catalogues disagree on names more than on anything else: "WASP-12 b" is "WASP-12 Ab" in exoplanet.eu, "55 Cnc e"

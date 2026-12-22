@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The Extrasolar Planets Encyclopaedia, exoplanet.eu (snapshot built by tools/build_catalog_eu.py).
 import { readSnapshot, mapQuantities, newRecord } from './snapshot.js';
 

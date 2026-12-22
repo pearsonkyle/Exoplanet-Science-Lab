@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Web Worker for src/core/nbody.js. Two kinds of message:
 //
 // 1. A slice of the perturber grid (a pool of these, one per core, divides a grid; see test/nbody_harness.html):

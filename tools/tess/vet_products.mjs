@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Quality control of the ESL TESS survey's products, after a run of tools/tess/tess_times.mjs (no refitting):
 //
 //   node tools/tess/vet_products.mjs [--src data-src/tess] [--dry]

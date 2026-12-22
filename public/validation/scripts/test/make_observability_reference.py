@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference values for test/observability.test.mjs from astropy, written to test/observability_reference.json.
 
   .venv-plan/bin/python test/make_observability_reference.py

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Live check of the server's instructions against a real model: multi-step requests of the kinds a small model gets
 // wrong (issue 60), each run on a fresh server with the instructions as the system prompt and the server's own tool
 // list, once without and once with the closing "Rules for every request" block. Not part of the tests: it needs an

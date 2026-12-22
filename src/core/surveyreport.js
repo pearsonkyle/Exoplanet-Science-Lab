@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A system of the ESL survey (the file tools/survey/compile.mjs writes, shown by the page survey/) as text: the facts
 // the page presents, one per line (what a language model summarising the page is given, and what its numbers are
 // checked against), and a short report in Markdown with the sections of a paper. No DOM, no network.
@@ -134,6 +134,6 @@ export function systemReport(S, opt = {}) {
   const slug = String(S.host).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), first = P[0] ? P[0].name : S.host;
   out.push('## 5. Reproduce', '', `- This page: ${site}survey/${slug}/`, `- Times: \`node tools/tess/tess_times.mjs --planets "${first}"\`, then \`node tools/survey/timing.mjs\`; fit: \`node tools/survey/fit.mjs\`; search and follow-up: \`node tools/survey/search.mjs\`, \`node tools/survey/followup.mjs\`; this file's source: \`node tools/survey/compile.mjs\`.`,
     `- MCP: \`tess_windows\`, \`find_transit_times\`, \`ttv_companion_estimate {"name": "${first}"}\`, \`transit_residual_search\`, \`system_dynamics\`.`, `- Python: \`esl.tess_product("${first}")\`, \`t, err, _ = esl.find_transit_times("${first}").pick()\`, \`esl.ttv_companion_estimate(t, err, per=..., mstar=...)\`.`, '');
-  out.push('## References', '', '- Ricker, G. R., et al. 2015, JATIS 1, 014003 (TESS)', '- Gaia Collaboration 2023, A&A 674, A1 (Gaia DR3)', '- Husser, T.-O., et al. 2013, A&A 553, A6 (PHOENIX)', '- Lithwick, Y., Xie, J., & Wu, Y. 2012, ApJ 761, 122 (timing variations near resonance)', '- Pearson, K. A. 2019, AJ 158, 243 (companions from timing with N-body simulations)', `- Exoplanet Science Lab, ${site}`, '');
+  out.push('## References', '', 'Work that uses these results must cite the three papers by Pearson below (a condition of the project\'s licence).', '', '- Ricker, G. R., et al. 2015, JATIS 1, 014003 (TESS)', '- Gaia Collaboration 2023, A&A 674, A1 (Gaia DR3)', '- Husser, T.-O., et al. 2013, A&A 553, A6 (PHOENIX)', '- Lithwick, Y., Xie, J., & Wu, Y. 2012, ApJ 761, 122 (timing variations near resonance)', '- Pearson, K. A., Palafox, L., & Griffith, C. A. 2018, MNRAS 474, 478 (transits found with neural networks)', '- Pearson, K. A. 2019, AJ 158, 243 (companions from timing with N-body simulations)', '- Pearson, K. A., et al. 2022, AJ 164, 178 (ephemerides from joint fits)', `- Exoplanet Science Lab, ${site}`, '');
   return out.join('\n');
 }

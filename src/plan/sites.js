@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The observatories the planner offers. The list itself is data: public/observatories/sites.json, built by
 // tools/build_observatories.py from the astropy site registry and the Minor Planet Center's observatory codes
 // (nothing typed from memory); public/observatories/resources.json holds the archive, all-sky camera and weather

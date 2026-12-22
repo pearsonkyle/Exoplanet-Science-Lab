@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // GLSL for the system view. Kept separate from scene.js so the shaders can be
 // compile-checked without three.js (see test/shaders.check.mjs).
 // three.js injects: projectionMatrix, modelViewMatrix, modelMatrix, normalMatrix,

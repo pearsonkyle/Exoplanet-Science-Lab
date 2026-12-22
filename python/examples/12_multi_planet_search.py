@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Several planets in one light curve: find one, take its transits out, search again.
 
     python 12_multi_planet_search.py                     # TOI-270, sectors 3 to 5 (a minute or two; needs the network)

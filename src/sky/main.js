@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The Observe page: a view of the sky from a place at a time. State lives in S; compute() turns it into what the
 // renderer and the labels need for one frame. The astronomy is in src/core/astro.js (tested against astropy).
 import * as A from '../core/astro.js';

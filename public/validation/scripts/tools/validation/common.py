@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Shared pieces of the validation reference generators. Nothing here imports ESL code.
 #
 #   truth orbit   Kepler's equation solved in 30-digit arithmetic (mpmath), sky separation from the definition

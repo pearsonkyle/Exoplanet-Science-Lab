@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The second row under the site bar on the Analyze pages: the analyzer ("Processed Data": light curves, velocities, times), photometry
 // (images to a light curve), spectroscopy (spectra over time to a spectrum) and atmosphere (a forward model of the spectrum). A page has
 //   <nav id="subnav" class="subnav" data-active="fits|photometry|spectroscopy|atmosphere|retrieval|classifier|star"></nav>

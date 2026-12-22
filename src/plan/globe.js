@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A small globe on a 2D canvas (orthographic projection, drawn here: no library, about 5 kB): land and sea, the day and night
 // sides with the three twilight bands for a given time, the observatories as markers that can be picked, and the
 // user's own site. Drag to turn, + / - (or pinch, or ctrl + wheel) to zoom, arrow keys when it has the focus.

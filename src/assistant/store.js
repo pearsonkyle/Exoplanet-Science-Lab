@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // What the assistant remembers between pages of the site: its settings, the conversation, a request that was
 // interrupted by a page change (so it can carry on where it arrives), and the files of the conversation.
 //

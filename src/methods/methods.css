@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The Methods page: five tabs (methods, validation, reproducibility, references, how to cite). It uses the validation
    part's typography and tables (src/validation/validation.css; main has id="val"); this adds the tab row, equations,
    the per-section blocks and the citation tool. */

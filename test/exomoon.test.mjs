@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Planet + moon model (src/core/exomoon.js) against independent references (test/make_exomoon_reference.py):
 // scipy quadrature of the union of two discs, the owner's exomoon2.py, Pandora (Hippke & Heller); then exact
 // identities, the direction of the moon's orbit, timing variations against Kipping (2009), a search and a

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The assistant's conversation export as training data (src/assistant/sft.js): a conversation driven through the
 // real harness (agent.js) against a scripted model, then exported and checked field by field, and read back.
 import { createAgent, PRIMER } from '../src/assistant/agent.js';

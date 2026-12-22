@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Rossiter-McLaughlin curves from ellc (Maxted 2016), written to test/rm_ellc_reference.json: the check of the
 # sign convention of lambda and of the orbit geometry in src/core/rm.js (the pixel reference, make_rm_reference.py,
 # checks the integral at given sky positions).

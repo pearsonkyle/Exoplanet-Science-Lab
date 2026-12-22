@@ -215,3 +215,12 @@ messages, on the call shapes a tool-calling model sent in an evaluation, against
 results table and a model curve, reads them back, fits the WASP-12 b timing example, runs a queue of variants
 with a set-up step and a fit with and without a second planet, switches a moon and a phase curve on and off,
 and checks the path confinement and the HTTP mode.
+
+## Required attribution
+
+Work that uses this software or the project's processed data products must cite these three papers (a condition of
+the [licence](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/LICENSE), which is otherwise MIT):
+
+- Pearson, Palafox & Griffith 2018, MNRAS 474, 478, https://doi.org/10.1093/mnras/stx2761
+- Pearson 2019, AJ 158, 243, https://doi.org/10.3847/1538-3881/ab4e1c
+- Pearson et al. 2022, AJ 164, 178, https://doi.org/10.3847/1538-3881/ac8dee

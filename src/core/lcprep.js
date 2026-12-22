@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Preparing long space light curves (TESS, Kepler, K2) for transit fitting: quality masks, per-sector stitching,
 // transit-aware detrending, outlier clipping, per-transit cut-outs, the injection test that picks the detrending
 // window, the alias scan of a planet seen in a few transits, and lightkurve's CDPP noise metric.

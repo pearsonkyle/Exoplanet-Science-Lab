@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The SED fit of the six benchmark stars (test/sed_benchmarks.json) with and without Gaia DR4's variability as an
 // extra error on the magnitudes of other epochs (rotation.js variabilityErrors, from the stars' DR4 epoch photometry in
 // test/fixtures/gaia-dr4/). The same priors as test/sed.test.mjs; three sampler seeds per set-up, so that the change

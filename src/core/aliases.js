@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Period aliases of a planet seen in only a few, widely spaced transits.
 //
 // Transits seen at t_1 < t_2 < ... separated by S (or multiples of it) fix the period only to P = S / N for a whole

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // One absorber at a time: the R = 15000 reference against (a) k-tables made here from those points and (b) ExoMolOP's
 // own R = 1000 k-tables, made from the full line lists. Tells which of the two limits the comparison in study.mjs.
 //   node tools/opacity/study_single.mjs

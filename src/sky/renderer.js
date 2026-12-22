@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // WebGL drawing of the sky view. three.js is used for the GL plumbing (buffers, programs, draw order); the projection
 // is our own: a stereographic view of the celestial sphere done in the vertex shaders, so that wide fields
 // (up to 140 degrees) keep their shapes, as in Stellarium.

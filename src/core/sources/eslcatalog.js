@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Reader for the ESL catalogue, public/esl-catalog/catalog.json: the NASA Exoplanet Archive and exoplanet.eu merged
 // into one row per planet, with gap-filled estimates and suggested priors, built offline by
 // tools/build_esl_catalog.py (which runs buildTable, systemFromRows and suggestPriors and packs what they return).

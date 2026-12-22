@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Individual mid-transit times from space light curves (the ESL TESS timing survey, tools/tess/tess_times.mjs).
 //
 // Input: windows of ±3 transit durations around every predicted transit of one planet, already flattened (the

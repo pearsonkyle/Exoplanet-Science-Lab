@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Typeset pieces for the home page's card art (tools/docs/home_art.py): the Methods card's equations as MathJax SVG
 // and the Docs card's Python as Shiki HTML. Prints JSON { equations: [svg...], code: html } on stdout.
 import { mathjax } from 'mathjax-full/js/mathjax.js';

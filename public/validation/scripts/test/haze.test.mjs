@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Hazes of real materials and the worlds that need them: Mie scattering (src/core/mie.js) against scipy, the tholin
 // optical constants against the published table, the particle layer built on them, the nitrogen collision-induced
 // absorption against the HITRAN files, and Titan and Jupiter (src/core/worlds.js) against what probes and

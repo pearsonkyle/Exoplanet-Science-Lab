@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The planner's drawings, as pure render functions on a 2D canvas context (so a screen, an export or a test can
 // share them): the altitude of the target through one night, and its track across the sky (the "compass").
 //

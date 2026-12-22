@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The phase curve inside the shared likelihood (buildProblem): the same numbers as phasecurve.js used directly.
 import fs from 'fs';
 import { buildProblem, activeParams, phaseKeysFor } from '../src/core/model.js';

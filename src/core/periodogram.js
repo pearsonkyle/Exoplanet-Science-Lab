@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Periodic signals in transit-timing residuals.
 //
 //   lombScargle            generalised Lomb-Scargle periodogram (Zechmeister & Kuerster 2009): weighted,

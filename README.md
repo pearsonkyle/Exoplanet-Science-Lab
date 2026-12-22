@@ -139,15 +139,33 @@ cd mcp && npm test             # the MCP server
 
 ## Cite
 
-Please cite the software (`CITATION.cff`) and the papers of the methods you used: the app's Results tab writes a methods paragraph with exactly those references.
+**Required:** work that uses this software or its processed data products (the ESL survey's times, fits and catalogue, the look-up tables, the trained models) must cite these three papers. It is a condition of the [licence](LICENSE).
 
-The methods behind the software come from these papers (BibTeX from [SciX](https://scixplorer.org); the journal macros are spelled out):
-
+- Pearson, Palafox & Griffith 2018: finding transits with neural networks ([2018MNRAS.474..478P](https://scixplorer.org/abs/2018MNRAS.474..478P/abstract))
 - Pearson 2019: Bayesian N-body retrieval of transit times with nested sampling ([2019AJ....158..243P](https://scixplorer.org/abs/2019AJ....158..243P/abstract))
-- Zellem et al. 2020: EXOTIC, the photometry and light-curve fitting the Photometry page follows ([2020PASP..132e4401Z](https://scixplorer.org/abs/2020PASP..132e4401Z/abstract))
 - Pearson et al. 2022: joint fits of transits, velocities and mid-transit times to refine an ephemeris, and the system table ([2022AJ....164..178P](https://scixplorer.org/abs/2022AJ....164..178P/abstract))
 
+Please also cite the software (`CITATION.cff`) and the papers of the methods you used: the app's Results tab writes a methods paragraph with all of these references. If you used the Photometry page, cite Zellem et al. 2020, EXOTIC, whose photometry and light-curve fitting it follows ([2020PASP..132e4401Z](https://scixplorer.org/abs/2020PASP..132e4401Z/abstract)).
+
+BibTeX from [SciX](https://scixplorer.org); the journal macros are spelled out:
+
 ```bibtex
+@ARTICLE{2018MNRAS.474..478P,
+       author = {{Pearson}, Kyle A. and {Palafox}, Leon and {Griffith}, Caitlin A.},
+        title = "{Searching for exoplanets using artificial intelligence}",
+      journal = {Monthly Notices of the Royal Astronomical Society},
+         year = 2018,
+        month = feb,
+       volume = {474},
+       number = {1},
+        pages = {478-491},
+          doi = {10.1093/mnras/stx2761},
+archivePrefix = {arXiv},
+       eprint = {1706.04319},
+ primaryClass = {astro-ph.IM},
+       adsurl = {https://ui.adsabs.harvard.edu/abs/2018MNRAS.474..478P}
+}
+
 @ARTICLE{2019AJ....158..243P,
        author = {{Pearson}, Kyle A.},
         title = "{A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning}",
@@ -202,7 +220,7 @@ archivePrefix = {arXiv},
 
 ## Licence
 
-The code is MIT, see [LICENSE](LICENSE); every source file names it at its top. Bundled data keep their own terms, some share-alike or non-commercial: [Licences and crawlers](docs/guide/licences.md) lists them by folder.
+The code and the data products made by this project are under the MIT licence with one condition added: work that uses them must [cite three papers](#cite). See [LICENSE](LICENSE); every source file names it at its top. Bundled data keep their own terms, some share-alike or non-commercial: [Licences and crawlers](docs/guide/licences.md) lists them by folder.
 
 **Need this in bulk, for a program or an AI model?** Please clone this repository and the [data repository](https://github.com/pearsonkyle/Exoplanet-Science-Lab-data) instead of crawling the website: they hold everything it shows, and the site runs on free community hosting.
 

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The assistant's reading of the Methods and the code (src/assistant/knowledge.js), its residual periodogram
 // (src/assistant/ops.js residualPeriodogramOf) and the chat's math rendering (src/assistant/mathtext.js).
 import { readFileSync } from 'node:fs';

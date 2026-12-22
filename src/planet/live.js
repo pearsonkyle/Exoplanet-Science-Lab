@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The live part of a planet's static page (planet/<slug>/, written by tools/seo/planets.mjs): its next transits and
 // secondary eclipses from the time now (clock.now()), never from the build, and for a chosen observatory the
 // altitudes, the Sun and whether the whole event can be observed, all with the planner's code (src/plan/events.js on

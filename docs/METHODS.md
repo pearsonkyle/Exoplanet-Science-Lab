@@ -956,7 +956,7 @@ $$
 n_0\,(J + q\,n_e) = (\alpha_r + \alpha_3)\,n_e\,n_+, \qquad J = \int F_\lambda\,\sigma_\lambda\,e^{-\sigma_\lambda N/\mu_0}\,d\lambda
 $$
 
-with the photoionization cross-sections of [Verner et al. 1996](#ref-verner1996), radiative recombination of [Verner & Ferland 1996](#ref-vernerferland1996), electron-impact ionization of [Voronov 1997](#ref-voronov1997) and a three-body term, following [Pearson 2019](#ref-pearson2019). $N$ is the column of the neutral atom above, found by solving the layers from the top down; $\mu_0 = 0.5$ is the day-side mean slant. Hydrogen (present as atoms when the composition comes from chemical equilibrium) is ionized by the star's extreme ultraviolet, taken from the Sun's history at the star's age [Ribas et al. 2005](#ref-ribas2005), scaled to the orbit and spread evenly from 10 to 91.2 nm, and is shielded by the H and H$_2$ above. Sodium and potassium are ionized by the near ultraviolet of a blackbody at the star's temperature. Potassium's cross-section is the 4s-shell fit of Verner & Yakovlev (1995, A&AS 109, 125); no fits for its recombination or electron-impact rates are carried, so it recombines at sodium's rate (for both alkalis recombination to the ground state, which detailed balance gives from the cross-section, is under 0.1% of the total) and its electron-impact rate is sodium's fit at potassium's ionization energy. The electrons of all three, and any from the chemistry, enter each other's recombination. The neutral parts replace the mixing ratios, so sodium's opacity falls where it is ionized: at the pressures of its line cores, well above where the continuum forms. The chemistry carries no other free atoms, and molecules are not photodissociated.
+with the photoionization cross-sections of [Verner et al. 1996](#ref-verner1996), radiative recombination of [Verner & Ferland 1996](#ref-vernerferland1996), electron-impact ionization of [Voronov 1997](#ref-voronov1997) and a three-body term, following [Pearson et al. 2019](#ref-pearson2019xo2). $N$ is the column of the neutral atom above, found by solving the layers from the top down; $\mu_0 = 0.5$ is the day-side mean slant. Hydrogen (present as atoms when the composition comes from chemical equilibrium) is ionized by the star's extreme ultraviolet, taken from the Sun's history at the star's age [Ribas et al. 2005](#ref-ribas2005), scaled to the orbit and spread evenly from 10 to 91.2 nm, and is shielded by the H and H$_2$ above. Sodium and potassium are ionized by the near ultraviolet of a blackbody at the star's temperature. Potassium's cross-section is the 4s-shell fit of Verner & Yakovlev (1995, A&AS 109, 125); no fits for its recombination or electron-impact rates are carried, so it recombines at sodium's rate (for both alkalis recombination to the ground state, which detailed balance gives from the cross-section, is under 0.1% of the total) and its electron-impact rate is sodium's fit at potassium's ionization energy. The electrons of all three, and any from the chemistry, enter each other's recombination. The neutral parts replace the mixing ratios, so sodium's opacity falls where it is ionized: at the pressures of its line cores, well above where the continuum forms. The chemistry carries no other free atoms, and molecules are not photodissociated.
 
 ### Escape (in the code, not on the page)
 
@@ -1006,7 +1006,7 @@ The 3D view follows one ray per pixel through the same layers: starlight scatter
 - Emission has no scattering and no reflected light; the star is a blackbody; the 3D view is single scattering without refraction.
 - No line-by-line reference was run; the comparison with petitRADTRANS shares its opacity tables.
 
-References: [Guillot 2010](#ref-guillot2010); [Madhusudhan & Seager 2009](#ref-madhusudhan2009); [Chubb et al. 2021](#ref-chubb2021); [Karman et al. 2019](#ref-karman2019); [Mollière et al. 2019](#ref-molliere2019); [Heng & Kitzmann 2017](#ref-heng2017); [Stock et al. 2018](#ref-stock2018); [Khare et al. 1984](#ref-khare1984); [Morley et al. 2012](#ref-morley2012); [Visscher et al. 2010](#ref-visscher2010); [Wakeford et al. 2017](#ref-wakeford2017); [Robinson et al. 2014](#ref-robinson2014); [Mikal-Evans et al. 2019](#ref-mikalevans2019); [Lodders 2003](#ref-lodders2003); [Fray & Schmitt 2009](#ref-frayschmitt2009); [Atreya & Wong 2005](#ref-atreya2005); [Fulchignoni et al. 2005](#ref-fulchignoni2005); [Niemann et al. 2010](#ref-niemann2010); [Asplund et al. 2021](#ref-asplund2021); [Kitzmann & Heng 2018](#ref-kitzmann2018); [Line & Parmentier 2016](#ref-line2016); [De Angeli et al. 2023](#ref-deangeli2023); [Montegriffo et al. 2023](#ref-montegriffo2023); [Bohlin et al. 2014](#ref-bohlin2014); [Watson et al. 1981](#ref-watson1981); [Erkaev et al. 2007](#ref-erkaev2007); [Hunten et al. 1987](#ref-hunten1987); [Zahnle & Kasting 1986](#ref-zahnle1986); [Ribas et al. 2005](#ref-ribas2005); [Verner et al. 1996](#ref-verner1996); [Verner & Ferland 1996](#ref-vernerferland1996); [Voronov 1997](#ref-voronov1997); [Pearson 2019](#ref-pearson2019).
+References: [Guillot 2010](#ref-guillot2010); [Madhusudhan & Seager 2009](#ref-madhusudhan2009); [Chubb et al. 2021](#ref-chubb2021); [Karman et al. 2019](#ref-karman2019); [Mollière et al. 2019](#ref-molliere2019); [Heng & Kitzmann 2017](#ref-heng2017); [Stock et al. 2018](#ref-stock2018); [Khare et al. 1984](#ref-khare1984); [Morley et al. 2012](#ref-morley2012); [Visscher et al. 2010](#ref-visscher2010); [Wakeford et al. 2017](#ref-wakeford2017); [Robinson et al. 2014](#ref-robinson2014); [Mikal-Evans et al. 2019](#ref-mikalevans2019); [Lodders 2003](#ref-lodders2003); [Fray & Schmitt 2009](#ref-frayschmitt2009); [Atreya & Wong 2005](#ref-atreya2005); [Fulchignoni et al. 2005](#ref-fulchignoni2005); [Niemann et al. 2010](#ref-niemann2010); [Asplund et al. 2021](#ref-asplund2021); [Kitzmann & Heng 2018](#ref-kitzmann2018); [Line & Parmentier 2016](#ref-line2016); [De Angeli et al. 2023](#ref-deangeli2023); [Montegriffo et al. 2023](#ref-montegriffo2023); [Bohlin et al. 2014](#ref-bohlin2014); [Watson et al. 1981](#ref-watson1981); [Erkaev et al. 2007](#ref-erkaev2007); [Hunten et al. 1987](#ref-hunten1987); [Zahnle & Kasting 1986](#ref-zahnle1986); [Ribas et al. 2005](#ref-ribas2005); [Verner et al. 1996](#ref-verner1996); [Verner & Ferland 1996](#ref-vernerferland1996); [Voronov 1997](#ref-voronov1997); [Pearson et al. 2019](#ref-pearson2019xo2).
 
 <a id="derived"></a>
 
@@ -1668,7 +1668,7 @@ For each bundled example: where the data come from and under what terms, what wa
 
 ### Third-party data in the site and their terms
 
-As far as the files in this repository state them. The project itself has no licence file yet.
+As far as the files in this repository state them. The project's own licence is `LICENSE`: MIT with an attribution condition.
 
 | Data | Where | Terms as stated in the repository | Cite |
 | --- | --- | --- | --- |
@@ -1694,7 +1694,7 @@ const { text, bibtex, keys, notes } = methodsParagraph(session, { ldSource, slic
 
 Its output for the stored example `hd80606-joint.json` (a draft to adapt; citation keys in square brackets match the BibTeX below):
 
-> We fitted the light curve (899 points; TESS), 264 radial velocities from 7 instruments (ELODIE, HIRES_k, HRS_1, HRS_2, HIRES_j, SOPHIE, APF), 4 mid-transit times and 1 mid-eclipse time of HD 80606 jointly with Exoplanet Science Lab 0.2.0 [esl]. The transit model is the fraction of stellar flux behind the planet's disc for the four-coefficient limb-darkening law of [claret2000], evaluated as a line integral around the boundary of the occulted region (Green's theorem), with mid-transit defined as inferior conjunction; the software's test suite holds this flux within 1e-10 of a quadrature reference. The limb-darkening coefficients were held fixed at (0.49387, -0.072946, 0.45785, -0.21582) for the band recorded as "TESS (approx.)". The flux normalisation was marginalised analytically over a uniform prior U(0, 2) instead of being sampled. The 2 min exposures are short compared with ingress, so the model was evaluated at the mid-exposure times. Orbits are Keplerian and eccentric; Kepler's equation is solved to machine precision from the starting value of [danby1987]. The scaled semi-major axis a/R_star was not a free parameter: for each planet it follows from Kepler's third law with the stellar mass and radius, the period and the planet mass, so that all data constrain one orbit. The stellar radial velocity is the sum over planets of K [cos(omega + nu) + e cos(omega)], with K from the planet mass, the stellar mass, the period, the eccentricity and the inclination by the two-body relation. Each instrument has its own zero point, marginalised analytically over a uniform prior of width 200000 m/s, and a jitter term added in quadrature to its uncertainties (held at zero); the likelihood includes the ln(sigma) normalisation. Mid-transit and mid-eclipse times were compared with the linear ephemeris of the same orbit, fitted together with the other data to refine the ephemeris as in [pearson2022]. The 7 free parameters and their priors were: Rp/R★ ~ U(0.01, 0.2); i [°] ~ U(87, 90); P [d] ~ U(111.43633, 111.43717); T mid [d] ~ U(2458887.8757, 2458888.2757); e ~ U(0.93096, 0.93216); ω [°] ~ U(-59.04, -58.62); Mp [M Jup] ~ U(4.172, 4.202). Posterior samples and the Bayesian evidence were obtained by nested sampling [skilling2006] with the software's sampler, which follows UltraNest [buchner2021]: 400 live points, new points drawn from an MLFriends region [buchner2016, buchner2019] in whitened coordinates, stopping when the live points hold less than 0.01 of the evidence (seed 42; budget 1000000 likelihood evaluations). The run converged after 57440 likelihood evaluations with 2804 effective posterior samples and ln Z = 3359.94 +/- 0.22 (chi-square 1675.1 for 1168 measurements at the best fit). We report posterior medians with the 15.87 and 84.13 per cent quantiles as uncertainties; derived quantities were computed on posterior draws. Times were used as given in the data; the software does not convert between time standards.
+> We fitted the light curve (899 points; TESS), 264 radial velocities from 7 instruments (ELODIE, HIRES_k, HRS_1, HRS_2, HIRES_j, SOPHIE, APF), 4 mid-transit times and 1 mid-eclipse time of HD 80606 jointly with Exoplanet Science Lab 0.2.0 [esl]. The software and its data products build on the work of [pearson2018, pearson2019, pearson2022]. The transit model is the fraction of stellar flux behind the planet's disc for the four-coefficient limb-darkening law of [claret2000], evaluated as a line integral around the boundary of the occulted region (Green's theorem), with mid-transit defined as inferior conjunction; the software's test suite holds this flux within 1e-10 of a quadrature reference. The limb-darkening coefficients were held fixed at (0.49387, -0.072946, 0.45785, -0.21582) for the band recorded as "TESS (approx.)". The flux normalisation was marginalised analytically over a uniform prior U(0, 2) instead of being sampled. The 2 min exposures are short compared with ingress, so the model was evaluated at the mid-exposure times. Orbits are Keplerian and eccentric; Kepler's equation is solved to machine precision from the starting value of [danby1987]. The scaled semi-major axis a/R_star was not a free parameter: for each planet it follows from Kepler's third law with the stellar mass and radius, the period and the planet mass, so that all data constrain one orbit. The stellar radial velocity is the sum over planets of K [cos(omega + nu) + e cos(omega)], with K from the planet mass, the stellar mass, the period, the eccentricity and the inclination by the two-body relation. Each instrument has its own zero point, marginalised analytically over a uniform prior of width 200000 m/s, and a jitter term added in quadrature to its uncertainties (held at zero); the likelihood includes the ln(sigma) normalisation. Mid-transit and mid-eclipse times were compared with the linear ephemeris of the same orbit, fitted together with the other data to refine the ephemeris as in [pearson2022]. The 7 free parameters and their priors were: Rp/R★ ~ U(0.01, 0.2); i [°] ~ U(87, 90); P [d] ~ U(111.43633, 111.43717); T mid [d] ~ U(2458887.8757, 2458888.2757); e ~ U(0.93096, 0.93216); ω [°] ~ U(-59.04, -58.62); Mp [M Jup] ~ U(4.172, 4.202). Posterior samples and the Bayesian evidence were obtained by nested sampling [skilling2006] with the software's sampler, which follows UltraNest [buchner2021]: 400 live points, new points drawn from an MLFriends region [buchner2016, buchner2019] in whitened coordinates, stopping when the live points hold less than 0.01 of the evidence (seed 42; budget 1000000 likelihood evaluations). The run converged after 57440 likelihood evaluations with 2804 effective posterior samples and ln Z = 3359.94 +/- 0.22 (chi-square 1675.1 for 1168 measurements at the best fit). We report posterior medians with the 15.87 and 84.13 per cent quantiles as uncertainties; derived quantities were computed on posterior draws. Times were used as given in the data; the software does not convert between time standards.
 
 To state or check by hand:
 
@@ -1710,6 +1710,42 @@ To state or check by hand:
   version = {0.2.0},
   year = {2026},
   url = {https://exoplanet.science}
+}
+
+@article{pearson2018,
+  author = {Pearson, K. A. and Palafox, L. and Griffith, C. A.},
+  title = {{Searching for exoplanets using artificial intelligence}},
+  year = {2018},
+  journal = {Monthly Notices of the Royal Astronomical Society},
+  volume = {474},
+  pages = {478},
+  doi = {10.1093/mnras/stx2761},
+  eprint = {1706.04319},
+  archivePrefix = {arXiv}
+}
+
+@article{pearson2019,
+  author = {Pearson, K. A.},
+  title = {{A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning}},
+  year = {2019},
+  journal = {The Astronomical Journal},
+  volume = {158},
+  pages = {243},
+  doi = {10.3847/1538-3881/ab4e1c},
+  eprint = {1907.03377},
+  archivePrefix = {arXiv}
+}
+
+@article{pearson2022,
+  author = {Pearson, K. A. and Beichman, C. and Fulton, B. J. and Esposito, T. M. and others},
+  title = {{Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST}},
+  year = {2022},
+  journal = {The Astronomical Journal},
+  volume = {164},
+  pages = {178},
+  doi = {10.3847/1538-3881/ac8dee},
+  eprint = {2208.14520},
+  archivePrefix = {arXiv}
 }
 
 @article{claret2000,
@@ -1729,18 +1765,6 @@ To state or check by hand:
   volume = {40},
   pages = {303},
   doi = {10.1007/BF01235847}
-}
-
-@article{pearson2022,
-  author = {Pearson, K. A. and Beichman, C. and Fulton, B. J. and Esposito, T. M. and others},
-  title = {{Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST}},
-  year = {2022},
-  journal = {The Astronomical Journal},
-  volume = {164},
-  pages = {178},
-  doi = {10.3847/1538-3881/ac8dee},
-  eprint = {2208.14520},
-  archivePrefix = {arXiv}
 }
 
 @article{skilling2006,
@@ -1790,6 +1814,14 @@ To state or check by hand:
 }
 ```
 
+### Required attribution
+
+Work that uses this software or its processed data products (the survey's times, fits and catalogue, the look-up tables, the trained models) must cite these three papers (`LICENSE`):
+
+- [Pearson, Palafox & Griffith 2018](#ref-pearson2018): Searching for exoplanets using artificial intelligence, MNRAS, 474, 478, doi:10.1093/mnras/stx2761
+- [Pearson 2019](#ref-pearson2019): A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning, AJ, 158, 243, doi:10.3847/1538-3881/ab4e1c
+- [Pearson et al. 2022](#ref-pearson2022): Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST, AJ, 164, 178, doi:10.3847/1538-3881/ac8dee
+
 ### Citing the software
 
 Cite the software with its version (`CITATION.cff` at the repository root; BibTeX key `esl`), and the papers of the methods you used: the reference list below gives them, and `docs/references.bib` holds all of them. If the catalogue supplied your starting values, cite the original publications named by the provenance labels and the archive's own acknowledgement.
@@ -1798,7 +1830,7 @@ Cite the software with its version (`CITATION.cff` at the repository root; BibTe
 
 ## 31. References
 
-156 entries: every work cited by the methods and by the validation (`src/validation/refs.js`). Each was checked against the Crossref record of its DOI, arXiv, or the Astrophysics Source Code Library on 15 November 2026; entries that could not be checked in full say so. The key in brackets is the BibTeX key in `docs/references.bib`.
+158 entries: every work cited by the methods and by the validation (`src/validation/refs.js`). Each was checked against the Crossref record of its DOI, arXiv, or the Astrophysics Source Code Library on 15 November 2026; entries that could not be checked in full say so. The key in brackets is the BibTeX key in `docs/references.bib`.
 
 - <a id="ref-abraham1996"></a>Abraham, R. G., Tanvir, N. R., Santiago, B. X., Ellis, R. S., et al. 1996. [Galaxy morphology to I=25 mag in the Hubble Deep Field](https://doi.org/10.1093/mnras/279.3.L47). MNRAS, 279, L47. doi:10.1093/mnras/279.3.L47 [`abraham1996`]
 - <a id="ref-agol2020"></a>Agol, E., Luger, R. & Foreman-Mackey, D. 2020. [Analytic Planetary Transit Light Curves and Derivatives for Stars with Polynomial Limb Darkening](https://doi.org/10.3847/1538-3881/ab4fee). AJ, 159, 123. doi:10.3847/1538-3881/ab4fee arXiv:1908.03222 [`agol2020`]
@@ -1911,6 +1943,8 @@ Cite the software with its version (`CITATION.cff` at the repository root; BibTe
 - <a id="ref-parviainen2015ldtk"></a>Parviainen, H. & Aigrain, S. 2015. [LDTK: Limb Darkening Toolkit](https://doi.org/10.1093/mnras/stv1857). MNRAS, 453, 3822. doi:10.1093/mnras/stv1857 *First page as in the Crossref record (3822-3827).* [`parviainen2015ldtk`]
 - <a id="ref-pearson2019"></a>Pearson, K. A. 2019. [A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning](https://doi.org/10.3847/1538-3881/ab4e1c). AJ, 158, 243. doi:10.3847/1538-3881/ab4e1c arXiv:1907.03377 [`pearson2019`]
 - <a id="ref-pearson2022"></a>Pearson, K. A., Beichman, C., Fulton, B. J., Esposito, T. M., et al. 2022. [Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST](https://doi.org/10.3847/1538-3881/ac8dee). AJ, 164, 178. doi:10.3847/1538-3881/ac8dee arXiv:2208.14520 [`pearson2022`]
+- <a id="ref-pearson2019xo2"></a>Pearson, K. A., Griffith, C. A., Zellem, R. T., Koskinen, T. T., Roudier, G. M. 2019. [Ground-based spectroscopy of the exoplanet XO-2b using a systematic wavelength calibration](https://doi.org/10.3847/1538-3881/aaf1ae). AJ, 157, 21. doi:10.3847/1538-3881/aaf1ae [`pearson2019xo2`]
+- <a id="ref-pearson2018"></a>Pearson, K. A., Palafox, L. & Griffith, C. A. 2018. [Searching for exoplanets using artificial intelligence](https://doi.org/10.1093/mnras/stx2761). MNRAS, 474, 478. doi:10.1093/mnras/stx2761 arXiv:1706.04319 [`pearson2018`]
 - <a id="ref-pecaut2013"></a>Pecaut, M. J. & Mamajek, E. E. 2013. [Intrinsic Colors, Temperatures, and Bolometric Corrections of Pre-main-sequence Stars](https://doi.org/10.1088/0067-0049/208/1/9). ApJS, 208, 9. doi:10.1088/0067-0049/208/1/9 [`pecaut2013`]
 - <a id="ref-pont2006"></a>Pont, F., Zucker, S. & Queloz, D. 2006. [The effect of red noise on planetary transit detection](https://doi.org/10.1111/j.1365-2966.2006.11012.x). MNRAS, 373, 231. doi:10.1111/j.1365-2966.2006.11012.x [`pont2006`]
 - <a id="ref-rein2012"></a>Rein, H. & Liu, S.-F. 2012. [REBOUND: an open-source multi-purpose N-body code for collisional dynamics](https://doi.org/10.1051/0004-6361/201118085). A&A, 537, A128. doi:10.1051/0004-6361/201118085 [`rein2012`]

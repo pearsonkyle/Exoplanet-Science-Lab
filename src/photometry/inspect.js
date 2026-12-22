@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Image examination tools of the photometry page, in the spirit of DS9 and IRAF's imexam: a radial profile with
 // FWHM, half-flux diameter and curve of growth for the star you click; a line cut; region statistics; the focus
 // across the field; the FITS header. The science is in src/core/imexam.js; this file is the panel and the overlay.

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for the survey's fit of a whole system (systemFit of src/core/surveyfit.js): two planets of one star,
 simulated with batman (Kreidberg 2015), each planet's windows holding its own transit only (as the timing products
 hold them, the other planets divided out), and the parameters and uncertainties scipy's least squares gives when both

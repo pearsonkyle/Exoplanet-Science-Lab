@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for the survey's long-baseline timing (baselineAnalysis in src/core/survey.js): the mid-transit times of
 WASP-12 b in test/fixtures/survey/wasp12_baseline_times.json fitted with numpy alone, a line and a parabola in the
 epoch by weighted least squares (design matrix and normal equations written out here), the errors scaled by

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The local helper (esl.bridge) with the simulated camera, driven by alpyca (the ASCOM Initiative's own Alpaca
 client: an independent implementation of the protocol), plus the parts alpyca does not cover: ImageBytes, CORS
 and origins, /esl/time, /esl/exposure, /esl/save, discovery replies; and the ZWO backend against a fake zwoasi."""

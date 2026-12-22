@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's results, one file per star: what the stages wrote (timing, search, stars, fit under data-src/survey/)
 // joined into <to>/systems/<tic>.json and an index <to>/index.json, which the survey's system page reads
 // (survey/?system=<host or TIC>, src/survey/).

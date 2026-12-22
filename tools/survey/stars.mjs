@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's stars: every host's magnitudes from Gaia DR3, 2MASS, AllWISE and Tycho-2 (VizieR, through
 // src/core/starcat.js, as the Star page does), a check that they are the star's (against the catalogue's own G, J, Ks),
 // an SED fit (src/core/sed.js: Teff, angular diameter, radius and luminosity with Gaia's parallax), and over the

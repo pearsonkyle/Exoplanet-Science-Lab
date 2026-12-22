@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent references for src/core/nbody.js, written to test/nbody_reference.json.
 #
 #   REBOUND (IAS15, epsilon 1e-9, and WHFast) : positions, energy, transit times, radial velocities

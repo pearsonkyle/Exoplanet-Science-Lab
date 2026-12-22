@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The host-star filter of the Observe page (src/sky/hostFilter.js):
 //   - spectral classes against stars of known type (the archive's own spectral types, and Teff on the scale of
 //     Pecaut & Mamajek 2013, table 5, for stars that have none);

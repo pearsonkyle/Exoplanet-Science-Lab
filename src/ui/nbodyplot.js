@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Plots for N-body results (src/core/nbody.js): simulated O - C of each planet with data overlaid, the
 // mass-period map of a perturber grid, and a top-down view of the orbits. Pure drawing routines like renderOC():
 // each takes a 2D context, a size, a plain data object and a theme from LC_THEMES, so the screen, the exported

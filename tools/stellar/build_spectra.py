@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Stellar surface fluxes for src/core/stellarspec.js, from the PHOENIX-ACES specific intensities the limb darkening
 table is built from (Husser et al. 2013; the 5 nm "visir-lowres" files in LDTK's cache, ~/.ldtk; tools/build_ld_table.py
 fetches them).

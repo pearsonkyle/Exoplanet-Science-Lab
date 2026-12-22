@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The host-star filter of the Observe page's Filter panel: which stars with planets are drawn and listed, by
 // magnitude, effective temperature, spectral class, distance, number of planets, and whether a planet transits
 // (or transits tonight). The discovery-method toggles are the other half of the panel (discovery.js). No DOM:

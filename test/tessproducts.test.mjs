@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The ESL TESS survey's products as the data repository keeps them (tools/tess/pack_products.mjs) and as the site,
 // MCP and Python read them (src/core/tessproducts.js). A synthetic product is packed and read back: the checksum, the
 // windows of bad transits, the CSV through the analyzer's own light-curve reader, a mirror that fails. With

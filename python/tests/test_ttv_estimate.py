@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """esl.ttv_companion_estimate: transit times -> the companions that could cause them (the look-up table of
 ``public/nbody/ttv_table.json``). The reference is the core's own N-body integration of a known companion."""
 import numpy as np

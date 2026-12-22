@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // System parameters from a static snapshot of the NASA Exoplanet Archive `ps` table (every published reference
 // per planet), built by tools/build_catalog.py into public/catalog/. The archive's TAP service has no CORS
 // headers, so the browser reads the snapshot instead.

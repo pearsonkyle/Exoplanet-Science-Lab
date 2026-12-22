@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Positional astronomy for the sky view: time scales, sidereal time, precession and nutation, coordinate
 // changes, refraction, and low-precision positions of the Sun, Moon and planets. No DOM, no three.js.
 //

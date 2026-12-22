@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A shallow planet with timing variations of hours, found sector by sector (src/core/shallow.js).
 // Reference: injected transits with known mid-times. A planet of 180 ppm at 2.2 d whose transits wander by ±5 h with
 // a period of 140 d (TOI-1408 c's size of effect) in eight TESS-like sectors of white noise, two seasons 700 d apart;

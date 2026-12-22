@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Web Worker of the Star page: holds the stellar flux grid and runs the SED fit (src/core/sed.js).
 // In:  { type: 'grid', buffer } | { type: 'fit', id, obs, priors, options }
 // Out: { type: 'ready', grid: { teff, logg, feh } } | { type: 'result', id, ms, ...fitSed's result } | { type: 'error', id, message }

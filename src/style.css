@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 @import "./viz/stage.css";
 :root {
   --bg: #05070c; --panel: #0b0f18; --panel2: #111726; --line: #1e2638; --line2: #2b3550;

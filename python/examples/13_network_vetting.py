@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The neural networks in the search: a score for every transit, and a second opinion on the period.
 
     python 13_network_vetting.py                       # TOI-270, sectors 3 to 5 (a minute or two; needs the network)

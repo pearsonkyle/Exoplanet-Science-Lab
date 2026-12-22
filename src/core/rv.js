@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Radial velocity of the star from the reflex motion of its planets.
 //
 // Same orbit as the transit model (kepler.js): u = omega + nu, mid-transit at u = pi/2,

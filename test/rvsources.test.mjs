@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Radial velocities from archives (src/core/rvsources.js): query building, the parsers against saved VizieR responses
 // (test/data/rv/, fetched 2026-11-16), the search driver with a fake fetch, and two systems end to end: the archive's
 // velocities fitted here, K compared with the value published from the same data.

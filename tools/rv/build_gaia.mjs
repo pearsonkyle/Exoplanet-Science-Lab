@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Gaia DR4 epoch radial velocities (RVS, 2014-07-25 to 2020-01-20) of planet hosts and of the stars of the other
 // bundles, as a bundle kept with the site: public/rv/gaia/. The Gaia archive sends no CORS header and serves epoch
 // velocities only through DataLink, so the page cannot ask it; this copy is how the page uses them.

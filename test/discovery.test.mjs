@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Discovery methods on the Observe page (src/sky/discovery.js): the archive's discoverymethod strings in five groups
 // and the TESS candidates in a sixth, the host groups of public/sky/hosts.json (written by tools/build_sky_data.py in
 // Python) against the same rule run here on the composite-table snapshot public/catalog-table/nea.json, and both

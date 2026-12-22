@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Radial-velocity tables of single papers that no archive searched here holds, as a bundle kept with the site:
 // public/rv/papers/. Each entry of PAPERS is one table of a VizieR catalogue for one star: its columns, its time
 // frame and its units are written out here from the catalogue's ReadMe, not guessed.

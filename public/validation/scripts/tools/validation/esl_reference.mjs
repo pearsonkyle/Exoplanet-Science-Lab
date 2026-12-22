@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // ESL's own slow results, stored for the Validation page so it has something to show before (or without) recomputing:
 //   node tools/validation/esl_reference.mjs            (about 8 minutes)
 // Writes public/validation/esl.json:

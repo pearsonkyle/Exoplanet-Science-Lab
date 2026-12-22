@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A training worker of the Classifier page: its own copy of the net and its own examples (src/core/nntrain.js,
 // src/core/mlsets.js). Messages: init { spec, seed, carriers?, opts }, step { weights, n }, score { weights, n }; each
 // answer carries the message's id. validate { weights, n } scores examples from init's `validation` { carriers?, opts }.

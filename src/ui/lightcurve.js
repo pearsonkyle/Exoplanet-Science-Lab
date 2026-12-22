@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Light curve panel: data, model, posterior band, residuals, time cursor.
 // renderLightCurve() is a pure drawing routine so the same code produces the
 // on-screen plot and the exported figures (light or dark).

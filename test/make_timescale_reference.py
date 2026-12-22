@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference values for test/timescale.test.mjs: time-scale offsets, MJD, GPS seconds, sidereal time and BJD_TDB
 from astropy (ERFA), around leap seconds and across 1975-2030.
 

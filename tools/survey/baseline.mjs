@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The survey's long-baseline timing: each planet's TESS times of the timing stage together with Kepler's and the
 // literature's (public/timing/, each transit once: src/core/timesources.js) on one O-C diagram, a constant period
 // against a changing one (baselineAnalysis of src/core/survey.js), and what a shrinking period would mean for the

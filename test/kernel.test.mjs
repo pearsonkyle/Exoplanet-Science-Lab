@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 import fs from 'node:fs';
 import { blockedFraction, transitModel } from '../src/core/transit.js';
 import { prepareLD, toClaret, checkProfile, intensity } from '../src/core/limbdark.js';

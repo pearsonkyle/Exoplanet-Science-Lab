@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Version updates for the actions the workflows use (security updates for npm come from Dependabot alerts, which
 # are on). npm version updates are left out on purpose: they would open many pull requests for little gain.
 version: 2

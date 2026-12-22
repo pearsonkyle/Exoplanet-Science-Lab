@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for the survey's global fit (src/core/surveyfit.js): a simulated TESS product made with batman
 (Kreidberg 2015), an independent transit model, and the parameters and uncertainties scipy's least squares gives for
 it (same priors as Gaussian residuals, each window's baseline solved linearly, covariance from the Jacobian).

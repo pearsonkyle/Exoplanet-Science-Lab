@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // How much of the difference from petitRADTRANS in a mixture is the mixing of species itself?
 //
 // Both codes combine k-distributions two at a time by random overlap and put the result back on 16 g-points after

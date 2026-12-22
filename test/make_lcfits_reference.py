@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Small light-curve FITS files for test/lcfits.test.mjs, written with astropy in the layout of the TESS SPOC and
 Kepler light-curve products (TIME in BTJD / BKJD with BJDREFI/BJDREFF, PDCSAP_FLUX, QUALITY), with flagged and blank
 rows, and the expected light curve after the same cuts (numpy). Run with .venv-phot/bin/python.

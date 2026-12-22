@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Phase-curve figures: the light curve over an orbit with its eclipse and transit, the planet's
 // brightness or temperature map (longitude-latitude and a globe), and temperature against orbital
 // phase with the hemisphere that faces the observer. Pure drawing routines taking a theme from

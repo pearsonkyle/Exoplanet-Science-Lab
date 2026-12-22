@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Resolution, size and speed of the opacity tables: every candidate set in data-src/study/ (tools/opacity/study.py)
 // runs the same two planets through src/core/rtmodel.js; the spectra are binned to R = 100 (and R = 50) over
 // 0.6-12 micron and compared with a reference set.

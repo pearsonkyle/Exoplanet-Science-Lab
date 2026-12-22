@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """The local helper: ``python -m esl.bridge``. It runs on the observing computer and lets the web app (the
 deployed site or a local copy) use what a browser cannot reach by itself:
 

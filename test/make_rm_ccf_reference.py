@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Independent reference for the CCF form of the Rossiter-McLaughlin anomaly (src/core/rm.js, method 'ccf'), written to
 # test/rm_ccf_reference.json.
 #

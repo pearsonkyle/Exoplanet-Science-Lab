@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
 /* The assistant's chat window. It floats above the bubble at the bottom right of every page; on a phone it is a
    sheet over nearly the whole screen. Self-contained: colours fall back to the site's tokens (src/site/site.css)
    but nothing here depends on a page's own stylesheet. */

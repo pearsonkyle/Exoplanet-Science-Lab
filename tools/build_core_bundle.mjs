@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Bundle the science core (src/core, no DOM) into one self-contained script for the Python package:
 //
 //   node tools/build_core_bundle.mjs            write python/esl/_core/{esl_core.js, esl_ld_spectral.js, manifest.json} and python/esl/_version.py

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Input checks for the server's own tools (atmosphere_spectrum, atmosphere_retrieve, star_fit), applied at the MCP
 // boundary before src/core sees the arguments. Tool-calling models, and the parsers between them and this server,
 // send the right values in slightly wrong shapes: numbers as strings ("1.19"), null for "not given", band names

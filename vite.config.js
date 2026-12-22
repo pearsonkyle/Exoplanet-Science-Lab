@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 import { buildServiceWorker } from './tools/sw/build.mjs';

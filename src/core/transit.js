@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Transit light curve for a limb-darkened star.
 //
 // pylightcurve integrates  I(r) * r * 2*acos(...)  radially across the star

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Runs inside the pyaneti environment (.venv-validation/pyaneti-env, numpy 1.26, built from github.com/oscaribv/pyaneti):
 #   python ext_pyaneti.py in.json out.json
 # in.json: {"lc": [{case..., "t": [...], "n_cad": 1, "t_cad": 0}], "rv": [{per, tmid, ecc, omega, K, t: [...]}], "tp": [...], "anom": [{e, M: [...]}]}

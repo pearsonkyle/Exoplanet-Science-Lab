@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """HD 80606 b, everything together: EXOTIC's examples/joint_rv_transit/joint_fit.py (Pearson et al. 2022).
 
 The TESS transit, 264 velocities, four mid-transit times and one mid-eclipse time share one orbit: a/R* follows

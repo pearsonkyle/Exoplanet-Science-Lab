@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // A worker of the experiments: makes examples ('gen'), or trains a network on a pack and scores test packs ('train').
 import { parentPort, workerData as J } from 'node:worker_threads';
 import { createNet, accumulate, zeroGrad, adam, forward, softmax, getVector, paramCount } from '../../src/core/nn.js';

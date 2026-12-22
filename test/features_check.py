@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 # Drives the newer features in headless Chrome: undo, slider ranges, stellar-tied limb darkening,
 # run restore, priors export/import, movie recording, mobile layout.
 import sys, base64, json, os

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for test/imexam.test.mjs: radial profiles, curves of growth, Gaussian FWHM (photutils.profiles),
 Moffat fits to the same profiles (scipy curve_fit) and region statistics (astropy sigma_clipped_stats) on the
 first frame of the EXOTIC HAT-P-32 b sample (test/data/hatp32_exotic_sample.fits).

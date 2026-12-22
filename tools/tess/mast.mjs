@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // MAST's portal API from Node (the ESL TESS timing survey, tools/tess/). The browser cannot call it (no CORS header;
 // src/photometry/mast.js uses the AWS bucket instead); scripts can, and one Mast.Caom.Filtered request answers for
 // hundreds of TIC ids at once, where the bucket needs three listings per sector per star.

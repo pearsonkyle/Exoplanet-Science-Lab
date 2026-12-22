@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Pack the ESL TESS timing survey's products for the data repository (src/core/tessproducts.js).
 //
 //   node tools/tess/pack_products.mjs [--src data-src/tess]

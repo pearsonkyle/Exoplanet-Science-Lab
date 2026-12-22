@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The transit search and the vetting of a signal, for scripts: the MCP tools transit_search and transit_characterize,
 // Python's esl.transit_search / esl.characterize_transit / esl.tess_light_curves, the Photometry page's search panel
 // and tools/tess/search_tess.mjs all call these, so they share one preparation, one search and one summary.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The host's rotation from its TESS light curve and from ZTF (src/core/rotation.js tessRotation, ztfRotation): a stage of
 // tools/survey/system.mjs, and a pass over hosts already packed.
 //   node tools/survey/rotation.mjs --dir data-src/systems/AU_Mic [--no-ztf] [--offline]

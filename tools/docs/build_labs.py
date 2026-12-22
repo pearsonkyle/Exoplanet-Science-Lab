@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Build the Python labs: python/labs/src/labNN_*.py (cells marked "# %%" and "# %% [markdown]") become executed
 notebooks (python/labs/labNN_*.ipynb, with their outputs and figures) and documentation pages (docs/labs/labNN_*.md,
 figures in docs/public/labs/). Executing needs the package and a kernel:

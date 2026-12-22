@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The live part of an observatory's static page (observatory/<slug>/, written by tools/seo/observatories.mjs): the
 // weather (src/plan/weatherpanel.js: now, the satellite loop, the nights' forecast, the Clear Sky Chart and all-sky
 // camera where they may be shown), the climate chart (src/observatory/climate.js) with this year's last nights and the

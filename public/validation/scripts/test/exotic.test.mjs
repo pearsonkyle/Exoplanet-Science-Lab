@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Reproducing EXOTIC's examples (github.com/rzellem/EXOTIC, examples/) with ESL's core.
 // Reference numbers come from EXOTIC and pylightcurve themselves: test/make_exotic_reference.py
 // (models, chi2 on the example data, EXOTIC's stored fits) and test/make_exotic_fits.py (EXOTIC's

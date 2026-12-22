@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The project report: one Markdown document, always in the same order, that gathers an observing project from the
 // target to the result. It wraps markdownReportFor (system, data, fit set-up, result, reproduction) with what the
 // session alone does not hold: the observing project (target, site, the night and event), the image reduction, the

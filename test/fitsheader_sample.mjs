@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // Frames written by frameHeader + encodeFits for the astropy check (test/make_fitsheader_reference.py runs this):
 //   node test/fitsheader_sample.mjs <dir>     writes <dir>/frame_<n>.fits and <dir>/inputs.json
 import { writeFileSync, mkdirSync } from 'node:fs';

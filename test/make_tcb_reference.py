@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 """Reference for TCB -> TDB (src/core/timescale.js tcbToTdb) from astropy (ERFA's dtdb-free linear relation):
 
     .venv-phot/bin/python -I test/make_tcb_reference.py

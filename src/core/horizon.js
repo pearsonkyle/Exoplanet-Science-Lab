@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // The apparent horizon of a place from terrain elevation tiles: for every azimuth, the highest elevation angle of
 // the ground along that bearing, with the curvature of the Earth and terrestrial refraction. No DOM, no three.js:
 // the caller supplies getTile(z, x, y) (the browser decodes PNGs in src/sky/terrain.js, the test reads fixtures).

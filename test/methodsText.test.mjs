@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
 // methodsParagraph (src/core/methodsText.js): the paragraph and BibTeX written from a session.
 // Checked on every stored example result (public/examples/results/): the text states what the session holds
 // (counts, sampler settings, priors, version, outcome), the BibTeX holds exactly the keys cited in the text, and
@@ -48,12 +48,12 @@ const same = (a, b) => a.length === b.length && [...a].sort().join() === [...b].
 
 // 3. references follow the components
 {
-  const has = (k, ref) => R[k].keys.includes(ref), base = ['esl', 'skilling2006', 'buchner2021', 'buchner2016', 'buchner2019'];
+  const has = (k, ref) => R[k].keys.includes(ref), base = ['esl', 'pearson2018', 'pearson2019', 'pearson2022', 'skilling2006', 'buchner2021', 'buchner2016', 'buchner2019'];
   const exp = {
     'hd80606-rv': [...base, 'danby1987'],                                              // velocities only: no limb darkening
     'hd80606-tess': [...base, 'claret2000', 'danby1987'],
     single: [...base, 'claret2000', 'zellem2020', 'danby1987'],                        // quadratic law, airmass baseline (EXOTIC's model), e = 0.159
-    nbody: [...base, 'pearson2019', 'wisdom1991', 'rein2015whfast'],                  // N-body retrieval
+    nbody: [...base, 'wisdom1991', 'rein2015whfast'],                  // N-body retrieval
     eclipsemap: [...base, 'claret2000', 'luger2019'],
     phasecurve: [...base, 'claret2000'],                                               // circular orbit, harmonic phase curve: no Kepler solver, no map
   };
@@ -61,9 +61,11 @@ const same = (a, b) => a.length === b.length && [...a].sort().join() === [...b].
   check('each component brings its references and no others', !bad.length && !has('phasecurve', 'danby1987') && !has('hd80606-rv', 'claret2000'), bad.length ? bad.join('; ') : `velocities only ${exp['hd80606-rv'].length}, transit ${exp['hd80606-tess'].length}, N-body ${exp.nbody.length}, eclipse map ${exp.eclipsemap.length} keys`);
   // the methods of the software's own papers: transit times refine the ephemeris as in Pearson et al. (2022), an N-body
   // fit is the Bayesian N-body retrieval of Pearson (2019), an airmass baseline is EXOTIC's (Zellem et al. 2020)
+  const METHOD = Object.fromEntries(Object.keys(R).map((k) => [k, R[k].text.replace(/The software and its data products build on[^.]*\./, '')])), names = (k, ref) => METHOD[k].includes(ref);
+  check('every paragraph cites the three papers of the attribution condition', Object.keys(R).every((k) => ['pearson2018', 'pearson2019', 'pearson2022'].every((p) => has(k, p) && R[k].bibtex.includes(`{${p},`))));
   const withT = Object.keys(R).filter((k) => R[k].text.includes('Mid-transit times were compared with the linear')), noT = Object.keys(R).filter((k) => !/Mid-(transit|eclipse)/.test(R[k].text));
   check('papers of the methods used: timing cites Pearson et al. 2022 (and only then), N-body Pearson 2019, airmass baseline Zellem et al. 2020',
-    withT.length > 0 && withT.every((k) => has(k, 'pearson2022')) && noT.every((k) => !has(k, 'pearson2022')) && has('nbody', 'pearson2019') && !has('single', 'pearson2019') && has('single', 'zellem2020') && !has('hd80606-rv', 'zellem2020'),
+    withT.length > 0 && withT.every((k) => names(k, 'pearson2022')) && noT.every((k) => !names(k, 'pearson2022')) && names('nbody', 'pearson2019') && !names('single', 'pearson2019') && has('single', 'zellem2020') && !has('hd80606-rv', 'zellem2020'),
     `timing in ${withT.join(', ')}`);
 }
 
