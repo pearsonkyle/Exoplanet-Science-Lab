@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Builds the static data of the sky view (observe/) under public/sky/. Standard library only.
 #
 #   python3 tools/build_sky_data.py [--cache DIR] [--maglim 8.0] [--only hosts]

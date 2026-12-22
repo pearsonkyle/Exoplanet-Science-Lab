@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """The atmosphere forward model through Python: the same numbers as the JavaScript core gives in test/haze.test.mjs."""
 from pathlib import Path
 

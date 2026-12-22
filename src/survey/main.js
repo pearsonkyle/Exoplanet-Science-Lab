@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey's pages: a list of the systems (survey/) and one system (survey/?system=<host or TIC>): the star from
 // its magnitudes, each planet's ephemeris, O-C and global fit, and the transit search of the whole light curve.
 // Reads what tools/survey/compile.mjs wrote: survey/index.json and survey/systems/<tic>.json. UI only: the numbers

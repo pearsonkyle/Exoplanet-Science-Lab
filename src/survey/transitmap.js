@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The picture of every transit of a planet (transitMap, src/core/alltransits.js): a row per transit, earliest at the
 // top, hours from mid-transit across, the flux as colour (blue: dimmer than the star's level, orange: brighter). A pure
 // render function taking a theme, for the screen and the saved figure alike.

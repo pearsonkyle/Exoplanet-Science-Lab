@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plots of the spectroscopy page: pure render functions (ctx, W, H, data, theme), so the screen and the exported
 // PNG draw the same thing. renderPanel and the dark theme are those of the photometry page.
 import { renderPanel, niceTicks, PHOT_THEME, PHOT_DARK } from '../photometry/plots.js';

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gaussian-process regression (src/core/gp.js) against scikit-learn's GaussianProcessRegressor with the kernel
 // ConstantKernel * RBF(anisotropic) + WhiteKernel (reference: test/make_photometry_reference.py), and recovery of
 // an injected intrapixel-style systematic.

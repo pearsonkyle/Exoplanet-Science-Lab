@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Timing tab: a list of mid-transit times, a linear or quadratic ephemeris fitted to it,
 // the O-C diagram, and predicted future transits. The science is in core/ephemeris.js.
 //

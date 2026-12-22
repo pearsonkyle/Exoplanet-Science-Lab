@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // N-body dynamics (src/core/nbody.js) against independent references:
 //   REBOUND 5.2 IAS15 and WHFast, TTVFast, and EXOTIC's own exotic/api/nbody.py (test/nbody_reference.json, written by
 //   test/make_nbody_reference.py); kepler.js and rv.js for the two-body limit; analytic TTV formulae; scipy for the

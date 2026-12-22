@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Generates the reference pages of the documentation site from the code itself, so they cannot drift:
 //   docs/reference/core/<module>.md   every exported function and constant of src/core with its doc comment
 //   docs/reference/core/index.md      the list of modules with their header comment
@@ -23,10 +25,10 @@ function commentBefore(src, idx) {
   }
   const lines = before.split('\n'), out = [];
   for (let i = lines.length - 1; i >= 0 && /^\s*\/\//.test(lines[i]); i--) out.unshift(lines[i].replace(/^\s*\/\/ ?/, ''));
-  return out.join('\n').trim();
+  return out.filter((l) => !/^(SPDX-|Bundled data under the terms)/.test(l)).join('\n').trim();
 }
 /** The header comment of a module: its leading // lines. */
-const header = (src) => { const out = []; for (const l of src.split('\n')) { if (/^\s*\/\//.test(l)) out.push(l.replace(/^\s*\/\/ ?/, '')); else if (l.trim() === '' && !out.length) continue; else break; } return out.join('\n').trim(); };
+const header = (src) => { const out = []; for (const l of src.split('\n')) { if (/^\/\/ (SPDX-|Bundled data under the terms)/.test(l)) continue; else if (/^\s*\/\//.test(l)) out.push(l.replace(/^\s*\/\/ ?/, '')); else if (l.trim() === '' && !out.length) continue; else break; } return out.join('\n').trim(); };
 /** Turn a doc comment into Markdown: @param / @returns lines become a list, the rest stays prose (in a code block when it is ASCII art). */
 function docMd(c) {
   if (!c) return '_No description in the source._\n';

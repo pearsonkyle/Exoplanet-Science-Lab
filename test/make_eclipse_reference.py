@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Reference for the planner's eclipse windows (eclipseOffset, eclipseDurationRatio in src/core/observability.js).
 #   .venv-validation/bin/python test/make_eclipse_reference.py   ->  test/eclipse_reference.json
 # For random orbits (e up to 0.9, any omega, inclination near edge-on):

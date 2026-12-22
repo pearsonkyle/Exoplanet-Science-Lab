@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey's joint fits: a planet's transit windows and the archives' radial velocities of its star in one sampled
 // model (jointFit of src/core/surveyfit.js, as the example hd80606-joint), so the mass, K, e and ω come with Rp/R★, i,
 // P and T0.

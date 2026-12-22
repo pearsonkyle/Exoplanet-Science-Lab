@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Time-series spectroscopy (src/core/spectroscopy.js, src/core/missionbands.js and the linear regressors of
 // buildProblem) against independent references made by test/make_spectroscopy_reference.py:
 //   astropy.io.fits for the x1dints reader (two synthetic files in both pipeline layouts, and the real JWST

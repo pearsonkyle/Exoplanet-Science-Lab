@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Browser check of the Observe page's survey image (src/sky/survey.js): are the resampled HiPS tiles where the sky is?
 
 Run with .venv/bin/python (Playwright) against the dev server (or ESL_BASE), with the network:

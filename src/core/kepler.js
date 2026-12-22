@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Keplerian orbit geometry for transit modelling.
 //
 // Frame (same physical convention as pylightcurve.planet_orbit, relabelled):

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // methodsParagraph (src/core/methodsText.js): the paragraph and BibTeX written from a session.
 // Checked on every stored example result (public/examples/results/): the text states what the session holds
 // (counts, sampler settings, priors, version, outcome), the BibTeX holds exactly the keys cited in the text, and

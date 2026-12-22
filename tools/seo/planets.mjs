@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Static pages per planet, written into the built site so search engines can index each object (the app's pages
 // draw an object only after a query, survey/?system= or search/?planet=):
 //   planet/                 every planet page: the survey's planets in a table, the catalogue's by host

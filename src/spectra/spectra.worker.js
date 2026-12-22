@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Web Worker for the spectroscopy page: one white-light fit (nested sampling, with progress) or one channel fit per message.
 // In:  { type: 'white', id, lc, sys, opts } | { type: 'channel', id, ch, geo, opts }
 // Out: { type: 'progress', id, ... } | { type: 'done', id, result } | { type: 'error', id, message }

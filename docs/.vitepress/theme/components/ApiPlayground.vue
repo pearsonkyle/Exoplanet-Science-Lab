@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors -->
+<!-- SPDX-License-Identifier: MIT -->
 <script setup>
 // The real analyzer in an iframe from this site, and a small editor that runs JavaScript against its
 // window.__esl.api. Same origin is required (the docs are published next to the app); nothing leaves the browser.

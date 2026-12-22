@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Shared fixtures. The references are (a) Node running src/core directly, (b) the files in test/ and
 public/validation that the JavaScript tests use (scipy quadrature, EXOTIC, pylightcurve), (c) EXOTIC itself when
 its conda environment is present."""

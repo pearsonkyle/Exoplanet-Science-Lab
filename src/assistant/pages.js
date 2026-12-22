@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The assistant's tools on any page of the site. Three layers, joined into one registry with the interface of
 // tools.js (specs, call, confirmFor, stateCard):
 //

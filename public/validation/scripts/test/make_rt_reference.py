@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """petitRADTRANS spectra of three planets (each shipped gas alone and in mixtures), as an independent radiative transfer reference for src/core/rtmodel.js.
 
 Run:  .venv-rt/bin/python test/make_rt_reference.py        (writes test/rt_reference.json; environment: see

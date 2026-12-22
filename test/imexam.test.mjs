@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Image examination (src/core/imexam.js): radial profiles, curves of growth and Gaussian FWHM against photutils
 // on a real frame (reference: test/make_imexam_reference.py), Moffat fits against scipy, region statistics
 // against astropy, and recovery of known widths, shapes and focus patterns from synthetic frames made here.

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The MCP server's tools run on every planet: lookup_planet on each planet of the catalogue snapshot, archive_holdings
 // on each tallied planet, find_transit_times (with load) on each planet with times, then get_state and fit_ephemeris on a
 // sample. A tool that answers an error, or a result with NaN / Infinity / undefined in it, is a problem. Offline; minutes.

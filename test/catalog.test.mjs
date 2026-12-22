@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Catalogue lookup, reference selection, gap filling and consistency checks.
 // Independent reference for the physics: astropy 7 constants and units (G, M_sun, R_sun, R_jup, M_jup, au), evaluated once
 // in Python and pasted below (see REF); the circular-orbit duration is Winn (2010) eq. 14, exact for e = 0.

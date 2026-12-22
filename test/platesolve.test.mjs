@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plate solving (src/core/platesolve.js): the WCS least-squares fit against astropy.wcs.utils.fit_wcs_from_points on
 // the same star lists (TAN and TAN-SIP; reference test/make_platesolve_reference.py), the projection against its
 // closed-form inverse, the header against src/core/fits.js readWcs, the matcher on synthetic fields with random

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Several epochs in one fit: the per-epoch marginalised likelihood against brute-force quadrature,
 // additivity over epochs, the data utilities, and a joint fit of the period checked against a
 // second route (each epoch's mid-time measured on its own, then a least-squares ephemeris).

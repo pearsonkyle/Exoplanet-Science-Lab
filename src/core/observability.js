@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Where a target, the Sun and the Moon are in the sky of an observing site, when it is dark, and when a planet
 // transits. No DOM; the only import is the leap-second table (timescale.js); everything the observation planner computes is here.
 //

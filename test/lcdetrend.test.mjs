@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Detrending columns through the analyzer's data path (src/core/data.js applyDetrend, parseLightCurve's extra columns,
 // combineEpochs, src/ui/dataedit.js): the columns stay on their points through sorting, epochs and edits, the
 // regressors and the kernel are rebuilt for the points they belong to, and a systematic injected into simulated data

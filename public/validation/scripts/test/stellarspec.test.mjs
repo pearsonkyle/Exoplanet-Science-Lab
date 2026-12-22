@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Stellar spectra from the PHOENIX grid (src/core/stellarspec.js): the Sun's total and spectral irradiance, energy
 // conservation over the grid, interpolation between models, and what a real stellar spectrum changes in an eclipse
 // depth. Tolerances are stated in each check.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Live check of the assistant's harness against a real OpenAI-compatible endpoint, without a browser: the
 // same tools on a session document (src/assistant/docApi.js). Not part of `npm test`.
 //   ESL_LLM=<base URL of your server> node test/assistant_live.mjs ["a request" ...]      (ESL_LLM_MODEL, ESL_LLM_KEY, ESL_STEPS optional; ESL_WHERE=browser adds the page's tools that need no page, such as find_transit_times)

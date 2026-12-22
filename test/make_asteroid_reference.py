@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The reference for test/asteroids.test.mjs: osculating elements of the brightest asteroids from the JPL Small-Body
 # Database (the values bundled in src/core/asteroids.js are copied from its printout) and their geocentric
 # astrometric RA and Dec (ICRF) and visual magnitude from JPL Horizons at a few dates around the epoch of the elements.

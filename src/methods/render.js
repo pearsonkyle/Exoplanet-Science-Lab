@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Renders src/methods/content.js as HTML (the Methods page) and as Markdown (docs/METHODS.md). Pure functions of
 // their arguments, no DOM: the page sets the returned strings as innerHTML, tools/build_methods_md.mjs writes them.
 //

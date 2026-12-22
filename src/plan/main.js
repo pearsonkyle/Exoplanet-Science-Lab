@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plan page: which transits, eclipses and phase windows can be observed from a site in a range of nights.
 // Settings live in P (kept in localStorage); everything on screen is recomputed from P, the catalogue and the
 // observatory list.

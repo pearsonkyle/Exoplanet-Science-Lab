@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // TESS candidates as analyzer sessions (src/ui/intro.js sessionFromTOI) from the TOI snapshot (public/catalog-table/toi.json
 // read by src/core/sources/toi.js). The reference is the TOI row itself: depth = (Rp/R★)², the duration and period
 // recomputed from the session's orbit (src/core/kepler.js derived) must give back the row's T14.

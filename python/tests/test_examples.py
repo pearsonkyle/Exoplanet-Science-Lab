@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """The example scripts run and their own checks pass (each states the numbers it should print and asserts them)."""
 import os
 import subprocess

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A temperature-pressure profile that follows from the atmosphere's own gas: the irradiated semi-grey solution of
 // Guillot (2010), with its two opacities taken, layer by layer, from the model's opacity tables and composition and
 // iterated with the chemistry and the ionization until the temperatures stop changing; then a convective adjustment.

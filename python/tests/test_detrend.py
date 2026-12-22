@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Detrending: a session's detector columns and detrending model (light_curve.columns / detrend, docs/FORMAT.md)
 reach the core's likelihood from Python, giving the chi-square and posterior Node gets (python/tests/js/reference.mjs)."""
 import json

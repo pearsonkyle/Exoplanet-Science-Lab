@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The NASA Exoplanet Archive's published radial-velocity curves (about 1,070 tables from papers, contributed by
 // J. Wright's group) as a bundle kept with the site: public/rv/nea/. The archive's TAP sends no CORS header, so the
 // browser cannot ask it; the copy is the only way the page can use them.

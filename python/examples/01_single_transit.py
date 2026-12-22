@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """A single transit: EXOTIC's examples/single_transit/transit_fit_example.py.
 
 The data are the seeded light curve EXOTIC's `lc_fitter` was run on (test/exotic_fits.json, written by

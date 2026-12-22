@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Detrending diagnostics (src/core/psd.js) against independent references made by test/make_psd_reference.py:
 // scipy.signal.periodogram and welch, astropy's LombScargle, scipy.optimize.least_squares for the red-noise fit,
 // MC3's mc3.stats.time_avg for the rms-versus-bin-size curve, scipy.stats.binned_statistic_2d for the pixel map

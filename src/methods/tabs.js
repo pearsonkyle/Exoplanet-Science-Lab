@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The tabs of the Methods page: Methods, Validation, Reproducibility, References, How to cite. Each tab is a
 // <div class="mpanel" data-tab="..."> holding sections; one is shown at a time. The address's anchor chooses the tab:
 // any id on the page opens the tab that contains it (so #transit, #val-sampler, #ref-agol2020, #cite all work), and

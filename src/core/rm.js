@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Rossiter–McLaughlin effect: the radial-velocity anomaly while a planet covers part of a rotating star.
 //
 // The star rotates as a solid body. In the sky frame of kepler.js (X, Y in stellar radii, +Z toward the observer)

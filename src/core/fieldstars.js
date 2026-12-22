@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Comparison stars with a catalogue: once a frame has a WCS (src/core/platesolve.js), each detected star gets its Gaia
 // DR3 counterpart, and the ranking of src/core/imexam.js rankComparisons (brightness, saturation, isolation among the
 // detected stars, edge, width, elongation) is extended with what only the catalogue knows: the G magnitude and BP-RP

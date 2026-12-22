@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The immersive mode of the Observe page, run without a headset: headless Chromium with Meta's WebXR runtime
 # emulator (iwer, a devDependency: it is injected here and is not part of the site) standing in for a Quest 3.
 #   npx vite build --outDir /tmp/esl-xr --emptyOutDir; python3 -m http.server 8913 -d /tmp/esl-xr

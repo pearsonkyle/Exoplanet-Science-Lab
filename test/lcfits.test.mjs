@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // FITS light-curve tables (src/core/lcfits.js) against astropy-written files in the TESS SPOC and Kepler layouts
 // (test/make_lcfits_reference.py): time reference added back, quality-flagged and blank rows left out, flux divided
 // by its median, then read by the analyzer's own parseLightCurve.

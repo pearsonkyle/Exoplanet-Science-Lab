@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Prior distributions as unit-cube transforms (the form nested sampling needs):
 // each maps u ~ U(0,1) to a draw from the prior via its inverse CDF.
 

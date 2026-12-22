@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Builds the app and the documentation and publishes them with GitHub Pages: the app at the root, the docs at docs/.
 # With a custom domain, set the repository variable PAGES_DOMAIN (e.g. exoplanet.science); see docs/guide/hosting.md.
 name: Pages

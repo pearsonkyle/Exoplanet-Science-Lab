@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference values for test/rotation.test.mjs (Gaia DR4 rotation and variability, src/core/rotation.js).
 
     .venv-sed/bin/python -I test/make_rotation_reference.py      (numpy, astropy)

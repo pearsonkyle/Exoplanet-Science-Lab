@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Starts the MCP server and drives it through the SDK's client: lists the tools, runs EXOTIC's three-planet
 // example as a session end to end (the session is built as in test/session.test.mjs), reads the result files
 // back, and checks that no path leaves the workspace.   node mcp/test.mjs   (about a minute)

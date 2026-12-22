@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Ready-made model descriptions (as forwardModel takes them) of a few worlds, from hot to cold: starting points for
 // the Atmosphere page, the Python package and the tests. `tables` names the opacity tables a model needs.
 // Values and their sources are given with each; what is tuned, and to what, is said.

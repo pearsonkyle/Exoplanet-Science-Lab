@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The session tools as the MCP server builds them (createTools on createDocApi, src/assistant), offline: what a model
 // that calls them gets back in the cases of issues #40, #44, #45, #46, #47, #52, #53 and #54. A wrong answer has to be
 // impossible, or the error has to say what to call next.   node test/mcpsession.test.mjs

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The assistant's tool registry: the declarative table of toolspec.js joined with handlers that act through
 // an `api` object with the shape of the analyzer's window.__esl.api (makeAPI() in src/main.js). In the page
 // that is the real thing; in the MCP server and in the tests it is docApi.js, the same surface on a session

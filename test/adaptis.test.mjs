@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Adaptive importance sampling (src/core/adaptis.js). References: Gaussian likelihoods under uniform priors, whose
 // evidence and posterior moments are known in closed form (also cut by a prior edge, and two separate peaks), and the
 // nested sampler (src/core/nested.js) on the same problems; and an N-body fit of transit times (the example ttvpair,

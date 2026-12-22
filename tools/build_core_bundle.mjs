@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Bundle the science core (src/core, no DOM) into one self-contained script for the Python package:
 //
 //   node tools/build_core_bundle.mjs            write python/esl/_core/{esl_core.js, esl_ld_spectral.js, manifest.json} and python/esl/_version.py
@@ -60,10 +62,15 @@ export async function buildCoreBundle(opts = {}) {
     `globalThis.ESL = createApi({ modules: { ${mods.map(([n], i) => `${JSON.stringify(n)}: m${i}`).join(', ')} }, tables: { ${Object.keys(M.tables || {}).map((k) => `${k}: table_${k}`).join(', ')} }, stamp: __ESL_STAMP__ });`,
   ].join('\n');
 
+  // libraries the embedded engine cannot use (M.without: { package: exports the core imports }): each export throws when called
+  const without = { name: 'esl-without', setup(b) {
+    b.onResolve({ filter: /^[^./]/ }, (a) => (M.without && M.without[a.path] ? { path: a.path, namespace: 'esl-without' } : null));
+    b.onLoad({ filter: /.*/, namespace: 'esl-without' }, (a) => ({ contents: M.without[a.path].map((n) => `export function ${n}() { throw new Error(${JSON.stringify(`${a.path} is not part of the Python package's core: this function reads Parquet files over the network and runs in the browser and in Node only`)}); }`).join('\n'), loader: 'js' }));
+  } };
   const bundle = async (stdin, define) => {
     const r = await esbuild.build({ stdin: { contents: stdin, resolveDir: ROOT, sourcefile: 'esl_entry.js', loader: 'js' }, bundle: true, format: 'iife', platform: 'neutral', target: 'es2020',
-      write: false, metafile: true, legalComments: 'none', minify: false, treeShaking: false, define, logLevel: 'silent' });
-    return { code: r.outputFiles[0].text, inputs: Object.keys(r.metafile.inputs).filter((p) => p !== 'esl_entry.js' && !p.startsWith('<')).sort() };
+      write: false, metafile: true, legalComments: 'none', minify: false, treeShaking: false, define, plugins: [without], logLevel: 'silent' });
+    return { code: r.outputFiles[0].text, inputs: Object.keys(r.metafile.inputs).filter((p) => p !== 'esl_entry.js' && !p.startsWith('<') && !p.startsWith('esl-without:')).sort() };
   };
 
   // first pass to learn the inputs, whose hash is the identity of the bundle

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The wavelength-resolved limb darkening table (src/data/ld_spectral.js, built by tools/build_ld_spectral.py) and
 // the code that serves any bandpass from it (src/core/ldspec.js), against
 //   (a) the bundled 37-band table for the same stars: same model files, so this tests the binning, the compression

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Periodogram analysis of timing residuals against independent references (see make_periodogram_reference.py):
 // astropy.timeseries.LombScargle for the power, the false-alarm statistics and the model at the peak;
 // EXOTIC's ephemeris_fitter.plot_periodogram on the mid-transit times of its two examples; then recovery of

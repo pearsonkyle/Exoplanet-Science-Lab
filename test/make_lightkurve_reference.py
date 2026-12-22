@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """lightkurve's reading of the target pixel files the site's code is tested on (test/tpf_lightkurve.test.mjs, test/k2.test.mjs).
 
   python3.12 -m venv .venv-lk && .venv-lk/bin/pip install lightkurve wotan numba

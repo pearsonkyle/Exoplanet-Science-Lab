@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Rehearsing an observation: a real planet's real transit, simulated. The Run page's simulated camera renders a
 // planned night of a known planet (its ephemeris, Rp/R*, a/R*, inclination, quadratic limb darkening) at the time
 // of an observable transit from the site, on a virtual clock running faster than real time, so a whole transit

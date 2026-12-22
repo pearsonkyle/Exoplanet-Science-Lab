@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference for the survey's joint fit (src/core/surveyfit.js, jointFit): a simulated planet on an eccentric orbit,
 its transits made with batman (Kreidberg 2015) and its radial velocities with radvel (Fulton et al. 2018), two
 independent codes, and the parameters and uncertainties scipy's least squares gives for both data sets together

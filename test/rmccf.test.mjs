@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Rossiter–McLaughlin options (src/core/rm.js, spec.rm in buildProblem): the CCF form, exposure averaging, the spectrograph's
 // own limb darkening, a catalogue v sin i prior.
 //   1. The out-of-transit CCF width beta_0 and the CCF anomaly against a brute-force disc integration with Gaussian fits in

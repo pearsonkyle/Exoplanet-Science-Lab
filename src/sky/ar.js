@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // AR mode: the view follows the orientation of the phone (DeviceOrientation events). No DOM beyond the events.
 //
 // W3C convention: with alpha, beta, gamma the rotation R = Rz(alpha) Rx(beta) Ry(gamma) takes device axes (x to the

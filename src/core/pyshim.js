@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Host shims for running the core outside a browser or Node: an embedded V8 (PyMiniRacer) or QuickJS has the
 // language but none of the web platform. Imported first by the bundle entry that tools/build_core_bundle.mjs
 // generates, so these exist before any core module is evaluated (the limb darkening table decodes base64 at

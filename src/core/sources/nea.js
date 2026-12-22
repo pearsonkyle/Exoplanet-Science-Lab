@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // NASA Exoplanet Archive: composite parameters, one row per planet (snapshot built by tools/build_catalog_table.py).
 import { readSnapshot, mapQuantities, newRecord } from './snapshot.js';
 

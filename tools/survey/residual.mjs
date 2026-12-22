@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What is left in a star's TESS light curve once the transits of its known planets are taken out at the times the
 // timing survey measured them (not at a linear ephemeris: a planet with timing variations would leave its ingress
 // and egress behind). Step by step: each known planet's mean transit is subtracted, the periodogram taken, its

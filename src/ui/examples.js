@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Worked examples. Several use the sample data distributed with EXOTIC (github.com/rzellem/EXOTIC, examples/):
 // that provenance is stated in the notes where it applies. Each example names, in `python`, the call of this
 // project's own Python package (python/, import name esl) that runs the same analysis: every example with a stored

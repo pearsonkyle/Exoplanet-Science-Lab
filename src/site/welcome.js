@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A gentle first visit. The first time anyone opens the site a small card offers a one-minute tour of the site bar
 // (the five sections, the Project checklist, the assistant). The first time each page is opened, a two-line card says
 // what the page is for and what to do first. Both are dismissed for good with one click, can be brought back from

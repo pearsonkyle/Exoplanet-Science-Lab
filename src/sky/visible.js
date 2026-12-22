@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The stars with planets that can be seen from a place: now, or in tonight's dark hours. The list of the Observe
 // page's "Visible" panel, its legend counts and the immersive menu's short list. No DOM: test/visible.test.mjs.
 //

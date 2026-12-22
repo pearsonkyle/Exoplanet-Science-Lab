@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The same session run by Node directly on src/core (no bundle, no Python): the reference speed.
 // usage: node python/benchmarks/native.mjs session.json
 import { readFileSync } from 'node:fs';

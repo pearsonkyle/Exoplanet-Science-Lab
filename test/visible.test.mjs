@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Observe page's list of visible stars with planets and its TESS candidates (src/sky/visible.js):
 //   - the highest altitude in a span of time against brute-force sampling with astro.js;
 //   - the candidates of public/sky/hosts.json (tools/build_sky_data.py, Python) against the TOI snapshot read again

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The assistant's harness: a tool-calling loop over an OpenAI-compatible /v1/chat/completions endpoint that
 // the user chooses (LM Studio, Ollama, vLLM, llama.cpp, or any server that speaks the same protocol).
 // No DOM: the panel (main.js) and the tests drive it through events.

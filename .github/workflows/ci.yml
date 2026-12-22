@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # On every pull request and push: the app and the docs build, the MCP server and a quick set of science tests pass.
 # The full suite (npm test, about 15 min) and the Python tests run on demand: Actions → CI → Run workflow → full.
 name: CI
@@ -21,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
       - run: npm ci
+      - name: Every source file names its licence
+        run: node tools/licence/headers.mjs --check
       - run: npm run build
       - name: Methods document and its generated files are current (the page throws on a broken entry)
         run: node tools/build_methods_md.mjs --check
@@ -28,7 +32,7 @@ jobs:
       - name: Quick science tests
         if: ${{ !inputs.full }}
         run: |
-          for t in physics limbdark data fits photometry imexam lcfits session methodsText report assistant zip; do
+          for t in physics limbdark data fits photometry imexam lcfits session crawlers methodsText report assistant zip; do
             node "test/$t.test.mjs" > "/tmp/$t.log" || { cat "/tmp/$t.log"; exit 1; }; echo "ok $t"
           done
       - name: Every Node suite

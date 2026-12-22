@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Transmission spectrum of a spherically symmetric atmosphere (atmosphere.js): starlight grazing the limb.
 //
 // Geometry. One ray per level: impact parameter b_k = rLev[k], k = 1..n (the bottom of layer k - 1). Such a ray

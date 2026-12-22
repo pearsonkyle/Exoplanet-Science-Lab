@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // FITS reader for the cases photometry needs, with no dependency: primary image HDU, IMAGE extensions,
 // BINTABLE extensions (TESS / Kepler target pixel files, TESScut cutouts), BITPIX 8/16/32/64/-32/-64,
 // BSCALE/BZERO/BLANK, gzip through DecompressionStream, tile-compressed images (fpack, .fz: RICE_1, GZIP_1,

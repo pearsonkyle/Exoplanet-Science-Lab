@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Live check: can a model do research through the MCP server, from a worked example, from an idea alone, or from a
 // data file alone? Each request runs on a fresh server (its instructions as the system prompt, its own tool list,
 // every tool really run: no fixed replies), and passes on its trace of tool calls and on giving an answer. Not part

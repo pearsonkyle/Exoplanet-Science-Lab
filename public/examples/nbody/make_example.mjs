@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Generates the synthetic N-body example in this folder:  node public/examples/nbody/make_example.mjs
 // A hot Jupiter with an outer companion just inside the 2:1 resonance, the configuration of EXOTIC's
 // examples/nbody/example.py (HAT-P-37-like star and planet b; companion of 0.1 M_Jup at 1.9 times the period,

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Equilibrium chemistry grid for the Atmosphere page: volume mixing ratios of the gases the model uses, from FastChem
 (Stock et al. 2018, 2022; Kitzmann et al. 2024), on a grid of temperature, pressure, metallicity and C/O.
 

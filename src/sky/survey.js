@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey image of a target's field, over the Observe page: a real image of the sky from an open survey (HiPS
 // tiles read from CORS mirrors and resampled here onto a TAN plane about the target, or CDS hips2fits), with the Gaia
 // DR3 stars of the field (magnitude, colour, distance and ΔG from the target, the possible comparison stars), a

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The planner's settings and its list of events, shared by the Plan page (src/plan/main.js), the planet pages
 // (src/planet/live.js) and the observatory pages (src/observatory/main.js), so that a time on any of them is the
 // planner's time for the same site and night. Everything is computed with src/core/observability.js; nothing here

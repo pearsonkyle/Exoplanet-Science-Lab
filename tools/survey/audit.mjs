@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What the packed hosts hold, counted: nothing is computed, every number is read from system.json and the folder.
 //
 //   node tools/survey/audit.mjs [--store data-src/systems] [--gaps] [--json]

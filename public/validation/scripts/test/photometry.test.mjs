@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Photometry against photutils, astropy and scipy on a synthetic frame with known stars and on real TESS / Kepler
 // target pixel files (reference: test/make_photometry_reference.py), plus recovery of injected values on a
 // synthetic stack of frames made here.

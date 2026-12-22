@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A star's follow-up file: what the archives hold in radial velocities, whether its known planets explain the timing
 // variations the survey measured, and whether a planet at each period the residual search (tools/survey/residual.mjs)
 // left as its strongest dips could stay in the system.

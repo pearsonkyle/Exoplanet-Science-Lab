@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The terrain horizon (src/core/horizon.js) against peaks of known position and height seen from three places, and
 // over the whole circle from Kitt Peak and Mauna Kea against an independent Python implementation (see below):
 // Mauna Kea from Hilo, Mount Wrightson from Tucson, Mont Blanc from Geneva. The expected bearing, distance and

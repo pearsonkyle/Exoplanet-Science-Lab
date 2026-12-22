@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # %% [markdown]
 # # Lab 2 · A real TESS transit: HD 80606 b
 #

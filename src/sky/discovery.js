@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // How the planets of a host star were found, in five groups, and a sixth for the TESS candidates, with a colour and
 // a label for each: the legend and the filter of the Observe page (and the method filter of the planner). No DOM:
 // test/discovery.test.mjs runs it in Node.

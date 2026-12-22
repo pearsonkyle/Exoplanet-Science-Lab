@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey's global fit (src/core/surveyfit.js) against batman and scipy (test/make_surveyfit_reference.py): a
 // simulated product of 15 transits in three sectors, fitted here by nested sampling and there by least squares with
 // the same priors. a/R★ is not sampled in either: it follows from Kepler's law with M★ and R★.

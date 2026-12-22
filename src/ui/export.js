@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Saving figures and tables. In a claude.ai artifact, files go through the
 // platform's downloads capability; everywhere else a normal browser download.
 

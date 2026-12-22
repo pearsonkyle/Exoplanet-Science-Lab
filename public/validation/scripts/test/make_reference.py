@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Independent reference values for the blocked-flux kernel (scipy adaptive quadrature).
 import json, numpy as np
 from scipy import integrate

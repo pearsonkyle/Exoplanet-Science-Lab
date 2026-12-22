@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Star page's card "Rotation and variability (Gaia DR4)": DR4's rotation table for planet hosts (public/rotation/
 // hosts.json, tools/rotation/build_rotation.mjs), the epoch photometry read from Gaia's bulk repository when asked (a
 // few MB), our period and amplitudes (src/core/rotation.js), the figure (renderRotation) and the switch that adds the

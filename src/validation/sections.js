@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The four live comparisons of the Validation tab (section 4). Each block fills `#val-<id> .vbody` with: the number to
 // remember, one chart, and collapsed blocks (built on first opening) holding every case, the inputs and how it was run.
 // Each also records its checks (ctx.check), a row of the summary table (ctx.glance) and the facts the two honesty

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // How far this computer's clock is from a reference clock, from request/response pairs. Pure functions: the
 // browser's clock service (src/site/clock.js), the Python package (esl.time) and the tests share them.
 //

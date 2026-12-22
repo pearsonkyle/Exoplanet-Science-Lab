@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Offline copy of DACE's public radial-velocity time series (University of Geneva).
 
 Talks to the public DACE Spectroscopy API directly over HTTPS (the endpoints that

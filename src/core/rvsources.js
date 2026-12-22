@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Radial velocities from public archives: which catalogues hold RV time series that a browser can fetch, how to ask
 // them, and how to read what they return. Pure: no DOM, no fetch. The caller passes a `fetchText(url)` function, so the
 // same code runs in a page, in Node (tests read saved responses from test/data/rv/) and in a worker.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Validation page's claims, asserted. Reference values (other codes, 30-digit truth) are in public/validation/*.json,
 // written by tools/validation/*.py; ESL's side is recomputed here with src/validation/compute.js, the same functions the
 // page calls, against the tolerances in its TOL table. Also checks the statements the page makes about other codes

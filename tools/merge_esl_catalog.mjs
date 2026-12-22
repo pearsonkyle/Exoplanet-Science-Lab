@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Merge step of the ESL catalogue (run by tools/build_esl_catalog.py; see tools/README.md).
 //
 //   node tools/merge_esl_catalog.mjs [--public public] [--out public/esl-catalog] [--stats stats.json] [--toi]

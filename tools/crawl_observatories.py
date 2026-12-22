@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Look for public data archives, all-sky cameras and weather monitors of the observatories in
 public/observatories/sites.json, and record what answers today in public/observatories/resources.json.
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Independent reference for the bundled limb darkening table (src/data/ld_table.js): ExoTETHyS
 # coefficients (Morello et al. 2020) as shipped with pylightcurve 4, read through pylightcurve's own
 # exotethys() (its trilinear interpolation, its passband files, its law fits). Run with an environment

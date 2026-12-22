@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Clear Sky Charts (cleardarksky.com) for the planner's observatories in North America: public/observatories/csc.json.
 // For each site in the charts' region, cleardarksky.com's own finder lists the charts within 100 km; the nearest is
 // taken if its key page puts it within MAX_KM of the observatory (the page's own coordinates, great circle). The

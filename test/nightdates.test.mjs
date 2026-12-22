@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Dates of observing nights resolved against today (src/core/nightdates.js): planning is for nights to come.
 import { resolveNight, resolveRange, isBareMonth, spanText, rangeInText } from '../src/core/nightdates.js';
 let ok = true; const check = (name, cond, info = '') => { console.log((cond ? 'ok   ' : 'FAIL ') + name + (info ? '   ' + info : '')); if (!cond) ok = false; };

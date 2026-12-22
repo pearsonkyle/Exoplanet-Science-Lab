@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Build the bundled limb darkening table for Exoplanet Science Lab from PHOENIX specific intensities.
 
     pip install ldtk numpy scipy astropy            (pylightcurve is optional, see below)

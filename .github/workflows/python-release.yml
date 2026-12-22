@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Publishes the Python package to PyPI when a tag py-vX.Y.Z is pushed, through PyPI's trusted publishing
 # (no token stored here). One-time set-up on pypi.org: see docs/guide/development.md, "Publishing the Python package".
 name: Python release

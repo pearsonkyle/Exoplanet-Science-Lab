@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Figures with matplotlib, in the manner of EXOTIC's examples: best-fit light curves (per observation, or folded
 per planet), radial velocities against time and phase, the posterior coloured by likelihood, and O - C.
 

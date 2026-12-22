@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Web Worker of the Atmosphere page: holds the opacity tables and runs the forward model (src/core/rtmodel.js).
 // In:  { type: 'tables', buffers: [ArrayBuffer] }
 //      { type: 'chem', buffer: ArrayBuffer }               the equilibrium chemistry table

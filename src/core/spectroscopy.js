@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Time-series spectroscopy: spectra per integration in, a transmission or emission spectrum out. No DOM.
 //
 //   read      readX1dints(fits)        JWST Stage 2/3 `x1dints.fits` (both layouts, see below)

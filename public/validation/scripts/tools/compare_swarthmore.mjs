@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Compare the planner with the Swarthmore transit finder (https://astro.swarthmore.edu/transits/).
 //
 //   node tools/compare_swarthmore.mjs [test/swarthmore_reference.csv]

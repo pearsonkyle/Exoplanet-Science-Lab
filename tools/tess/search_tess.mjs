@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Search one star's TESS light curves for transiting planets (src/core/transitsearch.js) and compare what is found
 // with the planets and TOIs already known there.
 //

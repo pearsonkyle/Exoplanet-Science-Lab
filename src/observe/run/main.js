@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Run page: one observing sequence from start to end. The sequence (src/core/sequence.js) says what to do; the
 // camera driver (cameras.js: the local helper, any Alpaca camera, or a simulated one) takes the frame; every frame
 // gets the full header of src/core/fitsheader.js and is saved where the user chose; light frames are calibrated

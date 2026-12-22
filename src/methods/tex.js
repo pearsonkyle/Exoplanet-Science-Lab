@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A small LaTeX-to-MathML converter for the Methods page. No dependency, no DOM: texToMathML(src) returns a string.
 //
 // The equations of src/methods/content.js are written once, in the LaTeX subset below; the page turns them into

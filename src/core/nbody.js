@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gravitational N-body dynamics for planetary systems: dynamical transit and eclipse times, transit timing variations,
 // radial velocities of the star, sky positions for photodynamical light curves, stability checks (Hill, AMD, MEGNO),
 // and the interpretation of an O - C signal by a grid of

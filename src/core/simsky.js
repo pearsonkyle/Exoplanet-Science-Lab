@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A simulated camera's sky: a star field with a target that transits, seen through a changing atmosphere, with
 // guiding drift, read noise, bias, dark current and flats. Frames are functions of the (corrected) time, so a
 // simulated observing sequence behaves like a night: the Run page's simulated camera and the end-to-end test use

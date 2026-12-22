@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Detrending diagnostics for light-curve residuals: is the noise white, and does the flux follow the star's
 // position on the detector?
 //

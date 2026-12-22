@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Networks (src/core/nn.js) applied to the transit search: the decision between a period and its aliases, and the
 // score of each transit of a signal. The host reads the model file (.eslm) and passes its bytes: no network here.
 //

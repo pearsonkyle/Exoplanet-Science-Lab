@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Exoplanet Science Lab service worker: keeps the whole site usable without a connection.
 // Generated into dist/sw.js by tools/sw/build.mjs, which prepends VERSION, SHELL and DATA (lists of
 // [path relative to this file, sha256 prefix]) read from the built dist/. Do not edit dist/sw.js.

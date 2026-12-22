@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Rotation from ground surveys, for the stars of tess_rotation.mjs: SuperWASP DR1 (2004-2008; NASA Exoplanet Archive,
 // table superwasptimeseries, files .../SuperWASP/TBL/DR1/<tile>/<id>_lc.tbl) and ZTF (2018 on; IRSA's light-curve
 // service, r and g). Each season (data split at gaps over 30 d; ZTF also per field and CCD, `oid`) is one segment of

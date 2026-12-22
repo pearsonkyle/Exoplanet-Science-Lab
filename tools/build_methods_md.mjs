@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Methods document in its three generated forms, from one source (src/methods/content.js):
 //
 //   node tools/build_methods_md.mjs            write docs/METHODS.md, docs/references.bib and src/methods/results.generated.js

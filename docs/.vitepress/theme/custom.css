@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-License-Identifier: MIT */
 /* the site's palette: deep navy, star gold, model cyan */
 :root, .dark {
   --vp-c-bg: #0b0f18; --vp-c-bg-alt: #080b12; --vp-c-bg-soft: #111827; --vp-c-bg-elv: #0e1424;

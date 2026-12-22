@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Retrieval page: a model atmosphere fitted to measured spectra with the site's nested sampler, in a worker that can
 // be stopped (src/retrieval/client.js). The science is in src/core (retrieval.js, rtmodel.js, atmoapi.js: tested in
 // test/retrieval.test.mjs); this file is the UI: what is fitted and within which limits, the spectra, the run, and

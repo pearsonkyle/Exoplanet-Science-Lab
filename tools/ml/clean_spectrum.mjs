@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Does taking the aliases of the signals found out of the periodogram leave a cleaner one (cleanSpectrum and the alias
 // network's reading of the peaks left, src/core/searchapi.js)? Every sector of the held-out stars is searched; the
 // periodogram's peaks above SNR 7.1 (local maxima 1% apart) are counted before and after, and what is left is compared

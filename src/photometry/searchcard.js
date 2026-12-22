@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The photometry page's transit search, in the light-curve view (several sectors): the periodogram of the flattened
 // light curve, each signal found with its depth, signal-to-noise and the tests of an eclipsing binary (odd and even
 // transits fitted apart; a secondary eclipse at any phase), matched to the star's planets and TOIs; and the vetting of

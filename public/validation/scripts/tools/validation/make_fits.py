@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Parameter recovery: independent samplers on the same likelihood, with independent model code.
 #   .venv-validation/bin/python tools/validation/make_fits.py        (about 10 minutes)
 # Writes public/validation/fits.json: the synthetic data, and for each problem the posterior means and widths from

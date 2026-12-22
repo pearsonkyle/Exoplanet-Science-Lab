@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # %% [markdown]
 # # Lab 5 · Ephemerides, O − C and a shrinking orbit (WASP-12 b)
 #

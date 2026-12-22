@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Equations in the assistant's messages: find the TeX in a line of text and turn it into MathML with the Methods
 // page's converter (src/methods/tex.js), which current browsers render natively. No DOM, no dependency.
 //

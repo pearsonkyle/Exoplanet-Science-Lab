@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """A first transit search: one star, one sector, one planet.
 
     python 11_first_transit_search.py                 # WASP-121, sector 7 (about half a minute; needs the network)

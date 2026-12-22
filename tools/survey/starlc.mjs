@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A star's TESS light curves and known transiting planets for the survey's follow-up tools (residual.mjs,
 // nullcheck.mjs): the light curves from data-src/tess/lc/<tic>/ (fetched from MAST and kept there when missing), the
 // planets and TOIs of the catalogue tables with the mid-transit times the timing survey measured

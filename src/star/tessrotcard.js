@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Star page's card "Rotation from TESS": the star's SPOC and TESS-SPOC light curves read from MAST's bucket when
 // asked (PDCSAP, one file per sector), the planets' transits masked, and the rotation of each sector
 // (src/core/rotation.js tessRotation: Lomb-Scargle with an autocorrelation check, a period only where two sectors

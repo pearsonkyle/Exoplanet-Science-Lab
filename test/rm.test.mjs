@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Rossiter–McLaughlin anomaly (src/core/rm.js) and its place in buildProblem's velocity model.
 //   1. The integral over the occulted area at given sky positions against a brute-force pixel sum
 //      (test/make_rm_reference.py, .venv/bin/python): three limb-darkening laws, Rp/R* 0.01 to 0.2, inside the disc,

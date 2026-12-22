@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Is ln Z right? Compare the sampler with brute-force quadrature of likelihood x prior
 // on real transit likelihoods, and check that the reported error matches the run-to-run scatter.
 import { runFit } from '../src/core/fitRunner.js';

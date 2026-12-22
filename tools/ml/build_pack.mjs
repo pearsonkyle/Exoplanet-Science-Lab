@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The real light curves the Classifier page trains on: sectors of the training stars (tools/ml/fetch_lc.mjs) with the
 // known transits cut out, as one binary file and an index.
 //   node tools/ml/build_pack.mjs [--sectors 24]   → public/ml/carriers.json, public/ml/carriers.bin

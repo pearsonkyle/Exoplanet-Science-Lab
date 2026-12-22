@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Three planets, TESS + NEID: EXOTIC's examples/multi_planet/multi_fit.py, almost line for line.
 
 toy-1873 is modelled on TOI-1873: three transiting planets, three TESS-style transit windows and 40 NEID-style

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Shared by the example scripts: where the example data are, and a checker that prints and counts.
 
 The data are those of EXOTIC's examples, stored in the repository under public/examples (and, for the two

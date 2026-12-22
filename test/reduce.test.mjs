@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The frame-at-a-time reducer (src/core/reduce.js) on a simulated night (src/core/simsky.js): frames written as
 // FITS by frameHeader + encodeFits and read back, calibrated with master bias / dark / flat, reduced one by one.
 // References: the injected transit (depth, mid-time, duration) of the simulation, and runStack's own arrays

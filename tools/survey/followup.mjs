@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Follow-up of every star whose planet the timing stage flagged (excess scatter, a periodic term, a period change):
 // tools/survey/residual.mjs (the known transits subtracted at their measured times, the rest searched step by step)
 // and tools/survey/dynamics.mjs (do the catalogue's planets explain the timing; could a planet at each dip stay), one

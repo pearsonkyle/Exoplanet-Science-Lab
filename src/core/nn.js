@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A small neural network for sequences with gaps: inference and training, in plain typed arrays, so the same code
 // trains in a browser worker and runs in Node (tests, MCP) and in the Python package's embedded engine.
 //

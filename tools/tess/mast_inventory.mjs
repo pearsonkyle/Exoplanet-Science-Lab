@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What TESS holds for the catalogue's transiting planets, and how big it is (the ESL TESS timing survey, docs/ARCHIVE.md).
 //
 //   node tools/tess/mast_inventory.mjs                       # every transiting planet's host in the NASA archive snapshot

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 import { MiniNest } from '../src/core/nested.js';
 import { makeTransform } from '../src/core/priors.js';
 import { weightedMeanStd, weightedQuantiles, makeRng, ndtri, normCdf } from '../src/core/stats.js';

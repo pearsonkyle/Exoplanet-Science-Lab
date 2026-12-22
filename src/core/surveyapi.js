@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // One system of the ESL survey for scripts: the MCP tool survey_system and Python's esl.survey_system. The system is
 // found by host, planet or TIC in the site's index (survey/index.json, the systems looked at by hand), else in the data
 // repository's (survey/site/: every system the batch compiled, not looked at by hand). What comes back is the page's

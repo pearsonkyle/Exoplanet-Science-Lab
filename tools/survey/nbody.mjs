@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // An N-body fit of one star, kept with the survey: a fitted session document (the analyzer's "Save", exportSession) turned
 // into the record the survey's system page shows on its Follow-up card (compile.mjs: followup.nbody), next to a link that
 // opens the same analysis in the analyzer (a worked example, analyze/?example=<id>, whose stored result is that session).

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The worked examples added for real EXOTIC data and the timing chain: TOI-1873 (TESS + NEID) and its O − C, Kepler-88
 // (a hidden planet weighed by transit timing, Holczer et al. 2016 times), a simulated near-resonant pair weighed by timing alone, and the Rossiter–McLaughlin effect
 // of HD 80606 b. For each stored result (public/examples/results/<id>.json, made in the browser by

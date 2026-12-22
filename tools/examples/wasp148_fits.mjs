@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The WASP-148 example's fits (public/examples/wasp148/session.json): the same N-body model of b and c sampled on
 //   timing   the 22 mid-transit times of b alone
 //   rv       the 116 SOPHIE velocities alone

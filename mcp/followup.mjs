@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The MCP tool system_dynamics (src/core/followup.js): the catalogued planets of a star integrated as an N-body system
 // and compared with the timing variations measured, and the stability of the system with a hypothetical planet added
 // at each period given. The same calculation as tools/survey/dynamics.mjs and Python's esl.system_dynamics.

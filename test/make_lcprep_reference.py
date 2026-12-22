@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """References for src/core/lcprep.js (test/lcprep.test.mjs): wotan's biweight, the owner's TOI extraction functions,
 lightkurve's flatten and CDPP.
 

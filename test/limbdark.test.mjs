@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The bundled limb darkening table (src/data/ld_table.js, built by tools/build_ld_table.py from PHOENIX
 // specific intensities) against an independent reference: ExoTETHyS coefficients read through pylightcurve
 // (test/make_ld_reference.py -> limbdark_reference.json). Profiles are compared, not coefficients: the four

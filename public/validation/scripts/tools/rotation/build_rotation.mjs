@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gaia DR4 rotation and variability of planet hosts, as a bundle kept with the site: public/rotation/.
 //
 //   node tools/rotation/build_rotation.mjs            # hosts (NASA archive), DR3 -> DR4 ids, the two tables (TAP)

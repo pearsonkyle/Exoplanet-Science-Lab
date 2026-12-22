@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Build the home page's card art (public/home/<section>.webp, 960 x 480) from the site itself.
 
     npm run dev                                   # the pages are captured from the dev server on :5173

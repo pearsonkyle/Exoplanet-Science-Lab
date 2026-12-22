@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Number and text formatting shared by the Search and Plan pages. No DOM.
 import { RJUP_REARTH, MJUP_MEARTH } from '../core/relations.js';
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """EXOTIC's multi-planet fitter API on the Exoplanet Science Lab core.
 
 The classes have the names, fields and behaviour of ``exotic/api/multi_fitter.py`` so a script written for it

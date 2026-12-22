@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Writes dist/sw.js: the service worker (tools/sw/template.js) with the list of every file in dist/ and its hash,
 // so the offline copy always matches the build. Run after the build; vite.config.js runs it after `vite build`, and
 // tools/docs/assemble.mjs again once the docs are in dist/docs.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The AAVSO Exoplanet Watch report that EXOTIC writes for a ground-based light curve (exotic/output_files.py,
 // OutputFiles.aavso and aavso_dicts; exotic/utils.py round_to_2), reproduced character for character so a reduction
 // made here can be submitted to the AAVSO Exoplanet Database the same way. No DOM.

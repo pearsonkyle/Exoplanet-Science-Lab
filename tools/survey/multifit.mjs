@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // One planet's transits of several missions in one fit (TESS with Kepler or K2): one Rp/R★, inclination, period and T0,
 // limb darkening of each mission's band under its own prior (src/core/surveyfit.js, globalFit with `also`; the bands
 // of buildProblem). For a host of tools/survey/system.mjs:

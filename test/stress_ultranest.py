@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """UltraNest on the problems of the stress suite, as an independent reference for ln Z and for call counts.
 
     .venv-nest/bin/python test/stress_ultranest.py <problem id> [<id> ...] [--out file.json] [--slice] [--maxcalls N]

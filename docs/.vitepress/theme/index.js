@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The default VitePress theme in the site's dark palette, with the interactive pieces of the reference pages.
 import DefaultTheme from 'vitepress/theme';
 import './custom.css';

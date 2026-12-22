@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Ionization balance of sodium (and hydrogen) in a planet's atmosphere: photoionization by the star and ionization by
 // electron impact against radiative and three-body recombination, layer by layer in steady state. It answers one
 // radiative-transfer question: how much of the sodium that chemistry puts in the gas is still neutral, and so still

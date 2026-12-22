@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The observing times of the static pages equal the Plan page's for the same site and night:
 //   - an observatory page (tools/seo/observatories.mjs: targets.json, read back by src/observatory/main.js through
 //     src/plan/events.js nightsAhead) lists exactly the planner's events of its default settings, 7 nights from the

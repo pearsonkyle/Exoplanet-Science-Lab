@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Transit search: a periodogram of periodic transit signals in a flattened light curve, with a signal-to-noise that
 // holds up on real data (correlated noise, single events, gaps), and a decision between a period and its aliases.
 //

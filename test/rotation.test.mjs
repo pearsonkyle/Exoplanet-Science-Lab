@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gaia DR4 rotation and variability (src/core/rotation.js) against independent references:
 //  1. the bulk repository's layout: region paths, the file index, the file each fixture star was read from;
 //  2. the archive's CSV (arrays in parentheses) and the hosts bundle;

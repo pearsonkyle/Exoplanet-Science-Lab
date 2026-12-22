@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // "How to cite and report": a methods paragraph for a paper, written from a session document (docs/FORMAT.md), and
 // the BibTeX of exactly the references that session's model components need. Pure functions: no DOM, no I/O.
 //

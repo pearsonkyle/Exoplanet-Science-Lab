@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Where the JavaScript core runs.
 
 The science of this package is the web application's own code: ``src/core`` bundled into

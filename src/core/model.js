@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Parameter registry and likelihood construction shared by the UI, the
 // worker and the tests.
 

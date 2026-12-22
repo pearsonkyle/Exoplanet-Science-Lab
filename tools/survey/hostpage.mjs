@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A host's page file: what the survey page (survey/?system=<host>) shows for a star of systems/<host>/.
 //
 //   node tools/survey/hostpage.mjs --dir data-src/systems/Kepler-9      one packed host folder

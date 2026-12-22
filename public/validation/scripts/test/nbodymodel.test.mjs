@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // N-body dynamics inside the shared likelihood (buildProblem with spec.nbody).
 import fs from 'fs';
 import { buildProblem } from '../src/core/model.js';

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Drives the page in headless Chrome. usage: browser.py URL OUT_PREFIX [WxH] step...
 # steps: fit | preset:<key> | tab:<name> | click:<selector> | js:<expr> | shot:<name>
 import sys

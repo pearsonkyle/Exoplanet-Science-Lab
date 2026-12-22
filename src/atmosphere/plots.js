@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plots of the Atmosphere page: pure render functions (ctx, W, H, data, theme), so the screen and the exported
 // PNG draw the same thing. Themes are those of the spectroscopy page.
 import { niceTicks } from '../photometry/plots.js';

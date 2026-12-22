@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The bundle the Python package executes (python/esl/_core/esl_core.js, built by tools/build_core_bundle.mjs):
 // it builds from the current sources, exposes the API python/bundle.manifest.json promises to Python, and, loaded
 // the way an embedded engine loads it (a bare context: no Node, no DOM, no timers), gives the numbers of src/core.

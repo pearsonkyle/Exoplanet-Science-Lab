@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // "Now" in the time scales an observer reads: Local, Site, UTC, JD (UTC), MJD (UTC), BJD_TDB of the target, and
 // local apparent sidereal time (with the target's hour angle). One function for the Plan and Observe readouts,
 // the Run page and the FITS headers, so they cannot disagree. No DOM (Intl only, which Node has).

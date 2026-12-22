@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What the assistant can read about how the site computes things: the Methods document (src/methods/content.js,
 // the same source as the Methods page and docs/METHODS.md) and the source code itself. No DOM; the tools in
 // tools.js pass the content module and a way to read a source file.

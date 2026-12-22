@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Build the static system-parameter catalogue under public/catalog/ from the NASA Exoplanet Archive.
 
 Why a snapshot: the archive's TAP service sends no CORS headers, so a browser cannot query it. This script

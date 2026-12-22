@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The TTV look-up table (src/core/ttvtable.js): an inner planet with an outer companion on a grid of period ratio and
 // companion mass ratio, the inner planet's O - C reduced to two sinusoids in every cell. Writes
 // public/nbody/ttv_table.eslt and prints what the grid covers of the known transiting planets.

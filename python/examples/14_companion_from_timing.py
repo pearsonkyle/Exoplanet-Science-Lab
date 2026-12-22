@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Which companion could cause a planet's timing variations? The look-up table of three-body simulations, then the
 bounds it gives an N-body search, on TOI-2202 b: the web page's example "A hidden companion from timing: table,
 search, fit" and docs/guide/ttv-table.md.

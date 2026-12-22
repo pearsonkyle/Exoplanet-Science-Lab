@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The weather of a site, drawn: the conditions now, the satellite images of the last hours as a loop, the forecast
 // for each night's dark hours, the site's Clear Sky Chart (North America) and all-sky camera where they may be shown,
 // 7Timer!'s seeing chart and the links (src/plan/weather.js has the sources and the arithmetic). Shared by the Plan

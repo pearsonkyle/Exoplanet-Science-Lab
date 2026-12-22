@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The transit search (src/core/transitsearch.js) against astropy's BoxLeastSquares and against simulations whose
 // truth is known: the depth and its SNR in white noise, the depth's real scatter in correlated noise (what "realistic
 // SNR" means), false alarms in noise alone, aliases, a single systematic dip, several planets, seasons years apart,

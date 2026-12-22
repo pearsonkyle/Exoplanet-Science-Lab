@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey's catalogue (src/core/surveycatalogue.js): one row per planet from a host's record.
 // Reference: records written by hand, whose expected cells are stated here; the CSV read back with the archive tools'
 // parser (parseCSV of rvsources.js, written for other files); and the benchmark record of WASP-12 kept as a fixture,

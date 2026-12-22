@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The observing project: one small record that follows a user across the site, from choosing a target to the report,
 // and a compact checklist in the site bar that says what to do on each page and links to the next one.
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Corner plot of a weighted posterior sample with 1, 2 and 3 sigma regions.
 
 import { weightedQuantiles, resampleIndices, makeRng } from '../core/stats.js';

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The photometry page's Field card driven headlessly in Chromium against a built copy of the site (not part of
 # `npm test`; it asks VizieR for Gaia DR3 and VSX, about 300 kB):
 #

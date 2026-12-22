@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Live check of the assistant's chat window in a real (headless) browser against a real OpenAI-compatible
 # endpoint, across the pages of the site. Not part of `npm test`. Needs a served copy of the site and Playwright
 # in the project virtualenv. Without ESL_LLM the page uses the set-up card's default preset (src/assistant/presets.js);

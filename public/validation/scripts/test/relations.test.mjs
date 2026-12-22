@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gap-filling relations (src/core/relations.js) against independent numbers.
 // Reference: test/relations_reference.json from test/make_relations_reference.py (forecaster posterior medians for
 // Chen & Kipping 2017, the dwarf table as published with numpy interpolation, astropy constants and units), the

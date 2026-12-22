@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Independent reference for the light-curve jitter and dilution terms of buildProblem (src/core/model.js), written to
 # test/lcnoise_reference.json.
 #

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Search a star's TESS light curves for transiting planets, vet each signal for an eclipsing binary, then measure
 and test its transit times: everything the site does to an object of interest, from Python.
 

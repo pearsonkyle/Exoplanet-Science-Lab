@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Weather for an observing site, from free services a browser may call directly (checked 2026-12-08; each answers
 // with Access-Control-Allow-Origin: * or is shown as an image, which needs none):
 //   satellite   the latest infrared image (clouds by day and by night) centred on the site, from the geostationary

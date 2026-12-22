@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Runs inside the EXOTIC environment (/Users/kpearson/miniconda3/envs/exotic):
 #   python ext_exotic.py in.json out.json [path to the EXOTIC checkout]
 # EXOTIC's transit is pylightcurve's with the Claret law; other laws are passed as their exact Claret equivalents.

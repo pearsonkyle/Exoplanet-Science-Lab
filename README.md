@@ -202,4 +202,10 @@ archivePrefix = {arXiv},
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Bundled data keep their own terms (catalogues, EXOTIC sample frames, published velocities); each example's README and the Methods page list the sources.
+The code is MIT, see [LICENSE](LICENSE); every source file names it at its top. Bundled data keep their own terms, some share-alike or non-commercial: [Licences and crawlers](docs/guide/licences.md) lists them by folder.
+
+**Need this in bulk, for a program or an AI model?** Please clone this repository and the [data repository](https://github.com/pearsonkyle/Exoplanet-Science-Lab-data) instead of crawling the website: they hold everything it shows, and the site runs on free community hosting.
+
+## Contribute
+
+Corrections, data and code are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

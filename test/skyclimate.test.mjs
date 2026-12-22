@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The climate of a site (src/core/skyclimate.js) on synthetic hourly records whose answers are known: a constant
 // sky, a ramp (a night's mean is the mean of the hour numbers inside its dark interval), seasons (clear in June to
 // August, overcast otherwise: the fold must give clear fractions of 1 and 0 by month), a record cut at New Year and

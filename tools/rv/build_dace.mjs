@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // DACE (Data & Analysis Center for Exoplanets, University of Geneva) public radial velocities as a bundle kept with
 // the site: public/rv/dace/. Built from the clone made by tools/dace/clone_dace.py (data-src/dace/targets/*.json.gz,
 // the API's answers unchanged; README there). DACE is the distributor: the observers and the papers are credited set

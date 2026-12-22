@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Site-wide navigation bar, shared by every page.
 //
 // A page declares where the site root is, relative to itself, with

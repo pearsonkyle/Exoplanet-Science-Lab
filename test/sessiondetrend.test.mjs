@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Detrending in sessions: specFromSession / runSession (src/core/session.js) rebuild the systematics model a session
 // stores (light_curve.columns + light_curve.detrend, docs/FORMAT.md) the way the analyzer does on import
 // (main.js importSession -> setData -> applyDetrend), so a session re-run headlessly or from Python is fitted with

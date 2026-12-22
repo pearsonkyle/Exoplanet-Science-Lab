@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Drives MiniNest in small slices so the host (worker or main thread) can
 // report progress and react to a stop request.
 //

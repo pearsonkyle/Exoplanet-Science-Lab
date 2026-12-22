@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Record the system view and the light curve together as a video.
 // A composite canvas is redrawn every frame and captured with MediaRecorder.
 

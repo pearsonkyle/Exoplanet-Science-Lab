@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The header of a frame we take: everything a reduction needs later, computed here from the clock, the site, the
 // target, the camera and the telescope, so that the browser (Run page), Python (esl.observe) and the tests write
 // the same cards. No DOM. Pass the result to encodeFits (fits.js).

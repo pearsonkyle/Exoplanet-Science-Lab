@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Requests to services outside the site (MAST, VizieR, the Gaia archive, the data repository), asked again a limited
 // number of times when the failure is the kind that passes: a dropped connection, a timeout, a busy server (408, 429,
 // 5xx), and for services known to do it (MAST) a 404 for a file that is there. Anything else (403, 400, a real 404)

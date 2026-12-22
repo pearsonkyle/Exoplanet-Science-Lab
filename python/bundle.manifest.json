@@ -2,6 +2,7 @@
   "comment": "What tools/build_core_bundle.mjs puts in python/esl/_core/esl_core.js, and the API the Python package relies on. Every src/core/*.js file is bundled automatically under its file name (src/core/kepler.js -> module 'kepler'); a new file or a new export needs no change here. 'required' is the contract test/python_bundle.test.mjs asserts, so that npm test fails when a core change would break Python.",
   "modulesDir": "src/core",
   "exclude": ["pyentry", "pyshim"],
+  "without": { "hyparquet": ["asyncBufferFromUrl", "parquetMetadataAsync", "parquetReadObjects", "readColumnIndex", "readOffsetIndex"], "hyparquet-compressors": ["compressors"] },
   "extraModules": { "sources": "src/core/sources/index.js" },
   "shim": "src/core/pyshim.js",
   "entry": "src/core/pyentry.js",

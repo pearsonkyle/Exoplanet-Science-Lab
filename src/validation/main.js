@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The validation part of the Methods page (methods/, tab "Validation"; the old page validation/ redirects there). The
 // narrative skeleton (headings, table of contents, the sentences without numbers) is in methods/index.html; this module loads the stored reference values (public/validation/*.json, written by
 // tools/validation/), recomputes this code's side with src/validation/compute.js (the functions test/validation.test.mjs

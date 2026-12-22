@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Photometry one frame at a time: what runStack (src/photometry/pipeline.js) does for each frame of a folder,
 // for frames that arrive while the night goes on (the Run page, esl.observe). The first frame fixes the stars'
 // positions, the PSF width and the apertures; each later frame is tracked, re-found in the field when tracking

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Fetching a large JSON file with a progress report, for the catalogue snapshots (several MB each).
 //
 // fetchJsonProgress(url, onProgress, what) -> parsed JSON. onProgress({ received, total }) is called as bytes arrive:

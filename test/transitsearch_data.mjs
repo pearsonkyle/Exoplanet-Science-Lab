@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Synthetic light curves for test/transitsearch.test.mjs and its astropy reference (test/make_transitsearch_reference.py).
 // `node test/transitsearch_data.mjs > lc.csv` writes the reference case as CSV (t, f), the same numbers the test makes.
 import { rng } from '../src/core/lcprep.js';

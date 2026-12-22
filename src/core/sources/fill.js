@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gap filling: estimate what a catalogue row lacks from what it has, with a named relation for every estimate.
 // No DOM. The relations and their citations are in src/core/relations.js.
 //

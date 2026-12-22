@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The catalogues the Search and Plan pages read, as plug-ins, and the table built from them. No DOM.
 //
 // A plug-in (nea.js, eu.js, toi.js) is { id, short, label, file, url, about, acknowledgement, planetUrl(rec),

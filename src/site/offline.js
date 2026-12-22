@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The offline copy: registers the service worker that tools/sw/build.mjs writes into the built site (dist/sw.js),
 // offers a reload when a new version has been saved, and saves the whole site when the visitor asks for that
 // (saveAllOffline, the site bar's "Save the whole site offline"). Without that choice a visitor downloads the pages

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Photometry page: files -> image viewer -> stars -> worker -> light curve, tried-apertures table, export.
 // Science lives in src/core (fits.js, photometry.js, gp.js) and src/photometry/pipeline.js; this file is the UI.
 import { startJob } from '../site/jobs.js';

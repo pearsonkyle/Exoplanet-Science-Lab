@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Downloads the raw files the bundle builders read (data-src/, README.md of tools/rv/), adding only what is new:
 //
 //   node tools/rv/fetch.mjs nea         # the NASA Exoplanet Archive's RV tables (its bulk list), and its host table

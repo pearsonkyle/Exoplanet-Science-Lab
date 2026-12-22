@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Reference for the wavelength-resolved limb darkening table (src/data/ld_spectral.js, src/core/ldspec.js).
 # Run with an environment that has numpy, scipy, astropy and pylightcurve, and the PHOENIX files in ~/.ldtk:
 #   /path/to/python test/make_ldspec_reference.py        -> test/ldspec_reference.json   (about 4 minutes)

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference values for test/sed.test.mjs.
 
     .venv-sed/bin/python test/make_sed_reference.py        (dust_extinction, astropy, numpy)

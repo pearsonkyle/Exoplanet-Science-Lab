@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gaia DR3 XP spectra (src/core/xp.js): the sampled spectrum and its covariance from coefficients against VizieR and
 // numpy, the line-spread operator against scipy on CALSPEC standards, the eigen-decomposed likelihood against direct
 // Cholesky factorisation; then SED fits with XP spectra of stars with interferometric diameters (test/sed_benchmarks.json),

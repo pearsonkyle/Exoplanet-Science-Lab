@@ -1,11 +1,14 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What search engines and link previews read, written into the built site (dist/) by tools/docs/assemble.mjs:
 //   - a canonical URL, Open Graph and Twitter card tags in every page that has none
 //   - sitemap.xml: every page except the redirect stubs (robots "noindex")
-//   - robots.txt pointing at it
+//   - robots.txt pointing at it, with the rules for crawlers (crawlers.mjs)
 // The site's address comes from SITE_URL (set by .github/workflows/pages.yml), so the github.io copy and the
 // custom domain each describe themselves. Without SITE_URL nothing is written.
 import { readdirSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { robotsTxt } from './crawlers.mjs';
 
 // the preview picture of each part of the site (960 x 480 captures, tools/docs/home_art.py)
 const IMAGE = [['docs/', 'docs'], ['plan/', 'plan'], ['observe/', 'observe'], ['search/', 'search'], ['survey/', 'search'], ['planet/', 'search'], ['observatory/', 'plan'],
@@ -62,7 +65,7 @@ export function buildSeo(dist, siteUrl = process.env.SITE_URL) {
   writeFileSync(join(dist, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     + urls.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join('\n') + '\n</urlset>\n');
-  writeFileSync(join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
+  writeFileSync(join(dist, 'robots.txt'), robotsTxt(site));
   console.log(`seo: ${urls.length} pages in sitemap.xml, robots.txt for ${site}`);
   return urls;
 }

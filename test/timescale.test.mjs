@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Time scales (src/core/timescale.js) and the display scales (src/core/timeformat.js) against astropy/ERFA
 // (test/timescale_reference.json, made by test/make_timescale_reference.py with .venv-phot: astropy 6.0.1).
 // Instants are compared as seconds since JD 2451545.0 counted in each scale, which is well defined even on the

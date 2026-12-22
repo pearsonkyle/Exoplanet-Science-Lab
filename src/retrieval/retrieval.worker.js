@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Web Worker for retrievals (the Retrieval page, and the fit the Atmosphere page's assistant runs): holds the opacity
 // tables and fits a model atmosphere to spectra (src/core/retrieval.js). It does nothing else, so that a fit can be
 // stopped by ending the worker (src/retrieval/client.js), and the page that started it stays free meanwhile.

@@ -1,3 +1,4 @@
+// Bundled data under the terms of their sources: docs/guide/licences.md
 // HD 80606 b transit, TESS 2-minute cadence, from EXOTIC examples/joint_rv_transit/2458888_08_lightcurve.csv
 // (Pearson et al. 2022, arXiv:2208.14520). Times are JD - 2458887.
 export const HD80606_TESS = {

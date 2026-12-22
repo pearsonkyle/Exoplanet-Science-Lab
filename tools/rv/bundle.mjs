@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Writes a radial-velocity bundle (public/rv/<id>/): the copy of an archive kept with the site, read by bundleSearch in
 // src/core/rvsources.js. Every builder in tools/rv/ hands its stars to writeBundle after calibrating them (times on
 // BJD_TDB, velocities and errors in m/s, one set per zero point, notes saying what was done).

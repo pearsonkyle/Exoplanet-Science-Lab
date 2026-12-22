@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Builds public/examples/phasecurve/: two real Spitzer data sets of WASP-43 b from the owner's
 // Exoplanet-Mapping repository and one simulated eclipse-mapping case. Each is written as a CSV
 // (time, flux, flux_err, epoch) and as an ESL session (docs/FORMAT.md) with the parameter values,

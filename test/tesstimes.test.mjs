@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The ESL TESS timing survey (src/core/tesstimes.js, tools/tess/tess_times.mjs, the `esl-tess` timing source).
 // References: injected transits with known mid-times (the truth); Ivshina & Winn 2022 and Wang et al. 2024, who
 // measured the same TESS transits independently (public/timing/); the published decay of WASP-12 b (Wang et al. 2024,

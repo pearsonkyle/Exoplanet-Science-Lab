@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The assistant's tools on the spectroscopy page (window.__esl.spectroscopy, src/spectra/main.js), driven headlessly
 # in a realistic order, each through its run() with a conversation file store like the assistant's. Not part of
 # `npm test`. Needs a built copy of the site served somewhere and Playwright in the project virtualenv:

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Immersive mode: the sky on a celestial sphere around the viewer, driven by three.js's WebXR manager, with
 // controllers, hands, a gaze-and-pinch pointer or the gaze alone to point with.
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Photodynamics, mid-eclipse times, MEGNO and mean-ephemeris elements of src/core/nbody.js, against
 //   REBOUND 5.2.2 IAS15 positions pushed through batman's quadratic limb-darkening kernel, REBOUND's event times and
 //   its MEGNO (test/nbodyphoto_reference.json, written by test/make_nbodyphoto_reference.py), and the Keplerian model

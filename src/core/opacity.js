@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Opacity tables: the binary format the app ships (ESLO), interpolation to a layer's pressure and temperature,
 // and the extinction of every layer of an atmosphere from a set of tables.
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The assistant's chat window: a small panel that opens from the bubble at the bottom right of every page of
 // the site (src/site/nav.js mounts the bubble and fetches this chunk the first time it is needed). It talks to a
 // language model the user chooses (any OpenAI-compatible server: one of the presets of presets.js, the first

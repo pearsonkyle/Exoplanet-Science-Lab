@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Saved analyses, kept in this browser only (IndexedDB). Each record is an ESL session document
 // (docs/FORMAT.md) with a little bookkeeping, so anything saved here can also be exported, opened
 // by the Python package, or loaded on another machine. Nothing is sent anywhere.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Searching light curves for transiting planets and vetting what is found, from Python.
 
 The search, the vetting and the preparation are the web application's own (``src/core/searchapi.js`` and

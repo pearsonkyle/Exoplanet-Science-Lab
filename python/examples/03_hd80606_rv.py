@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Radial velocities of HD 80606 b: EXOTIC's examples/radial_velocity/rv_example.py.
 
 264 velocities from seven instruments over 20 years; the four free parameters and bounds of rv_example.py.

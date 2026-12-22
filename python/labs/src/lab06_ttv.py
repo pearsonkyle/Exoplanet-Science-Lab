@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # %% [markdown]
 # # Lab 6 · A hidden planet weighed by its pull: Kepler-88
 #

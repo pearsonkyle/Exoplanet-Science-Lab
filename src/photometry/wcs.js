@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The "Field" card of the photometry page: sky coordinates for the frames (a WCS from the header, from a plate solve
 // against Gaia DR3 done here, or from a file astrometry.net returned), the target found by name, comparison stars
 // ranked with Gaia (magnitude, colour, variability, faint neighbours), and aperture radii set from each star's

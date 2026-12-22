@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plots of the companion explorer (src/ui/companionExplorer.js): where an unseen planet could be and what it does.
 // Pure render functions taking a theme (the LC_THEMES objects), so screen and export share them.
 //

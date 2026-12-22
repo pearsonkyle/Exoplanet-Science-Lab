@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The session format: a session built from EXOTIC's three-planet example gives the same likelihood as the
 // specification written out by hand in test/exotic.test.mjs (whose reference is EXOTIC itself), and runs.
 import { readFileSync } from 'node:fs';

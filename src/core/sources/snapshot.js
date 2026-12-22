@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Reader for the compact catalogue snapshots written by tools/build_catalog_table.py and tools/build_catalog_eu.py:
 //   { v, source, table, url, date, nrows, columns: [[name, kind], ...], refs: [[label, url], ...], strs: [...], rows: [[cell, ...], ...] }
 //   kind 'q' quantity: cell = value | [value, err1, err2, ref index, lim]   (err1 upper, err2 lower and negative, as the archive has them)

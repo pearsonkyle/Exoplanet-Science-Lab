@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The clock of the site: "now" corrected by the best time source that answers, with an honest uncertainty.
 // Pages that show or use the present (Plan, Observe, Run) call clock.now() instead of Date.now().
 //

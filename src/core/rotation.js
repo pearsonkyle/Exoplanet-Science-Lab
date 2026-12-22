@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Stellar rotation and variability from Gaia DR4: the published rotation table, the epoch photometry in G, BP and RP,
 // our own period from it, and the variability as an error for photometry taken at other epochs (the SED fit).
 // No DOM: Node, the Star page and scripts share it.

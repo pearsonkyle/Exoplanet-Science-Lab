@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The ESL survey as one table: a row per planet from every host's record (system.json of tools/survey/system.mjs).
 //
 // Nothing is computed here: each cell is a number the host's record already holds, and the columns say which stage it

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // three.js view of the star-planet system.
 // World frame = model frame: X, Y on the sky, +Z toward the observer.
 // Lengths are in stellar radii, so the star is a unit sphere.

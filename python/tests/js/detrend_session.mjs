@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A two-night light curve with centroid systematics and its detrending model, as a session document
 // (docs/FORMAT.md light_curve.columns / detrend). Shared by python/tests/js/reference.mjs.
 import { makeTransit } from '../../../src/core/transit.js';

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """esl.time against local fake servers (no network): an NTP server whose clock is a known offset ahead, a
 Kiss-o'-Death server, a gpsd that reports PPS; the 64 s rule; the time scales against the core."""
 import json

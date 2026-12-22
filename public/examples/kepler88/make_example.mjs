@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Builds the Kepler-88 (KOI-142) example from the Holczer et al. (2016) Kepler TTV catalogue rows in this folder:
 //   node public/examples/kepler88/make_example.mjs
 // Writes transit_times.csv (BJD_TDB mid-transit times of b with errors) and session.json (N-body, b's T0 and P profiled;

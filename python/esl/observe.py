@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Run an observing sequence from Python: the same sequence file, state machine and FITS headers as the web app's
 Run page, with a camera of :mod:`esl.cameras` and the clock of :mod:`esl.time`.
 

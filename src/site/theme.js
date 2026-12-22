@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The site theme: Dark (the default), Light, Dusk (blue-grey) and Night (red and amber, for the telescope).
 //
 // The theme is the data-theme attribute on <html> (no attribute = Dark). Each page's <head> carries a one-line

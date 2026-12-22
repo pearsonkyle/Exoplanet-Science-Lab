@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A transiting planet too shallow to time one transit at a time, whose transits do not keep one period (timing
 // variations of hours): TOI-1408 c is the case this was written for. Folding the whole light curve at a constant period
 // smears such a planet away, and the per-transit timing of src/core/tesstimes.js has nothing to hold on to. What the

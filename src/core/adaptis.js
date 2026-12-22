@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Adaptive importance sampling: a posterior and its evidence from a few thousand likelihood calls, for problems whose
 // posterior is one peak (or a few known ones) and whose likelihood is expensive (an N-body fit).
 //

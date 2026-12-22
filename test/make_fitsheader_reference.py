@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference for test/fitsheader.test.mjs: frames written by our FITS writer (test/fitsheader_sample.mjs) opened
 with astropy, which checks the files and recomputes every derived number on its own.
 

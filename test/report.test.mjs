@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The project report (src/core/report.js) on a stored example with its result: every section present, in order,
 // the numbers taken from the session's own result, citations in Pandoc form with the BibTeX of exactly those keys,
 // and the observing project and reduction record carried into their sections.

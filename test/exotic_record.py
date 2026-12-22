@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Records what EXOTIC itself does on its sample data (HAT-P-32 b, 142 MicroObservatory frames), by running EXOTIC's
 # own main() headless with four of its functions wrapped (fit_centroid, aperPhot, fit_lightcurve, transformation).
 #   unzip EXOTIC_sampledata-1.0.0.zip -d /tmp/esl_exotic_sample

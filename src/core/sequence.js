@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Observing sequences: what to take, when, and when to stop. A sequence is plain JSON (format 'esl-sequence'),
 // made from a Plan event (fromPlanEvent) or by hand; nextAction(seq, state, now, env) says what the camera should
 // do next and advance(state, action, result) records what it did, so the Run page, esl.observe and the tests

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey's systems into the data repository (pearsonkyle/Exoplanet-Science-Lab-data), stored two ways:
 //   plain git       systems/<host>/: system.json, report.md, times.csv, timing/, figures/, <mission>/fit/, <mission>/timing/
 //                   (about 50 kB a host), systems/index.json, systems/assets.json, systems/README.md

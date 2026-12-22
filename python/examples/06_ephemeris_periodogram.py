@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """An ephemeris from 40 mid-transit times, and a search for periodic timing variations:
 EXOTIC's examples/ephemeris/fit_ephemeris.py.
 

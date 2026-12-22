@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The TTV look-up table (src/core/ttvtable.js). References: sinusoids injected here (the two-term fit), the analytic
 // near-resonant formula of Lithwick, Xie & Wu 2012 (amplitude and super-period of the inner planet), nbody() called
 // directly with physical units (the table is in mass ratios and inner periods), and a cell simulated directly against

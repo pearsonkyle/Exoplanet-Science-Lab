@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The monthly refresh of the archive copies: fetch what is new from each archive (within a time budget), rebuild the
 // calibrated bundles in public/rv/, test them, and write data-src/MANIFEST.json (what is in the copy, from when).
 // Run by .github/workflows/archives.yml with data-src/ checked out from the data repository (Git LFS); runs the same

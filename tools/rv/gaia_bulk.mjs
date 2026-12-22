@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Gaia DR4 epoch radial velocities from the bulk-download repository instead of DataLink (tools/rv/build_gaia.mjs).
 //
 // DataLink (gea.esac.esa.int/data-server) answered every request with 503 from 2026-12-06 on, while the bulk files

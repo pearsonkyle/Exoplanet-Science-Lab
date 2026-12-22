@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """The model functions against Node running src/core directly, and against the references the JavaScript tests use."""
 import json
 

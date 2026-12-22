@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Star page's figure: a pure render function (ctx, W, H, data, theme), so screen and export draw the same thing.
 import { SPEC_THEME } from '../spectra/plots.js';
 import { drawPow10, axisLabel } from '../ui/figstyle.js';

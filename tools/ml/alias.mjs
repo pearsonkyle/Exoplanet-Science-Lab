@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Can a network decide between a period and its aliases better than the search's rules (resolveAlias)? Injected planets
 // presented at Pc = P, 2P, 3P, P/2, P/3 in synthetic noise and in real TESS light curves of held-out stars: the
 // network's class against the rules' final period. Writes the trained networks to data-src/ml/models/.

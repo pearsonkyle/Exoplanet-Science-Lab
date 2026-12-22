@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Problems with known answers for stress-testing the nested sampler (used by stress.test.mjs,
 // make_stress_reference.mjs and the UltraNest bridge stress_like_server.mjs).
 //

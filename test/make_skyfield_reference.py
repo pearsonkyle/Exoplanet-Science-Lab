@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference for test/skyfield.test.mjs (src/core/skyfield.js, the geometry of the Observe page's survey image).
 
 Run with .venv-sky/bin/python (astropy 6). For each field (tangent point, pixel scale, cell size, cell offset) the

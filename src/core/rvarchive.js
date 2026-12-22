@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Archive radial velocities for scripts: the search of src/core/rvsources.js (every VizieR and TAP archive and the
 // bundles kept with the site), reduced to plain JSON sets of unique observations, ready to fit, save or batch.
 // The page (src/main.js), the MCP server's find_radial_velocities and Python's esl.find_radial_velocities share it,

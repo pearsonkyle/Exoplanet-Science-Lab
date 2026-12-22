@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The network of src/core/nn.js against an independent numpy implementation (test/make_nn_reference.py: outputs,
 // loss, and the loss's derivatives by central differences), on sequences with gaps; the model file's round trip;
 // gradients added up over workers; and a training run that must learn a rule which depends on reading the mask.

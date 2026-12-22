@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Reading .zip archives in the browser (and Node 18+) without a library and without inflating them whole.
 //
 // The central directory at the end of the archive lists every entry with its compression method, CRC-32, sizes and

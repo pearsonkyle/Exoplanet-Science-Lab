@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The frame a planet's brightness map is drawn in on the 3D view (no three.js, so it can be tested in Node):
 // substellar direction (toward the star), north (the orbit's pole) and east (north × substellar, the way a
 // synchronously rotating surface turns). Longitude is measured east from the substellar point, latitude from the

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Classifier page: trains the event network (src/core/nn.js) in Web Workers (src/core/nntrain.js: every step each
 // worker returns the gradient of its share of the batch on examples it makes itself, src/core/mlsets.js), shows the
 // loss, validates the trained network on light curves it never saw (recovery against the SNR of one transit, at 1%

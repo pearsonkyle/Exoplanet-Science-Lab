@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Generate docs/reference/python.md from the Python package's source (python/esl), without importing it.
 
 Public functions and classes (no leading underscore, listed in esl.__all__ when it exists) with their signatures and

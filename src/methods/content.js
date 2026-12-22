@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Methods document: one source for the page (methods/, src/methods/main.js) and for docs/METHODS.md
 // (tools/build_methods_md.mjs). Pure data, importable from Node.
 //

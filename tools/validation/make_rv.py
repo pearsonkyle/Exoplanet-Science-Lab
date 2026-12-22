@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Radial velocities: the curve, its sign and omega conventions, and the semi-amplitude from masses.
 #   .venv-validation/bin/python tools/validation/make_rv.py
 # Writes public/validation/rv.json.

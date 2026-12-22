@@ -26,6 +26,10 @@ npx vite build --outDir /tmp/esl && python3 -m http.server 8765 -d /tmp/esl &
 ESL_BASE=http://localhost:8765 .venv/bin/python test/api_check.py
 ```
 
+## Licence lines
+
+Every source file starts with two SPDX lines. `node tools/licence/headers.mjs` adds them to new files; CI runs it with `--check`. Files holding other people's numbers get a line pointing at [Licences and crawlers](./licences) instead.
+
 ## Layout
 
 | Path | What |

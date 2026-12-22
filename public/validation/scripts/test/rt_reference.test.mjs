@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The forward model (src/core/rtmodel.js) against petitRADTRANS 3.4.0 (test/make_rt_reference.py -> rt_reference.json):
 // three planets, each of the twelve shipped gases alone (eight molecules on a warm planet; Na, K, TiO, VO on an
 // ultra-hot one), four mixtures of up to eight, and five with aerosols (a cloud deck on 120 and 480 layers, a

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The ESL TESS timing survey's reduced products (tools/tess/tess_times.mjs), as kept in the data repository and read
 // by the site, the MCP server and the Python package.
 //

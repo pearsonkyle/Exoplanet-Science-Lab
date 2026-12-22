@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Periodogram of transit-timing residuals: power against period on a logarithmic axis, false-alarm levels,
 // the strongest peaks labelled, and optionally the periodogram of what is left after the first sinusoid.
 // renderPeriodogram() is a pure drawing routine, like renderOC(): the same code draws the on-screen panel

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Independent references for the photodynamics, mid-eclipse times and MEGNO of src/core/nbody.js,
 # written to test/nbodyphoto_reference.json.
 #

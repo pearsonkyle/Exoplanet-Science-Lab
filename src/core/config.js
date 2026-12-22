@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Save and load a fit set-up (parameter values, which are free, and their priors)
 // as JSON or YAML. The YAML reader handles the subset this module writes:
 // nested maps of scalars by indentation, comments, no lists or flow syntax.

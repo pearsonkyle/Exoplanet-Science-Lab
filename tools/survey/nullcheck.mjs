@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // How much of what the residual search lists is noise? Two experiments on the light curves kept in
 // data-src/tess/lc/ (tools/survey/residual.mjs keeps them), both with the search exactly as the survey runs it:
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Interstellar extinction: the mean curve of Fitzpatrick (1999, PASP 111, 63) as a function of R_V = A_V / E(B-V).
 // Ultraviolet (shortward of 2700 angstrom): the Fitzpatrick & Massa (1990) form with his coefficients; optical and
 // infrared: a natural cubic spline through his anchor points, in inverse micron. test/sed.test.mjs compares it with the

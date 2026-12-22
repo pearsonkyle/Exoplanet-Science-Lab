@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Worker threads for src/core/transitsearch.js: transitSearchAsync's `spectrum` computed over spectrumRanges by n
 // workers and merged with finishSpectrum (the same spectrum as boxSpectrum, n times faster on n free cores).
 //

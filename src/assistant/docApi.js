@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The analyzer's scripting surface (window.__esl.api, makeAPI() in src/main.js) implemented on a session
 // document instead of the page, through src/core only. The MCP server drives this, so the same tool handlers
 // (tools.js) work with and without a browser, and the Node tests exercise them against real fits.

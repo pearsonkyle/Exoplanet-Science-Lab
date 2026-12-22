@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference for src/core/transitsearch.js: astropy's BoxLeastSquares (Kovacs et al. 2002, as implemented by
 astropy.timeseries) on the synthetic light curve of test/transitsearch_data.mjs (BOX_CASE: one 27-d sector, 2-min
 cadence, white noise 1000 ppm, a 1000 ppm box transit of 2.5 h every 3.7 d).

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The self-consistent temperature profile (src/core/climate.js): its closure against petitRADTRANS's own Guillot
 // function and against the analytic profile; its means on gases whose answer is known; and, on real opacity tables,
 // what it gives for HD 209458 b against the opacities Guillot (2010) calibrated on detailed models of that planet.

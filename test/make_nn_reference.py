@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Reference for src/core/nn.js: the same network written independently in numpy (padded arrays, sliding windows and
 einsum instead of loops), its outputs and loss on sequences with gaps, and the derivative of the loss with respect to
 every parameter by central differences in float64. test/nn.test.mjs loads the weights and compares.

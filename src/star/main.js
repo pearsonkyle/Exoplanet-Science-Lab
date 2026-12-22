@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Star page: catalogue magnitudes -> an SED fit in a worker (src/core/sed.js) -> temperature, angular diameter, radius
 // and luminosity, with the figure and the numbers to take away. The science is in src/core (stellarspec, extinction,
 // passbands, sed: tested in test/stellarspec.test.mjs and test/sed.test.mjs); this file is the UI.

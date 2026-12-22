@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The text exports of a session (src/core/exportScript.js): the Python script, the Markdown report, the LaTeX tables.
 // The script is run under the Python package (python/, import name esl) and must reproduce the JavaScript result.
 // Python is looked for in $ESL_PYTHON, then .venv-py/bin/python; without it the run is skipped and said so.

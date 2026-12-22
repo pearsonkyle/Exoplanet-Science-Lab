@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The core as a service: what the Python package (python/esl) calls. No DOM, no Node API.
 //
 // tools/build_core_bundle.mjs bundles every module of src/core with this file into one script,

@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Independent numbers for test/relations.test.mjs, written to test/relations_reference.json.
 
   .venv-plan/bin/python test/make_relations_reference.py [--table EEM_dwarf_UBVIJHK_colors_Teff.txt]

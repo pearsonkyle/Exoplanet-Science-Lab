@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Build the browsing tables of the Search and Plan pages from the NASA Exoplanet Archive.
 
   public/catalog-table/nea.json   one row per planet: the archive's composite table (pscomppars), where each value

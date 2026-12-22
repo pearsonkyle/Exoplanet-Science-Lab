@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The detail drawer of the Search page: every value of one object with its catalogue, reference and the other
 // catalogue's value, how the two entries were matched, the estimates with their relations, and consistency checks.
 import { SOURCES, FIELDS, timingSigma } from '../core/sources/index.js';

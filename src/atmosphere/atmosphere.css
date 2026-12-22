@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-License-Identifier: MIT */
 /* Atmosphere page. Shares the photometry and spectroscopy pages' layout classes and the site tokens. */
 .atmpage .cols { display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .atmpage .side .card { padding: 12px 14px; margin-bottom: 12px; }

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // What the assistant's tools compute from an ESL session document (docs/FORMAT.md), through src/core only.
 // Shared by the in-page assistant (which gets the document from api.exportSession()) and the MCP server
 // (which holds the document itself). No DOM. Everything returned here is small: counts, key numbers and

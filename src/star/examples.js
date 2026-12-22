@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Example stars of the Star page: catalogue magnitudes (Gaia DR3, Tycho-2, APASS DR9, 2MASS, AllWISE, GALEX; read from
 // VizieR and MAST on 2026-11-20), the Gaia DR3 parallax, spectroscopic log g and [Fe/H] where published, and what was
 // measured otherwise, to compare the fit with. Generated with test/sed_benchmarks.json from one list; sources are there.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // TESS Objects of Interest for the ESL TESS timing survey (tools/tess/tess_times.mjs --toi).
 //
 // ExoFOP's TOI table (https://exofop.ipac.caltech.edu/tess/download_toi.php?sort=toi&output=csv, cached as

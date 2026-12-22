@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Zip archives (src/core/zip.js) against archives written by Python's zipfile (test/make_zip_reference.py): the
 // directory read, stored and deflated entries, ZIP64 fields, nested folders and zips, .fits.gz inside a zip, macOS
 // junk, and the photometry page's path for them (readHeaderOnly, frameKind, loadFrame on the lazy Files). EXOTIC's

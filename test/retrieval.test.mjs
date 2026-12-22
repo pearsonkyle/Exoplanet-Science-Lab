@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Atmospheric retrieval (src/core/retrieval.js) and the simulated instrument it is fed from: Ariel's noise against the
 // numbers ArielRad publishes, a retrieval that recovers what was put in, and two descriptions compared by their
 // evidence. The long end-to-end example is tools/examples/ariel_retrieval.mjs; its stored results are checked here.

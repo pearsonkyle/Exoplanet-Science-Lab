@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // MCP server for Exoplanet Science Lab. It exposes the assistant's tools (src/assistant/toolspec.js, the same
 // table the in-page assistant uses) on an ESL session document held in memory, through src/core: no browser.
 //

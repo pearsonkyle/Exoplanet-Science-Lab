@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A star's parameters from its spectral energy distribution: catalogue magnitudes against the model-atmosphere grid of
 // src/core/stellarspec.js, reddened by src/core/extinction.js and seen through the passbands of src/core/passbands.js.
 //

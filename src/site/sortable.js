@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Tables sorted by clicking a column's title: every <table class="sortable"> under a root. Each header becomes a
 // button (keyboard and touch), aria-sort tells screen readers the order; a second click reverses it. A cell's sort
 // value is its data-sort attribute, else its text read as a number when it starts with one, else the text. Rows of

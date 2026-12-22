@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Reference for test/exotic_photometry.test.mjs: what EXOTIC did on its sample data (from test/exotic_record.py),
 # cut-outs of every third frame around the three stars, and photutils values for elliptical apertures.
 #   .venv-phot/bin/python test/make_exotic_photometry_reference.py

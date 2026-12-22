@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A known planet too shallow to time transit by transit (src/core/shallow.js). Two treatments, and the data choose:
 //   folded    one period through all the data, refined about the catalogue's: the plain case, a planet that keeps its
 //             period. Taken when the fold is a detection (SNR 7.1 and above the same search at other phases).

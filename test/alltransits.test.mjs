@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // transitMap (src/core/alltransits.js) on synthetic windows whose answer is known: a box transit on a sloping baseline.
 import { transitMap } from '../src/core/alltransits.js';
 let ok = true; const check = (n, c, d = '') => { ok = ok && !!c; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${d !== '' ? `  (${d})` : ''}`); };

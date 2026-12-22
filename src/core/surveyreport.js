@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A system of the ESL survey (the file tools/survey/compile.mjs writes, shown by the page survey/) as text: the facts
 // the page presents, one per line (what a language model summarising the page is given, and what its numbers are
 // checked against), and a short report in Markdown with the sections of a paper. No DOM, no network.

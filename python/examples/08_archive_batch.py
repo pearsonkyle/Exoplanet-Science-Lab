@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """A batch over planets: catalogue values, every public radial-velocity archive, one fit each, one table.
 
 For each planet: ``esl.lookup`` gives the star and orbit with wide priors, ``esl.find_radial_velocities`` the

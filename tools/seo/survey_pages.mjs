@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // One page per surveyed system in the built site, for search engines and for links: dist/survey/<slug>/index.html.
 // Each is the built survey page with its own title, description and a plain summary of the results in the markup
 // (the planets, our ephemeris, the transits timed, flags; what the follow-up search flagged), and names its system in

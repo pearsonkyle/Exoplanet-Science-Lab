@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // SED fitting (src/core/sed.js, extinction.js, passbands.js): the extinction curve against the dust_extinction
 // package, the passbands against the filter service's own numbers, Vega through the bands, a fit that recovers what
 // was put in, and benchmark stars with interferometric diameters. Reference: test/sed_reference.json

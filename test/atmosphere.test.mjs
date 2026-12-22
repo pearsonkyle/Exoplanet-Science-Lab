@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The atmosphere forward model's parts (src/core/atmosphere.js, transmission.js, emission.js, continuum.js, colour.js)
 // against independent references (test/make_atmosphere_reference.py -> atmosphere_reference.json): adaptive
 // quadrature in scipy for the hydrostatic radii, the transit radius and the emergent flux; the closed form of

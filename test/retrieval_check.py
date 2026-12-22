@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The Retrieval page and the assistant's retrieval tools in a real (headless) Chromium. Not part of `npm test`: it needs
 # Python, Playwright, Chrome and the dev server (it runs real fits: about five minutes).
 #

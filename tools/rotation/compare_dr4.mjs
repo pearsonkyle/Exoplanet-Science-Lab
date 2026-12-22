@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Our period against Gaia DR4's best_rotation_period on the planet hosts where DR4 is most confident (several valid
 // segments, lowest FAP): the same epochs, two methods. Reads the epochs from the bulk repository (about 5 s a star) and
 // writes tools/rotation/compare_dr4.json, which docs/guide/validation.md "Stellar rotation" quotes.

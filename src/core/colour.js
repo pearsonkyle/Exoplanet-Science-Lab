@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // From a spectrum to a displayed colour: CIE 1931 XYZ tristimulus values, then sRGB.
 //
 // The colour-matching functions are the analytic multi-lobe fits of Wyman, Sloan & Shirley (2013, Journal of

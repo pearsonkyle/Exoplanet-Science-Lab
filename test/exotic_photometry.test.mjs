@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Image photometry against EXOTIC on EXOTIC's own sample data (HAT-P-32 b, 142 frames from a 6-inch
 // MicroObservatory telescope, 2017-12-20; github.com/rzellem/EXOTIC_sampledata).
 //

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // ASCOM Alpaca ImageBytes (the binary form of ICamera.ImageArray): a 44-byte header of little-endian int32
 //   MetadataVersion (1), ErrorNumber, ClientTransactionID, ServerTransactionID, DataStart, ImageElementType,
 //   TransmissionElementType, Rank, Dimension1, Dimension2, Dimension3

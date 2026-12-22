@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // A tap equivalent of the title tooltip, on every page.
 //
 // With a mouse the browser shows `title` on hover; a finger never hovers. After a touch or pen tap on an element

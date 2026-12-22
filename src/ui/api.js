@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // window.__esl.api: the scripted surface of the analyzer, used by the headless checks, the stored-results builder
 // and the assistant. The same actions the panels perform, as functions that take and return plain data.
 //

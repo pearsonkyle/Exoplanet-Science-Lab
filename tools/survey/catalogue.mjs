@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The ESL survey as one table: a row per planet from every host's record.
 //
 //   node tools/survey/catalogue.mjs [--store data-src/systems]

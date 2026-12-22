@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // K2 systematics (src/core/k2.js, and the self-flat-field of src/core/photometry.js) on real K2 pixels against lightkurve 2.6
 // (test/make_lightkurve_reference.py): K2-3 (EPIC 201367065, campaign 1), a 10 × 10 px crop of the first 1,200 cadences
 // committed in test/data, and the whole campaign and stamp when the downloaded file is in the cache (ESL_K2_TPF or the

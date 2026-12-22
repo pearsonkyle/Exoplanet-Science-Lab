@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Makes the worked example in this folder: a simulated light curve of a planet with a moon, as CSV and as an
 // ESL session (docs/FORMAT.md), and prints the numbers quoted in README.md.   node public/examples/exomoon/make_example.mjs
 import { writeFileSync } from 'node:fs';

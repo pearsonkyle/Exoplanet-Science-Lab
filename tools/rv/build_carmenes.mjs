@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // CARMENES survey, first data release (Ribas et al. 2023, A&A 670, A139): the visible-channel velocities of 362 M
 // dwarfs, 2016-2020, as a bundle kept with the site: public/rv/carmenes/. The archive at CAB (CSIC-INTA) sends no CORS
 // header, so the page cannot ask it; the copy is how the page uses them.

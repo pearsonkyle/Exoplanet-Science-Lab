@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Training sets for the transit classifier (src/core/nn.js): what the network sees of a dip, and labelled examples
 // made by injecting transits into light curves. Seeded (rng of lcprep.js), so Node and a browser worker make the same
 // set from the same seed. No DOM.

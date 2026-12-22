@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // ESL's side of every comparison on the Validation page, computed from the inputs stored in public/validation/*.json.
 // No DOM: the page (src/validation/main.js) and test/validation.test.mjs both call these, so the numbers shown and
 // the numbers asserted come from the same code. The external codes' outputs and the truth values are in the JSON

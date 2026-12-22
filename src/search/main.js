@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Search page: the catalogues as one table. State is the object S below; everything on screen is redrawn from it.
 import { siteRoot } from '../site/nav.js';
 import { fetchJsonProgress, progressText } from '../site/load.js';

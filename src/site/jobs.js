@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Long computations on any page of the site (a fit that takes an hour, a companion search, a reduction of hundreds of
 // frames): one place that shows their progress and keeps them alive.
 //   - a pill at the bottom left of every page: progress ring, what runs, elapsed time, an estimate of the time left,

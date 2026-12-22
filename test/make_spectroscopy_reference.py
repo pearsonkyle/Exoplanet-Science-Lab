@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """References for test/spectroscopy.test.mjs (time-series spectroscopy, src/core/spectroscopy.js).
 
     .venv-validation/bin/python test/make_spectroscopy_reference.py            # astropy, batman, scipy, numpy

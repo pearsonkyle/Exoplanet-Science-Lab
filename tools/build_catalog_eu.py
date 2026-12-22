@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 """Build public/catalog-eu/planets.json from the Extrasolar Planets Encyclopaedia (exoplanet.eu).
 
 exoplanet.eu offers its whole catalogue as one CSV (https://exoplanet.eu/catalog/csv/). The response carries no

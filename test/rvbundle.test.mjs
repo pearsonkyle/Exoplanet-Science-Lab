@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Radial-velocity archives kept with the site (public/rv/<id>/, src/core/rvsources.js bundleSearch, tools/rv/): a
 // bundle written and read back, the cone search, repeats between a bundle and an archive, and the NASA Exoplanet
 // Archive tables' parser and time conversions (tools/rv/build_nea.mjs) on a saved table.

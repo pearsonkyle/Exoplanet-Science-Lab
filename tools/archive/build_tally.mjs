@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The archive tally: for every catalogue planet, what the public archives hold (src/core/archivetally.js).
 //
 //   node tools/archive/build_tally.mjs             # download what is new into data-src/tally/, then build

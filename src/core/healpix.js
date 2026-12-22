@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // HEALPix in the NESTED scheme (Górski et al. 2005, ApJ 622, 759), as much of it as reading HiPS tiles needs: which
 // pixel holds a direction, the centre of a pixel, and where a direction falls inside a HiPS tile (Fernique et al.
 // 2017, IVOA HiPS 1.0). Pure: no DOM, no network. Angles in degrees (RA, Dec ICRS); orders up to 29 for ang2xyf, but a

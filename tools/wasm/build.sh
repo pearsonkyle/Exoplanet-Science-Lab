@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Builds public/wasm/mix.wasm from tools/wasm/mix.rs. Needs rustc with the wasm32-unknown-unknown target
 # (rustup target add wasm32-unknown-unknown). The binary is committed, so the app and the tests need no Rust.
 set -e

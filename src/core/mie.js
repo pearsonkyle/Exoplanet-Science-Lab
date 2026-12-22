@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Mie scattering by a homogeneous sphere, and its average over a log-normal distribution of sizes.
 // The algorithm is that of Bohren & Huffman (1983, Absorption and Scattering of Light by Small Particles, appendix A,
 // BHMIE): the logarithmic derivative D_n(mx) by downward recurrence, the Riccati-Bessel functions of x by upward

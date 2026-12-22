@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Independent reference for the whole-circle check of test/horizon.test.mjs: the horizon of two observatories
 # (sites.json) computed again from the Terrarium tiles, with nothing of src/core/horizon.js:
 #   - the PNGs decoded by Pillow (horizon.js and tiles.mjs have their own decoder),

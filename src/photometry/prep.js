@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Long space light curves on the photometry page: several sectors (quarters, campaigns) of TESS / Kepler / K2 light-curve
 // files or target pixel files, stitched, and prepared for transit fitting the way the owner's TOI extraction does it
 // (EXOTIC examples/toi-3planet/toi1873_extract.py stage_extract): per sector the post-gap trim, EXOTIC's 4σ clip with

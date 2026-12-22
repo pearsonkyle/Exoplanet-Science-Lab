@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Plots of the photometry page: pure render functions taking a theme, so screen and export can share them.
 
 import { tokens } from '../site/theme.js';

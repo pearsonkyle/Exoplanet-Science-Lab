@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The networks in the transit search (src/core/vetnet.js, src/core/searchapi.js `classifier`): the alias views against
 // what a noise-free planet must show in them; the shipped models (public/ml/alias.eslm, event.eslm; trained by
 // tools/ml/, numbers on real stars in docs/guide/validation.md "Neural vetting") on simulated light curves: a planet

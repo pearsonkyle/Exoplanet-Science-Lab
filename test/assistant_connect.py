@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # The set-up card's presets and "Test connection" in a real (headless) Chromium, from a page served over plain http
 # (a local copy) and from the same pages served as https://exoplanet.science (Playwright answers that address from the
 # built folder, so the browser applies its https rules: mixed content, local network access). Not part of `npm test`.

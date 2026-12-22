@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Layout check of every page at a phone, a tablet and a desktop size, in headless Chromium:
 #   no horizontal overflow (document.documentElement.scrollWidth <= the viewport width), and
 #   no page error and no console error from the site itself; and at 390 px, every control of the site bar, its folded

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Radial-velocity panel: velocities of every instrument in its own colour, the model, residuals.
 // renderRV() is a pure drawing routine (screen, export and movie share it), like renderLightCurve().
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 import { deriveSystem, planetClass } from '../src/core/derive.js';
 import { hzEdges, hzProfile } from '../src/core/hz.js';
 import { greyProfile, fitLaw, parseLDGrid, interpLDGrid } from '../src/core/ldest.js';

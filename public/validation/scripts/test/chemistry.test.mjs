@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Equilibrium chemistry (src/core/chemistry.js and the table public/chem/equilibrium.eslc) against FastChem run at
 // points off the table's nodes, and FastChem itself against our own solution of the H-He-C-N-O gas
 // (test/make_chem_reference.py -> chem_reference.json). Every tolerance is stated in its check.

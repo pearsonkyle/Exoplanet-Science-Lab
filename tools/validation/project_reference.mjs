@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The project's other numerical tests, stored for section 5 of the Validation page:
 //   node tools/validation/project_reference.mjs            every topic of src/validation/topics.js (about 4 minutes; the tests run in parallel)
 //   node tools/validation/project_reference.mjs sky exotic only these topics (the rest of project.json is kept)

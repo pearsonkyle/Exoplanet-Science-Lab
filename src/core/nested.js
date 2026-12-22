@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // MiniNest: a compact nested sampler in the spirit of UltraNest's
 // ReactiveNestedSampler (Buchner 2021).
 //

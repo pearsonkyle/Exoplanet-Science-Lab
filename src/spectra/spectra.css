@@ -1,3 +1,5 @@
+/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-License-Identifier: MIT */
 /* Spectroscopy page. Shares the photometry page's layout classes (photometry.css) and the site tokens. */
 .specpage .sysc { padding: 12px 14px; margin-bottom: 14px; }
 .specpage .sysc h2, .specpage .ctl h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; font-weight: 600; }

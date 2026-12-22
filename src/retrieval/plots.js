@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The Retrieval page's spectrum figure: a pure render function (ctx, W, H, data, theme), so screen and export draw the
 // same thing. One panel per data set (a transit depth and an eclipse depth do not share a scale), each with its
 // residuals in units of the errors underneath.

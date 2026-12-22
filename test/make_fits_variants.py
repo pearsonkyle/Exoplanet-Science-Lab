@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Reference files and values for the FITS variants in test/fits.test.mjs: everything astropy.io.fits opens for
 # EXOTIC (tile-compressed images in every algorithm astropy writes, quantised floats with each dither method,
 # cubes, unsigned 32-bit), EXOTIC's time rule, WCS, pixel scale and Bayer demosaicing.

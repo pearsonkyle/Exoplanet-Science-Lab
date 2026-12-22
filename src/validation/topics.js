@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Section 5 of the validation part of the Methods page (tab "Validation"): checks that live elsewhere in the project, each described declaratively.
 // Pure data (no DOM), imported by the page, by tools/validation/project_reference.mjs and by test/validation.test.mjs.
 //

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # One adapter per external code: the same inputs (see common.py) converted to each code's own parameters.
 # Every adapter computes its own orbit unless it says otherwise. Returns None where a code has no such model.
 import math, warnings, importlib.metadata as md

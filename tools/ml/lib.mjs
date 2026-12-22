@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Shared by the classifier's experiments (tools/ml/experiments.mjs, alias.mjs): the real light curves fetched by
 // fetch_lc.mjs, carriers made of them, packs of examples, network specifications, scores.
 import { readFileSync, readdirSync } from 'node:fs';

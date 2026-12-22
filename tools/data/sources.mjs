@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Source files of the build tools, backed up as release assets of the data repository (tools/data/README.md).
 //
 //   node tools/data/sources.mjs status                      what is here, its size, whether it may be published
@@ -248,5 +250,5 @@ async function fetchSources() {
 }
 
 const run = { status, publish, fetch: fetchSources }[cmd];
-if (!run) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 16).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0); }
+if (!run) { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter((l) => !/^\/\/ SPDX-/.test(l)).slice(1, 16).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(cmd ? 1 : 0); }
 run().catch(e => { console.error('error: ' + e.message); process.exit(1); });

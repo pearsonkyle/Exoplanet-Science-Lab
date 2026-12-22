@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The static planet pages (tools/seo/planets.mjs) rendered from public/ (catalogue, published times, archive tally,
 // survey) and the template planet/index.html: one address per planet, no two alike; every confirmed planet of the
 // catalogue and every survey planet has a page; titles and descriptions carry the name and the numbers; the

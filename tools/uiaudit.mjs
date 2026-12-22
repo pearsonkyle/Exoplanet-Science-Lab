@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // UI audit: screenshots of every page and state at phone, tablet and desktop sizes, with measurements of what
 // usually goes wrong on a phone (sideways scroll, clipped text, text broken one word per line, small tap targets,
 // small text, controls off the screen).

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The survey image of the Observe page: src/core/healpix.js (HEALPix nested, HiPS tiles) against the analytic
 // properties of HEALPix (Górski et al. 2005), and src/core/skyfield.js (TAN cells, separation, position angle)
 // against astropy.wcs and astropy.coordinates (make_skyfield_reference.py). Every line prints the largest difference.

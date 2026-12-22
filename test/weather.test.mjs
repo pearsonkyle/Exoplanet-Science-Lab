@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The weather of a site (src/plan/weather.js): which satellite sees each of the planner's observatories, the image
 // box, the forecast's request (a typed site rounded to 0.01°), and the arithmetic on Open-Meteo's hourly series
 // against analytic answers (a linear ramp, a step, gaps). The services themselves answer only online:

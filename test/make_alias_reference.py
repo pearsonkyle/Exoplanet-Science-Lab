@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Reference for src/core/aliases.js (period aliases of a planet seen in a few transits), written to test/alias_reference.json.
 #
 #   .venv/bin/python test/make_alias_reference.py [path to EXOTIC/examples/toi-3planet/output/toi_1873]

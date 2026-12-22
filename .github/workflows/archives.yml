@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Monthly refresh of the catalogues, the radial-velocity archive copies and the per-planet archive tally
 # (tools/rv/README.md, tools/archive/).
 #

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Small numerical toolbox: seeded RNG, normal distribution helpers, weighted
 // summaries. No dependencies.
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Image viewer on a canvas: stretch, zoom about the cursor, pan, pinch, pixel readout. The image is drawn with
 // its origin at the lower left (FITS convention); overlays are drawn by the page through `onDraw`.
 

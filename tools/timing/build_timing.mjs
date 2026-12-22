@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The site's copy of published mid-transit times (src/core/timesources.js).
 //
 //   node tools/timing/build_timing.mjs             # download the catalogues into data-src/timing/, then build

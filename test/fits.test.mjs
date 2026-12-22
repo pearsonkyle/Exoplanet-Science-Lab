@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // FITS reader against astropy (test/make_photometry_reference.py): pixel values in every BITPIX, scaling and BLANK,
 // gzip, image extensions, header parsing, binary tables of real TESS and Kepler target pixel files, and the time
 // and airmass functions against astropy.time / astropy.coordinates.

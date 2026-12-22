@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // Camera drivers of the Run page. One interface for every camera:
 //   connect() -> props · disconnect() · configure({ gain, offset, bin, coolerOn, setTemp }) · status() -> { ccdTemp, coolerPower, state }
 //   expose({ duration [s], kind: 'light'|'bias'|'dark'|'flat', signal }) -> { data, width, height, start [Unix ms], clock, ccdTemp }

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-License-Identifier: MIT
 # Headless screenshot and console check of a page of the running dev server (npm run dev on :5173).
 #   .venv/bin/python tools/shot.py <path-or-url> <out.png> [width height] [--wait ms] [--eval "js expression"] [--click "css selector"]
 # Prints console errors, page errors and the value of --eval. Exit code 1 when the page threw.

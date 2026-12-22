@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-License-Identifier: MIT
 // The "Dynamics" block of the Timing tab: planets that pull on each other (src/core/nbody.js).
 //   - a switch that makes fits of mid-transit times and velocities use an N-body integration,
 //   - the observed O - C of every planet against the integration at the current parameters, with the stability checks,
