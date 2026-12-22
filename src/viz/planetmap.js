@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The frame a planet's brightness map is drawn in on the 3D view (no three.js, so it can be tested in Node):
 // substellar direction (toward the star), north (the orbit's pole) and east (north × substellar, the way a
 // synchronously rotating surface turns). Longitude is measured east from the substellar point, latitude from the

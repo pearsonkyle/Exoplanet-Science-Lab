@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Live check of the server's instructions against a real model: multi-step requests of the kinds a small model gets
 // wrong (issue 60), each run on a fresh server with the instructions as the system prompt and the server's own tool
 // list, once without and once with the closing "Rules for every request" block. Not part of the tests: it needs an

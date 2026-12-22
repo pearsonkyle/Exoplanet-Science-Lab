@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Every transiting planet of one star in one fit, per mission (src/core/surveyfit.js systemFit): each planet's windows
 // model that planet only, the star is shared, so every planet's a/R★ follows from one stellar density by Kepler's law
 // and the limb darkening is one pair. For a host of tools/survey/system.mjs:

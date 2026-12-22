@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Positive planets: phase curves and eclipse maps with no negative brightness (src/core/phasecurve.js, spec.phase.positive_map).
 //   1. mapMinimum (exact for degree 1 and 2, grid + pattern search for degree 3) against a 0.25 degree grid polished by
 //      Nelder-Mead in numpy (test/make_mappos_reference.py), 120 random maps of which 37 go negative.

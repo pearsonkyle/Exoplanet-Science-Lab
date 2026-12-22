@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // A shallow planet with timing variations of hours, found sector by sector (src/core/shallow.js).
 // Reference: injected transits with known mid-times. A planet of 180 ppm at 2.2 d whose transits wander by ±5 h with
 // a period of 140 d (TOI-1408 c's size of effect) in eight TESS-like sectors of white noise, two seasons 700 d apart;

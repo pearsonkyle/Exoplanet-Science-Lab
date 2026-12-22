@@ -1,7 +1,8 @@
 cff-version: 1.2.0
 message: >-
   Attribution is a condition of the licence (LICENSE): work that uses this software or its processed data products
-  must cite Pearson, Palafox & Griffith 2018, Pearson 2019 and Pearson et al. 2022, the first three references below.
+  must cite Pearson, Palafox & Griffith 2018, Pearson 2019 and Pearson et al. 2022, the first three references below
+  (BibTeX: https://exoplanet.science/attribution/all.bib).
   Please also cite the software with the version you used, and the papers of the methods your analysis relied on
   (docs/METHODS.md lists them by section; docs/references.bib holds the BibTeX; the function methodsParagraph in
   src/core/methodsText.js writes the list for a given session).

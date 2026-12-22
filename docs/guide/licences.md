@@ -8,11 +8,11 @@ MIT with one condition added: use it, change it and share it, keep the copyright
 
 Work that uses this software or the data products made by this project must cite these three papers. That covers publications, data sets, websites and products, and the survey's transit times, fits, catalogue and periodograms, the look-up tables and the trained models.
 
-- Pearson, Palafox & Griffith 2018, MNRAS 474, 478: [Searching for exoplanets using artificial intelligence](https://doi.org/10.1093/mnras/stx2761)
-- Pearson 2019, AJ 158, 243: [A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning](https://doi.org/10.3847/1538-3881/ab4e1c)
-- Pearson et al. 2022, AJ 164, 178: [Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST](https://doi.org/10.3847/1538-3881/ac8dee)
+- Pearson, Palafox & Griffith 2018, MNRAS 474, 478: [Searching for exoplanets using artificial intelligence](https://doi.org/10.1093/mnras/stx2761) ([BibTeX](https://exoplanet.science/attribution/pearson2018.bib))
+- Pearson 2019, AJ 158, 243: [A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning](https://doi.org/10.3847/1538-3881/ab4e1c) ([BibTeX](https://exoplanet.science/attribution/pearson2019.bib))
+- Pearson et al. 2022, AJ 164, 178: [Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST](https://doi.org/10.3847/1538-3881/ac8dee) ([BibTeX](https://exoplanet.science/attribution/pearson2022.bib))
 
-In a paper, cite them in the reference list; elsewhere, name them with their links in the credits or documentation. The BibTeX is in the [README](https://github.com/pearsonkyle/Exoplanet-Science-Lab#cite), and the methods paragraph the app writes includes them. Because of this condition the licence is not the plain MIT licence: the source files say `MIT AND LicenseRef-ESL-Attribution`. Copies taken before 22 December 2026 came under plain MIT.
+In a paper, cite them in the reference list; elsewhere, name them with their links in the credits or documentation. The BibTeX of all three is [one file](https://exoplanet.science/attribution/all.bib), and the methods paragraph the app writes includes them. Because of this condition the licence is not the plain MIT licence: the source files say `MIT AND LicenseRef-ESL-Attribution`. Copies taken before 22 December 2026 came under plain MIT.
 
 Please also [cite](https://github.com/pearsonkyle/Exoplanet-Science-Lab/blob/main/CITATION.cff) the software and the papers of the methods you used.
 

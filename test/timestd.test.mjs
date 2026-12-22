@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Time standards of the light-curve reader (src/core/data.js): detection from DATE_TYPE, column names and comments,
 // and the conversion of JD_UTC, HJD_UTC and BJD_UTC to BJD_TDB against astropy (test/timestd_reference.json, made by
 // test/make_timestd_reference.py with .venv-phot: astropy 6.0.1, builtin ephemeris, geocentre). Tolerance 0.1 s.

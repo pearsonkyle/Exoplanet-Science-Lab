@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The atmosphere model behind one plain-JSON call, for hosts that are not the Atmosphere page: the Python package
 // (src/core/pyentry.js), the MCP server (mcp/server.mjs), scripts. A request names a world of src/core/worlds.js
 // and/or gives a model (or changes to the world's), the host supplies the opacity tables it was told are needed, and

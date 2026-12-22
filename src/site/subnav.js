@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The second row under the site bar on the Analyze pages: the analyzer ("Processed Data": light curves, velocities, times), photometry
 // (images to a light curve), spectroscopy (spectra over time to a spectrum) and atmosphere (a forward model of the spectrum). A page has
 //   <nav id="subnav" class="subnav" data-active="fits|photometry|spectroscopy|atmosphere|retrieval|classifier|star"></nav>

@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The kind of window a link from the planner carries (transit=<start>,<mid>,<end> plus event=eclipse|phase|custom):
 // its name and the words for its three times, on the card, the track and the immersive card. No DOM
 // (test/discovery.test.mjs runs it). Colours are those of the planner (KIND_COLOUR in src/plan/chart.js; the test

@@ -1,5 +1,8 @@
-# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 # SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+# SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+# SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+# SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 # Reference values from EXOTIC and pylightcurve themselves, for test/exotic.test.mjs.
 # Run with the EXOTIC environment from this project's root:
 #   /Users/kpearson/miniconda3/envs/exotic/bin/python test/make_exotic_reference.py /path/to/EXOTIC

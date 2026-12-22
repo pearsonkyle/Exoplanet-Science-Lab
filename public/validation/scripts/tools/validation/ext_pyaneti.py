@@ -1,5 +1,8 @@
-# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 # SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+# SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+# SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+# SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 # Runs inside the pyaneti environment (.venv-validation/pyaneti-env, numpy 1.26, built from github.com/oscaribv/pyaneti):
 #   python ext_pyaneti.py in.json out.json
 # in.json: {"lc": [{case..., "t": [...], "n_cad": 1, "t_cad": 0}], "rv": [{per, tmid, ecc, omega, K, t: [...]}], "tp": [...], "anom": [{e, M: [...]}]}

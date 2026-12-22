@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Plate solving without a server: the stars detected on a frame are matched to a star catalogue (Gaia DR3, fetched by
 // the page from VizieR) by their triangles, and a gnomonic (TAN) world coordinate system, optionally with SIP
 // distortion, is fitted to the matched pairs by least squares. Pure: no DOM, no network. The page passes star lists in

@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Gaia DR3 XP sampling: the matrices that turn BP and RP continuous coefficients into the default sampled spectrum
 // (343 wavelengths, 336-1020 nm in 2 nm steps) and the weights that merge BP and RP (Gaia DR3 xp_sampling and xp_merge;
 // VizieR I/355/xpsamp and I/355/xpmerge, saved in data-src/xp/). Writes public/stellar/xp_dr3_sampling.json, read by

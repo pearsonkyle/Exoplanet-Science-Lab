@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The photometry pipeline between files and a light curve. No DOM: runs in the worker (and in Node for timing).
 // A frame source is anything with arrayBuffer() (a File or Blob) or { buffer } plus a name.
 import { openFits, parseHeader, isGzip, readImage, firstImageHdu, readTargetPixelFile, frameTime, frameAirmass, framePointing, utcToBjdTdb, pierSide, pixelScale, parseFits, gunzip } from '../core/fits.js';

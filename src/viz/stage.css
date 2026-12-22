@@ -1,5 +1,8 @@
-/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors */
 /* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
+/* SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761 */
+/* SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c */
+/* SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee */
 /* The 3D stage's controls, shared by the analyzer (analyze/, src/style.css) and the orbit figure of other pages
    (src/viz/orbitcard.js): labels in the scene, the bars over it (camera, transport), the clock, the Earth inset. */
 .lbl { position: absolute; transform: translate(-50%, -50%); font: 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #cfe6ffcc; white-space: nowrap; text-shadow: 0 0 6px #000, 0 0 2px #000; }

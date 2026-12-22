@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The planner's targets and filters (src/plan/targets.js) on the catalogue snapshots: what each filter leaves, from
 // Kitt Peak, with the earlier defaults (3 nights, depth >= 5 ppt, V <= 13, no TESS candidates) and the present ones
 // (7 nights, 2 ppt, V <= 13, candidates on); that the candidates are the same as the Observe page's (hosts.json,

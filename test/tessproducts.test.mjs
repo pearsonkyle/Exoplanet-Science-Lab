@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The ESL TESS survey's products as the data repository keeps them (tools/tess/pack_products.mjs) and as the site,
 // MCP and Python read them (src/core/tessproducts.js). A synthetic product is packed and read back: the checksum, the
 // windows of bad transits, the CSV through the analyzer's own light-curve reader, a mirror that fails. With

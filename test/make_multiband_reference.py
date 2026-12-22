@@ -1,5 +1,8 @@
-# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 # SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+# SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+# SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+# SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 """Reference for the survey's fit of one planet in two passbands (src/core/surveyfit.js, globalFit with `also`; the
 bands of buildProblem in src/core/model.js): transits of one planet simulated with batman (Kreidberg 2015) as two
 missions would see them, a TESS-like one (120 s exposures, 900 ppm, limb darkening 0.36, 0.24) and a Kepler-like one

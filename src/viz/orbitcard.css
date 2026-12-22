@@ -1,5 +1,8 @@
-/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors */
 /* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
+/* SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761 */
+/* SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c */
+/* SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee */
 /* The 3D figure of a system on the survey's pages (src/viz/orbitcard.js): the analyzer's scene in a box of its own.
    The controls over it are the analyzer's (stage.css). */
 .orbitcard .oc-stage { position: relative; height: clamp(300px, 52vh, 520px); border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); touch-action: none; }

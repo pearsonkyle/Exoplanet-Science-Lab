@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The star and its planets in 3D on a page other than the analyzer: the analyzer's own scene (scene.js; fallback2d.js
 // where WebGL or three.js is missing) under the analyzer's own controls (stage.css: the camera buttons, the Earth
 // inset, the transport with "Transit" and "Full orbit" and the clock), drag to turn, scroll or pinch to zoom. three.js is fetched only when the figure comes into view, and the motion stops while it is out of

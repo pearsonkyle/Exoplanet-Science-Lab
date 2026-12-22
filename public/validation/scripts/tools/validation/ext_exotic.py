@@ -1,5 +1,8 @@
-# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 # SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+# SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+# SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+# SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 # Runs inside the EXOTIC environment (/Users/kpearson/miniconda3/envs/exotic):
 #   python ext_exotic.py in.json out.json [path to the EXOTIC checkout]
 # EXOTIC's transit is pylightcurve's with the Claret law; other laws are passed as their exact Claret equivalents.

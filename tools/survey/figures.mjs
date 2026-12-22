@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The survey's static figures (tools/survey/system.mjs): SVG on white, titled with the object, axes as "Quantity (unit)",
 // a legend, 1800 px wide (docs/guide/style.md). The numbers behind each are written beside it as CSV by the caller
 // (times.csv, <planet>_<mission>_fold.csv) or are in the stage's JSON (the periodogram: <mission>/survey/residual/).

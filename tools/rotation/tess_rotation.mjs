@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Can the survey's TESS light curves give a star's rotation? An experiment on the stars of known period.
 //   node tools/rotation/tess_rotation.mjs [--stars "HD 189733,AU Mic"] [--offline]
 // For each star: MAST's light curves from its AWS bucket (SPOC 2 min first, else TESS-SPOC; cached in data-src/rotation-tess/<tic>/),

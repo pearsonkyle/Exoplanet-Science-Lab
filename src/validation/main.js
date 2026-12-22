@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The validation part of the Methods page (methods/, tab "Validation"; the old page validation/ redirects there). The
 // narrative skeleton (headings, table of contents, the sentences without numbers) is in methods/index.html; this module loads the stored reference values (public/validation/*.json, written by
 // tools/validation/), recomputes this code's side with src/validation/compute.js (the functions test/validation.test.mjs

@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Our TESS mid-transit times (esl-tess) against the catalogues' times of the same transits (Ivshina & Winn 2022,
 // Wang et al. 2024), as public/timing/ holds them (node tools/timing/build_timing.mjs first). A transit is the same
 // when the two times are within 30 min. Prints, per catalogue: matched transits and planets, ours − theirs (median,

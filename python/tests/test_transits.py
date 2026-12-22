@@ -1,5 +1,8 @@
-# SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+# SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 # SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+# SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+# SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+# SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 """The transit search through Python (esl.transit_search, esl.characterize_transit, esl.known_transits): the core's
 searchapi, the same code as the MCP tools transit_search and transit_characterize. Synthetic light curves made here
 with numpy (no network); the TESS download (esl.tess_light_curves) is exercised by python/examples/10_search_and_vet.py."""

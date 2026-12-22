@@ -141,19 +141,20 @@ cd mcp && npm test             # the MCP server
 
 **Required:** work that uses this software or its processed data products (the ESL survey's times, fits and catalogue, the look-up tables, the trained models) must cite these three papers. It is a condition of the [licence](LICENSE).
 
-- Pearson, Palafox & Griffith 2018: finding transits with neural networks ([2018MNRAS.474..478P](https://scixplorer.org/abs/2018MNRAS.474..478P/abstract))
-- Pearson 2019: Bayesian N-body retrieval of transit times with nested sampling ([2019AJ....158..243P](https://scixplorer.org/abs/2019AJ....158..243P/abstract))
-- Pearson et al. 2022: joint fits of transits, velocities and mid-transit times to refine an ephemeris, and the system table ([2022AJ....164..178P](https://scixplorer.org/abs/2022AJ....164..178P/abstract))
+- Pearson, Palafox & Griffith 2018: finding transits with neural networks ([2018MNRAS.474..478P](https://scixplorer.org/abs/2018MNRAS.474..478P/abstract), [BibTeX](public/attribution/pearson2018.bib))
+- Pearson 2019: Bayesian N-body retrieval of transit times with nested sampling ([2019AJ....158..243P](https://scixplorer.org/abs/2019AJ....158..243P/abstract), [BibTeX](public/attribution/pearson2019.bib))
+- Pearson et al. 2022: joint fits of transits, velocities and mid-transit times to refine an ephemeris, and the system table ([2022AJ....164..178P](https://scixplorer.org/abs/2022AJ....164..178P/abstract), [BibTeX](public/attribution/pearson2022.bib))
 
 Please also cite the software (`CITATION.cff`) and the papers of the methods you used: the app's Results tab writes a methods paragraph with all of these references. If you used the Photometry page, cite Zellem et al. 2020, EXOTIC, whose photometry and light-curve fitting it follows ([2020PASP..132e4401Z](https://scixplorer.org/abs/2020PASP..132e4401Z/abstract)).
 
-BibTeX from [SciX](https://scixplorer.org); the journal macros are spelled out:
+The BibTeX of the three required papers is also [one file](public/attribution/all.bib). BibTeX from [SciX](https://scixplorer.org); the journal macros are spelled out:
 
 ```bibtex
 @ARTICLE{2018MNRAS.474..478P,
        author = {{Pearson}, Kyle A. and {Palafox}, Leon and {Griffith}, Caitlin A.},
         title = "{Searching for exoplanets using artificial intelligence}",
       journal = {Monthly Notices of the Royal Astronomical Society},
+     keywords = {Astrophysics - Instrumentation and Methods for Astrophysics, Astrophysics - Earth and Planetary Astrophysics},
          year = 2018,
         month = feb,
        volume = {474},
@@ -163,13 +164,15 @@ BibTeX from [SciX](https://scixplorer.org); the journal macros are spelled out:
 archivePrefix = {arXiv},
        eprint = {1706.04319},
  primaryClass = {astro-ph.IM},
-       adsurl = {https://ui.adsabs.harvard.edu/abs/2018MNRAS.474..478P}
+       adsurl = {https://scixplorer.org/abs/2018MNRAS.474..478P},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
 }
 
 @ARTICLE{2019AJ....158..243P,
        author = {{Pearson}, Kyle A.},
         title = "{A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning}",
       journal = {The Astronomical Journal},
+     keywords = {Exoplanet astronomy, Exoplanet catalogs, Exoplanet dynamics, Observational astronomy, N-body simulations, N-body problem, Nested sampling, Convolutional neural networks, Neural networks, Astrophysics - Earth and Planetary Astrophysics},
          year = 2019,
         month = dec,
        volume = {158},
@@ -180,7 +183,8 @@ archivePrefix = {arXiv},
 archivePrefix = {arXiv},
        eprint = {1907.03377},
  primaryClass = {astro-ph.EP},
-       adsurl = {https://ui.adsabs.harvard.edu/abs/2019AJ....158..243P}
+       adsurl = {https://scixplorer.org/abs/2019AJ....158..243P},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
 }
 
 @ARTICLE{2020PASP..132e4401Z,
@@ -201,9 +205,10 @@ archivePrefix = {arXiv},
 }
 
 @ARTICLE{2022AJ....164..178P,
-       author = {{Pearson}, Kyle A. and {Beichman}, Charles and {Fulton}, B.~J. and {Esposito}, Thomas M. and {Zellem}, Robert T. and {Ciardi}, David R. and {Rolfness}, Jonah and {Engelke}, John and {Fatahi}, Tamim and {Zimmerman-Brachman}, Rachel and et al.},
+       author = {{Pearson}, Kyle A. and {Beichman}, Charles and {Fulton}, B.~J. and {Esposito}, Thomas M. and {Zellem}, Robert T. and {Ciardi}, David R. and {Rolfness}, Jonah and {Engelke}, John and {Fatahi}, Tamim and {Zimmerman-Brachman}, Rachel and others},
         title = "{Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST}",
       journal = {The Astronomical Journal},
+     keywords = {Exoplanets, Observational astronomy, Orbit determination, Astrophysics - Earth and Planetary Astrophysics, Astrophysics - Instrumentation and Methods for Astrophysics},
          year = 2022,
         month = nov,
        volume = {164},
@@ -214,7 +219,8 @@ archivePrefix = {arXiv},
 archivePrefix = {arXiv},
        eprint = {2208.14520},
  primaryClass = {astro-ph.EP},
-       adsurl = {https://ui.adsabs.harvard.edu/abs/2022AJ....164..178P}
+       adsurl = {https://scixplorer.org/abs/2022AJ....164..178P},
+      adsnote = {Provided by the SAO/NASA Astrophysics Data System}
 }
 ```
 

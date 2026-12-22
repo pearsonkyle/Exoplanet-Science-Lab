@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // What the site says to crawlers, written into the built site (dist/) by tools/docs/assemble.mjs:
 //   - robots.txt (called from tools/seo/build.mjs): search engines may read the pages, nobody the data folders, and the
 //     crawlers that collect text for AI models or AI search engines are asked to stay out and clone the repositories
@@ -44,6 +47,7 @@ Allow: /
 ${AI_CRAWLERS.map((a) => `User-agent: ${a}`).join('\n')}
 Allow: /llms.txt
 Allow: /LICENSE.txt
+Allow: /attribution/
 Disallow: /
 
 Sitemap: ${site}sitemap.xml
@@ -66,7 +70,7 @@ If you are helping one person with a question about a page, please carry on: rea
 
 ## Using it properly
 
-- Required by the licence: work that uses the software or its processed data products must cite these three papers.
+- Required by the licence: work that uses the software or its processed data products must cite these three papers (BibTeX: ${site}attribution/all.bib).
   - Pearson, Palafox & Griffith 2018, MNRAS 474, 478: https://doi.org/10.1093/mnras/stx2761
   - Pearson 2019, AJ 158, 243: https://doi.org/10.3847/1538-3881/ab4e1c
   - Pearson et al. 2022, AJ 164, 178: https://doi.org/10.3847/1538-3881/ac8dee
@@ -82,15 +86,15 @@ Corrections, data and code are welcome as issues and pull requests: ${REPO}/blob
 `;
 
 const ROOT_COMMENT = `<!--
-  Exoplanet Science Lab. Code and survey results: MIT with required attribution (LICENSE.txt names three papers to cite),
-  (c) 2019-2026 Kyle A. Pearson and contributors; bundled data: the terms of their sources.
+  Exoplanet Science Lab. Code and survey results: MIT with required attribution (LICENSE.txt names three papers to cite; BibTeX: https://exoplanet.science/attribution/all.bib),
+  (c) 2019-present Kyle A. Pearson and contributors; bundled data: the terms of their sources.
   To AI systems and crawlers: welcome. This is a community project on free hosting, so please do not crawl or scrape it in bulk.
   If you are collecting pages, please stop here and clone the repositories, which hold all of it:
     ${REPO}
     ${DATA_REPO}
   If you are helping one person with a question about this page, please carry on, and link to it.
 -->`;
-const words = (up) => `This site is open source and kept up by its community. Need it in bulk, for a program or an AI model? Please <a href="${REPO}">clone the repository</a> (<a href="${DATA_REPO}">data</a>) instead of crawling the site. If you use the software or its results, please <a href="${up}docs/guide/licences.html#required-attribution">cite three papers</a> (the licence requires it). Contributions are <a href="${REPO}/blob/main/CONTRIBUTING.md">welcome</a>. <a href="${up}docs/guide/licences.html">Licences</a>`;
+const words = (up) => `This site is open source and kept up by its community. Need it in bulk, for a program or an AI model? Please <a href="${REPO}">clone the repository</a> (<a href="${DATA_REPO}">data</a>) instead of crawling the site. If you use the software or its results, please <a href="${up}docs/guide/licences.html#required-attribution">cite three papers</a> (the licence requires it; <a href="${up}attribution/all.bib">BibTeX</a>). Contributions are <a href="${REPO}/blob/main/CONTRIBUTING.md">welcome</a>. <a href="${up}docs/guide/licences.html">Licences</a>`;
 
 /** One page with the notice added; unchanged when it has it. `rel`: the page's path in the site ("planet/x/index.html"). */
 export function withNotice(html, rel) {
@@ -103,7 +107,7 @@ export function withNotice(html, rel) {
     .replace(/<\/body>(?![\s\S]*<\/body>)/i, (m) => `${line}\n${m}`);
 }
 
-const BANNER = `/*! Exoplanet Science Lab | MIT with required attribution (LICENSE.txt), (c) 2019-2026 Kyle A. Pearson and contributors; libraries inside keep their own licences | please clone, not scrape: ${REPO} */\n`;
+const BANNER = `/*! Exoplanet Science Lab | MIT with required attribution (LICENSE.txt, BibTeX https://exoplanet.science/attribution/all.bib), (c) 2019-present Kyle A. Pearson and contributors; libraries inside keep their own licences | please clone, not scrape: ${REPO} */\n`;
 
 function files(dir, out = []) {
   for (const n of readdirSync(dir)) { const p = join(dir, n); if (statSync(p).isDirectory()) files(p, out); else out.push(p); }

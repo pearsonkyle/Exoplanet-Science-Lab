@@ -1,5 +1,8 @@
-/* SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors */
+/* SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors */
 /* SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution */
+/* SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761 */
+/* SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c */
+/* SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee */
 /* Spectroscopy page. Shares the photometry page's layout classes (photometry.css) and the site tokens. */
 .specpage .sysc { padding: 12px 14px; margin-bottom: 14px; }
 .specpage .sysc h2, .specpage .ctl h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; font-weight: 600; }

@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Image examination, as IRAF's imexam and DS9's analysis tools do it: radial profiles with Gaussian and Moffat
 // fits, curves of growth and half-flux diameters, line cuts, region statistics, a pixel table, the focus across
 // the field (FWHM, ellipticity and elongation direction of every star, mapped and summarised), and a ranking of

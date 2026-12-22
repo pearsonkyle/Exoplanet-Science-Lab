@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Equilibrium chemistry from a table: volume mixing ratios of the gases the atmosphere model uses, as a function of
 // temperature, pressure, metallicity and C/O. The table (public/chem/equilibrium.eslc) is computed with FastChem
 // (Stock et al. 2018, MNRAS 479, 865; Stock et al. 2022; Kitzmann et al. 2024) by tools/chem/build_chem.py; this

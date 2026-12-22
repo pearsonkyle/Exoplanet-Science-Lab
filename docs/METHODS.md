@@ -1818,9 +1818,9 @@ To state or check by hand:
 
 Work that uses this software or its processed data products (the survey's times, fits and catalogue, the look-up tables, the trained models) must cite these three papers (`LICENSE`):
 
-- [Pearson, Palafox & Griffith 2018](#ref-pearson2018): Searching for exoplanets using artificial intelligence, MNRAS, 474, 478, doi:10.1093/mnras/stx2761
-- [Pearson 2019](#ref-pearson2019): A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning, AJ, 158, 243, doi:10.3847/1538-3881/ab4e1c
-- [Pearson et al. 2022](#ref-pearson2022): Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST, AJ, 164, 178, doi:10.3847/1538-3881/ac8dee
+- [Pearson, Palafox & Griffith 2018](#ref-pearson2018): Searching for exoplanets using artificial intelligence, MNRAS, 474, 478, doi:10.1093/mnras/stx2761 ([BibTeX](https://exoplanet.science/attribution/pearson2018.bib))
+- [Pearson 2019](#ref-pearson2019): A Search for Multiplanet Systems with TESS Using a Bayesian N-body Retrieval and Machine Learning, AJ, 158, 243, doi:10.3847/1538-3881/ab4e1c ([BibTeX](https://exoplanet.science/attribution/pearson2019.bib))
+- [Pearson et al. 2022](#ref-pearson2022): Utilizing a Global Network of Telescopes to Update the Ephemeris for the Highly Eccentric Planet HD 80606 b and to Ensure the Efficient Scheduling of JWST, AJ, 164, 178, doi:10.3847/1538-3881/ac8dee ([BibTeX](https://exoplanet.science/attribution/pearson2022.bib))
 
 ### Citing the software
 

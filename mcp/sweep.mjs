@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The MCP server's tools run on every planet: lookup_planet on each planet of the catalogue snapshot, archive_holdings
 // on each tallied planet, find_transit_times (with load) on each planet with times, then get_state and fit_ephemeris on a
 // sample. A tool that answers an error, or a result with NaN / Infinity / undefined in it, is a problem. Offline; minutes.

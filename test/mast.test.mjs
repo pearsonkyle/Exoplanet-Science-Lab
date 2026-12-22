@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The archive-bucket inventory of the photometry page (src/photometry/mast.js): what each file name in the public
 // stpubdata bucket is, and the one-product-per-sector choice of the owner's TOI extraction (cadence_policy). With
 // ESL_NET=1 the real listings of TOI-1873 (TIC 328933398, SPOC 2 min and 20 s, TESS-SPOC and QLP FFI products), Kepler

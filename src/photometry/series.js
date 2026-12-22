@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The photometry page's long-light-curve mode: several sectors (quarters, campaigns) of TESS / Kepler / K2 light curves or
 // target pixel files, shown stitched, and "Prepare for transit fitting" (src/photometry/prep.js): known transits masked from
 // the catalogue's ephemerides (or typed), a per-sector biweight flatten, EXOTIC's clip, a window cut around every transit,

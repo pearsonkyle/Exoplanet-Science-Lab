@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // Edits of a loaded light curve: keep a subset of the points, trim to a time window, clip outliers, bin.
 // Pure functions on the dataset shape of core/data.js ({ t, f, e, airmass | null, epoch?, segments?, ... });
 // no DOM, runnable in Node (test/dataedit.test.mjs). Each returns a NEW dataset: the input is never changed,

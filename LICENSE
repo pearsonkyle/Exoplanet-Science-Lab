@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2019-2026 Kyle A. Pearson
+Copyright (c) 2019-present Kyle A. Pearson
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -48,6 +48,8 @@ work must give attribution to all three of these papers:
 In a scholarly work, cite them in the reference list. In any other work, name
 them with their links where its credits, documentation or licence notices are.
 Copies and modified versions must keep this condition.
+BibTeX of the three: https://exoplanet.science/attribution/all.bib (in this
+repository: public/attribution/all.bib)
 
 This condition covers only what this project made. Data and software of others
 that are bundled here keep the terms of their own sources, which are listed in

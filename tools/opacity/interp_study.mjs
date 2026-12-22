@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The cost in spectra of dropping every second temperature node of a k-table, for each interpolation rule
 // (`interpolation` in gasExtinction): one gas at a time at R = 1000, the table with half its temperature nodes
 // (data-src/study/e1000g16-t2) against the full one (e1000g16), and both against petitRADTRANS (test/rt_reference.json).

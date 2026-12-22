@@ -1,5 +1,8 @@
-// SPDX-FileCopyrightText: 2019-2026 Kyle A. Pearson and contributors
+// SPDX-FileCopyrightText: 2019-present Kyle A. Pearson and contributors
 // SPDX-License-Identifier: MIT AND LicenseRef-ESL-Attribution
+// SPDX-FileComment: Required citation: Pearson, Palafox & Griffith 2018, https://doi.org/10.1093/mnras/stx2761
+// SPDX-FileComment: Required citation: Pearson 2019, https://doi.org/10.3847/1538-3881/ab4e1c
+// SPDX-FileComment: Required citation: Pearson et al. 2022, https://doi.org/10.3847/1538-3881/ac8dee
 // The MCP tools transit_search, transit_characterize and transit_residual_search (src/core/searchapi.js): a light curve from the session, a
 // workspace file or MAST's TESS light curves of a star; the search or one ephemeris vetted; results written to the
 // workspace (JSON, CSV of the spectrum and the folds, the prepared light curve) and summarised in the reply.
