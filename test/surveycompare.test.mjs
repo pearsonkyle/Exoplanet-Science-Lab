@@ -1,7 +1,7 @@
 // Whether a new record of a survey host replaces the packed one (src/core/surveycompare.js).
 // Reference: records written by hand, each with the decision stated here: a converged fit lost to a shorter time
 // limit (HAT-P-7 once) is held, a fit gained replaces, an unchanged rerun of the same version is not written again.
-import { compareSystems, systemExtent, versionOf } from '../src/core/surveycompare.js';
+import { compareSystems, systemExtent, versionOf, choosePage } from '../src/core/surveycompare.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -31,5 +31,21 @@ const sys = clone(base); sys.planets[0].system_fit = { converged: true }; sys.pl
 check('a fit of the whole system: written', compareSystems(base, sys).replace && systemExtent(sys).planets['X b'].system_fit === 2);
 const gone = clone(newer); gone.planets.pop();
 check('a planet missing is a loss, whatever the version', !compareSystems(base, gone).replace);
+
+// the page of a system the site carries: its own file or the batch's
+const pg = (version, planets, extra = {}) => ({ version, built: '2026-12-10', star: { status: 'ok' }, planets, ...extra });
+const tm = (n) => ({ status: 'ok', oc: Array(n).fill({}), ephemeris: { per: 10 }, flags: [] }), wf = (windows, converged = true) => ({ status: 'ok', converged, windows });
+const site = pg('esl-survey 0.1', [{ name: 'Y b', timing: tm(19), fit: wf(19) }, { name: 'Y c', timing: tm(8), fit: wf(8) }], { search: { found: [] }, followup: { residual: {}, dynamics: { built: 'x' } } });
+const pack = (f) => { const S = { ...clone(site), version: 'esl-survey 0.3', search: undefined, followup: { residual: { points: 2 } } }; f(S); return S; };
+const C1 = choosePage(site, pack(() => {}));
+check('page: a newer version with nothing lost is shown, the site\'s search and dynamics carried over', C1.packed && C1.page.version === 'esl-survey 0.3' && C1.page.search && C1.page.followup.residual.points === 2 && C1.page.followup.dynamics.built === 'x' && C1.carried.join() === 'search,dynamics');
+const P0 = pack((S) => { S.planets[1].fit = wf(11); S.planets[1].shallow = { mode: 'folded' }; }), before = JSON.stringify([site, P0]); choosePage(site, P0);
+check('page: the inputs are not changed', JSON.stringify([site, P0]) === before);
+check('page: a planet whose times and fit are gone keeps the site\'s page', !choosePage(site, pack((S) => { S.planets[1] = { name: 'Y c', shallow: { mode: 'none' } }; })).packed);
+check('page: a fit that no longer has a posterior keeps the site\'s page', !choosePage(site, pack((S) => { S.planets[0].fit = { status: 'no posterior', converged: false }; })).packed);
+check('page: a stacked fit of more windows with the times kept is no loss', choosePage(site, pack((S) => { S.planets[1].fit = wf(11); S.planets[1].shallow = { mode: 'folded', ephemeris: { per: 10 } }; })).packed);
+check('page: a stacked fit of fewer windows is', !choosePage(site, pack((S) => { S.planets[1].fit = wf(5); S.planets[1].shallow = { mode: 'folded', ephemeris: { per: 10 } }; })).packed);
+check('page: a stacked fit without the times is', !choosePage(site, pack((S) => { S.planets[1].fit = wf(11); S.planets[1].timing = null; S.planets[1].shallow = { mode: 'folded', ephemeris: { per: 10 } }; })).packed);
+check('page: the same version, or none in the batch: the site\'s page', !choosePage(site, clone(site)).packed && choosePage(site, null).page === site);
 
 console.log(ok ? '\nall passed' : '\nFAILED'); process.exit(ok ? 0 : 1);

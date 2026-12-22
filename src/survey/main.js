@@ -10,6 +10,7 @@ import { PASSBANDS } from '../core/passbands.js';
 import { axisLabel } from '../ui/figstyle.js';
 import { siteJson, fetchOr } from '../site/net.js';
 import { systemsBases, systemsIndex } from '../site/systems.js';
+import { choosePage } from '../core/surveycompare.js';
 import { fetchTessProduct, TESS_DATA_REPO, gunzipText } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
 import { ttvCurveAt } from '../core/ttvtable.js';
@@ -562,6 +563,7 @@ function showSystem(S, open = null) {
   $('app').replaceChildren(...[h('p', { class: 'hint', style: 'margin:0 0 10px' }, h('a', { href: `${ROOT}survey/` }, '← All systems'), `  ·  ESL survey  ·  TIC ${S.tic}  ·  built ${S.built} (${S.version})`),
     S.unreviewed ? h('p', { class: 'note', id: 'unreviewed', role: 'status' }, 'Read from the data repository: compiled by the survey batch and not yet looked at by hand. Flags are candidates, not detections.') : null,
     S.source === 'systems' ? h('p', { class: 'hint', id: 'fromSystems' }, `Shown: the ${S.mission} light curves${(S.other_missions || []).length ? `; ${S.other_missions.join(' and ')} also observed this star` : ''}. Every mission's numbers, the report and the files: `, h('a', { href: `https://github.com/${TESS_DATA_REPO}/tree/main/systems/${encodeURIComponent(S.folder)}`, target: '_blank', rel: 'noopener' }, `systems/${S.folder}`), ' in the data repository.') : null,
+    S.carried ? h('p', { class: 'hint', id: 'carried' }, `From the earlier analysis of ${S.carried.from}, not repeated since: ${S.carried.what.map((k) => ({ search: 'the search of the whole light curve', dynamics: 'the dynamics' })[k]).join(' and ')}.`) : null,
     reportBar(S), orbitCard(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
   redraw();
 }
@@ -640,7 +642,12 @@ async function start() {
     if (!want) { showList(V.index); latestCard(); return; }
     const e = entryOf(V.index, want);
     if (!e) { const S = (await fromSystems(want)) || (await fromArchive(want)); if (!S) return showList(V.index, want); showSystem(S, want); }
-    else showSystem(await siteJson(`${ROOT}survey/systems/${e.tic}.json`, `The survey's results for ${e.host}`), want);
+    else {
+      // the site's own file, or the batch's page when that is newer and loses nothing (choosePage);
+      // the repository gets ten seconds, then the site's file is shown
+      const [own, packed] = await Promise.all([siteJson(`${ROOT}survey/systems/${e.tic}.json`, `The survey's results for ${e.host}`), Promise.race([fromSystems(e.host).catch(() => null), new Promise((ok) => { setTimeout(ok, 10000, null); })])]);
+      const C = choosePage(own, packed); showSystem(C.carried.length ? { ...C.page, carried: { from: own.built, what: C.carried } } : C.page, want);
+    }
     // opened by a planet's name (its own page, survey/<planet>/): go to that planet's card
     const k = V.system.planets.findIndex((p) => norm(p.name) === norm(want)); if (k > 0) { const c = $(`planet${k}`); if (c) c.scrollIntoView({ block: 'start' }); }
   } catch (err) { $('app').replaceChildren(h('p', { class: 'note', role: 'alert' }, `The survey's results could not be loaded (${err.message || err}).`)); }

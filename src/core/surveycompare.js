@@ -52,3 +52,32 @@ export function compareSystems(oldS, newS) {
   }
   return { replace: !worse.length && better.length > 0, better, worse };
 }
+
+/** A survey page's record (tools/survey/compile.mjs) in the shape compareSystems reads. */
+const pageRecord = (S) => ({ version: S.version, star: S.star, data: [1], residual: S.followup && S.followup.residual ? [{}] : [],
+  planets: (S.planets || []).map((p) => ({ planet: p.name, joint: p.joint, system_fit: p.system_fit,
+    // the flags of the timing (periodic among them) are readings of the same times, not work that can be lost
+    timing: p.timing && p.timing.status === 'ok' ? { per: p.timing.ephemeris && p.timing.ephemeris.per } : null,
+    missions: [{ timed: ((p.timing && p.timing.oc) || []).length, fit: p.fit, shallow: p.shallow }] })) });
+
+/**
+ * The page of a system: the site's own file (`site`, looked at by hand) or the batch's (`packed`)? The packed one when
+ * its version is newer and nothing the site's page shows is lost. A stacked fit is no loss against a fit of single
+ * windows when it converged, uses at least as many windows and the planet's transit times are still there. What only the
+ * site's file has (the search of the whole light curve, the dynamics) is carried over and named in `carried`.
+ * Returns { page, packed: boolean, worse: [reasons], carried: [names] }.
+ */
+export function choosePage(site, packed) {
+  if (!packed) return { page: site, packed: false, worse: [], carried: [] };
+  const a = pageRecord(site), b = pageRecord(packed), n = (p) => (p && p.fit && p.fit.windows) || 0;
+  for (const y of b.planets) {
+    const x = a.planets.find((p) => p.planet === y.planet), m = y.missions[0], o = x && x.missions[0];
+    if (x && m.shallow && m.fit && m.fit.converged && n(m) >= n(o) && x.timing && y.timing && !(o.shallow && o.shallow.mode !== 'none')) m.shallow = null;
+  }
+  const { worse } = compareSystems(a, b);
+  if (cmpVersion(packed.version, site.version) <= 0 || worse.length) return { page: site, packed: false, worse, carried: [] };
+  const page = { ...packed }, carried = [];
+  if (!page.search && site.search) { page.search = site.search; carried.push('search'); }
+  if (site.followup && site.followup.dynamics && !(page.followup && page.followup.dynamics)) { page.followup = { ...page.followup, dynamics: site.followup.dynamics }; carried.push('dynamics'); }
+  return { page, packed: true, worse: [], carried };
+}
