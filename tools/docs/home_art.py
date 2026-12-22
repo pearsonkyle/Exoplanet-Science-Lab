@@ -82,7 +82,7 @@ def observe(browser):
     pg.screenshot(path=str(sky), clip={"x": 0, "y": 40, "width": W, "height": H})   # 1:1: the thin lines survive
     pg.close()
     # and a frame of the photometry demo (EXOTIC's HAT-P-32 b sample) with the target and comparison apertures
-    pg = page(browser, "analyze/photometry/?demo=3", w=1440, h=1000, scale=2, wait=9000)
+    pg = page(browser, "analyze/photometry/?demo=3&run", w=1440, h=1000, scale=2, wait=9000)
     frame = TMP / "frame.png"
     pg.screenshot(path=str(frame), clip={"x": 236, "y": 356, "width": 560, "height": 590})
     pg.close()

@@ -50,7 +50,7 @@ export const PAGES = [
   ['search-panels', 'search/', searchReady, ["document.getElementById('s-filters').hidden = false; document.getElementById('s-cols').hidden = false"]],
   ['search-detail', 'search/?planet=WASP-12%20b', searchReady + " && !document.getElementById('s-detail').hidden", []],
   ['photometry', 'analyze/photometry/', null, []],
-  ['photometry-demo', 'analyze/photometry/?demo=2', photReady, []],
+  ['photometry-demo', 'analyze/photometry/?demo=2&run', photReady, []],
   ['photometry-inspect', 'analyze/photometry/?demo=2&inspect', photReady + ' && window.__phot.stars.length > 0',
     ["window.__phot.inspector.setTool('profile'); window.__phot.inspector.examine(window.__phot.stars[0].x, window.__phot.stars[0].y)"]],
   ['spectroscopy', 'analyze/spectroscopy/', null, []],

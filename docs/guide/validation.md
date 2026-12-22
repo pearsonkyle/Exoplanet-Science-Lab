@@ -648,6 +648,21 @@ three are at 40 to 100 d with SNR 8 to 30, flag `threshold`, which reads more li
 than like planets: not looked at by hand, candidates only. Kepler-16's 41.08 d is the eclipsing binary itself. The
 other hosts with two missions get the stage as the queue comes round to them.
 
+**Every transit on the page** (2026-12-22). A system page shows, per planet, every transit of every mission as a row of one
+picture (`transitMap`, `src/core/alltransits.js`; file `systems/<host>/transits.json.gz`, `tools/survey/transitmap.mjs`), the
+folded light curve of each mission with a fit, and every known planet of the star in a table and on the orbit figure, those
+without a fit or not known to transit from the NASA archive's values. Nothing is fitted for it but a straight baseline per
+transit. Checked on synthetic windows (`test/alltransits.test.mjs`): a 10,000 ppm box within 15 ppm in every row, an injected
+O − C of 40 min followed to 2 min (the spacing of the points), 600 transits of 100 ppm under 600 ppm noise averaged to the
+scatter white noise gives within 10 % and to the injected depth within three errors (97.3 ± 3.2 ppm), untimed transits past
+the last timed one found on its trend, and a mission without a timed transit laid on the ephemeris its windows were cut on
+(before that rule 42 of 4,030 planets had rows without data, Kepler-9 b's in TESS among them; now none). Built for all 2,984 packed hosts: 677,207
+transits, 29 MB. A page of the pilot shows the batch's newer result only when nothing it holds is lost (`choosePage`,
+`test/surveycompare.test.mjs`): TOI-201 and TOI-1266 do; TOI-216 keeps the pilot's page, since the 0.3 run timed none of
+TOI-216.02's transits where the pilot timed 12, and TOI-1408 does, since planet b's fit ended without a posterior.
+**Not settled:** of 1,240 fits of version 0.3 with a duration in the archive, 17 are longer or shorter than it by a factor over
+1.8, two of them counted as converged at a duration of zero (Kepler-251 e in TESS, TIC 150070085 b).
+
 **Search** (`tools/survey/search.mjs`; `matchByTimes`). Nine stars (TOI-270, WASP-148, HD 191939, TOI-1266,
 WASP-12, TOI-201, TOI-1408, TOI-2818, TOI-216; 6 to 43 sectors; 17 to 216 s each): 19 signals, every known
 transiting planet and TOI among them except TOI-1408 c at its catalogue period (SNR 3.9 there). Matching by period

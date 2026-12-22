@@ -39,22 +39,29 @@ function loadExample(name) {
 loadExample(first);
 
 let fitWaiters = [];
+const settle = () => { const w = fitWaiters; fitWaiters = []; for (const f of w) f(); };
+// A fit starts only when the visitor (or the assistant, asked to) presses Fit: never on opening the page, choosing an
+// example, looking a star up or changing an input.
+const ASK = 'Nothing is fitted yet: check the inputs and press Fit.';
+const setFitButtons = () => { for (const id of ['bFit', 'bFitMain']) if ($(id)) $(id).disabled = S.busy || !S.ready; };
+/** The star or its data changed: the result of a fit still running is not this star's and is dropped when it arrives. */
+function dropFit() { S.seq++; S.busy = false; S.lastError = null; setFitButtons(); settle(); if (S.ready) setStatus('stRun', ASK); }
 /** Resolves when no fit is running (the assistant's tools wait on it). */
 const whenFitted = (timeout = 120000) => new Promise((res, rej) => { if (!S.busy && S.ready) { res(); return; } const t = setTimeout(() => rej(new Error('the fit did not finish in two minutes')), timeout); fitWaiters.push(() => { clearTimeout(t); res(); }); });
 const worker = new Worker(new URL('./star.worker.js', import.meta.url), { type: 'module' });
 worker.onerror = (e) => { S.busy = false; setStatus('stRun', e.message || 'The worker failed to start.', 'err'); };
 worker.onmessage = (ev) => {
   const m = ev.data;
-  if (m.type === 'ready') { S.ready = true; S.grid = m.grid; setStatus('stRun', `Model stars loaded: ${m.grid.teff[0]} to ${m.grid.teff[1]} K, log g ${m.grid.logg[0]} to ${m.grid.logg[1]}, [Fe/H] ${m.grid.feh[0]} to ${m.grid.feh[1]}.`); fit(); return; }
+  if (m.type === 'ready') { S.ready = true; S.grid = m.grid; setStatus('stRun', `Model stars loaded: ${m.grid.teff[0]} to ${m.grid.teff[1]} K, log g ${m.grid.logg[0]} to ${m.grid.logg[1]}, [Fe/H] ${m.grid.feh[0]} to ${m.grid.feh[1]}.${S.result ? '' : ' ' + ASK}`); setFitButtons(); settle(); return; }
   if (m.id !== S.seq) return;
-  S.busy = false; $('bFit').disabled = false;
-  if (m.type === 'error') { S.lastError = m.message; setStatus('stRun', m.message, 'err'); const w = fitWaiters; fitWaiters = []; for (const f of w) f(); return; }
+  S.busy = false; setFitButtons();
+  if (m.type === 'error') { S.lastError = m.message; setStatus('stRun', m.message, 'err'); settle(); return; }
   S.lastError = null;
   S.result = m; S.result.priors = S.sent.priors;
   // every fit is kept, so that fits of the same magnitudes can be compared by their evidence
   S.runs.push({ n: S.runs.length + 1, star: S.sent.star, bands: S.sent.obs.map((o) => o.band).sort().join('|') + (S.sent.xp ? '|XP' : ''), nb: S.sent.obs.length + (S.sent.xp ? ' + XP' : ''), what: describeRun(S.sent.priors), logZ: m.sampler.logZ, logZerr: m.sampler.logZerr, teff: m.parameters.teff, theta: m.parameters.theta_mas, chi2: m.chi2 });
   showResult();
-  { const w = fitWaiters; fitWaiters = []; for (const f of w) f(); }
+  settle();
 };
 
 function priorsForFit() {
@@ -83,7 +90,8 @@ async function vizier(which, target, what) {
   if (last) throw last; return null;   // null: no answer from either address
 }
 async function lookup() {
-  const name = $('name').value.trim(); if (!name) return;
+  const name = $('name').value.trim(); if (!name) return false;
+  let looked = false; dropFit();
   S.name = name; $('bLook').disabled = true; setStatus('stEx', `Looking up ${name} …`);
   const notes = [], priors = blankPriors(); let target = name, gmag = null, known = null;
   try {
@@ -112,9 +120,10 @@ async function lookup() {
     notes.push(S.xp.spec ? `Gaia XP spectrum: ${S.xp.spec.wl.length} points.` : `No XP spectrum: ${S.xp.none}.`);
     buildPriors(); buildObs(); buildXp(); draw(); showResult();
     setStatus('stEx', [`Gaia DR3 ${ph.ids.gaia}${ph.ids.tmass ? ', 2MASS ' + ph.ids.tmass : ''}${ph.ids.wise ? ', AllWISE ' + ph.ids.wise : ''}${ph.ids.tycho ? ', ' + ph.ids.tycho : ''}.`, ...notes, ...ph.notes].join(' '), failed.length ? 'warn' : 'ok');
-    fit();
+    looked = true;
   } catch (err) { setStatus('stEx', String((err && err.message) || err), 'err'); }
   $('bLook').disabled = false;
+  return looked;
 }
 
 function fit() {
@@ -122,7 +131,7 @@ function fit() {
   const obs = ROT.errorsFor(S.obs.filter((o) => o.use && Number.isFinite(Number(o.mag)) && Number(o.err) >= 0 && PASSBANDS[o.band]).map((o) => ({ band: o.band, mag: Number(o.mag), err: Number(o.err) })));
   if (obs.length < 3) { setStatus('stRun', 'At least three magnitudes are needed.', 'warn'); return; }
   const xp = S.xp && S.xp.spec && S.xp.use ? S.xp.spec : null;
-  S.busy = true; S.seq++; $('bFit').disabled = true; setStatus('stRun', `Fitting ${obs.length} magnitudes${xp ? ' and the XP spectrum' : ''} …`);
+  S.busy = true; S.seq++; setFitButtons(); setStatus('stRun', `Fitting ${obs.length} magnitudes${xp ? ' and the XP spectrum' : ''} …`);
   S.sent = { star: S.name, obs, priors: { ...priorsForFit(), ...(obs.some((o) => o.var > 0) ? { variability: true } : {}) }, xp: !!xp };
   worker.postMessage({ type: 'fit', id: S.seq, obs, priors: S.sent.priors, options: xp ? { xp: { source_id: xp.source_id, wl: xp.wl, flux: xp.flux, err: xp.err } } : {} });
 }
@@ -133,7 +142,7 @@ const bandOptions = (value) => Object.keys(PASSBANDS).map((k) => h('option', { v
 $('app').append(h('div', { class: 'cols' },
   h('div', { class: 'side' },
     card(h('h2', {}, 'Star'),
-      h('label', {}, 'Start from an example', h('select', { id: 'example', onchange: (e) => { loadExample(e.target.value); buildAll(); fit(); } }, Object.keys(EXAMPLES).map((k) => h('option', { value: k }, k)))),
+      h('label', {}, 'Start from an example', h('select', { id: 'example', onchange: (e) => { loadExample(e.target.value); dropFit(); buildAll(); } }, Object.keys(EXAMPLES).map((k) => h('option', { value: k }, k)))),
       h('label', { style: 'margin-top:8px' }, 'Star'), h('div', { class: 'row', style: 'display:flex;gap:8px' }, h('input', { type: 'text', id: 'name', value: S.name, list: 'starNames', style: 'flex:1 1 120px;min-width:0', 'aria-label': 'Star name', oninput: (e) => { S.name = e.target.value; suggest(); }, onkeydown: (e) => { if (e.key === 'Enter') lookup(); } }), h('datalist', { id: 'starNames' }), h('button', { class: 'btn', id: 'bLook', title: 'Gaia DR3, 2MASS, AllWISE and Tycho-2 magnitudes and the parallax from VizieR; position, log g and [Fe/H] from the site\'s catalogue for planet hosts', onclick: () => lookup() }, 'Look up')),
       h('div', { class: 'status', id: 'stEx' })),
     card(h('h2', {}, 'What is known already'),
@@ -141,14 +150,14 @@ $('app').append(h('div', { class: 'cols' },
       h('p', { class: 'note' }, 'A parallax turns the angular diameter into a radius and a luminosity. Magnitudes say little about gravity and metallicity: give a spectroscopic value where there is one, or leave them empty. The extinction is searched between zero and the limit; nearby stars (within about 100 pc) have almost none.')),
     card(h('h2', {}, 'Magnitudes'),
       h('div', { id: 'obsRows' }),
-      h('div', { class: 'row', style: 'margin-top:8px;gap:8px;display:flex;flex-wrap:wrap' }, h('button', { class: 'btn sm', onclick: () => { S.obs.push({ band: 'Johnson V', mag: '', err: 0.02, use: true }); buildObs(); } }, 'Add a band'), h('button', { class: 'btn', id: 'bFit', onclick: () => fit() }, 'Fit')),
+      h('div', { class: 'row', style: 'margin-top:8px;gap:8px;display:flex;flex-wrap:wrap' }, h('button', { class: 'btn sm', onclick: () => { S.obs.push({ band: 'Johnson V', mag: '', err: 0.02, use: true }); buildObs(); } }, 'Add a band'), h('button', { class: 'btn', id: 'bFit', disabled: true, onclick: () => fit() }, 'Fit')),
       h('p', { class: 'note' }, 'Vega magnitudes for Gaia, Tycho, Johnson, 2MASS, WISE and APASS B, V; AB magnitudes for SDSS, Pan-STARRS, APASS g, r, i and GALEX: as the catalogues give them. Untick a band that is saturated or blended. Zero points and passbands are those of the SVO Filter Profile Service.')),
     card(h('h2', {}, 'Gaia XP spectrum'),
       h('div', { id: 'xpRow' }),
       h('p', { class: 'note' }, 'Gaia DR3\'s low-resolution spectrum, 336 to 1020 nm every 2 nm, calibrated in flux. The model is smoothed to its resolution and compared at 360 to 1000 nm (850 nm for stars brighter than G = 8); its errors are correlated, and Gaia\'s calibration is good to about 2 %, so a systematic term of fitted size is part of the fit. It pins the temperature and the angular diameter of FGK stars; for M dwarfs the model atmospheres fit it poorly, and the fit says so.'))),
   h('div', { class: 'main' },
     h('h2', {}, 'Spectral energy distribution'),
-    h('div', { class: 'bar' }, h('button', { class: 'btn sm', onclick: () => saveCsv() }, 'Save CSV'), h('button', { class: 'btn sm', onclick: () => savePng() }, 'Save figure'), h('button', { class: 'btn sm', onclick: () => saveJson() }, 'Save result (JSON)')),
+    h('div', { class: 'bar' }, h('button', { class: 'btn primary', id: 'bFitMain', disabled: true, title: 'Fit the magnitudes (and the Gaia spectrum, when ticked) with the model stars: a few seconds', onclick: () => fit() }, 'Fit'), h('button', { class: 'btn sm', onclick: () => saveCsv() }, 'Save CSV'), h('button', { class: 'btn sm', onclick: () => savePng() }, 'Save figure'), h('button', { class: 'btn sm', onclick: () => saveJson() }, 'Save result (JSON)')),
     h('div', { class: 'card pad6' }, h('canvas', { id: 'cvSed', role: 'img', 'aria-label': 'Spectral energy distribution: measured magnitudes and the fitted model' })),
     h('div', { class: 'status', id: 'stRun' }, 'Loading the model stars …'),
     h('h2', {}, 'Result'),
@@ -175,7 +184,7 @@ $('app').append(h('div', { class: 'cols' },
       h('p', {}, 'The Gaia XP spectrum: the model is smoothed by the spectrum\'s own line-spread function (its width was measured on 25 CALSPEC flux standards: 4 to 31 nm across BP, 5 to 38 nm across RP) and compared point by point. The errors of neighbouring points are correlated, and Gaia\'s calibration departs from the standards by about 2 % in wiggles a few nanometres long and 0.6 % over 70 nm; that pattern, with an amplitude fitted for each star, is added to the errors. The browser gets the published errors only (VizieR); Python and the MCP server can use the exact covariance from the Gaia archive.'),
       h('p', {}, 'Limits: single main-sequence stars within the grid; no giants or hot stars, no binaries, no dust shells or activity. One model grid only, where codes such as AstroARIADNE average several. Checks and what was not compared are on the Methods page, Validation tab.')))));
 
-const ROT = mountRotation($('rotCard'), h, { onUse: () => fit() });
+const ROT = mountRotation($('rotCard'), h, { onUse: () => { if (S.ready && !S.busy) setStatus('stRun', 'The errors of the magnitudes changed: press Fit to use them.', 'warn'); } });
 // a planet host's planets (for the transit mask) and V magnitude, from the site's catalogue
 async function hostInfo(name) {
   const L = await lookupHost(await catalogue(), name, fetchCat); if (!L) return null;
@@ -223,7 +232,8 @@ const ROWS = [['teff', 'Effective temperature', 'K', 0], ['theta_mas', 'Angular 
 const fmt = (v, d) => (d < 0 ? v.toExponential(-d) : v.toFixed(d));
 function showResult() {
   const host = $('resTable'), w = $('warnings'); host.innerHTML = ''; w.innerHTML = ''; draw();
-  const r = S.result; if (!r) return;
+  const r = S.result;
+  if (!r) { const c = $('cvCorner'); c.getContext('2d').clearRect(0, 0, c.width, c.height); host.append(h('p', { class: 'note', id: 'noFit' }, 'No fit of this star yet.')); return; }
   const p = r.parameters, known = S.known || {};
   host.append(h('table', { class: 'src' }, h('tbody', {}, h('tr', {}, h('th', {}, 'Quantity'), h('th', {}, 'Median'), h('th', {}, '+'), h('th', {}, '−'), h('th', {}, 'Unit'), h('th', {}, Object.keys(known).length ? 'Measured otherwise' : '')),
     ROWS.filter(([k]) => p[k]).map(([k, label, unit, d]) => h('tr', {}, h('td', {}, label, known[k] ? h('small', { class: 'known-narrow' }, `measured ${known[k][0]} ± ${known[k][1]}${known.source ? ` (${known.source})` : ''}`) : null), h('td', {}, fmt(p[k].median, d)), h('td', {}, fmt(p[k].hi - p[k].median, d)), h('td', {}, fmt(p[k].median - p[k].lo, d)), h('td', {}, unit), h('td', {}, known[k] ? [h('span', { class: 'nowrap' }, `${known[k][0]} ± ${known[k][1]}`), known.source ? h('small', { class: 'known-src' }, known.source) : null] : ''))))));
@@ -288,11 +298,11 @@ fetchOr(String(new URL('stellar/phoenix.esls', siteRoot())), { what: 'The stella
       fits_compared: S.runs.filter((x) => x.star === S.name).map((x) => ({ fit: x.n, set_up: x.what, bands: x.nb, teff_K: +x.teff.median.toFixed(0), ln_Z: +x.logZ.toFixed(2) })), warnings: r.warnings.filter((x) => !/edge of its prior|not constrained by the data/.test(x)),
       note: 'Magnitudes hardly constrain log g and [Fe/H]: without priors their values are not measurements. One model grid (PHOENIX), main-sequence stars from 2300 to 8000 K.' };
   };
-  const refit = async () => { fit(); await new Promise((res) => setTimeout(res, 30)); await whenFitted(); return out(); };
+  const refit = async () => { await whenFitted(); fit(); await new Promise((res) => setTimeout(res, 30)); await whenFitted(); return out(); };
   const tools = [
     { name: 'star_get', readOnly: true, core: true, description: 'The star now on the page: its magnitudes (used and set aside), the priors, and the result of the fit if there is one (temperature, angular diameter, radius, luminosity with their errors; the evidence; the residual of every band).', parameters: obj({}), run: async () => { await whenFitted(); return out(); } },
     { name: 'star_lookup', core: true, description: 'Look a star up by name and fit it: magnitudes and parallax from Gaia DR3, 2MASS, AllWISE and Tycho-2 (VizieR), position, log g and [Fe/H] from the site\'s catalogue when it hosts a known planet, and the Gaia DR3 XP spectrum when there is one (fitted with the magnitudes). Saturated or flagged bands are set aside. Returns the fit.', parameters: obj({ name: T('Star name, e.g. "HD 209458" or "WASP-39".') }, ['name']),
-      run: async ({ name }) => { $('name').value = name; S.name = name; await lookup(); await new Promise((res) => setTimeout(res, 30)); await whenFitted(); return { lookup: $('stEx').textContent, ...out() }; } },
+      run: async ({ name }) => { $('name').value = name; S.name = name; const found = await lookup(); return { lookup: $('stEx').textContent, ...(found ? await refit() : out()) }; } },
     { name: 'star_set', core: true, description: 'Set the star\'s magnitudes and what is known already, then fit. magnitudes replaces the table: {band: [magnitude, error]} with bands such as "Gaia G", "Gaia BP", "Gaia RP", "2MASS J", "2MASS H", "2MASS Ks", "WISE W1".."W4", "Tycho BT", "Tycho VT", "Johnson B", "Johnson V", "SDSS g" (each catalogue\'s own magnitude system). use / leave_out switch bands of the present table on or off. parallax, logg, feh are [value, error]; av_max bounds the extinction (0 fixes it at zero; right for stars within about 70 pc). use_xp switches the star\'s Gaia XP spectrum (fetched by star_lookup, or in the example) in or out of the fit.',
       parameters: obj({ name: T('Name of the star (labels the result).'), magnitudes: { type: 'object', description: 'Band name -> [magnitude, error]; replaces the table.', additionalProperties: { type: 'array', items: N('magnitude, then its error') } }, use: { type: 'array', items: T('A band name.'), description: 'Bands to switch on.' }, leave_out: { type: 'array', items: T('A band name.'), description: 'Bands to switch off.' },
         parallax: { type: 'array', items: N('mas, then its error'), description: '[parallax in mas, error].' }, logg: { type: 'array', items: N('value, then sigma'), description: '[log g, sigma] prior.' }, feh: { type: 'array', items: N('value, then sigma'), description: '[[Fe/H], sigma] prior.' }, av_max: N('Largest extinction A_V considered [mag].'), use_xp: { type: 'boolean', description: 'Fit the Gaia XP spectrum with the magnitudes (when the star has one).' } }),

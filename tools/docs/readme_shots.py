@@ -69,14 +69,14 @@ def observe(b):
 
 
 def photometry(b):
-    pg = open_page(b, "analyze/photometry/?demo=3", 10000)
+    pg = open_page(b, "analyze/photometry/?demo=3&run", 10000)
     pg.evaluate("window.scrollTo(0, 170)"); pg.wait_for_timeout(800)
     save(pg, "photometry"); pg.close()
 
 
 def photometry_report(b):
     # the same reduction, scrolled to its report: summary, field of view, the transit fit and the diagnostics of the night
-    pg = open_page(b, "analyze/photometry/?demo=3", 20000)
+    pg = open_page(b, "analyze/photometry/?demo=3&run", 20000)
     pg.evaluate("(() => { const h = [...document.querySelectorAll('h2')].find((x) => x.textContent.trim() === 'Report'); window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY - 12); })()"); pg.wait_for_timeout(1000)
     save(pg, "photometry_report"); pg.close()
 

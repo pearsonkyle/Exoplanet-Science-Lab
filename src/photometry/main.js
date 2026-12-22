@@ -1033,7 +1033,7 @@ async function followUpCandidate(tic, sig) {
   setStatus('stPrep', `${sig ? sig.name : 'The candidate'}: its transits and the known planets' are prepared. "Open the transit windows in Analyze" gives the ephemeris (Timing), a global fit and an N-body analysis (Dynamics). A candidate, not a detection.`, 'ok');
 }
 (async () => {
-  const demo = new URLSearchParams(location.search).get('demo'), look = new URLSearchParams(location.search).has('inspect');   // inspect: load the demo frames without measuring
+  const demo = new URLSearchParams(location.search).get('demo'), go = new URLSearchParams(location.search).has('run');   // the example's frames are opened; measuring them waits for the button (&run, for scripts and figures, measures at once)
   const qTic = (new URLSearchParams(location.search).get('tic') || '').replace(/\D/g, ''), qSig = parseSignal(new URLSearchParams(location.search).get('signal'), +new URLSearchParams(location.search).get('depth'));
   if (qTic) { try { await followUpCandidate(qTic, qSig); } catch (err) { setStatus('stArch', String(err.message || err), 'err'); } return; }
   try {
@@ -1041,13 +1041,13 @@ async function followUpCandidate(tic, sig) {
       setStatus('stArch', 'Loading the bundled TESS cut-out of WASP-18 (700 cadences of sector 2)…');
       const buf = await fetchOr(new URL('photometry/tess_wasp18_s02_sub_tp.fits', siteRoot()).href, { what: 'The WASP-18 sample (photometry/tess_wasp18_s02_sub_tp.fits)', as: 'arrayBuffer', timeout: 0 });
       await loadTpf(buf, 'tess_wasp18_s02_sub_tp.fits'); setStatus('stArch', 'WASP-18, TESS sector 2: one orbit cut from the real target pixel file.', 'ok');
-      if (!look) await run();
+      if (go) await run(); else setStatus('stRun', `Loaded, nothing measured yet: press "${$('bRun').textContent.trim()}".`);
     } else if (demo === '2') {
       setStatus('stLocal', 'Making a synthetic night…'); P.name = 'ESL demo field';
       await addFiles(makeDemoFrames());
       P.stars = [DEMO_TRUTH.target, ...DEMO_TRUTH.comps.slice(0, 3)].map((s) => { const c = centroidIter(P.cur.data, P.cur.width, P.cur.height, s.x, s.y, 8); return { x: c[0], y: c[1], peak: P.cur.data[Math.round(c[1]) * P.cur.width + Math.round(c[0])] }; });
       buildStarsCard(); viewer.draw();
-      if (!look) await run();
+      if (go) await run(); else setStatus('stRun', `Loaded, nothing measured yet: press "${$('bRun').textContent.trim()}".`);
     } else if (demo === '3') {
       setStatus('stLocal', 'Loading 48 real frames of HAT-P-32 b…');
       let r = await fetchOr(new URL('photometry/hatp32_exotic_sample.fits', siteRoot()).href, { what: 'The HAT-P-32 b frames (photometry/hatp32_exotic_sample.fits)', timeout: 0, quiet404: true, fallback: (e, st) => new Response(null, { status: st || 503 }) }); if (!r.ok || /text\/html/.test(r.headers.get('content-type') || '')) { const r0 = r; r = await fetch(new URL('test/data/hatp32_exotic_sample.fits', siteRoot())).catch(() => r0); }
@@ -1060,7 +1060,7 @@ async function followUpCandidate(tic, sig) {
       buildStarsCard(); buildSettings(); viewer.draw();
       $('sAt').value = 'exotic'; $('sRa').value = String(HATP32.ra); $('sDec').value = String(HATP32.dec); $('sLat').value = String(HATP32.lat); $('sLon').value = String(HATP32.lon); $('sAn').value = 20; $('sNn').value = 10;
       setStatus('stLocal', 'HAT-P-32 b, 2017-12-20, a 6-inch MicroObservatory telescope: every third frame of the sample data EXOTIC is tested with, cut down to the three stars (the window follows the field in steps of 8 px). Tile-compressed FITS, decoded here.', 'ok');
-      if (!look) await run();
+      if (go) await run(); else setStatus('stRun', `Loaded, nothing measured yet: press "${$('bRun').textContent.trim()}".`);
     }
   } catch (err) { setStatus(demo === '1' ? 'stArch' : 'stLocal', String(err.message || err), 'err'); }
   P.ready = true;

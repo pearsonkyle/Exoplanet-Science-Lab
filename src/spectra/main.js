@@ -536,7 +536,8 @@ drop.addEventListener('drop', (e) => { const fs = [...(e.dataTransfer.files || [
 let rz = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(redraw, 120); });
 buildSys(); simModes(); hints();
 const q = new URLSearchParams(location.search);
-if (q.has('demo')) simulate({ telescope: q.get('demo') === 'jwst' ? 'JWST' : 'Ariel' }).then(() => fitChannels()).catch((e) => console.warn(e));
+// ?demo opens a simulated observation; the fits wait for their buttons (&run, for scripts and figures, fits it too)
+if (q.has('demo')) simulate({ telescope: q.get('demo') === 'jwst' ? 'JWST' : 'Ariel' }).then(() => (q.has('run') ? fitChannels() : null)).catch((e) => console.warn(e));
 
 // ------------------------------------------------------------------------------------------- window.__esl.spectroscopy
 // What the site's assistant drives (the contract is at the top of src/assistant/pages.js). Every tool goes through the

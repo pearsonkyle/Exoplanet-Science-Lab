@@ -44,7 +44,7 @@ PAGES = [
      ["document.getElementById('s-filters').hidden = false; document.getElementById('s-cols').hidden = false"]),
     ('search-detail', 'search/?planet=WASP-12%20b', False, "window.__search && window.__search.S.rows.length > 0 && !document.getElementById('s-detail').hidden", []),
     ('photometry', 'analyze/photometry/', False, None, []),
-    ('photometry-demo', 'analyze/photometry/?demo=2', False, 'window.__phot && window.__phot.ready === true', []),
+    ('photometry-demo', 'analyze/photometry/?demo=2&run', False, 'window.__phot && window.__phot.ready === true', []),
     # the image tools: a star's radial profile, then the focus map, on the synthetic night (not measured)
     ('photometry-profile', 'analyze/photometry/?demo=2&inspect', False, 'window.__phot && window.__phot.ready === true && window.__phot.stars.length > 0',
      ["window.__phot.inspector.setTool('profile'); window.__phot.inspector.examine(window.__phot.stars[0].x, window.__phot.stars[0].y)", "void 0"]),

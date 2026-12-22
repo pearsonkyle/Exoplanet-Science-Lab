@@ -41,6 +41,7 @@ import { planetFile, transitSnr } from '../../src/core/tessproducts.js';
 import { loadStar } from './starlc.mjs';
 import { ocFigure, foldFigure, periodogramFigure, baselineFigure } from './figures.mjs';
 import { buildHostPage } from './hostpage.mjs';
+import { buildTransitMap } from './transitmap.mjs';
 import { compareSystems } from '../../src/core/surveycompare.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k);
@@ -291,5 +292,7 @@ if (arg('--pack')) {
   const size = (d) => readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? size(join(d, e.name)) : statSync(join(d, e.name)).size), 0);
   // the page file of this host (tools/survey/hostpage.mjs): what survey/?system=<host> shows
   if (!skip.has('page')) { const r = buildHostPage(dest); console.log(r.ok ? `  page.json.gz: ${(r.bytes / 1e3).toFixed(1)} kB (${r.mission})` : `  no page file: ${r.why}`); }
+  // every transit of the host in bins, for the page's figures (transitmap.mjs)
+  if (!skip.has('page')) { try { const r = buildTransitMap(dest); console.log(r.ok ? `  transits.json.gz: ${(r.bytes / 1e3).toFixed(1)} kB (${r.transits} transits)` : `  no transits file: ${r.why}`); } catch (e) { console.log(`  no transits file: ${e.message}`); } }
   console.log(`  packed ${dest}: ${(size(dest) / 1e6).toFixed(1)} MB`);
 }

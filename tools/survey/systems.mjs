@@ -107,6 +107,8 @@ else if (has('--queue')) {
   const inv = new Map(); try { for (const e of JSON.parse(readFileSync(join(REPO, 'data-src/tess/inventory.json'), 'utf8')).hosts) inv.set(e.host, e); } catch { /* no inventory: packed sizes only */ }
   const Q = [];
   for (const h of hosts) { const st = state(h), S = read(join(STORE, slug(h), 'system.json'));
+    // a run of this version that was held (it lost something the packed copy has) is not repeated by the queue; --hosts runs it again
+    if (S && (read(join(STORE, '_held', slug(h), 'why.json')) || {}).version === SURVEY_VERSION) continue;
     const pts = S ? (S.data || []).reduce((a, d) => a + ((d.lightcurve && d.lightcurve.points) || d.points || 0), 0) : Math.round(((inv.get(h) || {}).bytesChosen || 0) / 110);
     const kind = full.has(h) || st === 'to do' || /0\.1\)$/.test(st) ? 'full' : refreshPlan(h, true) ? 'refresh' : null;
     if (kind) Q.push({ h, kind, pts }); }

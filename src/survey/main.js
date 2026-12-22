@@ -9,7 +9,9 @@ import { magnitudeToFlux } from '../core/sed.js';
 import { PASSBANDS } from '../core/passbands.js';
 import { axisLabel } from '../ui/figstyle.js';
 import { siteJson, fetchOr } from '../site/net.js';
-import { systemsBases, systemsIndex } from '../site/systems.js';
+import { systemsBases, systemsIndex, systemsFile } from '../site/systems.js';
+import { transitMap } from '../core/alltransits.js';
+import { renderTransitMap, transitMapCsv, rowAt, mapHeight } from './transitmap.js';
 import { choosePage } from '../core/surveycompare.js';
 import { fetchTessProduct, TESS_DATA_REPO, gunzipText } from '../core/tessproducts.js';
 import { transitModel } from '../core/transit.js';
@@ -285,7 +287,7 @@ function planetCard(S, P, k) {
   if (f && f.fold) kids.push(h('div', { style: 'margin-top:6px' }, foldFigure(P, k)));
   if (f && !f.converged) kids.push(h('p', { class: 'hint' }, 'The sampler did not converge: the uncertainties are approximate.'));
   if (f && (f.warnings || []).length) kids.push(h('p', { class: 'hint' }, f.warnings.join(' ')));
-  kids.push(...parameterTable(S, P, k));
+  kids.push(h('div', { id: `every${k}` }), ...parameterTable(S, P, k));
   if (t && t.status === 'ok') {
     const e = t.ephemeris, oc = t.oc, x = oc.map((r) => r.t - 2457000), sel = { i: -1 };
     // what the table's companions would do to these times (ttvModeCurve), ranked by χ² against the measured times:
@@ -461,10 +463,70 @@ export function transitWindow(product, row) {
   const modelFine = Array.from(mf, (p, i) => p * (k0 + k1 * ((tf[i] - mid) / half))), hoursFine = Array.from(tf, (x) => 24 * (x - tc));
   return { hours: Array.from(w.t, (x) => 24 * (x - tc)), flux: Array.from(w.f), err: Array.from(w.e), model, hoursFine, modelFine, rms_ppm: 1e6 * Math.sqrt(ss / Math.max(1, n - 2)), row: tr, sector: w.sector, depth_ppm: 1e6 * (1 - Math.min(...m)) };   // of the model (a grazing transit is shallower than (Rp/R★)²)
 }
+/** One row of "Every transit" as a light curve, with the fitted transit at its measured time. */
+function rowFigure(P, q, i, box, k, id = 'Lc') {
+  const M = q.map, r = M.rows[i]; if (!r) return;
+  const dx = (2 * M.half_hours) / M.columns, x = r.f.map((_, j) => -M.half_hours + (j + 0.5) * dx), y = r.f.map((v) => (v === null ? NaN : v)), F = (q.folds || {})[r.m] || Object.values(q.folds || {})[0], at = M.align === 'line' && r.oc != null ? r.oc / 60 : 0;
+  const day = new Date((r.t + 2457000 - 2440587.5) * 864e5).toISOString().slice(0, 10), part = { TESS: 'sector', Kepler: 'quarter', K2: 'campaign' }[r.m];
+  const title = `${P.name}, ${r.m} ${part} ${r.s ?? ''}, orbit ${r.e} (${day})${r.n > 1 ? `, mean of ${r.n} transits` : r.oc != null ? `: O−C ${r.oc >= 0 ? '+' : '−'}${Math.abs(r.oc).toFixed(1)} min` : ': no time of its own'}`;
+  const render = (ctx, W, H, print, ttl) => { const th = print ? PHOT_PRINT : PHOT_THEME; renderPanel(ctx, W, H, { x, series: [{ y, err: y.map(() => r.noise || 0), color: th.data, kind: 'dots', size: 2.6, label: `${r.m}, ${(dx * 60).toFixed(0)}-min bins` }, ...(F ? [{ x: F.hours.map((v) => v + at), y: F.model.map((v) => (v - 1) * 1e6), color: th.ok, kind: 'line', size: 1.6, label: 'fit of all transits' }] : [])], xLabel: axisLabel(M.align === 'line' ? 'Time from the linear ephemeris (h)' : 'Time from mid-transit (h)'), yLabel: axisLabel('Relative flux (ppm)'), title: ttl || '' }, th); };
+  V.draw = V.draw.filter((d) => d.box !== box);
+  const fig = figure(`cv${id}${k}`, title, `${stem(P.name)}_${r.m}_orbit${r.e}`, `${title} (ESL survey)`, render, () => 'hours,flux_minus_1_ppm,err_ppm\n' + x.map((v, j) => `${v.toFixed(4)},${r.f[j] ?? ''},${r.noise ?? ''}`).join('\n') + '\n', 220);
+  V.draw[V.draw.length - 1].box = box;
+  box.replaceChildren(h('p', { id: `${id === 'Lc' ? 'lc' : 'row'}Title${k}`, style: 'margin:0 0 4px;font-weight:600' }, title), ...fig); redraw();
+}
+/** "Every transit" of a planet's card: all missions, a row per transit; point at a row or move the slider to see it. */
+function allTransits(P, q, k) {
+  const M = q.map, kids = [], st = { i: -1 }; if (!M) return kids;
+  const av = Object.entries(M.per_row).filter(([, n]) => n > 1), hCss = mapHeight(M), t14 = q.t14_h;
+  const n = Object.entries(M.transits).map(([m, c]) => `${c} from ${m}`).join(' and '), title = `${P.name}: every transit (ESL survey)`;
+  const render = (ctx, W, H, print, ttl) => renderTransitMap(ctx, W, H, M, print ? PHOT_PRINT : PHOT_THEME, { title: ttl || '', selected: print ? -1 : st.i, t14_h: t14 });
+  const fig = figure(`cvAll${k}`, `Every transit of ${P.name}, ${n}: a row per transit, earliest at the top, time from mid-transit across, dimming in blue`, `${stem(P.name)}_every_transit`, title, render, () => transitMapCsv(M), hCss), cv = fig[0], box = h('div', { id: `row${k}`, style: 'margin-top:8px' });
+  const slide = h('input', { type: 'range', id: `rowPick${k}`, min: 0, max: M.rows.length - 1, step: 1, value: 0, style: 'width:100%', 'aria-label': `Row of the picture: a transit of ${P.name}`, oninput: (e) => pick(+e.target.value) });
+  const pick = (i) => { if (i < 0 || i === st.i) return; st.i = i; slide.value = String(i); slide.setAttribute('aria-valuetext', `${M.rows[i].m}, orbit ${M.rows[i].e}`); rowFigure(P, q, i, box, k, 'Row'); };
+  cv.style.cursor = 'crosshair'; cv.style.touchAction = 'manipulation';
+  const over = (e) => rowAt(M, cv.getBoundingClientRect().height, e.clientY - cv.getBoundingClientRect().top);
+  cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && st.i >= 0) pick(over(e)); }); cv.addEventListener('click', (e) => pick(over(e)));
+  kids.push(h('h3', {}, 'Every transit'), h('p', { class: 'hint', id: `allHow${k}` }, `${n}, a row each, earliest at the top.${av.length ? ` Averaged to be seen above the noise: ${av.map(([m, c]) => `${c} ${m} transits to a row`).join(', ')}.` : ''} ${M.align === 'line' ? 'Timing variations bend the band.' : M.apart ? 'The missions do not share one ephemeris: a mission without a timed transit is laid on its own, so each row is centred where its transit is expected.' : 'Some measured times lie hours from the linear ephemeris (timing variations, or a poorly measured time), so each row is centred on its own time.'} Dashed: the length of the transit. Click a row to see it.`),
+    ...fig, h('label', { style: 'display:block;margin-top:6px' }, 'Transit', slide), box);
+  // the folded transit of the missions the card does not already show
+  const shown = P.fit && P.fit.status === 'ok' && P.fit.fold ? MIS() : null;
+  for (const [m, F] of Object.entries(q.folds || {})) { if (m === shown) continue; const ppm = (a) => a.map((v) => (v - 1) * 1e6), y = ppm(F.flux), md = ppm(F.model);
+    const draw = (ctx, W, H, print, ttl) => { const th = print ? PHOT_PRINT : PHOT_THEME; renderPanel(ctx, W, H, { x: F.hours, series: [{ y, err: F.err.map((v) => v * 1e6), color: th.data, kind: 'dots', size: 2.4, label: `${m}: ${F.windows ?? ''} transits, binned` }, { y: md, color: th.ok, kind: 'line', size: 1.6, label: 'fit' }], xLabel: axisLabel('Time from mid-transit (h)'), yLabel: axisLabel('Relative flux (ppm)'), title: ttl || '' }, th); };
+    kids.push(h('h3', {}, `The transit from ${m}`), F.converged ? null : h('p', { class: 'hint' }, 'The sampler did not converge: the uncertainties are approximate.'), ...figure(`cvFold${m}${k}`, `The ${m} transits of ${P.name} laid on one another with the fitted model`, `${stem(P.name)}_${m}_transit`, `${P.name}: ${m} transits and the fit (ESL survey)`, draw, () => 'hours_from_mid_transit,relative_flux,flux_err,model\n' + F.hours.map((v, i) => `${v},${F.flux[i]},${F.err[i]},${F.model[i]}`).join('\n') + '\n', 230)); }
+  return kids.filter(Boolean);
+}
+/** Every transit of the system's planets: the packed file of the data repository, else made here from the timing survey's products. Reads only; nothing is fitted. */
+async function loadTransits(S) {
+  const f = await systemsFile(S.host, 'transits.json.gz').catch(() => null); let T = null; if (f) { try { T = JSON.parse(f.text); if (T.format !== 'esl-survey-transits') T = null; } catch { T = null; } }
+  // a page of the site's own is of an earlier run: the packed transits are shown where they time as many as that run did
+  // (a later run has a fault of the earlier flux mended: TOI-1408 b, sectors 84 to 86), else the products that run used
+  if (S.source === 'systems') return T;
+  const planets = await Promise.all(S.planets.map(async (P) => { const e = P.timing && P.timing.status === 'ok' && P.timing.ephemeris, fit = P.fit && P.fit.status === 'ok' ? P.fit.parameters : null, packed = (T && T.planets.find((x) => x.name === P.name)) || { name: P.name }; if (!e || (packed.map && packed.map.rows.reduce((a, x) => a + (x.oc != null ? 1 : 0), 0) >= 0.9 * P.timing.n)) return packed;
+    const prod = await productOf(P.name).catch(() => null); if (!prod) return packed; const t14 = fit && fit.t14_h ? fit.t14_h.median : null;
+    return { name: P.name, t14_h: t14, map: transitMap([{ mission: 'TESS', line: { t0: e.t0, per: e.per }, windows: prod.windows, times: prod.times, expect: prod.ephemeris ? { t0: prod.ephemeris.tmid ?? prod.ephemeris.t0, per: prod.ephemeris.per } : null, depth_ppm: fit && fit.depth_ppm ? fit.depth_ppm.median : 1e6 * prod.shape.rprs ** 2 }], { t14_h: t14 || 3 }) }; }));
+  // the star's known planets: with the packed file, or for the site's own systems in survey/known.json (transitmap.mjs --known)
+  const cat = T ? T.catalogue : ((await siteJson(`${ROOT}survey/known.json`, 'The known planets of these stars').catch(() => null)) || {})[S.tic] || [];
+  return { planets, catalogue: cat, others: cat.map((c) => c.name).filter((n) => !S.planets.some((P) => P.name === n)) };
+}
+/** Every known planet of the star in one table: what the light curves hold of each and what was done with it. */
+function planetsTable(S, T) {
+  const med = (q) => (q && fin(q.median) ? q.median : NaN), re = (P) => { const f = P.fit && P.fit.status === 'ok' ? P.fit.parameters : null, v = f && f.rstar ? med(f.rprs) * med(f.rstar) * 109.076 : NaN; return fin(v) ? v.toFixed(v < 10 ? 2 : 1) : P.catalogue && P.catalogue.radius_rjup ? `${(P.catalogue.radius_rjup * 11.209).toFixed(1)} (catalogue)` : '—'; };
+  const how = (m) => `${m.mission}: ${m.transits ?? m.windows} transits, ${m.timed ? `${m.timed} timed` : m.mode === 'folded' || m.mode === 'sectors' ? 'too shallow to time one by one' : m.mode === 'none' ? 'not recovered' : 'none timed'}${m.fit === 'ok' ? (m.converged ? ', fitted' : ', fit not converged') : m.fit === 'no posterior' ? ', no fit that held' : ''}`;
+  const rows = S.planets.map((P, k) => { const q = T && T.planets.find((x) => x.name === P.name), per = P.fit && P.fit.parameters && P.fit.parameters.per ? P.fit.parameters.per.median : P.timing && P.timing.ephemeris ? P.timing.ephemeris.per : P.catalogue ? P.catalogue.period_days : NaN;
+    return [h('a', { href: `#planet${k}` }, P.name), num(per, 4), re(P), q && q.missions && q.missions.length ? q.missions.map(how).join('; ') : P.timing && P.timing.n ? `TESS: ${P.timing.n} timed` : 'no result from its light curves']; });
+  for (const n of (T && T.others) || []) { const c = T.catalogue.find((x) => x.name === n) || {}; rows.push([n, num(c.per, 4), c.radius_rjup ? `${(c.radius_rjup * 11.209).toFixed(1)} (catalogue)` : '—', c.transits ? 'transits, but not in these light curves' : 'not known to transit']); }
+  return h('div', { class: 'card', id: 'planetsCard', style: 'padding:12px 14px;margin-top:10px' }, h('h2', { style: 'margin-top:0' }, rows.length > 1 ? `The ${rows.length} planets` : 'The planet'), h('div', { class: 'tried', style: 'padding:0' }, h('div', { class: 'scroll xscroll', style: 'max-height:none' }, h('table', { id: 'planetsTable' },
+    h('thead', {}, h('tr', {}, ['Planet', 'Period (d)', 'Radius (R⊕)', 'Transits'].map((x, i) => h('th', { scope: 'col', style: i === 3 || !i ? 'text-align:left' : '' }, x)))), h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h('td', { style: i === 3 || !i ? 'text-align:left' : '' }, c)))))))));
+}
 async function showTransit(P, t, r, box, k) {
   box.replaceChildren(h('p', { class: 'hint', role: 'status' }, 'Loading this planet\'s transit windows…'));
-  // a host read from systems/<host>/: its windows are in that host's archive among the data repository's releases, not fetched here
-  if (V.system && V.system.source === 'systems') { box.replaceChildren(h('p', { class: 'hint', id: `lcNote${k}` }, `Epoch ${r.epoch}: O−C ${r.oc_min >= 0 ? '+' : '−'}${Math.abs(r.oc_min).toFixed(1)} ± ${r.err_min.toFixed(1)} min. The photometry of each transit is in this host's archive of the data repository (`, h('a', { href: `https://github.com/${TESS_DATA_REPO}/tree/main/systems/${encodeURIComponent(V.system.folder)}`, target: '_blank', rel: 'noopener' }, `systems/${V.system.folder}`), ').')); return; }
+  // a host read from systems/<host>/: its transits are the rows of "Every transit" (transits.json.gz)
+  if (V.system && V.system.source === 'systems') {
+    const T = await V.transits, q = T && T.planets.find((x) => x.name === P.name), row = q && q.map ? q.map.rows.findIndex((x) => x.n === 1 && Math.abs(x.t + 2457000 - (r.t - r.oc_min / 1440)) < 0.05) : -1;
+    if (row < 0) { box.replaceChildren(h('p', { class: 'hint', id: `lcNote${k}` }, `Epoch ${r.epoch}: O−C ${r.oc_min >= 0 ? '+' : '−'}${Math.abs(r.oc_min).toFixed(1)} ± ${r.err_min.toFixed(1)} min.`)); return; }
+    rowFigure(P, q, row, box, k); return;
+  }
   let prod; try { prod = await productOf(P.name); } catch (err) { box.replaceChildren(h('p', { class: 'note', role: 'alert' }, String(err.message || err))); return; }
   const W = prod && transitWindow(prod, r);
   if (!W) { box.replaceChildren(h('p', { class: 'hint' }, 'The data repository has no window for this transit.')); return; }
@@ -557,15 +619,17 @@ function reportBar(S) {
 // ---- pages --------------------------------------------------------------------------------------------------------------
 function showSystem(S, open = null) {
   if (!S.host) S = { ...S, host: `TIC ${S.tic}` };
-  V.system = S; V.draw = []; document.title = `${S.host} · Survey · Exoplanet Science Lab`;
+  V.system = S; V.draw = []; V.transits = loadTransits(S).catch(() => null); document.title = `${S.host} · Survey · Exoplanet Science Lab`;
   const head = surveyHeading(S, open), h1 = document.querySelector('#survey h1'); if (h1) h1.textContent = head;
   if (V.orbit) V.orbit.stop();
   $('app').replaceChildren(...[h('p', { class: 'hint', style: 'margin:0 0 10px' }, h('a', { href: `${ROOT}survey/` }, '← All systems'), `  ·  ESL survey  ·  TIC ${S.tic}  ·  built ${S.built} (${S.version})`),
     S.unreviewed ? h('p', { class: 'note', id: 'unreviewed', role: 'status' }, 'Read from the data repository: compiled by the survey batch and not yet looked at by hand. Flags are candidates, not detections.') : null,
     S.source === 'systems' ? h('p', { class: 'hint', id: 'fromSystems' }, `Shown: the ${S.mission} light curves${(S.other_missions || []).length ? `; ${S.other_missions.join(' and ')} also observed this star` : ''}. Every mission's numbers, the report and the files: `, h('a', { href: `https://github.com/${TESS_DATA_REPO}/tree/main/systems/${encodeURIComponent(S.folder)}`, target: '_blank', rel: 'noopener' }, `systems/${S.folder}`), ' in the data repository.') : null,
     S.carried ? h('p', { class: 'hint', id: 'carried' }, `From the earlier analysis of ${S.carried.from}, not repeated since: ${S.carried.what.map((k) => ({ search: 'the search of the whole light curve', dynamics: 'the dynamics' })[k]).join(' and ')}.`) : null,
-    reportBar(S), orbitCard(S), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
+    reportBar(S), orbitCard(S), h('div', { id: 'planetsSlot' }), starCard(S), ...S.planets.map((P, k) => planetCard(S, P, k)), searchCard(S), followCard(S)].filter(Boolean));
   redraw();
+  V.transits.then((T) => { if (V.system !== S || !$('planetsSlot')) return; $('planetsSlot').replaceChildren(planetsTable(S, T));
+    S.planets.forEach((P, k) => { const q = T && T.planets.find((x) => x.name === P.name), slot = $(`every${k}`); if (q && slot) slot.replaceChildren(...allTransits(P, q, k)); }); redraw(); });
 }
 // the latest batch of the full survey (systems/index.json's `latest`, tools/survey/systems.mjs --index --latest): each
 // host opens from its packed page; none of them has been looked at by hand
@@ -659,14 +723,22 @@ V.ready = start();
  * period, a/R★, Rp/R★ and inclination, with e and ω as the fit held them; the star at its SED temperature and the fit's R★.
  */
 function orbitCard(S) {
-  const med = (q) => (q && Number.isFinite(q.median) ? q.median : NaN);
-  const fitted = S.planets.filter((P) => P.fit && P.fit.parameters && P.fit.parameters.ars), left = S.planets.filter((P) => !fitted.includes(P));
-  if (!fitted.length) return null;
-  const pars = (P) => P.fit.parameters, f0 = pars(fitted[0]);
-  const teff = med(S.star && S.star.parameters && S.star.parameters.teff), rstar = med(f0.rstar);
-  const box = h('div', { class: 'oc-box' });
-  const card = h('div', { class: 'card', id: 'orbit', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, fitted.length > 1 ? 'The system' : 'The orbit'), box,
-    left.length ? h('p', { class: 'hint' }, `Not drawn, without a fit of their own: ${left.map((P) => P.name).join(', ')}.`) : null);
-  requestAnimationFrame(() => { V.orbit = mountOrbitView(box, { name: S.host, teff, rstar, planets: fitted.map((P) => ({ name: P.name, per: med(pars(P).per), tmid: med(pars(P).t0), ars: med(pars(P).ars), rprs: med(pars(P).rprs), inc: med(pars(P).inc), ecc: +P.fit.ecc || 0, omega: +P.fit.omega || 0 })) }); });
+  const med = (q) => (q && Number.isFinite(q.median) ? q.median : NaN), pars = (P) => P.fit.parameters;
+  const fitted = S.planets.filter((P) => P.fit && P.fit.parameters && P.fit.parameters.ars), f0 = fitted.length ? pars(fitted[0]) : null;
+  const teff = med(S.star && S.star.parameters && S.star.parameters.teff), rstar = f0 ? med(f0.rstar) : med(S.star && S.star.parameters && S.star.parameters.rstar);
+  const box = h('div', { class: 'oc-box' }), note = h('p', { class: 'hint', id: 'orbitNote' }), card = h('div', { class: 'card', id: 'orbit', style: 'padding:12px 14px' }, h('h2', { style: 'margin-top:0' }, S.planets.length > 1 ? 'The system' : 'The orbit'), box, note);
+  // the planets without a fit here, and the ones that do not transit, from the catalogue: a/R★ by Kepler's third law from a fitted planet
+  Promise.race([V.transits, new Promise((ok) => { setTimeout(ok, 4000, null); })]).then((T) => {
+    if (V.system !== S || !card.isConnected) return;
+    const cat = (T && T.catalogue) || [], names = [...S.planets.filter((P) => !fitted.includes(P)).map((P) => P.name), ...((T && T.others) || [])], drawn = [], left = [];
+    for (const n of names) { const c = cat.find((x) => x.name === n), pc = (S.planets.find((P) => P.name === n) || {}).catalogue || {}, per = c && c.per ? c.per : pc.ephemeris_period_days ?? pc.period_days, ars = f0 && per > 0 ? med(f0.ars) * (per / med(f0.per)) ** (2 / 3) : (c && c.ars) || NaN;
+      const transits = c ? c.transits : pc.transiting !== false, inc = (c && c.inc) || pc.inc || null, rr = (c && c.rprs) || pc.rprs || (((c && c.radius_rjup) || pc.radius_rjup) && rstar > 0 ? ((c && c.radius_rjup) || pc.radius_rjup) * 0.10276 / rstar : null);
+      if (!(per > 0) || !(ars > 1)) { left.push(n); continue; }
+      drawn.push({ note: `${n}${transits ? '' : ' (not known to transit'}${transits ? '' : `${inc ? '' : '; tilt not measured'}${rr ? '' : '; size not measured'})`}`, p: { name: n, per, tmid: (c && c.t0) || pc.ephemeris_t0 || 0, ars, rprs: rr || 0.02, inc: inc || (transits ? 90 : (Math.acos(Math.min(1, 1.5 / ars)) * 180) / Math.PI), ecc: (c && c.ecc) || pc.ecc || 0, omega: (c && c.omega) || pc.omega || 90 } }); }
+    const all = [...fitted.map((P) => ({ name: P.name, per: med(pars(P).per), tmid: med(pars(P).t0), ars: med(pars(P).ars), rprs: med(pars(P).rprs), inc: med(pars(P).inc), ecc: +P.fit.ecc || 0, omega: +P.fit.omega || 0 })), ...drawn.map((d) => d.p)];
+    if (!all.length) { card.remove(); return; }
+    note.textContent = [drawn.length ? `Drawn from the catalogue's values, without a fit here: ${drawn.map((d) => d.note).join(', ')}.` : '', left.length ? `Not drawn, too little is known: ${left.join(', ')}.` : ''].filter(Boolean).join(' '); note.hidden = !note.textContent;
+    V.orbit = mountOrbitView(box, { name: S.host, teff, rstar, planets: all });
+  });
   return card;
 }
