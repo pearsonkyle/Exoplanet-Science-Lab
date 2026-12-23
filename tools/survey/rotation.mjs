@@ -48,36 +48,39 @@ export function tessParts(S, csvText) {
   return [...by.entries()].map(([k, v]) => ({ name: k, sector: +k.slice(1), author: author.get(k) || null, t: v.t, f: v.f }));
 }
 
-async function one(dir, { ztf = true, offline = false, cache = null } = {}) {
+async function one(dir, { ztf = true, offline = false, cache = null, prev = null } = {}) {
   const S = read(join(dir, 'system.json')); if (!S) return { why: 'no system.json' };
   const planets = maskPlanets(S), maskOf = (t) => transitMask(t, planets, 1.5);
   const row = nea ? nea.rows.find((r) => col(r, 'hostname') === S.host) : null, ra = row ? col(row, 'ra') : null, dec = row ? col(row, 'dec') : null, vmag = row ? col(row, 'sy_vmag') : null;
-  let T = null, Z = null;
+  let T = null, Z = null, kept = null; const missed = [];   // missed: ZTF bands IRSA did not deliver (not the same as a star ZTF has nothing on)
   const lcf = join(dir, 'tess', 'lightcurve.csv.gz');
   if (existsSync(lcf)) { const parts = tessParts(S, gunzipSync(readFileSync(lcf)).toString()).map((p) => ({ ...p, mask: maskOf(p.t) })); if (parts.length) T = tessRotation(parts, { vmag }); }
   // ZTF: the northern sky only (its fields reach −31°); stars brighter than V ≈ 12 saturate and come back empty
   if (ztf && Number.isFinite(ra) && Number.isFinite(dec) && dec > -31) {
     const zd = cache ? join(cache, basename(dir)) : join(dir, 'ztf'); mkdirSync(zd, { recursive: true }); let text = '';
     for (const band of ['g', 'r']) { const f = join(zd, `ztf_${band}.csv`);
-      if (!existsSync(f) && !offline) { try { const r = await fetchRetry(`https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE%20${ra}%20${dec}%200.0006&BANDNAME=${band}&FORMAT=csv`, {}, { what: 'IRSA (ZTF)', timeout: 180e3 }); if (r.ok) writeFileSync(f, await r.text()); } catch (e) { console.log(`  ${S.host}: ZTF ${band}: ${e.message}`); } }
+      if (!existsSync(f) && !offline) { try { const r = await fetchRetry(`https://irsa.ipac.caltech.edu/cgi-bin/ZTF/nph_light_curves?POS=CIRCLE%20${ra}%20${dec}%200.0006&BANDNAME=${band}&FORMAT=csv`, {}, { what: 'IRSA (ZTF)', timeout: 180e3 }); if (r.ok) writeFileSync(f, await r.text()); else console.log(`  ${S.host}: ZTF ${band}: HTTP ${r.status}`); } catch (e) { console.log(`  ${S.host}: ZTF ${band}: ${e.message}`); } }
+      if (!existsSync(f)) missed.push(band);
       if (existsSync(f)) { const t = readFileSync(f, 'utf8'); text += text ? t.split('\n').slice(1).join('\n') : t; } }
     const rows = parseZtfCsv(text); if (rows.length) Z = ztfRotation(rows, maskOf, { shuffles: 20, rng: makeRng(20261218) });
   }
-  const summary = rotationSummary(T, Z);
+  // a failed download never erases an earlier measurement: this folder's own record, else the packed one (--prev)
+  const nf = join(dir, 'ztf_nights.csv.gz'), nl = [];
+  if (missed.length) for (const d of [dir, prev].filter(Boolean)) { const old = read(join(d, 'rotation.json')); if (old?.ztf && existsSync(join(d, 'ztf_nights.csv.gz'))) { const { nights_file, ...bands } = old.ztf; kept = bands; Z = null; if (d !== dir) writeFileSync(nf, readFileSync(join(d, 'ztf_nights.csv.gz'))); break; } }
+  const summary = rotationSummary(T, kept || Z); if (missed.length) summary.ztf_missed = missed;
   const slim = (R) => { if (!R) return R; const { nights, ...rest } = R; return { ...rest, segments: R.segments.map((s) => ({ ...s })) }; };
   // the nights as CSV (both bands; flux over each field and season's median); none written when ZTF has nothing
-  const nf = join(dir, 'ztf_nights.csv.gz'), nl = [];
   for (const b of ['g', 'r']) for (const g of Z?.[b]?.nights || []) { const m = g.name.match(/^ZTF \w+ (\S+) season (\d+)$/); for (let i = 0; i < g.t.length; i++) nl.push(`${b},${m ? m[1] : ''},${m ? m[2] : ''},${g.t[i].toFixed(5)},${g.f[i].toFixed(6)}`); }
   if (nl.length) writeFileSync(nf, gzipSync(`# ${S.host}: ZTF photometry binned per night (IRSA light curves, catflags < 32768, the planets' transits masked), flux over each field and season's median; Exoplanet Science Lab survey (${S.version || SURVEY_VERSION})\n# Based on observations obtained with the Samuel Oschin Telescope 48-inch and the 60-inch Telescope at the Palomar Observatory as part of the Zwicky Transient Facility project (NSF, ZTF partners); data from IRSA (NASA/IPAC)\nband,field,season,hjd,flux_rel\n` + nl.join('\n') + '\n'));
-  else if (existsSync(nf)) rmSync(nf);
-  writeFileSync(join(dir, 'rotation.json'), JSON.stringify({ format: 'esl-survey-rotation', version: S.version || SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: S.host, tic: S.tic, vmag, planets_masked: planets.map((p) => p.name), tess: slim(T), ztf: Z ? { g: slim(Z.g), r: slim(Z.r), nights_file: nl.length ? 'ztf_nights.csv.gz' : null } : null, summary }, null, 1));
+  else if (!kept && existsSync(nf)) rmSync(nf);
+  writeFileSync(join(dir, 'rotation.json'), JSON.stringify({ format: 'esl-survey-rotation', version: S.version || SURVEY_VERSION, built: new Date().toISOString().slice(0, 10), host: S.host, tic: S.tic, vmag, planets_masked: planets.map((p) => p.name), tess: slim(T), ...(missed.length ? { ztf_missed: missed } : {}), ztf: kept ? { ...kept, nights_file: 'ztf_nights.csv.gz' } : Z ? { g: slim(Z.g), r: slim(Z.r), nights_file: nl.length ? 'ztf_nights.csv.gz' : null } : null, summary }, null, 1));
   // read again before patching: another run may have packed this host while ZTF was being read
   const now = read(join(dir, 'system.json')) || S; now.rotation = summary; writeFileSync(join(dir, 'system.json'), JSON.stringify(now, null, 1));
   return { summary };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const opts = { ztf: !has('--no-ztf'), offline: has('--offline'), cache: arg('--ztf-cache') }, fmt = (s) => [s.tess ? `TESS ${s.tess.period ?? '-'} d (${s.tess.detected}/${s.tess.sectors}${s.tess.reliable ? ', reliable' : ''}${s.tess.caution ? ', caution' : ''})` : 'TESS -', ...Object.entries(s.ztf || {}).map(([b, v]) => `ZTF ${b} ${v.period ?? '-'} d (${v.detected}/${v.seasons}${v.reliable ? ', reliable' : ''})`), `best ${s.best ? `${s.best.period} d (${s.best.source})` : '-'}`].join('  ');
+  const opts = { ztf: !has('--no-ztf'), offline: has('--offline'), cache: arg('--ztf-cache'), prev: arg('--prev') }, fmt = (s) => [s.tess ? `TESS ${s.tess.period ?? '-'} d (${s.tess.detected}/${s.tess.sectors}${s.tess.reliable ? ', reliable' : ''}${s.tess.caution ? ', caution' : ''})` : 'TESS -', ...Object.entries(s.ztf || {}).map(([b, v]) => `ZTF ${b} ${v.period ?? '-'} d (${v.detected}/${v.seasons}${v.reliable ? ', reliable' : ''})`), `best ${s.best ? `${s.best.period} d (${s.best.source})` : '-'}`].join('  ');
   if (arg('--dir')) { const r = await one(arg('--dir'), opts); console.log(r.summary ? fmt(r.summary) : r.why); }
   else if (has('--all')) {
     const root = arg('--root', join(REPO, 'data-src/systems')), [k, n] = (arg('--shard', '0/1')).split('/').map(Number);
