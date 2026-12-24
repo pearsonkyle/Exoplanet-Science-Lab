@@ -19,10 +19,10 @@
 //   tessPartFromFits(bytes | base64) a TESS light-curve FITS file as a part
 //
 // No DOM, no network: Node, the browser and the Python package's embedded engine.
-import { transitSearch, transitSearchAsync, characterize, centralDuration, template, prepareSearch, refine, boxSpectrum, fitAt, twoTransitCoverage, longestTestedPeriod, vet, oddEvenTest, secondaryEclipse, seasons } from './transitsearch.js';
+import { transitSearch, transitSearchAsync, characterize, centralDuration, template, prepareSearch, refine, boxSpectrum, fitAt, twoTransitCoverage, longestTestedPeriod, vet, oddEvenTest, secondaryEclipse, seasons, durationLimits, phaseLocking, variabilityTest, knownRho } from './transitsearch.js';
 import { loadVetModel, aliasResolver, scoreTransits, aliasProbabilities } from './vetnet.js';
 import { ALIAS } from './mlsets.js';
-import { isProminent, prominentDips, isIsolated, aboveNull, listedDips } from './survey.js';
+import { isProminent, prominentDips, isIsolated, aboveNull, listedDips, SHAPE_FLAGS } from './survey.js';
 import { massFromRadiusCK17 } from './relations.js';
 import { flatten, clipOutliers, trimAfterGaps, stitch, nanMedian, nanStd } from './lcprep.js';
 import { lightCurveFromFits } from './lcfits.js';
@@ -152,13 +152,18 @@ export function foldSignal(t, f, s, { bins = 60, half = 2.5, orbitBins = 200 } =
 }
 
 // ---- networks (opts.classifier) ---------------------------------------------------------------------------------------
-// opts.classifier: { alias, event }: the bytes of model files (.eslm; the host fetches them) or loaded models. With
+// opts.classifier: { alias, event, own? }: the bytes of model files (.eslm; the host fetches them) or loaded models. With
 // `alias` the network joins the decision between a period and its aliases (after the rules; src/core/vetnet.js);
 // with `event` every transit of every signal gets the network's score, reported as the signal's `ml`.
 const modelOf = (m, task) => (!m ? null : m.layers ? m : loadVetModel(typeof m === 'string' ? base64Bytes(m) : m, task)); // bytes, base64 (Python's bridge) or a loaded model
 function classifierOf(opts) {
   const c = opts.classifier; if (!c) return null;
-  if (!c._nets) Object.defineProperty(c, '_nets', { value: { alias: modelOf(c.alias, 'alias'), event: modelOf(c.event, 'event') } });
+  if (!c._nets) {
+    const nets = { alias: modelOf(c.alias, 'alias'), event: modelOf(c.event, 'event') };
+    // `own`: a model of the user's (or several), each in place of the site's network for its task
+    for (const m of c.own ? [].concat(c.own) : []) { const n = modelOf(m, null); if (!(n.meta.task in nets)) throw new Error(`this model is for '${n.meta.task}': the search uses 'event' and 'alias' models`); nets[n.meta.task] = n; }
+    Object.defineProperty(c, '_nets', { value: nets });
+  }
   return c._nets;
 }
 /** The networks' view of a signal (found by the search or characterised): { model, transits: [{ epoch, tc, score }],
@@ -249,6 +254,11 @@ export const hillPeriodZone = (q) => 1.5 * Math.cbrt(q / 3);
 export const hillStableZone = (q) => { const d = 2.4 * Math.cbrt(q); return [Math.max(0, 1 - d) ** 1.5, (1 + d) ** 1.5]; };
 /** The least share of mid-transit phases showing two transits for a period to count as tested (twoTransitCoverage). */
 export const TESTED_COVERAGE = 0.5;
+/** A dip whose fold samples under this share of its transit's phases, and fewer than its transits would at 99% of the periods
+ * within a cadence of its own (phaseLocking: the period is locked to it), is flagged 'undersampled'. */
+export const SAMPLED_COVERAGE = 0.5;
+/** The flags of residualSearch that set a dip aside whatever its SNR: never a candidate, never listed as a dip. */
+export const SET_ASIDE = Object.freeze(['residue', 'unstable', 'untested', 'duration', 'variability', 'undersampled']);
 /**
  * A transiting planet's mass ratio from its depth, where no mass is given: radius from the depth and the star's
  * radius (rstar, solar; without it the main sequence's at the density rho: R = rho^-0.57, M = rho R³), mass from Chen
@@ -292,7 +302,7 @@ function namePeaks(S, L, found, span, nets, o, left = null, top = 8) {
       if (row.is !== 'unexplained') break;
     }
     if (row.is === 'unexplained' && Lp) {
-      const x = refine(Lp, c.per, c.t0, c.dur, { ld: o.ld }); if (x) { const q = aliasProbabilities(nets.alias, Lp, x); row.snr = r(x.snr, 2); row.network = { true_period: ALIAS.classes[q.best], p: r(q.p[q.best], 3), period: r(x.per * ALIAS.ratios[q.best], 6) }; }
+      const x = refine(Lp, c.per, c.t0, c.dur, { ld: o.ld, rho: knownRho(o) }); if (x) { const q = aliasProbabilities(nets.alias, Lp, x); row.snr = r(x.snr, 2); row.network = { true_period: ALIAS.classes[q.best], p: r(q.p[q.best], 3), period: r(x.per * ALIAS.ratios[q.best], 6) }; }
     }
     // what the search's last spectrum (every signal's transits out) has at this period
     if (left) { let m = -Infinity; for (let i = 0; i < left.periods.length; i++) if (Math.abs(left.periods[i] / c.per - 1) < 0.01 && left.snr[i] > m) m = left.snr[i]; if (fin(m)) row.snr_left = r(m, 2); }
@@ -303,7 +313,7 @@ function namePeaks(S, L, found, span, nets, o, left = null, top = 8) {
 
 function searchOpts(lc, opts) {
   const span = lc.t.length ? lc.t[lc.t.length - 1] - lc.t[0] : 0;
-  return { pmin: opts.pmin ?? 0.5, pmax: opts.pmax ?? Math.min(100, span / 2), rho: opts.rho ?? 1, max_planets: opts.max_planets ?? 5, snr_min: opts.snr_min ?? 7.1, sde_min: opts.sde_min ?? 7, min_transits: opts.min_transits ?? 2, oversample: opts.oversample ?? 1 };
+  return { pmin: opts.pmin ?? 0.5, pmax: opts.pmax ?? Math.min(100, span / 2), rho: opts.rho > 0 ? opts.rho : 1, rho_known: knownRho(opts) != null, max_planets: opts.max_planets ?? 5, snr_min: opts.snr_min ?? 7.1, sde_min: opts.sde_min ?? 7, min_transits: opts.min_transits ?? 2, oversample: opts.oversample ?? 1 };
 }
 
 function prepared(lc, opts, signals = null) {
@@ -319,7 +329,7 @@ function prepared(lc, opts, signals = null) {
 function remeasure(lc, opts, L, fits, o) {
   if ((opts.flatten === false && !lc.parts) || !fits.length) return { L, fits };
   const L2 = prepared(lc, opts, fits.map((x) => ({ per: x.per, t0: x.t0, dur: x.dur })));
-  return { L: L2, fits: fits.map((x) => { const y = characterize(L2.t, L2.f, { per: x.per, t0: x.t0, dur: x.dur }, { rho: o.rho, snr_min: o.snr_min, min_transits: o.min_transits, others: fits.filter((z) => z !== x) }); return y ? { ...y, sde: x.sde, alias: x.alias, alternatives: x.alternatives, flags: [...y.flags, ...x.flags.filter((f) => /cycle count/.test(f))] } : x; }) };
+  return { L: L2, fits: fits.map((x) => { const y = characterize(L2.t, L2.f, { per: x.per, t0: x.t0, dur: x.dur }, { rho: o.rho, rho_known: o.rho_known, snr_min: o.snr_min, min_transits: o.min_transits, others: fits.filter((z) => z !== x) }); return y ? { ...y, sde: x.sde, alias: x.alias, alternatives: x.alternatives, flags: [...y.flags, ...x.flags.filter((f) => /cycle count/.test(f))] } : x; }) };
 }
 
 function report(lc, L0, res, o, opts, t0ms) {
@@ -328,7 +338,7 @@ function report(lc, L0, res, o, opts, t0ms) {
   const known = (opts.known || []).filter((k) => k && k.period > 0 && fin(k.t0)).map((k) => {
     // the other signals found are masked (not the one this ephemeris is: the same period, or a simple ratio of it)
     const same = (z) => [[1, 1], [1, 2], [2, 1], [1, 3], [3, 1]].some(([a, b]) => Math.abs((z.per * b) / (k.period * a) - 1) < 2e-3);
-    const x = characterize(L.t, L.f, { per: k.period, t0: k.t0, dur: k.duration_hours > 0 ? k.duration_hours / 24 : null }, { rho: o.rho, snr_min: o.snr_min, others: res.planets.filter((z) => !same(z)) });
+    const x = characterize(L.t, L.f, { per: k.period, t0: k.t0, dur: k.duration_hours > 0 ? k.duration_hours / 24 : null }, { rho: o.rho, rho_known: o.rho_known, snr_min: o.snr_min, others: res.planets.filter((z) => !same(z)) });
     return { name: k.name || null, period_given: k.period, t0_given: k.t0, ...(x ? signalSummary(x) : { verdict: 'no transit with data' }) };
   });
   const nets = classifierOf(opts), found = res.planets.map((p) => { const s = signalSummary(p), ml = mlOf(nets, L, p); return ml ? { ...s, ml } : s; });
@@ -385,12 +395,12 @@ export function characterizeSignal(lc, signal, opts = {}) {
   // other planets of the star: masked from the trend and from this signal's fits (their transits would be read as its
   // secondary eclipse)
   const others = (opts.others || []).filter((q) => q && q.period > 0 && fin(q.t0)).map((q) => ({ per: q.period, t0: q.t0, dur: q.duration_hours > 0 ? q.duration_hours / 24 : centralDuration(q.period, opts.rho || 1) }));
-  const L0 = prepared(lc, o, others.length ? others : null), x0 = characterize(L0.t, L0.f, { per: signal.period, t0: signal.t0, dur }, { rho: opts.rho, refine: opts.refine, snr_min: opts.snr_min, others });
+  const L0 = prepared(lc, o, others.length ? others : null), x0 = characterize(L0.t, L0.f, { per: signal.period, t0: signal.t0, dur }, { rho: opts.rho, rho_known: opts.rho_known, refine: opts.refine, snr_min: opts.snr_min, others });
   // measured again with its transits masked from the trend too (see remeasure)
   let L = L0, x = x0;
   if (x0 && !(opts.flatten === false && !lc.parts)) {
     L = prepared(lc, o, [{ per: x0.per, t0: x0.t0, dur: x0.dur }, ...others]);
-    x = characterize(L.t, L.f, { per: x0.per, t0: x0.t0, dur: x0.dur }, { rho: opts.rho, refine: opts.refine, snr_min: opts.snr_min, others }) || x0;
+    x = characterize(L.t, L.f, { per: x0.per, t0: x0.t0, dur: x0.dur }, { rho: opts.rho, rho_known: opts.rho_known, refine: opts.refine, snr_min: opts.snr_min, others }) || x0;
   }
   const ml = mlOf(classifierOf(opts), L, x), sum = signalSummary(x);
   return { points: L.t.length, window_days: L.window == null ? null : r(L.window, 3), signal: ml ? { ...sum, ml } : sum, fold: x ? foldSignal(L.t, L.f, x) : null };
@@ -566,7 +576,7 @@ export function residualViews(R) {
  *   within 1%, or null), flags, per_transit: [[epoch, depth ppm, error ppm]], step (the iteration whose spectrum it
  *   came from), flag ('threshold': SNR 7.1 with SDE 7; 'candidate': SNR ≥ flag_snr with two transits or more;
  *   'alias': such a dip whose period is a simple ratio of a known planet's, or that the alias network reads as
- *   another period; 'unstable': closer to a known planet than Hill stability allows (hillStableZone); 'untested': at a period the data show twice for under half the phases (coverage); 'residue': a peak inside a known planet's Hill sphere (masked[].hill: hillPeriodZone), one within a thousandth of a small whole-number ratio (to 4/1 and 1/4) of a known planet's period (its occultation), or one whose signal is in the transits that fall on
+ *   another period; 'unstable': closer to a known planet than Hill stability allows (hillStableZone); 'untested': at a period the data show twice for under half the phases (coverage); 'duration': a duration no transit across this star has (durationLimits: refine keeps inside it, so rare); 'variability': two harmonics at the period explain the light curve as well as the box (variabilityTest; variability: { box, sine } Δχ²); 'undersampled': the period is locked to the cadence (phaseLocking: phase_coverage under SAMPLED_COVERAGE, and lower than at other periods within a cadence, whose mean is phase_coverage_expected); 'residue': a peak inside a known planet's Hill sphere (masked[].hill: hillPeriodZone), one within a thousandth of a small whole-number ratio (to 4/1 and 1/4) of a known planet's period (its occultation), or one whose signal is in the transits that fall on
  *   those of a planet the subtraction left behind (left_behind; offKnown): what the subtraction missed, never a new dip; null), clean ({ snr, transits }: the dip on the light curve with the subtracted dips out, the anti-aliased analysis; its own values for a subtracted dip), same_events_as (the subtracted dip's period, where `clean.snr` is under half its SNR: the same transits at another period, flagged 'alias'), same_events (on the subtracted dip: those other periods), isolation (clean.snr above the level near its period, taken with the strongest dip out: isIsolated from 2), null_excess (with null_test: clean.snr above the null's strongest dip of its kind; aboveNull from 2), fold (only for a dip that is prominent or isolated; its `sectors` [{ sector, transits, hours, flux }] is the transit binned per part of the light curve; foldSignal on the light curve with the known planets out: in full for a prominent dip, isProminent;
  *   { transit } alone, in 40 bins, for the others), ml (with a classifier: { model, median_score, doubtful, transits, transit_snr, scorable,
  *   alias: { true_period, p, period } }, see mlOf),
@@ -590,7 +600,7 @@ export function residualViews(R) {
  * noise: `repeats`, odd/even and the SDE do, and a flagged dip is a candidate to check, nothing more.
  */
 export function residualSearch(lc, known = [], opts = {}) {
-  const rho = opts.rho > 0 ? opts.rho : 1, pmin = opts.pmin ?? 0.5, nP = opts.peaks ?? 8, ld = [0.4, 0.2], flagSnr = opts.flag_snr ?? RESIDUAL_FLAG_SNR, nIter = opts.iterations ?? 1, nets = classifierOf(opts), nPts = opts.spectrum_points ?? 1500;
+  const rho = opts.rho > 0 ? opts.rho : 1, rhoK = knownRho(opts), pmin = opts.pmin ?? 0.5, nP = opts.peaks ?? 8, ld = [0.4, 0.2], flagSnr = opts.flag_snr ?? RESIDUAL_FLAG_SNR, nIter = opts.iterations ?? 1, nets = classifierOf(opts), nPts = opts.spectrum_points ?? 1500;
   const planets = (known || []).filter((k) => k && k.period > 0 && fin(k.t0));
   let lo = Infinity, hi = -Infinity; for (const P of lc.parts || [lc]) for (const x of P.t) if (fin(x)) { if (x < lo) lo = x; if (x > hi) hi = x; }
   const Ts = planets.map((k) => transitsOf(k, lo, hi, rho, (opts.ttv_max_min ?? 0) / 1440)), inTransit = planets.length ? (x) => Ts.some((T) => T.list.some((w) => Math.abs(x - w.tc) < w.half)) : null;
@@ -646,10 +656,15 @@ export function residualSearch(lc, known = [], opts = {}) {
   // rises toward long periods, where fewer transits are averaged); null beyond the grid (periods found from pairs of events)
   const floorAt = (per, Sx = S, LTx = LT) => { const Q = LTx && per > sp.trains_above ? LTx : Sx, v = []; for (let i = 0; i < Q.periods.length; i++) if (Q.periods[i] > per / 1.25 && Q.periods[i] < per * 1.25 && fin(Q.snr[i])) v.push(Q.snr[i]); return v.length >= 20 ? nanMedian(Float64Array.from(v)) : null; };
   const describe = (Lk, c, step) => {
-    const x = refine(Lk, c.per, c.t0, c.dur, { ld, keep }); if (!x || !(x.depth > 0)) return null;
+    const x = refine(Lk, c.per, c.t0, c.dur, { ld, keep, rho: rhoK }); if (!x || !(x.depth > 0)) return null;
     const v = vet(x, { minTransits: 2 }), oe = oddEvenTest(Lk, x, { ld, keep }), se = secondaryEclipse(Lk, x, { ld, keep });
     // the same template in each season on its own: a planet is there every time
     const per = seas.map(([i0, i1]) => { const s = { t0: Lk.t[i0], t1: Lk.t[i1 - 1] }; let gg = 0, gy = 0; for (const tr of x.transits) { const tc = x.t0 + tr.epoch * x.per; if (tc >= s.t0 - x.dur && tc <= s.t1 + x.dur) { gg += 1 / tr.err ** 2; gy += tr.depth / tr.err ** 2; } } return gg > 0 ? { from: s.t0, to: s.t1, depth: gy / gg, err: 1 / Math.sqrt(gg) } : null; }).filter(Boolean);
+    // the shape checks: a duration the star allows (durationLimits; refine keeps inside it, so this catches only a
+    // period where no duration is allowed), a box the star's variability does not explain better (variabilityTest), and
+    // a fold not locked to the cadence, which samples the transit at the same few phases every time (phaseLocking)
+    const lim = durationLimits(x.per, { rho: rhoK, cadence: Lk.cadence }), durOff = x.dur > 1.001 * lim.hi || x.dur < 0.999 * lim.lo;
+    const vt = variabilityTest(Lk, x, { keep, ld }), lock = phaseLocking(Lk, x, { keep, min: SAMPLED_COVERAGE });
     const same = inHill(x.per), uns = same ? null : inUnstable(x.per), cov = covAt(x.per), off = same ? null : offKnown(x), echo = off && off[0] < 0.6 ? `its transits fall on ${off[1]}'s, which its subtraction left behind (SNR from the others ${(100 * Math.max(0, off[0])).toFixed(0)}% of all)` : null;
     // a ratio of small whole numbers (to 4) of the planet's own period, within a thousandth: its occultation and phase
     // curve, which the subtraction of its transits leaves in (HAT-P-7 b's 70 ppm occultation in Kepler's data gives
@@ -658,7 +673,7 @@ export function residualSearch(lc, known = [], opts = {}) {
     const near = same ? (Math.abs(x.per / same.period - 1) < 0.005 ? `1/1 of ${same.name}` : `inside the Hill sphere of ${same.name}`) : echo || harm || planets.map((k) => { for (const [a, b] of RESIDUAL_RATIOS) if (Math.abs((x.per * b) / (k.period * a) - 1) < 0.01) return `${a}/${b} of ${k.name}`; return null; }).find(Boolean) || (uns ? `not Hill-stable beside ${uns.name}` : null);
     return { per: x.per, t0: x.t0, dur: x.dur, depth: x.depth, err: x.err, snr: x.snr, snr_robust: v.snrRobust, sde: c.sde, transits: v.transits, depth_chi2dof: v.chi2dof, max_share: v.maxShare, odd_even_sigma: oe ? oe.depth_sigma : null, secondary: se.best ? { phase: se.best.phase, depth: se.best.depth, snr: se.best.snr } : null, seasons: per, seasons_positive: per.filter((s) => s.depth > 0).length, near_ratio: near, flags: [...v.flags, ...(oe ? oe.flags : []), ...se.flags],
       per_transit: x.transits.map((tr) => [tr.epoch, +(tr.depth * 1e6).toFixed(0), +(tr.err * 1e6).toFixed(0)]), step,
-      flag: ((fl) => (!fl ? null : same || echo || harm ? 'residue' : uns ? 'unstable' : cov < TESTED_COVERAGE ? 'untested' : fl))(x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null), coverage: +cov.toFixed(2), level: x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null,
+      flag: ((fl) => (!fl ? null : same || echo || harm ? 'residue' : uns ? 'unstable' : cov < TESTED_COVERAGE ? 'untested' : durOff ? 'duration' : vt && vt.variability ? 'variability' : lock.locked ? 'undersampled' : fl))(x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null), coverage: +cov.toFixed(2), phase_coverage: +lock.coverage.toFixed(2), ...(lock.expected != null ? { phase_coverage_expected: +lock.expected.toFixed(2) } : {}), ...(vt ? { variability: { box: +vt.box.toFixed(1), sine: +vt.sine.toFixed(1) } } : {}), level: x.snr >= 7.1 && c.sde >= 7 ? 'threshold' : x.snr >= flagSnr && v.transits >= 2 ? 'candidate' : null,
       repeats: per.length >= 2 && per.every((q) => q.depth / q.err >= 2) && v.snrRobust >= flagSnr, floor_snr: floorAt(x.per), ...(LT && x.per > sp.trains_above ? { from_pairs: true } : {}) };
   };
   // the networks' reading of a dip (mlOf): each transit scored, and the period read against its aliases. A dip the alias
@@ -672,8 +687,9 @@ export function residualSearch(lc, known = [], opts = {}) {
   };
   // the strongest overall, and the strongest inside the innermost known planet's orbit (ranked by SNR among the spectrum's peaks)
   // (peaks at the known planets' own periods take one place: the strongest; the others would crowd out new dips)
-  // the level a dip reached before a zone took it out (an alias there is still named an alias)
-  const lvl = (d) => (d.flag === 'unstable' || d.flag === 'untested' ? d.level : d.flag);
+  // the level a dip reached before a zone took it out (an alias there is still named an alias; a dip without a transit's
+  // shape keeps that flag: 'alias' would let a list show it again)
+  const lvl = (d) => (SHAPE_FLAGS.includes(d.flag) ? d.flag : SET_ASIDE.includes(d.flag) && d.flag !== 'residue' ? d.level : d.flag);
   // (a peak beside a known planet but outside its Hill sphere is kept and flagged 'unstable': the stability limit is an
   // estimate for circular orbits, and a signal no catalogue holds is not to be hidden by it)
   const isRes = (c) => !!inHill(c.per);
@@ -691,7 +707,7 @@ export function residualSearch(lc, known = [], opts = {}) {
     { step: 1, label: planets.length ? `${label(planets)} removed` : 'as observed', removed: null, snr: sp.snr, top: topOf(S) }];
   let Sk = S;
   for (let it = 0; it < nIter; it++) {
-    const c = bySnr(Sk.peaks)[0], x = c && refine(L, c.per, c.t0, c.dur, { ld, keep });
+    const c = bySnr(Sk.peaks)[0], x = c && refine(L, c.per, c.t0, c.dur, { ld, keep, rho: rhoK });
     if (!x || !(x.depth > 0) || x.snr < flagSnr) break;
     const g = Float64Array.from(L.f), half = x.dur / 2;
     for (let e = Math.ceil((L.t[0] - x.t0 - half) / x.per); e <= Math.floor((L.t[L.t.length - 1] - x.t0 + half) / x.per); e++) { const tc = x.t0 + e * x.per, [a, b] = rangeOf(L.t, tc, half); for (let i = a; i < b; i++) g[i] += x.depth * template((2 * (L.t[i] - tc)) / x.dur, ld); }
@@ -713,7 +729,7 @@ export function residualSearch(lc, known = [], opts = {}) {
     if (own || d.step > gone.length || !gone.length) { d.clean = { snr: +d.snr.toFixed(2), transits: d.transits }; continue; }
     const x = fitAt(L, d.per, d.t0, d.dur, { ld, keep }), n = x ? x.transits.filter((q) => q.err > 0 && q.depth / q.err >= 2).length : 0;
     d.clean = { snr: x ? +Math.max(0, x.snr).toFixed(2) : 0, transits: n };
-    if (d.clean.snr < 0.5 * d.snr && !['residue', 'unstable', 'untested'].includes(d.flag)) { const g = gone.slice().sort((a, b) => Math.abs(Math.log(a.per / d.per)) - Math.abs(Math.log(b.per / d.per)))[0], of = out.find((q) => Math.abs(q.per / g.per - 1) < 0.005); d.same_events_as = g.per; if (d.flag) d.flag = 'alias'; d.near_ratio = d.near_ratio || (d.clean.transits ? `shares transits with P ${g.per.toFixed(2)} d` : `the transits of P ${g.per.toFixed(2)} d at another period`); if (of && !d.clean.transits) (of.same_events = of.same_events || []).push(+d.per.toFixed(4)); }
+    if (d.clean.snr < 0.5 * d.snr && !SET_ASIDE.includes(d.flag)) { const g = gone.slice().sort((a, b) => Math.abs(Math.log(a.per / d.per)) - Math.abs(Math.log(b.per / d.per)))[0], of = out.find((q) => Math.abs(q.per / g.per - 1) < 0.005); d.same_events_as = g.per; if (d.flag) d.flag = 'alias'; d.near_ratio = d.near_ratio || (d.clean.transits ? `shares transits with P ${g.per.toFixed(2)} d` : `the transits of P ${g.per.toFixed(2)} d at another period`); if (of && !d.clean.transits) (of.same_events = of.same_events || []).push(+d.per.toFixed(4)); }
   }
   out.sort((a, b) => b.snr - a.snr);
   // a dip above the threshold that the alias network reads as another period, where a stronger dip sits at that period,
@@ -728,19 +744,21 @@ export function residualSearch(lc, known = [], opts = {}) {
   // (a dip is listed when it is prominent or isolated, isIsolated: only those carry a fold; `sectors`: the same transit
   // binned per part of the light curve, so a figure can show how much each sector adds)
   const partOf = (lc.parts || []).map((p, k) => { let a = Infinity, b = -Infinity; for (const x of p.t) { if (x < a) a = x; if (x > b) b = x; } return { sector: p.sector ?? p.name ?? k + 1, a, b }; });
-  const bySector = (d) => partOf.map((q) => { const nb = 14, H = 2.5 * d.dur, sum = new Float64Array(nb), cnt = new Uint32Array(nb), eps = new Set(); let i0 = 0; while (i0 < L1.t.length && L1.t[i0] < q.a) i0++;
+  // (each part binned as finely as the fold, D/8, and only as far as half an orbit: wider bins than the transit or a window
+  // past the orbit put a long dip's sectors in a few columns that read as undersampled data)
+  const bySector = (d) => partOf.map((q) => { const H = Math.min(2.5 * d.dur, 0.5 * d.per), nb = Math.max(4, Math.round((16 * H) / d.dur)), sum = new Float64Array(nb), cnt = new Uint32Array(nb), eps = new Set(); let i0 = 0; while (i0 < L1.t.length && L1.t[i0] < q.a) i0++;
     for (let i = i0; i < L1.t.length && L1.t[i] <= q.b; i++) { const e = Math.round((L1.t[i] - d.t0) / d.per), x = L1.t[i] - d.t0 - e * d.per; if (Math.abs(x) >= H) continue; const k = Math.min(nb - 1, Math.floor(((x + H) / (2 * H)) * nb)); sum[k] += L1.f[i]; cnt[k]++; if (Math.abs(x) < d.dur / 2) eps.add(e); }
     const hours = [], flux = []; for (let k = 0; k < nb; k++) if (cnt[k]) { hours.push(+((((k + 0.5) / nb) * 2 - 1) * H * 24).toFixed(3)); flux.push(+(sum[k] / cnt[k]).toFixed(6)); }
     return { sector: q.sector, transits: eps.size, hours, flux }; }).filter((q) => q.transits > 0);
   for (const d of out) d.isolation = +(d.clean.snr - (fin(d.floor_snr) ? d.floor_snr : floor)).toFixed(2);
   { const top = out.filter((q) => isProminent(q, floor)).slice(0, 2); for (const d of out) { if (top.includes(d)) d.fold = foldSignal(L1.t, L1.f, d); else if (d.asked || isIsolated(d, floor) || isProminent(d, floor)) d.fold = { transit: foldSignal(L1.t, L1.f, d, { bins: 40, orbitBins: 8 }).transit }; else d.fold = null; if (d.fold && partOf.length > 1) d.fold.sectors = bySector(d); } }
-  const R = { rho, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: floor,
+  const R = { rho, rho_known: rhoK != null, cadence: L1.cadence, points: L1.t.length, span: L1.span, white: L1.noise.white, masked, pmin, pmax, peaks: out, limits, spectrum: sp, iterations, floor_snr: floor,
     mode: S.mode, trial_periods: S.periods.length, window_days: P0.window, threshold: { snr: 7.1, sde: 7, flag_snr: flagSnr } };
   const c = residualClean(R); if (c) R.spectrum = { ...R.spectrum, ...c };
   const views = residualViews(R); if (views.observed && R.iterations[0] && R.iterations[0].step === 0) R.iterations[0].snr_clean = views.observed.snr_clean;
   // the null test (opts.null_test): the whole search again on the inverted light curve; what it finds is this star's noise
   if (opts.null_test && !opts.invert) {
-    const N = residualSearch(lc, known, { ...opts, invert: true, null_test: false }), ok = N.peaks.filter((p) => !['residue', 'unstable', 'untested'].includes(p.flag));
+    const N = residualSearch(lc, known, { ...opts, invert: true, null_test: false }), ok = N.peaks.filter((p) => !SET_ASIDE.includes(p.flag));
     const top = (pairs) => +ok.filter((p) => !!p.from_pairs === pairs).reduce((a, p) => Math.max(a, p.snr), 0).toFixed(2) || null;
     R.null = { method: 'inverted light curve', grid: top(false), pairs: top(true), floor_snr: N.floor_snr,
       dips: ok.filter((p) => !p.same_events_as).slice(0, 6).map((p) => ({ per: p.per, snr: p.snr, isolation: p.isolation, transits: p.transits, ...(p.from_pairs ? { from_pairs: true } : {}), ...(p.ml ? { score: p.ml.median_score } : {}) })) };

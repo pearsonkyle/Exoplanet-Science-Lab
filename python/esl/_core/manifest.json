@@ -3,14 +3,14 @@
  "version": "0.2.0",
  "commit": null,
  "built": null,
- "sourceHash": "172a6917b1809272",
+ "sourceHash": "ffba7e5234b06e69",
  "esbuild": "0.25.12",
  "format": "esl-session",
  "formatVersion": 1,
  "files": {
   "esl_core.js": {
-   "bytes": 2150380,
-   "sha256": "26ce2c3010a853547fc9165204905b8f80da6972993ce47084e1439ea22a002a"
+   "bytes": 2161571,
+   "sha256": "fcfe601edbf90dfd06f9605900103da323f8dd4f7aa003a9f9ceeaa202dcc86d"
   },
   "esl_ld_spectral.js": {
    "bytes": 266560,
@@ -1316,7 +1316,9 @@
    "RESIDUAL_FLAG_SNR",
    "RESIDUAL_LIMIT_PERIODS",
    "RESIDUAL_RATIOS",
+   "SAMPLED_COVERAGE",
    "SEARCH_API_VERSION",
+   "SET_ASIDE",
    "TESTED_COVERAGE",
    "aboveNull",
    "base64Bytes",
@@ -1526,6 +1528,7 @@
    "NULL_EXCESS",
    "PEAK_SIGMA",
    "PLAN_LIMITS",
+   "SHAPE_FLAGS",
    "STAR_LIMITS",
    "SURVEY_LIMITS",
    "SURVEY_VERSION",
@@ -1547,6 +1550,7 @@
    "prominentDips",
    "robustStats",
    "sectorTiming",
+   "shapeSetAside",
    "surveyEphemeris",
    "surveyHeading",
    "tidalQuality",
@@ -1693,17 +1697,22 @@
    "transitModel"
   ],
   "transitsearch": [
+   "DUR_FACTORS",
    "aRstar",
    "betaFrom",
    "boxSpectrum",
    "centralDuration",
    "characterize",
+   "durationLimits",
    "finishSpectrum",
    "fitAt",
+   "knownRho",
    "longestTestedPeriod",
    "maskSignal",
    "noiseModel",
    "oddEvenTest",
+   "phaseCoverage",
+   "phaseLocking",
    "prepareSearch",
    "refine",
    "resolveAlias",
@@ -1715,6 +1724,7 @@
    "transitSearch",
    "transitSearchAsync",
    "twoTransitCoverage",
+   "variabilityTest",
    "vet"
   ],
   "transmission": [
@@ -1749,6 +1759,7 @@
    "twoTermFit"
   ],
   "vetnet": [
+   "ALIAS_SPEC",
    "EVENT_SPEC",
    "aliasProbabilities",
    "aliasResolver",
@@ -1758,11 +1769,17 @@
    "wilson"
   ],
   "vettrain": [
+   "ALIAS_SHOWN",
+   "ALIAS_VALIDATION",
    "SNR_NOTE",
    "VALIDATION",
+   "aliasExample",
+   "aliasExampleMaker",
+   "aliasValidationOf",
    "bytesBase64",
    "decodeCarriers",
    "exampleMaker",
+   "flatCarrier",
    "splitCarriers",
    "trainEventModel",
    "trainEventModelJson",

@@ -157,7 +157,7 @@ the same code as the site's Classifier page.
 c = esl.train_classifier("simulated", steps=600)   # or "tess": the site's real light curves (several minutes)
 print(c.table())                                   # recovered at 1% false alarms against the SNR of one transit, 95% intervals
 c.plot("classifier_validation.png"); c.save("mine.eslm")
-res = esl.transit_search(lc, network="mine.eslm")  # or network=c: your model scores the transits
+res = esl.transit_search(lc, network="mine.eslm")  # or network=c: your model in place of the site's (event or alias)
 ```
 
 SNR in the validation is that of one transit: depth × √(points in the transit with data) ÷ (σ × β), with σ the white

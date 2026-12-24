@@ -9,9 +9,10 @@
 // of the real light curves (public/ml/carriers.*).
 import { createNet, getVector, encodeModel, paramCount } from './nn.js';
 import { trainingWorker, trainParallel } from './nntrain.js';
-import { eventSample, syntheticCarrier, EVENT } from './mlsets.js';
-import { rng } from './lcprep.js';
-import { EVENT_SPEC, recoveryBySnr } from './vetnet.js';
+import { eventSample, aliasSample, syntheticCarrier, EVENT, ALIAS } from './mlsets.js';
+import { rng, flatten } from './lcprep.js';
+import { noiseModel } from './transitsearch.js';
+import { EVENT_SPEC, recoveryBySnr, wilson } from './vetnet.js';
 import { base64Bytes } from './searchapi.js';
 
 /** The validation: the SNR of one transit drawn in `snr` (wider than the training's 4 to 30), counted in `edges`. */
@@ -37,6 +38,58 @@ export const trainingOptions = (real) => (real ? { window: [0.5, 1.5], hard: 0.5
 export function exampleMaker(seed, carriers, opts) {
   const rand = rng(seed), C = carriers || Array.from({ length: 8 }, (_, k) => { const white = 3e-4 * 8 ** rand(); return syntheticCarrier(rand, { white, red: k % 2 ? 0.3 * white : 0, tau: 0.08 }); });
   return () => { for (;;) { try { return eventSample(rand, C[Math.floor(rand() * C.length)], opts); } catch { /* another light curve */ } } };
+}
+
+// ---- the alias network: a period against 2, 3, 1/2 and 1/3 of it ----
+
+/** The period each alias class is shown at, for a reader: class c (ALIAS.classes[c], the true period in units of the
+ * one shown) is a signal shown at ALIAS_SHOWN[c] of its true period P. */
+export const ALIAS_SHOWN = Object.freeze(['P', '2P', '3P', 'P/2', 'P/3']);
+
+/** The alias validation: the total SNR of the signal drawn in `snr` (the training's), counted in `edges`. */
+export const ALIAS_VALIDATION = Object.freeze({ snr: [7, 40], edges: [7, 10, 15, 40], n: 3000 });
+
+/** A light curve flattened as the search flattens it (nothing masked), with its noise as the search measures it:
+ * { t, f, sigma, beta, cadence } (what aliasSample takes). */
+export function flatCarrier(t, f, { window = 1, cadence = 2 / 1440 } = {}) {
+  const flat = flatten(t, f, { window, breakTolerance: 0.5 }).flat, ok = []; for (let i = 0; i < flat.length; i++) if (Number.isFinite(flat[i])) ok.push(i);
+  const T = Float64Array.from(ok, (i) => t[i]), F = Float64Array.from(ok, (i) => flat[i]), nz = noiseModel(T, F);
+  return { t: T, f: F, sigma: nz.sigma, beta: nz.beta, cadence };
+}
+
+/** A maker of alias examples (aliasSample): planets injected into `carriers` (decodeCarriers' light curves, each
+ * flattened the first time it is drawn) or, with none, into eight stretches of simulated noise drawn with `seed`. */
+export function aliasExampleMaker(seed, carriers, opts = {}) {
+  const rand = rng(seed);
+  const C = carriers ? carriers.map((c) => ({ raw: c, flat: null })) : Array.from({ length: 8 }, (_, k) => {
+    const white = 3e-4 * 8 ** rand(), c = syntheticCarrier(rand, { white, red: k % 2 ? 0.3 * white : 0, tau: 0.08 }), nz = noiseModel(c.t, c.f);
+    return { flat: { ...c, sigma: nz.sigma, beta: nz.beta } };
+  });
+  const pick = () => { const c = C[Math.floor(rand() * C.length)]; if (!c.flat) c.flat = flatCarrier(c.raw.t, c.raw.f, { cadence: c.raw.cadence }); return c.flat; };
+  return () => { for (let k = 0; ; k++) { try { return aliasSample(rand, pick(), opts); } catch (e) { if (k > 50) throw e; } } };
+}
+
+/** What an alias validation's scores (p: n × 5, y, snr) say: { examples, accuracy, confusion (counts: [shown as class
+ * y][answered c]), by_class: [{ shown, n, right, lo, hi }], by_snr: [{ label, n, right, lo, hi }], on, trained_on }. */
+export function aliasValidationOf(p, y, snr, { held = null, train = null, edges = ALIAS_VALIDATION.edges } = {}) {
+  const C = ALIAS.classes.length, confusion = ALIAS.classes.map(() => new Array(C).fill(0)), bs = edges.slice(0, -1).map(() => [0, 0]); let hit = 0;
+  for (let i = 0; i < y.length; i++) {
+    let b = 0; for (let c = 1; c < C; c++) if (p[C * i + c] > p[C * i + b]) b = c;
+    confusion[y[i]][b]++; const ok = b === y[i] ? 1 : 0; hit += ok;
+    const k = edges.findIndex((e, j) => j + 1 < edges.length && snr[i] >= e && snr[i] < edges[j + 1]); if (k >= 0) { bs[k][0] += ok; bs[k][1]++; }
+  }
+  const row = (right, n) => { const [lo, hi] = wilson(right, n); return { n, right: n ? right / n : NaN, lo, hi }; };
+  return { examples: y.length, accuracy: y.length ? hit / y.length : NaN, confusion,
+    by_class: confusion.map((r, c) => ({ shown: ALIAS_SHOWN[c], answer: ALIAS.classes[c], ...row(r[c], r.reduce((a, v) => a + v, 0)) })),
+    by_snr: bs.map(([r, n], k) => ({ label: `${edges[k]}–${edges[k + 1]}`, ...row(r, n) })),
+    on: held ? `${held} TESS light curves of stars kept out of the training` : 'simulated noise the training never saw', trained_on: train ? `${train} TESS light curves` : 'simulated noise' };
+}
+
+/** One signal for a reader to look at: a planet injected into `carrier` (flatCarrier's) at total SNR `snr` and shown
+ * at ALIAS_SHOWN[cls] of its period; aliasSample's example (x: the network's input) with its truth. */
+export function aliasExample(rand, carrier, { cls = 0, snr = 15 } = {}) {
+  const weights = ALIAS.classes.map((_, c) => (c === cls ? 1 : 0));
+  return aliasSample(rand, carrier, { weights, snr: [snr, snr * 1.0001] });
 }
 
 /** What a validation's scores (p: n × 2, y, snr) say: recoveryBySnr over VALIDATION.edges, with what it was made from. */

@@ -20,7 +20,7 @@ export default defineConfig({
   base,
   cleanUrls: false,
   lastUpdated: true,
-  srcExclude: ['**/references.bib', 'ROADMAP.md', 'ARCHIVE.md', 'REFLECTED_LIGHT.md'],
+  srcExclude: ['**/references.bib', 'IMPROVEMENT_PLAN.md', 'ROADMAP.md', 'ARCHIVE.md', 'REFLECTED_LIGHT.md'],
   ignoreDeadLinks: [/^https?:\/\/localhost/, /^\.\.\//, /^\/(plan|observe|analyze|search|methods)\//],
   head: [['link', { rel: 'icon', href: base + 'favicon.svg' }], ['meta', { name: 'theme-color', content: '#0b0f18' }],
     // built docs only: the app's service worker (dist/sw.js, tools/sw/) also keeps the docs for offline reading

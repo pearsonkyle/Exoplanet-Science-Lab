@@ -9,8 +9,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { flatten, rng } from '../../src/core/lcprep.js';
+import { rng } from '../../src/core/lcprep.js';
 import { noiseModel, prepareSearch, refine, resolveAlias } from '../../src/core/transitsearch.js';
+import { ALIAS_SPEC } from '../../src/core/vetnet.js';
+import { flatCarrier } from '../../src/core/vettrain.js';
 import { EVENT, ALIAS, eventWindow, eventSample, aliasSample, syntheticCarrier, drawTransit, deepestDip } from '../../src/core/mlsets.js';
 
 export const REPO = fileURLToPath(new URL('../../', import.meta.url)), LC = join(REPO, 'data-src/ml/lc');
@@ -37,11 +39,7 @@ export function carrierOf(sec, planets) {
   return { t, f, cadence: 2 / 1440, white: (1.4826 * med(d)) / Math.SQRT2 };
 }
 /** A sector flattened as a search flattens it (nothing masked), with its noise: { t, f, sigma, beta, cadence }. */
-export function flatOf(t, f, window = 1) {
-  const flat = flatten(t, f, { window, breakTolerance: 0.5 }).flat, ok = []; for (let i = 0; i < flat.length; i++) if (Number.isFinite(flat[i])) ok.push(i);
-  const T = Float64Array.from(ok, (i) => t[i]), F = Float64Array.from(ok, (i) => flat[i]), nz = noiseModel(T, F);
-  return { t: T, f: F, sigma: nz.sigma, beta: nz.beta, cadence: 2 / 1440 };
-}
+export const flatOf = (t, f, window = 1) => flatCarrier(t, f, { window });
 
 // ---- packs of event examples ----
 const B = EVENT.bins;
@@ -129,7 +127,7 @@ export function newAliasPack(n) { const sab = (bytes) => new SharedArrayBuffer(b
 export function putAlias(P, i, s) { P.X.set(s.x, P.W * i); P.S.set(s.s, 3 * i); P.Y[i] = s.y; P.snr[i] = s.snr ?? 0; P.k[i] = s.k ?? 0; }
 const afull = { channels: ALIAS.channels, length: B, scalars: 3 };
 export const ALIAS_MODELS = {
-  'alias-flat': { input: afull, layers: [{ type: 'conv', out: 32, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 48, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 48, k: 3 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'flatten' }, { type: 'scalars' }, { type: 'dense', out: 64 }, { type: 'relu' }, { type: 'dense', out: 5 }] },
+  'alias-flat': ALIAS_SPEC, // the shipped one (src/core/vetnet.js)
   'alias-pool': { input: afull, layers: [{ type: 'conv', out: 32, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 48, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 64, k: 3 }, { type: 'relu' }, { type: 'gpool' }, { type: 'scalars' }, { type: 'dense', out: 64 }, { type: 'relu' }, { type: 'dense', out: 5 }] },
 };
 

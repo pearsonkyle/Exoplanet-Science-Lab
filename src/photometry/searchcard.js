@@ -32,11 +32,11 @@ export function createSearchCard(ctx) {
   const rho = () => { for (const p of S.planets) { const d = densityFromArs(p.ars, p.per); if (d) return d; } return null; };
 
   // the networks (public/ml/*.eslm, trained by tools/ml/ or on the Classifier page), fetched once when asked for
-  let models = null, own = null; // own: { name, bytes } of a model file the user loaded (saved from the Classifier page)
+  let models = null, own = null; // own: { event?, alias? }, each { name, bytes }: model files the user loaded (saved from the Classifier page)
   async function loadOwn(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    loadVetModel(bytes, 'event'); // throws when the file is not an event model
-    own = { name: file.name, bytes }; R.opts.network = true; ctx.render();
+    const task = loadVetModel(bytes).meta.task; if (task !== 'event' && task !== 'alias') throw new Error(`this model is for '${task}': the search uses event and alias models`);
+    own = { ...own, [task]: { name: file.name, bytes } }; R.opts.network = true; ctx.render();
   }
   async function classifier() {
     if (!R.opts.network) return undefined;
@@ -45,7 +45,7 @@ export function createSearchCard(ctx) {
       const get = async (f) => { const r = await fetch(`${root}ml/${f}`); if (!r.ok) throw new Error(`The network's file ${f} is not on this site (HTTP ${r.status}).`); return new Uint8Array(await r.arrayBuffer()); };
       models = { event: await get('event.eslm'), alias: await get('alias.eslm') };
     }
-    return own ? { alias: models.alias, event: own.bytes } : models;
+    return own ? { alias: own.alias ? own.alias.bytes : models.alias, event: own.event ? own.event.bytes : models.event } : models;
   }
 
   function card() {
@@ -63,8 +63,8 @@ export function createSearchCard(ctx) {
         h('input', { type: 'checkbox', id: 'sNet', checked: !!O.network, onchange: (e) => { O.network = e.target.checked; } }), ' Use the neural network (alias check, and a score for every transit)'),
       h('div', { class: 'row', id: 'sOwn', style: 'margin-top:6px;gap:8px;align-items:center;flex-wrap:wrap' },
         h('input', { type: 'file', id: 'sModelFile', accept: '.eslm', hidden: true, onchange: (e) => { const f = e.target.files[0]; if (f) loadOwn(f).catch((err) => ctx.setStatus('stSearch', `${f.name}: ${err.message || err}`, 'err')); } }),
-        h('button', { class: 'btn', id: 'bModel', type: 'button', title: 'Score the transits with a model you trained and saved on the Classifier page (.eslm) instead of the site\'s', onclick: () => $('sModelFile').click() }, own ? 'Change model' : 'Use my own model'),
-        own ? h('span', { class: 'hint', id: 'sModelName', style: 'margin:0;overflow-wrap:anywhere' }, `Scoring with ${own.name}`) : null,
+        h('button', { class: 'btn', id: 'bModel', type: 'button', title: 'Use a model you trained and saved on the Classifier page (.eslm) instead of the site\'s: an event model scores the transits, an alias model checks the period', onclick: () => $('sModelFile').click() }, own ? 'Change model' : 'Use my own model'),
+        own ? h('span', { class: 'hint', id: 'sModelName', style: 'margin:0;overflow-wrap:anywhere' }, [own.event && `Scoring with ${own.event.name}`, own.alias && `Checking periods with ${own.alias.name}`].filter(Boolean).join('; ')) : null,
         own ? h('button', { class: 'btn', id: 'bModelClear', type: 'button', onclick: () => { own = null; ctx.render(); } }, 'Use the site\'s') : null),
       h('div', { class: 'row', style: 'margin-top:10px' },
         h('button', { class: 'btn primary', id: 'bSearch', disabled: R.busy, onclick: () => search().catch((err) => ctx.setStatus('stSearch', String(err.message || err), 'err')) }, 'Search'),

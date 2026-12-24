@@ -22,6 +22,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { shapeSetAside } from '../../src/core/survey.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), has = (k) => process.argv.includes(k), arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const out = join(REPO, 'data-src/survey'), flagged = new Map(), every = new Map();
@@ -50,7 +51,7 @@ async function one(k, tic) {
   if (r.status !== 0) { failed++; console.log(`${k + 1}/${tics.length} ${s.host} (TIC ${tic}): residual failed: ${(r.stderr || '').toString().split('\n').filter(Boolean).slice(-1)[0] || 'no message'}`); return; }
   let dyn = 'skipped';
   if (!has('--no-dynamics') && flagged.has(tic)) { const d = await run('dynamics.mjs', tic); dyn = d.status === 0 ? 'ok' : `failed: ${(d.stderr || '').split('\n').filter(Boolean).slice(-1)[0] || 'no message'}`; }
-  const R = JSON.parse(readFileSync(f, 'utf8')), c = R.peaks.filter((p) => p.flag === 'candidate'), th = R.peaks.filter((p) => p.flag === 'threshold');
+  const R = JSON.parse(readFileSync(f, 'utf8')), dips = R.peaks.filter((p) => !shapeSetAside(p, R)), c = dips.filter((p) => p.flag === 'candidate'), th = dips.filter((p) => p.flag === 'threshold');
   done++; console.log(`${k + 1}/${tics.length} ${s.host} (TIC ${tic}; ${s.planets.join('; ')}): ${th.length} above the threshold${th.length ? ` (${th.map((p) => `${p.per.toFixed(3)} d SNR ${p.snr.toFixed(1)}`).join(', ')})` : ''}, ${c.length} flagged; floor SNR ${R.floor_snr.toFixed(1)}; dynamics ${dyn}; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
 await Promise.all(Array.from({ length: threads }, async () => { while (next < tics.length) { const k = next++; try { await one(k, tics[k]); } catch (e) { failed++; console.log(`${k + 1}/${tics.length} TIC ${tics[k]}: ${e.message}`); } } }));

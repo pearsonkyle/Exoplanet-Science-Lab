@@ -162,6 +162,80 @@ export function fitAt(L, per, t0, dur, { ld = [0.4, 0.2], keep = null } = {}) {
   return { per, t0, dur, depth, err, snr, beta, points: n, transits };
 }
 
+/**
+ * How much of the transit the fold samples: the in-transit stretch (±dur/2) of the light curve folded on the signal,
+ * cut into `bins` equal parts, and the share of parts that hold at least one point. Transits land at new phases each
+ * orbit unless the period is locked to the cadence (P a near whole number of exposures): then every transit is
+ * sampled at the same few phases and the box's depth rests on those, whatever the shape between. 1: sampled across.
+ */
+export function phaseCoverage(L, fit, { keep = null, bins = 20 } = {}) {
+  const { t } = L, { per, t0, dur } = fit, half = dur / 2, hit = new Uint8Array(bins);
+  for (let i = 0; i < t.length; i++) {
+    if (keep && !keep[i]) continue;
+    const x = t[i] - t0 - Math.round((t[i] - t0) / per) * per; if (x < -half || x >= half) continue;
+    hit[Math.min(bins - 1, Math.floor(((x + half) / dur) * bins))] = 1;
+  }
+  let n = 0; for (const h of hit) n += h; return n / bins;
+}
+
+/**
+ * Is the fold's sampling locked to the cadence? A low phaseCoverage alone does not say so: three transits of 2 h at
+ * 30-min cadence are 12 points, which fill under half of 20 parts wherever they fall. So the coverage is compared with
+ * what the same transits give at other periods within one cadence of this one (`trials` draws, seeded): there the
+ * transits step through the cadence by a fixed, random amount each orbit, as a planet's do. p is the share of draws
+ * with a coverage as low as the one seen, `locked` a coverage under `min` with p under `pMax`: at most that share of
+ * real planets is called locked, whatever their number of transits. A handful of transits at the same phases happens
+ * by chance and is not called locked. Returns { coverage, expected (the
+ * draws' mean; null when the coverage is not low and nothing was drawn), p, locked }.
+ */
+export function phaseLocking(L, fit, { keep = null, bins = 20, min = 0.5, pMax = 0.01, trials = 400, seed = 11 } = {}) {
+  const coverage = phaseCoverage(L, fit, { keep, bins }); if (coverage >= min) return { coverage, expected: null, p: null, locked: false };
+  const { t } = L, { per, t0, dur } = fit, half = dur / 2, by = new Map();
+  for (let i = 0; i < t.length; i++) { if (keep && !keep[i]) continue; const e = Math.round((t[i] - t0) / per), x = t[i] - t0 - e * per; if (Math.abs(x) < 2 * dur) { if (!by.has(e)) by.set(e, []); by.get(e).push(x); } }
+  // each transit's own cadence (sectors differ), from the points around it; the points a shift can bring in are kept
+  const trs = [...by].map(([e, x]) => { const d = []; for (let i = 1; i < x.length; i++) d.push(x[i] - x[i - 1]); const c = d.length ? median(Float64Array.from(d)) : L.cadence || 0; return { e, c, x: x.filter((v) => Math.abs(v) <= half + c / 2) }; }).filter((q) => q.x.length);
+  const rand = rng32(seed), hit = new Uint8Array(bins); let sum = 0, low = 0;
+  for (let k = 0; k < trials; k++) {
+    hit.fill(0); const step = rand(), from = rand();
+    for (const q of trs) { const u = from + q.e * step, s = (u - Math.floor(u) - 0.5) * q.c; for (const v of q.x) { const x = v + s; if (x >= -half && x < half) hit[Math.min(bins - 1, Math.floor(((x + half) / dur) * bins))] = 1; } }
+    let n = 0; for (const h of hit) n += h; sum += n / bins; if (n / bins <= coverage + 1e-9) low++;
+  }
+  const p = (low + 1) / (trials + 1);
+  return { coverage, expected: sum / trials, p, locked: p < pMax };
+}
+/** A small seeded generator (mulberry32). */
+function rng32(a) { return () => { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+
+/**
+ * Is the signal a transit or the star's variability at that period? Least squares on the light curve (weights 1/σ²)
+ * of three models: a constant; a constant and the transit template at (per, t0, dur); a constant and two harmonics
+ * (sin and cos of 2πφ and 4πφ). Returns { box, sine } (each its Δχ² against the constant) and `variability`: true when
+ * the harmonics, charged 3 ln N for their three extra parameters (BIC), explain at least as much as the box. A transit
+ * is narrow and the low harmonics take only a small part of it; a box spread over a large share of the orbit is a
+ * spotted or ellipsoidal star, which the harmonics fit better.
+ */
+export function variabilityTest(L, fit, { keep = null, ld = [0.4, 0.2] } = {}) {
+  const { t, f, sigma } = L, { per, t0, dur } = fit, K = 5, A = new Float64Array(K * K), b = new Float64Array(K);
+  let Sw = 0, Sy = 0, Syy = 0, Sg = 0, Sgg = 0, Sgy = 0, n = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (keep && !keep[i]) continue;
+    const w = 1 / (sigma[i] * sigma[i]), y = f[i], ph = (2 * Math.PI * (t[i] - t0)) / per, x = t[i] - t0 - Math.round((t[i] - t0) / per) * per;
+    const g = Math.abs(x) < dur / 2 ? template((2 * x) / dur, ld) : 0, v = [1, Math.sin(ph), Math.cos(ph), Math.sin(2 * ph), Math.cos(2 * ph)];
+    Sw += w; Sy += w * y; Syy += w * y * y; Sg += w * g; Sgg += w * g * g; Sgy += w * g * y; n++;
+    for (let a = 0; a < K; a++) { b[a] += w * v[a] * y; for (let c = 0; c < K; c++) A[a * K + c] += w * v[a] * v[c]; }
+  }
+  if (!(n > K + 2)) return null;
+  const chi0 = Syy - (Sy * Sy) / Sw;
+  // the box: two parameters (constant, depth), a 2 × 2 system
+  const det = Sw * Sgg - Sg * Sg, box = det > 0 ? chi0 - (Syy - (Sgg * Sy * Sy - 2 * Sg * Sy * Sgy + Sw * Sgy * Sgy) / det) : 0;
+  // the harmonics: the 5 × 5 normal equations by Gaussian elimination with partial pivoting
+  const M = Array.from({ length: K }, (_, a) => [...A.slice(a * K, a * K + K), b[a]]);
+  for (let c = 0; c < K; c++) { let p = c; for (let r = c + 1; r < K; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; [M[c], M[p]] = [M[p], M[c]]; if (!(Math.abs(M[c][c]) > 0)) return null; for (let r = 0; r < K; r++) if (r !== c) { const q = M[r][c] / M[c][c]; for (let k = c; k <= K; k++) M[r][k] -= q * M[c][k]; } }
+  let fitY = 0; for (let a = 0; a < K; a++) fitY += (M[a][K] / M[a][a]) * b[a];
+  const sine = chi0 - (Syy - fitY);
+  return { box, sine, variability: sine - 3 * Math.log(n) >= box };
+}
+
 /** Odd/even depths, depth consistency, single-event share, the robust SNR (strongest transit left out). */
 export function vet(fit, { minTransits = 2 } = {}) {
   const tr = fit.transits.filter((x) => x.n >= 3), flags = [];
@@ -281,7 +355,7 @@ export function characterize(t, f, signal, opts = {}) {
   // a deviant transit
   let keep = null;
   if (opts.others && opts.others.length) { keep = new Uint8Array(L.t.length).fill(1); for (const o of opts.others) maskSignal(L, o, keep); }
-  const x = opts.refine === false ? fitAt(L, signal.per, signal.t0, dur, { ld, keep }) : refine(L, signal.per, signal.t0, dur, { ld, keep });
+  const x = opts.refine === false ? fitAt(L, signal.per, signal.t0, dur, { ld, keep }) : refine(L, signal.per, signal.t0, dur, { ld, keep, rho: knownRho(opts) });
   if (!x) return null;
   return describe(L, x, { ld, keep, snr_min: opts.snr_min ?? DEFAULTS.snr_min, min_transits: opts.min_transits ?? 2 });
 }
@@ -312,7 +386,9 @@ export function prepareSearch(t, f, opts = {}) {
   const T = Float64Array.from(idx, (i) => t[i]), F = Float64Array.from(idx, (i) => f[i]);
   const noise = noiseModel(T, F, opts);
   // the baseline flux: the weighted median of the flattened light curve (≈ 1)
-  return { t: T, f: F, sigma: noise.sigma, noise, base: median(F), span: T[T.length - 1] - T[0] };
+  // the cadence: the median spacing of consecutive points (no transit, however short, lasts less than one exposure)
+  const dt = []; for (let i = 1; i < T.length; i++) if (T[i] > T[i - 1]) dt.push(T[i] - T[i - 1]);
+  return { t: T, f: F, sigma: noise.sigma, noise, base: median(F), span: T[T.length - 1] - T[0], cadence: dt.length ? median(Float64Array.from(dt)) : 0 };
 }
 
 /** Seasons: index ranges of the light curve split at gaps longer than `gap` days (TESS returns to a field after years). */
@@ -422,7 +498,7 @@ function pairSearch(L, { pLo, pHi, rho, keep, durFactors, minTransits, evMin = 3
  * of single events (pairSearch): the spectrum has no points there, the candidates go straight to the refinement.
  * `trains` lists every train of boxes scored there, [period, SNR] (what a page draws beyond the spectrum's last period).
  */
-export function boxSpectrum(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, keep = null, durFactors = [0.25, 0.35, 0.5, 0.7, 1, 1.35, 1.7], minTransits = 2, peaks = 40, seasonGap = 100, fLo = 0, fHi = Infinity, pairs: doPairs = true, finish = true } = {}) {
+export function boxSpectrum(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, keep = null, durFactors = DUR_FACTORS, minTransits = 2, peaks = 40, seasonGap = 100, fLo = 0, fHi = Infinity, pairs: doPairs = true, finish = true } = {}) {
   const span = L.span; pmax = Math.min(pmax || span / minTransits, span / Math.max(1, minTransits - 1 + 1e-9));
   const beta = L.noise.beta, ref = L.t[0];
   // binning levels per range of points: 2, 4, 8, ... min, times relative to the first point
@@ -514,7 +590,7 @@ export function longestTestedPeriod(t, { pmin = 0.5, min = 0.5, cap = 100 } = {}
 }
 
 /** The trial frequencies of a search cut into k ranges of about equal numbers of periods: [[fLo, fHi], ...]. */
-export function spectrumRanges(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, durFactors = [0.25, 0.35, 0.5, 0.7, 1, 1.35, 1.7], minTransits = 2, seasonGap = 100 } = {}, k = 4) {
+export function spectrumRanges(L, { pmin = 0.5, pmax = null, rho = 1, oversample = 1, durFactors = DUR_FACTORS, minTransits = 2, seasonGap = 100 } = {}, k = 4) {
   const span = L.span; pmax = Math.min(pmax || span / minTransits, span / Math.max(1, minTransits - 1 + 1e-9));
   const sea = seasons(L.t, seasonGap), sMax = Math.max(...sea.map(([a, b]) => L.t[b - 1] - L.t[a]));
   const seasonal = sea.length > 1 && span > 1.5 * sMax && sMax / minTransits > pmin, pSplit = seasonal ? Math.min(pmax, sMax / minTransits) : pmin;
@@ -550,8 +626,26 @@ export function finishSpectrum(parts, { peaks = 40 } = {}) {
   return { periods: Ps, snr: Ss, depth: DEPs, t0: T0s, dur: Ds, sde, peaks: top, trains: parts.flatMap((q) => q.trains || []), mode: seasonal ? `seasonal (${parts[0].seasons} seasons; above ${pSplit.toFixed(1)} d from pairs of ${events} single events)` : 'coherent', levels };
 }
 
-/** Refine (P, T0, D) with the template on a fine grid around a peak. */
-export function refine(L, per, t0, dur, { ld, keep = null, span = L.span, rounds = 2 } = {}) {
+/** The trial durations of the periodogram, in units of the central duration at the period and stellar density. */
+export const DUR_FACTORS = Object.freeze([0.25, 0.35, 0.5, 0.7, 1, 1.35, 1.7]);
+
+/**
+ * The durations a signal at period `per` may have: { lo, hi } (days). hi: the periodogram's longest trial duration for
+ * the stellar density rho (DUR_FACTORS' last × centralDuration; with rho unknown, none), the longest a transit across
+ * the star lasts with room for an error in rho and some eccentricity. lo: one cadence, since exposures of `cadence`
+ * smear every transit to at least that. Longer boxes fit stellar variability (half an orbit of a spotted star at 0.7 d:
+ * Kepler-7, Kepler-523), shorter ones single points.
+ */
+export function durationLimits(per, { rho = null, cadence = 0 } = {}) {
+  const hi = rho > 0 ? DUR_FACTORS[DUR_FACTORS.length - 1] * centralDuration(per, rho) : Infinity;
+  return { lo: Math.min(cadence > 0 ? cadence : 0, hi), hi };
+}
+
+/** Refine (P, T0, D) with the template on a fine grid around a peak. With rho (stellar density) the duration stays
+ * inside durationLimits: refine maximises Δχ², which on a variable star grows the box to half the orbit. */
+export function refine(L, per, t0, dur, { ld, keep = null, span = L.span, rounds = 2, rho = null } = {}) {
+  const bound = (p, d) => { const q = durationLimits(p, { rho, cadence: L.cadence }); return Math.min(q.hi, Math.max(q.lo, d)); };
+  dur = bound(per, dur);
   // the mid-time is held at the epoch nearest the middle of the data, where it does not move with the period (from
   // the first transit, a step in P shifts the last transits by the whole baseline's worth: seasons years apart)
   const mid = 0.5 * (L.t[0] + L.t[L.t.length - 1]), first = (x) => x.t0 - Math.floor((x.t0 - L.t[0]) / x.per) * x.per;
@@ -566,7 +660,7 @@ export function refine(L, per, t0, dur, { ld, keep = null, span = L.span, rounds
         // the least-squares best (white-noise Δχ²): β(D) only scales the significance. Where β rises with D (a phase
         // curve, granulation) the β-scaled SNR prefers a template shorter than the transit, inside which the period and
         // mid-time are free to wander (WASP-18 b: a 1-h template in a 2.2-h transit, the period 1.9e-4 d off)
-        const x = fitAt(L, c0.per + a * dP, c0.t0 + b * dT, c0.dur * (r ? Math.sqrt(c) : c), { ld, keep });
+        const p1 = c0.per + a * dP, x = fitAt(L, p1, c0.t0 + b * dT, bound(p1, c0.dur * (r ? Math.sqrt(c) : c)), { ld, keep });
         if (x && x.snr * x.beta > best.snr * best.beta) { best = x; moved = true; }
       }
     }
@@ -605,6 +699,14 @@ export function maskSignal(L, s, keep, pad = 1) {
   return keep;
 }
 
+/**
+ * The stellar density that may limit a transit's duration: o.rho where it is known, else null. A search needs some
+ * density for its grid of trial durations and takes the Sun's without one; that assumption must not cut a transit
+ * short (a star of 0.05 solar: an 8.3-h transit held to 4.9 h). o.rho_known false: rho was assumed.
+ */
+export const knownRho = (o) => (o && o.rho > 0 && o.rho_known !== false ? o.rho : null);
+/** A search's options with the defaults, rho always a number and rho_known saying whether it was given. */
+const searchDefaults = (opts) => ({ ...DEFAULTS, ...opts, rho: opts.rho > 0 ? opts.rho : DEFAULTS.rho, rho_known: knownRho(opts) != null });
 const DEFAULTS = { pmin: 0.5, pmax: null, rho: 1, ld: [0.4, 0.2], snr_min: 7.1, sde_min: 7, max_planets: 5, peaks: 5, min_transits: 2, oversample: 1 };
 /** The options of one spectrum of a search. */
 export const spectrumOptions = (o, keep) => ({ pmin: o.pmin, pmax: o.pmax, rho: o.rho, oversample: o.oversample, keep, minTransits: o.min_transits });
@@ -612,12 +714,12 @@ export const spectrumOptions = (o, keep) => ({ pmin: o.pmin, pmax: o.pmax, rho: 
 /** One iteration after its spectrum S: the best signal, refined, vetted and alias-resolved; null when nothing to refine. */
 function searchStep(L, o, keep, S) {
   // the strongest peaks (at least 1% apart in period), refined with the template
-  const fits = S.peaks.slice(0, o.peaks).map((c) => { const x = refine(L, c.per, c.t0, c.dur, { ld: o.ld, keep }); return x && { ...x, sde: c.sde }; }).filter(Boolean);
+  const fits = S.peaks.slice(0, o.peaks).map((c) => { const x = refine(L, c.per, c.t0, c.dur, { ld: o.ld, keep, rho: knownRho(o) }); return x && { ...x, sde: c.sde }; }).filter(Boolean);
   if (!fits.length) return null;
   // rank by the robust SNR (a single event cannot win), then resolve aliases of the winner
   const ranked = fits.map((x) => ({ x, v: vet(x, { minTransits: o.min_transits }) })).sort((a, b) => Math.min(b.x.snr, b.v.snrRobust * 1.5) - Math.min(a.x.snr, a.v.snrRobust * 1.5));
   // o.resolveAlias: another decision between the aliases (src/core/vetnet.js aliasResolver: a network's), same signature
-  const res = (o.resolveAlias || resolveAlias)(L, ranked[0].x, { ld: o.ld, keep, pmin: o.pmin, minTransits: o.min_transits }), alias = res.alias, sde = ranked[0].x.sde;
+  const res = (o.resolveAlias || resolveAlias)(L, ranked[0].x, { ld: o.ld, keep, pmin: o.pmin, minTransits: o.min_transits, rho: knownRho(o) }), alias = res.alias, sde = ranked[0].x.sde;
   let fit = res.fit;
   // seasons years apart: the cycle count across the gaps may not be settled. The periods one or two cycles over the
   // baseline away (P ± kP²/span) are refitted; the best is taken, the others within Δχ² = 9 of it named.
@@ -625,7 +727,7 @@ function searchStep(L, o, keep, S) {
   if (seasons(L.t).length > 1) {
     const dP = (fit.per * fit.per) / L.span, comb = [fit];
     for (const k of [-2, -1, 1, 2]) {
-      const x = refine(L, fit.per + k * dP, fit.t0, fit.dur, { ld: o.ld, keep });
+      const x = refine(L, fit.per + k * dP, fit.t0, fit.dur, { ld: o.ld, keep, rho: knownRho(o) });
       if (x && comb.every((y) => Math.abs(x.per - y.per) > 0.5 * dP)) comb.push(x);
     }
     // ranked by least squares as refine is, the Δχ² in the β-scaled errors of the best
@@ -649,7 +751,7 @@ function searchStep(L, o, keep, S) {
  * { planets: [{ per, t0, dur, depth, err, snr, snr_robust, sde, transits, flags, alias, ... }], spectra, noise, ms }.
  */
 export function transitSearch(t, f, opts = {}) {
-  const t0ms = (globalThis.performance || Date).now(), o = { ...DEFAULTS, ...opts };
+  const t0ms = (globalThis.performance || Date).now(), o = searchDefaults(opts);
   const L = prepareSearch(t, f, opts), keep = new Uint8Array(L.t.length).fill(1), planets = [], spectra = [];
   for (let k = 0; k < o.max_planets; k++) {
     const S = boxSpectrum(L, spectrumOptions(o, keep)); spectra.push(S);
@@ -666,7 +768,7 @@ export function transitSearch(t, f, opts = {}) {
  * boxSpectrum returns (for example by workers over spectrumRanges, merged with finishSpectrum). Same result.
  */
 export async function transitSearchAsync(t, f, opts = {}) {
-  const t0ms = (globalThis.performance || Date).now(), o = { ...DEFAULTS, ...opts };
+  const t0ms = (globalThis.performance || Date).now(), o = searchDefaults(opts);
   const L = prepareSearch(t, f, opts), keep = new Uint8Array(L.t.length).fill(1), planets = [], spectra = [];
   const spectrum = opts.spectrum || (async (LL, so) => boxSpectrum(LL, so));
   for (let k = 0; k < o.max_planets; k++) {

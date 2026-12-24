@@ -9,7 +9,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fetchRetry, askAgain } from '../src/core/retry.js';
-import { searchLightCurveAsync, characterizeSignal, residualSearch, isProminent, listedDips, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
+import { searchLightCurveAsync, characterizeSignal, residualSearch, isProminent, SET_ASIDE, listedDips, prepareForSearch, knownTransits, mastRequests, singleSector, pickLightCurves, tessPartFromFits, MAST_INVOKE } from '../src/core/searchapi.js';
 import { parseLightCurve } from '../src/core/data.js';
 
 const SRC = {
@@ -31,6 +31,7 @@ export const SEARCH_TOOL = {
     signals: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, period: { type: 'number' }, t0: { type: 'number' }, duration_hours: { type: 'number' } }, required: ['period', 't0'] }, description: 'Other ephemerides to refit and vet as the known ones are (t0 in the light curve\'s times: BJD_TDB for TESS).' },
     network: { type: 'boolean', description: 'Use the neural networks (public/ml/*.eslm): the period is checked against its aliases (P/2, P/3, 2P, 3P) by a network after the rules, and every transit of a signal gets a score between 0 and 1 (ml.median_score, ml.under_half; ml.scorable false: one transit has SNR under 4, so low scores are expected and say nothing against the signal). The verdict stays with the rules. Default false.' },
     event_model: { type: 'string', description: 'A model file (.eslm) in the workspace to score the transits with instead of the site\'s event network: one written by classifier_train or saved from the Classifier page. Implies network.' },
+    alias_model: { type: 'string', description: 'The same for the alias network: an alias model (.eslm) saved from the Classifier page. Implies network.' },
     load: { type: 'boolean', description: 'Also load the prepared light curve into the session. Default false.' } } },
 };
 export const CHARACTERIZE_TOOL = {
@@ -39,6 +40,7 @@ export const CHARACTERIZE_TOOL = {
   parameters: { type: 'object', properties: { ...SRC,
     network: { type: 'boolean', description: 'Also score every transit with the event network (public/ml/event.eslm): signal.ml. Default false.' },
     event_model: { type: 'string', description: 'A model file (.eslm) in the workspace to score the transits with instead of the site\'s event network: one written by classifier_train or saved from the Classifier page. Implies network.' },
+    alias_model: { type: 'string', description: 'The same for the alias network: an alias model (.eslm) saved from the Classifier page. Implies network.' },
     period: { type: 'number', description: 'Period (days).' }, t0: { type: 'number', description: 'A mid-transit time in the light curve\'s times (BJD_TDB for TESS).' }, duration_hours: { type: 'number', description: 'Transit duration (hours; default from the period and the stellar density).' },
     signal: { type: 'string', description: 'Which known planet or TOI of the star to vet (its name, e.g. "TOI-2302.01"), instead of period and t0.' } } },
 };
@@ -113,19 +115,18 @@ async function source(args, { files, api, pub, log }) {
 // the networks' files, read once (the core takes their bytes)
 let nets = null;
 function classifier(args, pub, files) {
-  if (!args.network && !args.event_model) return undefined;
+  if (!args.network && !args.event_model && !args.alias_model) return undefined;
   nets ??= { event: new Uint8Array(readFileSync(resolve(pub, 'ml/event.eslm'))), alias: new Uint8Array(readFileSync(resolve(pub, 'ml/alias.eslm'))) };
-  if (!args.event_model) return nets;
-  // a model of the user's (classifier_train, or saved from the Classifier page) in place of the site's event network
-  const p = files.inside(args.event_model); if (!existsSync(p)) throw new Error(`there is no file "${args.event_model}" in the workspace`);
-  return { alias: nets.alias, event: new Uint8Array(readFileSync(p)) };
+  // a model of the user's (classifier_train, or saved from the Classifier page) in place of the site's network
+  const own = (name, site) => { if (!name) return site; const p = files.inside(name); if (!existsSync(p)) throw new Error(`there is no file "${name}" in the workspace`); return new Uint8Array(readFileSync(p)); };
+  return args.event_model || args.alias_model ? { alias: own(args.alias_model, nets.alias), event: own(args.event_model, nets.event) } : nets;
 }
 
 /** The search: light curve, prepare, search, write, summarise. */
 export async function transitSearchTool(args, { files, api, tools, pub, log = () => {} }) {
   const S = await source(args, { files, api, pub, log });
-  const rho = args.rho > 0 ? args.rho : S.cat.rho || 1, known = [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))];
-  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, max_planets: args.max_planets, snr_min: args.snr_min, sde_min: args.sde_min, min_transits: args.min_transits, oversample: args.oversample, known, flatten: args.flat ? false : undefined, classifier: classifier(args, pub, files) });
+  const rhoK = args.rho > 0 ? args.rho : S.cat.rho || null, rho = rhoK || 1, known = [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))];
+  const res = await searchLightCurveAsync(S.parts ? { parts: S.parts } : S.lc, { pmin: args.pmin, pmax: args.pmax, rho, rho_known: !!rhoK, max_planets: args.max_planets, snr_min: args.snr_min, sde_min: args.sde_min, min_transits: args.min_transits, oversample: args.oversample, known, flatten: args.flat ? false : undefined, classifier: classifier(args, pub, files) });
   const dir = `search/${slug(S.target)}`;
   await files.write(`${dir}/result.json`, JSON.stringify({ target: S.target, from: S.from, catalogue: S.cat, ...res }));
   if (res.spectrum) await files.write(`${dir}/spectrum.csv`, csv('period_days,snr,sde,snr_without_aliases', [res.spectrum.periods, res.spectrum.snr, res.spectrum.sde, res.spectrum.snr_clean]));
@@ -134,7 +135,7 @@ export async function transitSearchTool(args, { files, api, tools, pub, log = ()
   const lcName = `${dir}/light_curve.csv`, P = prepareForSearch(S.parts || [{ name: 'light curve', t: S.lc.t, f: S.lc.f, e: S.lc.e }], { pmax: args.pmax, rho, signals: res.found.map((s) => ({ per: s.period, t0: s.t0, dur: s.duration_hours / 24 })) });
   await files.write(lcName, `# ${S.target}: flattened for the transit search (${S.from}); found transits masked from the trend\ntime_bjd_tdb,flux,flux_err\n` + Array.from(P.t, (x, i) => `${x.toFixed(7)},${P.f[i].toFixed(7)},${Number.isFinite(P.e[i]) ? P.e[i].toPrecision(4) : ''}`).join('\n') + '\n');
   const out = {
-    target: S.target, light_curve: S.from, points: res.points, span_days: res.span_days, noise: res.noise, rho, mode: res.mode, trial_periods: res.trial_periods, seconds: Math.round(res.ms / 100) / 10,
+    target: S.target, light_curve: S.from, points: res.points, span_days: res.span_days, noise: res.noise, rho, rho_known: !!rhoK, mode: res.mode, trial_periods: res.trial_periods, seconds: Math.round(res.ms / 100) / 10,
     found: res.found.map((s) => ({ ...s, per_transit: undefined, transits_measured: s.per_transit.length, ml: s.ml && { model: s.ml.model, median_score: s.ml.median, transits_scored: s.ml.transits.length, under_half: s.ml.doubtful, one_transit_snr: s.ml.transit_snr, scorable: s.ml.scorable, alias: s.ml.alias } })),
     // the periodogram's peaks: which are the signals, which their aliases (taken out in spectrum.csv's last column), and the rest
     periodogram: res.spectrum && { aliases_removed: res.spectrum.aliases.length, method: res.spectrum.clean_method, strongest_left_snr: res.spectrum.snr_clean.reduce((m, v, i) => (res.found.some((s) => Math.abs(res.spectrum.periods[i] / s.period - 1) < 0.02) ? m : Math.max(m, v)), 0), peaks: res.spectrum.peaks },
@@ -156,7 +157,7 @@ export async function transitCharacterizeTool(args, { files, api, pub, log = () 
     if (!sig) throw new Error(`give period and t0, or signal: one of ${S.cat.known.map((k) => k.name).join(', ') || '(no known planet or TOI here)'}`);
   }
   const others = S.cat.known.filter((k) => Math.abs(k.period / sig.period - 1) > 2e-3);
-  const c = characterizeSignal(S.parts ? { parts: S.parts } : S.lc, sig, { rho: args.rho > 0 ? args.rho : S.cat.rho || 1, flatten: args.flat ? false : undefined, others, classifier: classifier(args, pub, files) });
+  const c = characterizeSignal(S.parts ? { parts: S.parts } : S.lc, sig, { rho: args.rho > 0 ? args.rho : S.cat.rho || undefined, flatten: args.flat ? false : undefined, others, classifier: classifier(args, pub, files) });
   if (!c.signal) throw new Error(`no transit of ${sig.name || 'the signal'} falls in the light curve (${S.from})`);
   const dir = `search/${slug(S.target)}`, base = `${dir}/characterize_${slug(sig.name || 'signal')}`;
   await files.write(`${base}.json`, JSON.stringify({ target: S.target, from: S.from, given: sig, ...c }));
@@ -168,7 +169,7 @@ export async function transitCharacterizeTool(args, { files, api, pub, log = () 
  * survey's product of a planet ({ planet, times: [{ bjd_tdb }] }), null when it has none; it throws when unreachable. */
 export async function transitResidualTool(args, { files, api, pub, tessProduct, log = () => {} }) {
   const S = await source(args, { files, api, pub, log });
-  const rho = args.rho > 0 ? args.rho : S.cat.rho || 1, known = [], from = [];
+  const rhoK = args.rho > 0 ? args.rho : S.cat.rho || null, rho = rhoK || 1, known = [], from = [];
   for (const k of [...S.cat.known, ...(args.signals || []).map((s) => ({ name: s.name || null, kind: 'given', ...s }))]) {
     if (!(k.period > 0) || !Number.isFinite(k.t0)) continue;
     let times = Array.isArray(k.times) ? k.times.map(Number).filter(Number.isFinite) : null, how = times ? 'given' : null, note = null;
@@ -180,7 +181,7 @@ export async function transitResidualTool(args, { files, api, pub, tessProduct, 
     } else if (!times) note = 'no measured times given: each transit is timed here before it is subtracted';
     known.push({ name: k.name || `P ${k.period} d`, period: k.period, t0: k.t0, duration_hours: k.duration_hours > 0 ? k.duration_hours : null, times: times || [] }); from.push({ kind: k.kind || null, times_from: times && times.length ? how : null, note: times && !times.length ? 'no measured time: each transit is timed here before it is subtracted' : note });
   }
-  const R = residualSearch(S.parts ? { parts: S.parts } : S.lc, known, { pmin: args.pmin, pmax: args.pmax, rho, peaks: args.peaks, flag_snr: args.flag_snr, iterations: args.iterations, remove: args.remove, ttv_max_min: args.ttv_max_min, null_test: !!args.null_test, flatten: args.flat ? false : undefined, classifier: classifier({ ...args, network: args.network !== false }, pub, files) });
+  const R = residualSearch(S.parts ? { parts: S.parts } : S.lc, known, { pmin: args.pmin, pmax: args.pmax, rho, rho_known: !!rhoK, peaks: args.peaks, flag_snr: args.flag_snr, iterations: args.iterations, remove: args.remove, ttv_max_min: args.ttv_max_min, null_test: !!args.null_test, flatten: args.flat ? false : undefined, classifier: classifier({ ...args, network: args.network !== false }, pub, files) });
   const masked = R.masked.map((m, i) => ({ ...m, kind: from[i].kind, times_from: m.measured_times ? from[i].times_from : null, ...(from[i].note ? { note: from[i].note } : {}) }));
   const dir = `search/${slug(S.target)}`, r = (x, d) => (Number.isFinite(x) ? Number(x.toFixed(d)) : null), TH = R.threshold;
   await files.write(`${dir}/residual.json`, JSON.stringify({ format: 'esl-residual-search', target: S.target, from: S.from, catalogue: S.cat, sectors: S.parts ? S.parts.map((p) => p.sector ?? null) : null, ...R, masked }));
@@ -195,7 +196,7 @@ export async function transitResidualTool(args, { files, api, pub, tessProduct, 
     transits: p.transits, odd_even_sigma: r(p.odd_even_sigma, 2), secondary: p.secondary && { phase: r(p.secondary.phase, 3), depth_ppm: r(p.secondary.depth * 1e6, 0), snr: r(p.secondary.snr, 2) }, seasons: p.seasons.map((s) => ({ depth_ppm: r(s.depth * 1e6, 0), err_ppm: r(s.err * 1e6, 0) })), seasons_positive: p.seasons_positive, near_ratio: p.near_ratio, flags: p.flags }));
   // a weaker peak at 2, 3, 1/2 or 1/3 of a stronger one's period (within 1%) is most likely the same dips counted at another period
   peaks.forEach((p, i) => { const q = peaks.slice(0, i).find((z) => [2, 3, 1 / 2, 1 / 3].some((k) => Math.abs(p.period_days / (z.period_days * k) - 1) < 0.01)); if (q) p.same_dips_as = `${p.period_days > q.period_days ? Math.round(p.period_days / q.period_days) + ' ×' : '1/' + Math.round(q.period_days / p.period_days) + ' of'} the ${q.period_days} d peak's period`; });
-  const over = peaks.filter((p) => p.above_threshold && !['alias', 'residue', 'unstable', 'untested'].includes(p.flag)), top = peaks[0], cands = peaks.filter((p) => p.flag === 'candidate'), al = peaks.filter((p) => p.flag === 'alias'), rep = cands.filter((p) => p.repeats);
+  const over = peaks.filter((p) => p.above_threshold && p.flag !== 'alias' && !SET_ASIDE.includes(p.flag)), top = peaks[0], cands = peaks.filter((p) => p.flag === 'candidate'), al = peaks.filter((p) => p.flag === 'alias'), rep = cands.filter((p) => p.repeats);
   const how = masked.map((m) => (m.removed === 'subtracted' ? `${m.name}: its mean transit (${r(m.depth * 1e6, 0)} ppm) subtracted from ${m.transits} transits, ${m.measured_times} at their measured times${m.fitted_times ? `, ${m.fitted_times} timed here` : ''}; scatter left in those windows ${r(m.rms_in * 1e6, 0)} ppm against ${r(m.rms_out * 1e6, 0)} ppm outside` : `${m.name}: cut out (${m.transits} transits; too few to model, or remove "mask")`)).join('. ');
   const reading = (over.length
     ? `${over.length} peak${over.length > 1 ? 's reach' : ' reaches'} the search's threshold (SNR ${TH.snr} with SDE ${TH.sde}) once the known planets are out: ${over.map((p) => `P ${p.period_days} d, ${p.depth_ppm} ± ${p.depth_err_ppm} ppm, SNR ${p.snr}, SDE ${p.sde}${p.near_ratio ? ` (${p.near_ratio})` : ''}${p.same_dips_as ? ` (${p.same_dips_as}: likely the same dips)` : ''}`).join('; ')}. Vet ${over.length > 1 ? 'each' : 'it'} (transit_characterize; its flags, its depth in each season) before calling it a planet candidate.`

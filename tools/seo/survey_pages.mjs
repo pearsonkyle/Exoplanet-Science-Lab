@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { systemFacts } from '../../src/core/surveyreport.js';
-import { surveyHeading } from '../../src/core/survey.js';
+import { surveyHeading, shapeSetAside } from '../../src/core/survey.js';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fin = Number.isFinite;
@@ -30,7 +30,7 @@ export function systemSummary(S) {
     const t = P.timing || {}, e = t.ephemeris, f = (P.fit && P.fit.parameters) || null;
     rows.push(`<tr><td><a href="../../planet/${planetSlug(P.name)}/" title="The planet: catalogue values, published times, next transits">${esc(P.name)}</a>${P.candidate_of_tess ? ' (TESS candidate)' : ''}</td><td>${e && fin(e.per) ? `${e.per.toFixed(7)} ± ${fin(e.per_err) ? e.per_err.toFixed(7) : '?'}` : '—'}</td><td>${e && fin(e.t0_last) ? `${e.t0_last.toFixed(5)} ± ${e.t0_last_err.toFixed(5)}` : e && fin(e.t0) ? `${e.t0.toFixed(5)} ± ${fin(e.t0_err) ? e.t0_err.toFixed(5) : '?'}` : '—'}</td><td>${t.n ?? '—'}</td><td>${fin(t.span_days) ? t.span_days.toFixed(0) : '—'}</td><td>${esc((t.flags || []).join(', ') || '—')}</td></tr>`);
   }
-  const R = S.followup && S.followup.residual, cands = R ? R.peaks.filter((p) => p.flag === 'candidate') : [], over = R ? R.peaks.filter((p) => p.flag === 'threshold') : [];
+  const R = S.followup && S.followup.residual, dips = R ? R.peaks.filter((p) => !shapeSetAside(p, R)) : [], cands = dips.filter((p) => p.flag === 'candidate'), over = dips.filter((p) => p.flag === 'threshold');
   const follow = R ? `<p>Search with the known transits subtracted: ${over.length ? `${over.length} signal${over.length > 1 ? 's' : ''} above the search's threshold (SNR 7.1 with SDE 7)` : 'no signal reaches the search\'s threshold (SNR 7.1 with SDE 7)'}; ${cands.length} dip${cands.length === 1 ? '' : 's'} flagged from SNR ${(R.threshold && R.threshold.flag_snr) || 4} as candidates to look at${cands.filter((p) => p.repeats).length ? `, ${cands.filter((p) => p.repeats).length} of them repeating in every TESS season (${cands.filter((p) => p.repeats).map((p) => `${p.per.toFixed(3)} d`).join(', ')})` : ''}. A flag is a reason to look, not a detection.</p>` : '';
   const found = S.search && S.search.found ? `<p>Transit search of ${S.search.sectors ? S.search.sectors.length : 'the'} TESS sectors: ${S.search.found.length} periodic signal${S.search.found.length === 1 ? '' : 's'} found.</p>` : '';
   const pl = planets.map((p) => p.name).join(', ');

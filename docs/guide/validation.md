@@ -816,6 +816,33 @@ Two ranges of period are left out of the follow-up search and shaded on its figu
   100 d: with a year of continuous data (HD 191939, TOI-201) the data would test periods to 400 d, but the flattening
   window is sized for transits of periods up to 30 d, and a first run to 400 d returned strong long dips that are its
   product (isolations of 17 to 72), so the cap stays.
+- *Not a transit's shape* (flags `duration`, `variability`, `undersampled`; `shapeSetAside` in `src/core/survey.js`).
+  `refine` maximised Δχ² with no bound on the duration, so on a star with variability at the period it widened the
+  box to half the orbit: of the 75,675 dips the survey had published, 5,101 were longer than the periodogram's longest
+  trial duration at the star's density (1.7 central durations, `durationLimits`), 88 of the 1,657 listed and 33 of the
+  261 offered for follow-up (on 53 hosts: Kepler-7, 9.4 h at 0.81 d; Kepler-523, 6.8 h at 0.60 d). Their folds looked
+  like data in a few columns, but those columns were the per-sector bins (14 over ±2.5 durations, past the orbit),
+  not the sampling; the bins are now as fine as the fold's (D/8) and end at half an orbit. `refine` now keeps inside
+  `durationLimits` (one cadence to 1.7 central durations), and each dip gets three checks: `duration` (outside the
+  limits); `variability` (`variabilityTest`: two harmonics at the period, charged 3 ln N, explain the light curve as
+  well as the box); `undersampled` (`phaseLocking`: the fold holds points in under half of 20 parts of the transit,
+  and in fewer than the same transits would at 99% of the periods within one cadence of it: the period is locked to
+  the cadence). The first version flagged low coverage alone, which a planet with few transits has wherever they fall:
+  at 29.4-min cadence it took 38% of planets with two transits of 3 h, 36% with three of 2 h and 8% with eight. The
+  comparison takes 0.5% at most (2 to 30 transits, 400 each). The price: a locked period is recognised only with
+  many transits (85% of those with 30 transits of 2 h, 17% with 12, none under 8); `phase_coverage` is given for every
+  dip. The duration limit applies only where the density is known (`rho_known`): a search without one takes the
+  Sun's for its grid of trial durations, and held an 8.3-h transit of a star of 0.05 solar to 5.7 h (8.5 h now). None is listed or offered for follow-up. Stored searches (those with a known density) are read through the
+  duration rule (`shapeSetAside`, 2% over the limit) without a rerun: the listed dips fall from 1,657 to 1,568 and
+  those offered for follow-up from 261 to 228. (Counted again on 2026-12-23, with the survey at 5,412
+  searches and 80,336 dips and the 19 searches without a density left alone: 1,829 to 1,740 and 294 to 261.) Checks (`transitsearch.test.mjs`, section 8): on a star with a 300 ppm
+  modulation at 0.7 d, `refine` grows a 2-h box to 5.3 h without ρ★ and stops at 2.78 h with it, and the box is read as
+  variability (Δχ² 2,008 against 4,080 for the harmonics); five transits, duty cycles 4 to 19% (P 0.25 to 3.1 d), are
+  not (box over harmonics 1.5 to 7.7 times) and are sampled across (coverage 1); a period of exactly 100 exposures of
+  30 min samples a 3-h transit at 0.4 of its phases, 1.4% off at 1. Limits: an ultra-short-period planet with
+  variability left at its own period could be read as variability; the duty cycles above are the margin measured. The
+  rule for stored searches checks only the duration (they hold no cadence or harmonic fit); `variability` and
+  `undersampled` come with a rerun.
 
 The list under the figure holds the isolated dips only: SNR 2 or more above the level of the periodogram near the
 period (`isolation`, `isIsolated`). The level is taken from the spectrum with the strongest dip out, because a strong
@@ -1368,7 +1395,11 @@ they should (at 2P the dip is also half an orbit on; at P/2 only every other epo
 24 simulated planets shown at a third of their period the search's rules bring back 0 and the rules followed by the
 network 24, with nothing lost at P or 2P and the SNR never lower; a model for another task is refused; a planet's
 transits score 1.000 (median of 8) and the same ephemeris half an orbit on 0.045; the search with the networks finds
-the same planet with a score for every transit.
+the same planet with a score for every transit. The Classifier page's alias pieces (`test/vetnet.test.mjs`, 4 more): `ALIAS_SPEC` is the shipped model's architecture; a
+confusion matrix written by hand is counted as written; 300 examples of the page's maker in simulated noise draw
+every class and the shipped network names 99.0% of them; the page's demonstration signal is shown at the period and
+SNR asked. On the page, 100 steps of training on simulated noise (3,200 examples, 4 s) give 91.6% on 3,000 new
+signals, against 98.8% for the shipped network on held-out stars.
 
 **Real light curves.** 297 hosts of transiting planets with TESS 2-min light curves (569 sectors, MAST, fetched by
 `tools/ml/fetch_lc.mjs`; in the data repository as the source `ml-tess-lc`), split by star: 93 held out (TIC ending
@@ -1466,8 +1497,8 @@ its own frame on narrow screens.
 thread; the page's workers use the same example makers, split and counting): the MCP tool `classifier_train` and
 Python's `esl.train_classifier` (250 steps on simulated noise in a few seconds, then the model scores a search:
 `mcp/test.mjs`, `python/tests/test_transits.py`). A model of the user's goes into the search as MCP `event_model`,
-Python `network=path`, and "Use my own model" on the Photometry page's search card (a file that is not an event
-model is refused with the reason). MCP `transit_search` / `transit_characterize` with `network: true` (`mcp/test.mjs`;
+Python `network=path`, and "Use my own model" on the Photometry page's search card (an event model scores
+the transits, an alias model checks the period; any other file is refused with the reason; MCP has `alias_model` too). MCP `transit_search` / `transit_characterize` with `network: true` (`mcp/test.mjs`;
 56 pass), Python `esl.transit_search(..., network=True)` / `esl.characterize_transit` (`python/tests/test_transits.py`; 10 pass), and the examples `python/examples/11_first_transit_search.py`,
 `12_multi_planet_search.py` and `13_network_vetting.py`, each with its own checks (all pass on WASP-121 sector 7
 and TOI-270 sectors 3 to 5).

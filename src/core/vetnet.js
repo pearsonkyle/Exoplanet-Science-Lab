@@ -11,7 +11,7 @@
 //   aliasResolver(net, opts)    a function with resolveAlias's signature for transitSearch's option resolveAlias
 //   scoreTransits(net, L, sig)  the event network's score of every transit of a signal
 import { decodeModel, forward, softmax } from './nn.js';
-import { ALIAS, aliasViews, eventWindow } from './mlsets.js';
+import { ALIAS, EVENT, aliasViews, eventWindow } from './mlsets.js';
 import { refine, resolveAlias } from './transitsearch.js';
 
 /** The model of an .eslm file's bytes; task: what it must be for ('alias', 'event'), checked against its meta. */
@@ -76,6 +76,12 @@ export function scoreTransits(net, L, sig, keep = null) {
 export const EVENT_SPEC = { input: { channels: 2, length: 64, scalars: 3 }, layers: [
   { type: 'conv', out: 16, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 24, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 },
   { type: 'conv', out: 32, k: 3 }, { type: 'relu' }, { type: 'flatten' }, { type: 'scalars' }, { type: 'dense', out: 32 }, { type: 'relu' }, { type: 'dense', out: 2 }] };
+
+/** The alias network the search loads (public/ml/alias.eslm; 'alias-flat' of tools/ml/alias.mjs) and the Classifier
+ * page trains: nine folds of 2 channels × 64 bins, position kept. */
+export const ALIAS_SPEC = { input: { channels: ALIAS.channels, length: EVENT.bins, scalars: 3 }, layers: [
+  { type: 'conv', out: 32, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'conv', out: 48, k: 5 }, { type: 'relu' }, { type: 'pool', k: 2 },
+  { type: 'conv', out: 48, k: 3 }, { type: 'relu' }, { type: 'pool', k: 2 }, { type: 'flatten' }, { type: 'scalars' }, { type: 'dense', out: 64 }, { type: 'relu' }, { type: 'dense', out: 5 }] };
 
 /** The Wilson score interval of k successes in n trials (z = 1.96: 95%): [lo, hi]; [NaN, NaN] for n = 0. */
 export function wilson(k, n, z = 1.96) {

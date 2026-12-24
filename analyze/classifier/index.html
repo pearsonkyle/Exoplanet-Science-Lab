@@ -23,7 +23,7 @@
   <div class="phead">
     <div>
       <h1>Classifier</h1>
-      <p class="lead">A neural network that tells a transit from noise, trained here in your browser. Transits are injected into light curves (real TESS ones, or simulated noise), cut by gaps and rebinned to other cadences; the network learns from them on several workers at once. The trained model can be saved and used by the transit search. Nothing is uploaded.</p>
+      <p class="lead">A neural network that tells a transit from noise, trained here in your browser. Transits are injected into light curves (real TESS ones, or simulated noise), cut by gaps and rebinned to other cadences; the network learns from them on several workers at once. The trained model can be saved and used by the transit search. A second network decides whether a period found is the planet's or an alias of it (twice, three times, a half or a third); its card below shows what it reads, and it can be trained here too. Nothing is uploaded.</p>
     </div>
   </div>
   <div id="app"></div>

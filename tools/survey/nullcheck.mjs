@@ -22,21 +22,21 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadStar, REPO } from './starlc.mjs';
-import { residualSearch, listedDips } from '../../src/core/searchapi.js';
+import { residualSearch, listedDips, SET_ASIDE } from '../../src/core/searchapi.js';
 import { aRstar, centralDuration } from '../../src/core/transitsearch.js';
 import { makeTransit } from '../../src/core/transit.js';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; }, has = (k) => process.argv.includes(k), r2 = (v) => (v == null ? null : +v.toFixed(2));
 const SELF = fileURLToPath(import.meta.url), outF = arg('--out', join(REPO, 'tools/survey/nullcheck.json')), threads = +arg('--threads', 7);
 const nets = () => ({ alias: new Uint8Array(readFileSync(join(REPO, 'public/ml/alias.eslm'))), event: new Uint8Array(readFileSync(join(REPO, 'public/ml/event.eslm'))) });
-const searched = (p) => !['residue', 'unstable', 'untested'].includes(p.flag) && !p.same_events_as;
+const searched = (p) => !SET_ASIDE.includes(p.flag) && !p.same_events_as;
 const pool = async (jobs, run) => { const out = new Array(jobs.length); let k = 0; await Promise.all(Array.from({ length: Math.min(threads, jobs.length) }, async () => { while (k < jobs.length) { const i = k++; out[i] = await run(jobs[i]); } })); return out; };
 const child = (args) => new Promise((res) => execFile(process.execPath, [SELF, ...args], { maxBuffer: 1 << 26 }, (err, so) => { try { res(JSON.parse(so.trim().split('\n').pop())); } catch { res({ error: String(err || so).slice(0, 200) }); } }));
 
 // ---- one star, as observed and inverted -----------------------------------------------------------------------------
 async function oneStar(tic) {
   const S = await loadStar(tic, { fetch: false }); if (S.parts.length < 3) return { tic: +tic, error: 'under three sectors on disk' };
-  const X = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, peaks: 12, iterations: 1, null_test: true, classifier: nets() }), L = listedDips(X), L0 = listedDips({ ...X, null: null });
+  const X = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, rho_known: S.rhoKnown, peaks: 12, iterations: 1, null_test: true, classifier: nets() }), L = listedDips(X), L0 = listedDips({ ...X, null: null });
   const top = (pairs) => r2(X.peaks.filter((p) => searched(p) && !!p.from_pairs === pairs).reduce((a, p) => Math.max(a, p.clean.snr), 0)) || null, dip = (p) => ({ per: +p.per.toFixed(4), snr: p.clean.snr, transits: p.transits, flag: p.flag, isolation: p.isolation, null_excess: p.null_excess, ...(p.from_pairs ? { from_pairs: true } : {}) });
   return { tic: +tic, host: S.K.host, known: S.known.map((k) => k.name), sectors: S.parts.length, span: +X.span.toFixed(0), real: { grid: top(false), pairs: top(true) }, null: { grid: X.null.grid, pairs: X.null.pairs },
     isolated: L0.listed.length, listed: L.listed.map(dip), matched: L.matched.map(dip),
@@ -51,7 +51,7 @@ async function oneInjection(tic, per, depth, k, nPh, nul) {
   const tr = phases[Math.floor(((k + 0.5) / nPh) * phases.length)]; if (!tr) return { depth_ppm: depth, k, error: 'no phase with two transits' };
   const m = makeTransit({ rprs: Math.sqrt(depth * 1e-6), per, tmid: 0, ars: aRstar(per, S.rho), inc: 90, ecc: 0, omega: 90, ldLaw: 'quadratic', ld: [0.4, 0.2] });
   for (const p of S.parts) for (let i = 0; i < p.t.length; i++) for (const tc of tr) if (Math.abs(p.t[i] - tc) < 1) p.f[i] *= m(p.t[i] - tc);
-  const X = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, peaks: 12, iterations: 1, classifier: nets() }); X.null = nul;
+  const X = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, rho_known: S.rhoKnown, peaks: 12, iterations: 1, classifier: nets() }); X.null = nul;
   const hit = (p) => tr.every((tc) => { const e = Math.round((tc - p.t0) / p.per); return Math.abs(tc - p.t0 - e * p.per) < 0.5 * D; }), L = listedDips(X), f = X.peaks.filter(hit).sort((a, b) => b.clean.snr - a.clean.snr)[0];
   return { depth_ppm: depth, k, transits: tr.map((x) => +x.toFixed(2)), found: f ? { per: +f.per.toFixed(3), snr: f.clean.snr, isolation: f.isolation, score: f.ml ? f.ml.median_score : null } : null, listed: L.listed.some(hit), isolated_not_above_null: L.matched.some(hit) };
 }
@@ -73,7 +73,7 @@ if (has('--stars')) {
 }
 if (has('--inject')) {
   const tic = arg('--tic'), per = +arg('--per', 95), depths = arg('--depths', '1000,1500,2000,2500,3000,4000').split(',').map(Number), nPh = +arg('--phases', 6);
-  const S = await loadStar(tic, { fetch: false }), N = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, peaks: 12, iterations: 1, invert: true }), ok = N.peaks.filter((p) => !['residue', 'unstable', 'untested'].includes(p.flag)), top = (pairs) => r2(ok.filter((p) => !!p.from_pairs === pairs).reduce((a, p) => Math.max(a, p.snr), 0)) || null, nul = { grid: top(false), pairs: top(true) };
+  const S = await loadStar(tic, { fetch: false }), N = residualSearch({ parts: S.parts }, S.known, { rho: S.rho, rho_known: S.rhoKnown, peaks: 12, iterations: 1, invert: true }), ok = N.peaks.filter((p) => !SET_ASIDE.includes(p.flag)), top = (pairs) => r2(ok.filter((p) => !!p.from_pairs === pairs).reduce((a, p) => Math.max(a, p.snr), 0)) || null, nul = { grid: top(false), pairs: top(true) };
   const jobs = depths.flatMap((d) => Array.from({ length: nPh }, (_, k) => [tic, per, d, k, nPh, nul.grid ?? 0, nul.pairs ?? 0].join(','))), runs = await pool(jobs, (j) => child(['--one-injection', j]));
   const by = depths.map((d) => { const q = runs.filter((x) => x.depth_ppm === d && !x.error); return { depth_ppm: d, injected: q.length, listed: q.filter((x) => x.listed).length, isolated_not_above_null: q.filter((x) => x.isolated_not_above_null).length, snr: q.filter((x) => x.listed).map((x) => x.found.snr) }; });
   writeFileSync(outF, JSON.stringify({ ...prev, format: 'esl-survey-nullcheck', injections: { ...(prev.injections || {}), [`${tic}@${per}`]: { built, tic: +tic, host: S.K.host, period: per, transits: 2, null: nul, by_depth: by, runs } } }, null, 1));

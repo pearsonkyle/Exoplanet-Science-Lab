@@ -8,7 +8,10 @@
 // SNR" means), false alarms in noise alone, aliases, a single systematic dip, several planets, seasons years apart,
 // and the spectrum split over workers. Real TESS systems: docs/guide/validation.md "Transit search" (tools/tess/search_tess.mjs).
 import { readFileSync } from 'node:fs';
-import { prepareSearch, boxSpectrum, transitSearch, fitAt, refine, resolveAlias, spectrumRanges, finishSpectrum, centralDuration, vet, characterize } from '../src/core/transitsearch.js';
+import { prepareSearch, boxSpectrum, transitSearch, fitAt, refine, resolveAlias, spectrumRanges, finishSpectrum, centralDuration, vet, characterize, durationLimits, phaseCoverage, phaseLocking, template, variabilityTest, aRstar, DUR_FACTORS } from '../src/core/transitsearch.js';
+import { injectTransit, withGeometry } from '../src/core/mlsets.js';
+import { shapeSetAside } from '../src/core/survey.js';
+import { rng } from '../src/core/lcprep.js';
 import { synth, BOX_CASE } from './transitsearch_data.mjs';
 
 let ok = true;
@@ -134,5 +137,47 @@ const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
   const rms = (v) => Math.sqrt(v.reduce((p, q) => p + q * q, 0) / v.length);
   check('planets (150, SNR 10 to 80): (odd − even)/σ of depths and of times have unit scatter; none taken for a binary', dd.length > 140 && Math.abs(rms(dd) - 1) < 0.15 && Math.abs(rms(tt) - 1) < 0.15 && flagged <= 1,
     `depths rms ${rms(dd).toFixed(2)}, times rms ${rms(tt).toFixed(2)} (${tt.length}); ${flagged} flagged`);
+}
+// ---- 8. the shape of a dip: a duration the star allows, a box the star's variability does not explain, a fold sampled across ----
+// (refine maximises Δχ²; on a spotted star at 0.7 d it widened a box to half the orbit: 5,101 of the survey's 75,675
+// dips were longer than the periodogram's longest trial duration, 33 of its 261 dips offered for follow-up)
+{
+  const rand = rng(31), g = () => { let u = 0; while (!u) u = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()); };
+  const t = Float64Array.from({ length: 20000 }, (_, i) => i * (2 / 1440)), noise = () => Float64Array.from(t, () => 1 + 5e-4 * g());
+  const spotted = Float64Array.from(t, (x) => 1 + 3e-4 * Math.sin((2 * Math.PI * x) / 0.7) + 1e-4 * Math.sin((4 * Math.PI * x) / 0.7 + 1) + 5e-4 * g()), Ls = prepareSearch(t, spotted);
+  const lim = durationLimits(0.7, { rho: 1, cadence: Ls.cadence });
+  check('duration limits: the periodogram\'s longest trial duration (1.7 central) at the star\'s density, and one cadence', Math.abs(lim.hi / (DUR_FACTORS[6] * centralDuration(0.7, 1)) - 1) < 1e-12 && Math.abs(lim.lo * 1440 - 2) < 1e-6 && durationLimits(0.7).hi === Infinity,
+    `P 0.7 d, ρ★ 1: ${(lim.lo * 1440).toFixed(1)} min to ${(lim.hi * 24).toFixed(2)} h`);
+  const free = refine(Ls, 0.7, 0.525, 0.08), held = refine(Ls, 0.7, 0.525, 0.08, { rho: 1 });
+  check('refine on a spotted star (0.7 d): without ρ★ the box grows past any transit; with it, it stops at the limit', free.dur > 1.5 * lim.hi && held.dur <= durationLimits(held.per, { rho: 1 }).hi * (1 + 1e-12),
+    `free ${(free.dur * 24).toFixed(1)} h, held ${(held.dur * 24).toFixed(2)} h (limit ${(lim.hi * 24).toFixed(2)} h)`);
+  const vs = variabilityTest(Ls, held), vf = variabilityTest(Ls, free);
+  // real transits, including ultra-short periods where the transit is the largest share of the orbit
+  const planets = [[3.1, 1, 1.5e-3], [0.35, 1, 3e-4], [0.25, 1.5, 2e-4], [0.5, 0.3, 2e-4], [0.8, 0.2, 1e-4]].map(([per, rho, dep]) => {
+    const P = withGeometry({ per, rprs: Math.sqrt(dep), b: 0.3, ars: aRstar(per, rho), tmid: 0.1, ecc: 0, omega: 90, ldLaw: 'quadratic', ld: [0.4, 0.2] }), L = prepareSearch(t, injectTransit(t, noise(), P));
+    return { per, duty: P.t14 / per, v: variabilityTest(L, { per, t0: 0.1, dur: P.t14 }), cov: phaseCoverage(L, { per, t0: 0.1, dur: P.t14 }) };
+  });
+  check('variability against transits: the spotted star\'s box (at the limit, and grown) is variability; five transits (duty cycle to 19%) are not, and are sampled across',
+    vs.variability && vf.variability && planets.every((q) => !q.v.variability && q.cov === 1),
+    `spotted: box Δχ² ${vs.box.toFixed(0)}, harmonics ${vs.sine.toFixed(0)}; transits: ${planets.map((q) => `P ${q.per} (duty ${q.duty.toFixed(2)}) box ${q.v.box.toFixed(0)} / harmonics ${q.v.sine.toFixed(0)}`).join('; ')}`);
+  const c = 30 / 1440, t3 = Float64Array.from({ length: 4000 }, (_, i) => i * c), L3 = prepareSearch(t3, Float64Array.from(t3, () => 1 + 5e-4 * g()));
+  const locked = phaseCoverage(L3, { per: 100 * c, t0: 0.3, dur: 0.125 }), free3 = phaseCoverage(L3, { per: 100 * c * 1.0137, t0: 0.3, dur: 0.125 });
+  check('phase coverage: a period of exactly 100 exposures samples the 3-h transit at the same six phases; 1.4% off, across', locked < 0.5 && free3 === 1, `${locked} and ${free3}`);
+  // false alarms and recovery of the locking test: planets at random periods, and at a whole number of exposures
+  const c30 = 29.4 / 1440, share = (m, h, lock) => { let n = 0, low = 0; for (let k = 0; k < 200; k++) {
+    let per = 3 + 5 * rand(); if (lock) per = Math.round(per / c30) * c30;
+    const tt = Float64Array.from({ length: Math.ceil((m * per) / c30) }, (_, i) => i * c30), q = phaseLocking({ t: tt, cadence: c30 }, { per, t0: per * (0.2 + 0.6 * rand()), dur: h / 24 }); if (q.locked) n++; if (q.coverage < 0.5) low++; } return [n / 200, low / 200]; };
+  const few = [[2, 3], [3, 2], [5, 2], [8, 2], [30, 2]].map(([m, h]) => share(m, h, false)), lk = [share(30, 2, true), share(30, 1.2, true)];
+  check('cadence locking: planets of 2 to 30 transits at 29.4-min cadence are flagged at most 2% of the time (low coverage alone would flag up to 38%); 30 transits at a whole number of exposures mostly are',
+    few.every((q) => q[0] <= 0.02) && few[1][1] > 0.25 && lk.every((q) => q[0] > 0.7), `unlocked ${few.map((q) => `${(100 * q[0]).toFixed(1)}% (low coverage ${(100 * q[1]).toFixed(0)}%)`).join(', ')}; locked ${lk.map((q) => `${(100 * q[0]).toFixed(0)}%`).join(', ')}`);
+  // a star of 0.05 solar density: the Sun's, taken for want of a value, must not cut the transit short
+  const Dg = 8.3 / 24, tg = Float64Array.from({ length: 7200 }, (_, i) => (i * 10) / 1440), fg = Float64Array.from(tg, (x) => { const q = x - 1.7 - Math.round((x - 1.7) / 6.3) * 6.3; return 1 + 4e-4 * g() - (Math.abs(q) < Dg / 2 ? 2e-3 * template((2 * q) / Dg, [0.4, 0.2]) : 0); });
+  const hours = (o) => { const r = transitSearch(tg, fg, { pmin: 3, pmax: 12, max_planets: 1, ...o }).planets[0]; return r.dur * 24; }, unknown = hours({}), assumed = hours({ rho: 1, rho_known: false }), sun = hours({ rho: 1 });
+  check('an unknown density limits no duration: an 8.3-h transit of a star of 0.05 solar is found whole without ρ★, and with ρ★ marked as assumed; a density given as solar holds it to the limit',
+    Math.abs(unknown / 8.3 - 1) < 0.08 && Math.abs(assumed / unknown - 1) < 1e-9 && sun < 6, `${unknown.toFixed(2)} h, assumed ${assumed.toFixed(2)} h, given ${sun.toFixed(2)} h`);
+  check('a stored search whose density was assumed (rho_known false; older files: rho 1) sets no dip aside by its duration', [{ rho: 1 }, { rho: 0.9, rho_known: false }].every((q) => shapeSetAside({ per: 6.3, dur: Dg, flag: 'threshold' }, q) === null) && shapeSetAside({ per: 6.3, dur: Dg, flag: 'threshold' }, { rho: 0.9 }) === 'duration');
+  const R = { rho: 1, rho_known: true, cadence: 2 / 1440 };
+  check('a stored dip is set aside by its duration (searches from before the checks), by its own flag, and a transit is not',
+    shapeSetAside({ per: 0.7, dur: free.dur, flag: 'threshold' }, R) === 'duration' && shapeSetAside({ per: 0.7, dur: 1 / 1440, flag: 'threshold' }, R) === 'duration' && shapeSetAside({ per: 3, dur: 0.1, flag: 'variability' }, R) === 'variability' && shapeSetAside({ per: 3.1, dur: 0.1, flag: 'threshold' }, R) === null);
 }
 process.exit(ok ? 0 : 1);

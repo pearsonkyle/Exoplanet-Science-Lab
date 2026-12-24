@@ -14,6 +14,7 @@ import { aRstar, centralDuration, twoTransitCoverage, longestTestedPeriod } from
 import { makeTransit } from '../src/core/transit.js';
 import { nbody } from '../src/core/nbody.js';
 import { rng } from '../src/core/lcprep.js';
+import { systemFacts } from '../src/core/surveyreport.js';
 import { readFileSync } from 'node:fs';
 
 let ok = true;
@@ -281,4 +282,15 @@ const msResidual = Date.now() - t0ms;
 }
 
 console.log(`${ok ? 'all passed' : 'FAILED'} (${((Date.now() - t0ms) / 1000).toFixed(0)} s; the residual searches ${(msResidual / 1000).toFixed(0)} s)`);
+// ---- a star's variability near half a known planet's period keeps its flag (it was renamed 'alias', which lists show) ----
+{
+  const g = rng(5), n = () => Math.sqrt(-2 * Math.log(g() || 1e-12)) * Math.cos(2 * Math.PI * g()), per = 2.8, Pv = 0.5 * per * 1.007;
+  const t = Float64Array.from({ length: 17000 }, (_, i) => (i * 10) / 1440), f = Float64Array.from(t, (x) => { const q = x - 1 - Math.round((x - 1) / per) * per; return 1 + 4e-4 * n() + 0.8e-4 * Math.sin((2 * Math.PI * x) / Pv) - (Math.abs(q) < 0.05 ? 5e-3 : 0); });
+  const R = residualSearch({ t, f }, [{ name: 'X b', period: per, t0: 1, duration_hours: 2.4 }], { pmin: 1, pmax: 6, rho: 1, flatten: false }), d = R.peaks.filter((p) => /^1\/2 of/.test(p.near_ratio || ''));
+  check('variability near half a known planet\'s period stays flagged variability and is not listed', d.length > 0 && d.every((p) => p.flag === 'variability') && listedDips(R).listed.every((p) => !d.includes(p)), d.map((p) => `P ${p.per.toFixed(3)} d SNR ${p.snr.toFixed(1)} ${p.flag}`).join('; '));
+  // the report of a system reads stored dips by the same rule as its page
+  const S = { host: 'X', tic: 1, planets: [], followup: { residual: { rho: 0.9, floor_snr: 3, masked: [], peaks: [{ per: 0.81, t0: 1, dur: 9.4 / 24, depth: 1e-4, snr: 20, snr_robust: 18, transits: 90, flag: 'threshold' }, { per: 5, t0: 1, dur: 3 / 24, depth: 1e-4, snr: 9, snr_robust: 8, transits: 12, flag: 'threshold' }] } } };
+  const text = JSON.stringify(systemFacts(S));
+  check('the report leaves out a stored dip longer than any transit of the star, and keeps the other', /1 dip at the threshold/.test(text) && !/0\.81 d/.test(text) && /at 5 d/.test(text));
+}
 process.exit(ok ? 0 : 1);

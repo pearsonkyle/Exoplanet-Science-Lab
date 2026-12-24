@@ -47,7 +47,7 @@ export function starFor(tic, survey = join(REPO, 'data-src/survey'), band = 'TES
   return R ? { star: { mstar: [+c.M.toPrecision(5), +c.sM.toPrecision(3)], rstar: [+R.toPrecision(5), +sR.toPrecision(3)] }, how, ld } : null;
 }
 
-/** { K (knownTransits), rho, parts (one per sector, with `sector`), known ([{ ...planet, times }]), skipped (messages) }.
+/** { K (knownTransits), rho (solar; 1 where the catalogue has none: rhoKnown false), rhoKnown, parts (one per sector, with `sector`), known ([{ ...planet, times }]), skipped (messages) }.
  * `fetch` false: only what is on disk (a star without a file list is read from its FITS files). `lc` (or the
  * environment's ESL_LC_DIR): another folder of light curves. `survey`: the survey's folder (data-src/survey), for the
  * planets timed sector by sector or folded at one period (its shallow/; `skipShallow`: a planet's name whose file there
@@ -86,5 +86,5 @@ export async function loadStar(tic, { fetch = true, lc = process.env.ESL_LC_DIR 
   const known = K.known.map((k) => { const file = planetFile(k.name), fs = join(dirS, file);
     if (k.name !== skipShallow && existsSync(fs)) { try { const sh = JSON.parse(readFileSync(fs, 'utf8')); if (sh.transits && sh.transits.length) return { ...k, times: sh.transits, times_from: sh.mode === 'folded' ? 'fold' : 'sectors', ...(sh.ephemeris ? { period: sh.ephemeris.per, t0: sh.ephemeris.t0 } : {}) }; } catch { /* the product's times */ } }
     const f = join(dirP, file), prod = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null; return { ...k, times: prod ? prod.times.filter((x) => !(x.bad && x.bad.length)).map((x) => x.bjd_tdb) : [] }; });
-  return { K, rho, parts, known, skipped };
+  return { K, rho, rhoKnown: K.rho > 0, parts, known, skipped };
 }

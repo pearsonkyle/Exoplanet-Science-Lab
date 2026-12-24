@@ -40,7 +40,7 @@ host = host || (tois[0] && tois[0].host) || `TIC ${tic}`;
 const known = [...rows.map((r) => ({ name: col(r, 'pl_name'), per: col(r, 'pl_orbper'), tmid: col(r, 'pl_tranmid'), dur: col(r, 'pl_trandur') / 24, transiting: !!col(r, 'tran_flag'), kind: 'planet' })),
   ...tois.map((k) => ({ name: k.name, per: k.per, tmid: k.tmid, dur: k.t14, transiting: true, kind: k.disposition || 'TOI' }))];
 const mass = rows.length ? col(rows[0], 'st_mass') : tois[0] && tois[0].star.mass, rad = rows.length ? col(rows[0], 'st_rad') : tois[0] && tois[0].star.rad;
-const rho = Number(arg('--rho')) || (mass > 0 && rad > 0 ? mass / rad ** 3 : 1);
+const rho = Number(arg('--rho')) || (mass > 0 && rad > 0 ? mass / rad ** 3 : 1), rhoKnown = Number(arg('--rho')) > 0 || (mass > 0 && rad > 0); // 1 when unknown: for the grid, no limit on a duration
 
 // ---- the light curves ----
 const only = arg('--sectors') ? new Set(arg('--sectors').split(',').map(Number)) : null, keepRaw = process.argv.includes('--keep'), dir = join(SRC, 'lc', tic);
@@ -67,7 +67,7 @@ const t = R.t, f = R.flatRaw;
 const tPrep = performance.now();
 const pool = searchPool(Number(arg('--threads')) || undefined);
 const pmax = Number(arg('--pmax')) || Math.min(100, (t[t.length - 1] - t[0]) / 2);
-const res = await transitSearchAsync(t, f, { spectrum: pool.spectrum, pmin, pmax, rho, max_planets: Number(arg('--max-planets', 5)) });
+const res = await transitSearchAsync(t, f, { spectrum: pool.spectrum, pmin, pmax, rho, rho_known: rhoKnown, max_planets: Number(arg('--max-planets', 5)) });
 pool.close();
 console.log(`${t.length} points over ${res.span.toFixed(0)} d; white ${(res.noise.white * 1e6).toFixed(0)} ppm, β at 1, 2, 4, 8 h ${res.noise.betas.map((x) => x[1].toFixed(2)).join(' ')}; ` +
   `download ${((tDl - t0) / 1000).toFixed(0)} s, preparation ${((tPrep - tDl) / 1000).toFixed(1)} s (window ${(window * 24).toFixed(1)} h), search ${(res.ms / 1000).toFixed(1)} s on ${pool.n} threads, ${res.spectra.map((s) => s.periods.length).join('+')} trial periods; ${res.spectra[0].mode}`);

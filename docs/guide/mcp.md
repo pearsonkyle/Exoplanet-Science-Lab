@@ -127,7 +127,7 @@ Eight tools are the server's own, apart from the session (they read the tables a
   (`found[].ml`: median, how many under 0.5), the period checked against its aliases, and `periodogram`: the alias
   peaks taken out (`spectrum.csv` gains `snr_without_aliases`), the strongest SNR left away from the signals, and
   the strongest peaks named (a signal, an alias of one, or unexplained). The verdicts stay with the rules.
-  `event_model: "classifier/event-model.eslm"` scores with a model of your own instead of the site's.
+  `event_model: "classifier/event-model.eslm"` scores with a model of your own instead of the site's; `alias_model` does the same for the period check.
 - `classifier_train`: trains the event network (`light_curves: "simulated"` or `"tess"`, `steps`, `batch`) and
   validates it on light curves kept out of the training: the fraction of transits recovered at 1% false alarms
   against the SNR of one transit, with 95% intervals, and how that SNR is calculated. Writes the model (`.eslm`),

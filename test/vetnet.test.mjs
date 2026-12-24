@@ -14,6 +14,7 @@ import { prepareSearch, refine, resolveAlias } from '../src/core/transitsearch.j
 import { loadVetModel, aliasResolver, aliasProbabilities, scoreTransits, recoveryBySnr, wilson } from '../src/core/vetnet.js';
 import { searchLightCurve } from '../src/core/searchapi.js';
 import { rng } from '../src/core/lcprep.js';
+import { forward, softmax } from '../src/core/nn.js';
 
 let ok = true;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${name}${info ? '   ' + info : ''}`); if (!cond) ok = false; };
@@ -93,4 +94,35 @@ const alias = loadVetModel(bytes('alias.eslm'), 'alias'), event = loadVetModel(b
     `${r.examples} examples in ${r.seconds.toFixed(0)} s; recovered at SNR 2–3 ${(100 * b['2–3'].recall).toFixed(0)}%, 4–5 ${(100 * b['4–5'].recall).toFixed(0)}%, 6–7 ${(100 * b['6–7'].recall).toFixed(0)}%, 8–10 ${(100 * b['8–10'].recall).toFixed(0)}%, 16–24 ${(100 * b['16–24'].recall).toFixed(0)}%; ${r.bytes.length} bytes`);
 }
 
+// ---- the alias network on the Classifier page: its spec, examples, validation counts and the demo's signals ----
+{
+  const { ALIAS_SPEC } = await import('../src/core/vetnet.js');
+  const { aliasExampleMaker, aliasValidationOf, aliasExample, flatCarrier, ALIAS_SHOWN } = await import('../src/core/vettrain.js');
+  const shipped = loadVetModel(bytes('alias.eslm'), 'alias');
+  check('ALIAS_SPEC is the shipped alias model\'s architecture', JSON.stringify(shipped.spec) === JSON.stringify(ALIAS_SPEC));
+  // a confusion matrix written by hand: 2 signals of each class; class c answered c, except one P/2 answered P and one 3P answered 2P
+  const y = [], p = [], snr = [];
+  for (let c = 0; c < 5; c++) for (let k = 0; k < 2; k++) { const a = (c === 1 && k) ? 0 : (c === 4 && k) ? 3 : c, q = [0.1, 0.1, 0.1, 0.1, 0.1]; q[a] = 0.6; y.push(c); p.push(...q); snr.push(k ? 20 : 8); }
+  const V = aliasValidationOf(Float32Array.from(p), Uint8Array.from(y), Float32Array.from(snr));
+  check('alias validation counts a known confusion matrix', V.accuracy === 0.8 && V.confusion[1][0] === 1 && V.confusion[4][3] === 1 && V.by_class[1].right === 0.5 && V.by_class[1].shown === '2P' && V.by_snr[0].right === 1 && V.by_snr[2].right === 0.6,
+    `accuracy ${V.accuracy}; by SNR ${V.by_snr.map((b) => b.right).join(', ')}`);
+  const mk = aliasExampleMaker(11, null), ex = Array.from({ length: 300 }, mk), seen = new Set(ex.map((e) => e.y));
+  const P2 = Array.from({ length: 300 }, () => 0), Y2 = new Uint8Array(300), S2 = new Float32Array(300), out = new Float32Array(1500);
+  ex.forEach((e, i) => { out.set(softmax(forward(shipped, e)), 5 * i); Y2[i] = e.y; S2[i] = e.snr; });
+  const A = aliasValidationOf(out, Y2, S2);
+  check('alias examples in simulated noise: every class drawn, the right input size, and the shipped network gets them', seen.size === 5 && ex.every((e) => e.x.length === ALIAS.channels * EVENT.bins && e.snr >= 7 && e.snr <= 40) && A.accuracy > 0.95,
+    `${(100 * A.accuracy).toFixed(1)}% of 300 (shown at ${ALIAS_SHOWN.join(', ')}: ${A.by_class.map((r) => (100 * r.right).toFixed(0) + '%').join(', ')})`);
+  const c = syntheticCarrier(rng(3), { white: 1e-3 }), F = flatCarrier(c.t, c.f), r = rng(5), demo = [0, 1, 2, 3, 4].map((k) => aliasExample(r, F, { cls: k, snr: 20 }));
+  check('the demo\'s signal is shown as asked, at the SNR asked', demo.every((e, k) => e.y === k && Math.abs(e.snr - 20) < 0.01 && Math.abs(e.truth.pc * ALIAS.ratios[k] / e.truth.per - 1) < 0.01),
+    demo.map((e) => `${ALIAS_SHOWN[e.y]}: ${e.truth.per.toFixed(3)} d shown at ${e.truth.pc.toFixed(3)} d`).join('; '));
+}
+
+// ---- a user's model takes the place of the site's for its own task ----
+{
+  const c = syntheticCarrier(rng(77), { white: 6e-4 }), p = withGeometry({ ...P, rprs: 0.06 }), lc = { t: c.t, f: injectTransit(c.t, c.f, p) }, o = { pmin: 1, pmax: 8, max_planets: 1 };
+  const site = searchLightCurve(lc, { ...o, classifier: { alias: bytes('alias.eslm'), event: bytes('event.eslm') } }).found[0];
+  // each slot is empty but for `own`: what comes back is that model's work
+  const both = searchLightCurve(lc, { ...o, classifier: { own: [bytes('alias.eslm'), bytes('event.eslm')] } }).found[0], ev = searchLightCurve(lc, { ...o, classifier: { own: bytes('event.eslm') } }).found[0];
+  check('a model of the user\'s (`own`) is used for the task it was trained for, alias or event', site.ml.alias && JSON.stringify(both.ml) === JSON.stringify(site.ml) && ev.ml.median === site.ml.median && !ev.ml.alias, `alias read as ${both.ml.alias && both.ml.alias.true_period}, median score ${both.ml.median}`);
+}
 process.exit(ok ? 0 : 1);

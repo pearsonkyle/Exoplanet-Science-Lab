@@ -19,6 +19,7 @@
 //                  3 sigma. TESS sectors are years apart, so a period near the gaps is noted as an alias risk.
 // Everything is deterministic; no DOM, no network.
 import { fitEphemeris } from './ephemeris.js';
+import { durationLimits } from './transitsearch.js';
 import { timingPeriodogram } from './periodogram.js';
 import { gammaln } from './periodogram.js';
 
@@ -38,14 +39,28 @@ export const NULL_EXCESS = 2;
  * in five passes by noise alone. Standing above the null is needed for a candidate, and is not a detection. True
  * without a null test. */
 export const aboveNull = (p, nul) => { if (!p || !nul) return true; const lvl = p.from_pairs ? nul.pairs ?? nul.grid : nul.grid ?? nul.pairs; return !(lvl > 0) || (p.clean ? p.clean.snr : p.snr) >= lvl + NULL_EXCESS; };
+/** The flags of a dip whose shape is not a transit's (residualSearch): never listed, never a candidate. */
+export const SHAPE_FLAGS = Object.freeze(['duration', 'variability', 'undersampled']);
+/** Why a dip of the residual search R is set aside by its shape, or null: its own flag (SHAPE_FLAGS), or, for searches
+ * stored before those checks, a duration longer than durationLimits allows at R's stellar density (2% over: refine
+ * now stops at the limit) or, where R has its cadence, shorter than one exposure. */
+export function shapeSetAside(p, R) {
+  if (!p) return null;
+  if (SHAPE_FLAGS.includes(p.flag)) return p.flag;
+  // a density that was assumed limits nothing (rho_known; older files have only rho, 1 where the star had none)
+  const known = R && (R.rho_known ?? R.rho !== 1), q = durationLimits(p.per, { rho: known ? R.rho : null, cadence: R && R.cadence });
+  return p.dur > 1.02 * q.hi || p.dur < 0.98 * q.lo ? 'duration' : null;
+}
+
 /** The dips of a residual search (R: its result or stored file) a list shows: isolated or prominent, with the values of
  * the anti-aliased analysis (each dip's `clean`, `isolation`), and above the null test where one was run. Returns
  * { listed, matched (isolated, but no stronger than the null: noise), residues (isolated, but what the subtraction
- * of a known planet left: flag 'residue', never listed), strongest (by isolation, for a line when the list is empty) }. */
+ * of a known planet left: flag 'residue', never listed), shape (isolated or prominent, but not a transit's shape:
+ * shapeSetAside; never listed), strongest (by isolation, for a line when the list is empty) }. */
 export function listedDips(R) {
-  const peaks = (R && R.peaks) || [], all = peaks.filter((p) => isIsolated(p, R.floor_snr) || isProminent(p, R.floor_snr)), iso = all.filter((p) => p.flag !== 'residue');
+  const peaks = (R && R.peaks) || [], all = peaks.filter((p) => isIsolated(p, R.floor_snr) || isProminent(p, R.floor_snr)), iso = all.filter((p) => p.flag !== 'residue' && !shapeSetAside(p, R));
   // (a dip asked for by period, residualSearch's look_at, is listed whatever it is: the reader wants its numbers)
-  return { listed: [...iso.filter((p) => aboveNull(p, R.null)), ...peaks.filter((p) => p.asked && !(iso.includes(p) && aboveNull(p, R.null)))], matched: iso.filter((p) => !aboveNull(p, R.null) && !p.asked), residues: all.filter((p) => p.flag === 'residue' && !p.asked), strongest: peaks.reduce((a, p) => (Number.isFinite(p.isolation) && (!a || p.isolation > a.isolation) ? p : a), null) };
+  return { listed: [...iso.filter((p) => aboveNull(p, R.null)), ...peaks.filter((p) => p.asked && !(iso.includes(p) && aboveNull(p, R.null)))], matched: iso.filter((p) => !aboveNull(p, R.null) && !p.asked), residues: all.filter((p) => p.flag === 'residue' && !p.asked), shape: all.filter((p) => p.flag !== 'residue' && shapeSetAside(p, R) && !p.asked), strongest: peaks.reduce((a, p) => (Number.isFinite(p.isolation) && (!a || p.isolation > a.isolation) ? p : a), null) };
 }
 /** How far above its surroundings a periodogram peak must stand to be named (localPeaks): in units of the local scatter. */
 export const PEAK_SIGMA = 5;
@@ -79,7 +94,7 @@ export function localPeaks(periods, snr, { window = 0.15, sigma = PEAK_SIGMA, br
 
 /** The dips of a residual search (its result or stored file) offered for a closer look: prominent (isProminent) and,
  * where the null test was run, above it (aboveNull): the summaries' rule, the same as the list's. */
-export const prominentDips = (R) => ((R && R.peaks) || []).filter((p) => isProminent(p, R.floor_snr) && aboveNull(p, R.null));
+export const prominentDips = (R) => ((R && R.peaks) || []).filter((p) => isProminent(p, R.floor_snr) && aboveNull(p, R.null) && !shapeSetAside(p, R));
 /** A dip of the residual search worth a closer look: above the search's threshold with its SNR without the strongest
  * transit (snr_robust) at 7.1 too, or a candidate that repeats (2σ in every season, snr_robust at the flag level) and
  * is not an alias; with three transits or more (two events line up at many periods); and with its SNR above the noise

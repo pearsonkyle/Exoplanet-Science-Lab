@@ -239,8 +239,8 @@ class TransitVetting(TransitSignal):
 
 def _classifier(network: Any, site: Optional[str] = None) -> Optional[Dict[str, str]]:
     """The networks for the core, as base64: the site's (``ml/alias.eslm``, ``ml/event.eslm``) with ``network=True``;
-    with a path to an .eslm file, the bytes of one, or a :class:`ClassifierTraining`, that event model in place of the
-    site's. None unless ``network``."""
+    with a path to an .eslm file, the bytes of one, or a :class:`ClassifierTraining`, that model in place of the site's
+    network for its task (an event model, or an alias model saved from the Classifier page). None unless ``network``."""
     if network is None or network is False:
         return None
     root = site if site is not None else site_location()
@@ -248,12 +248,12 @@ def _classifier(network: Any, site: Optional[str] = None) -> Optional[Dict[str, 
     if network is True:
         return nets
     if isinstance(network, ClassifierTraining):
-        nets["event"] = network.model
+        nets["own"] = network.model
     elif isinstance(network, (bytes, bytearray)):
-        nets["event"] = base64.b64encode(bytes(network)).decode("ascii")
+        nets["own"] = base64.b64encode(bytes(network)).decode("ascii")
     else:
         with open(network, "rb") as fh:
-            nets["event"] = base64.b64encode(fh.read()).decode("ascii")
+            nets["own"] = base64.b64encode(fh.read()).decode("ascii")
     return nets
 
 
@@ -342,7 +342,7 @@ def transit_search(lc: Any, flux: Any = None, *, pmin: float = 0.5, pmax: Option
     duration_hours} to refit and match. ``rho`` (solar) defaults to the catalogue's. ``network``: two small neural
     networks join in (the site's ``ml/*.eslm``): one checks each period against its aliases after the rules have, the
     other scores every transit of a signal between 0 and 1 (``signal.ml``); the verdicts stay with the rules.
-    ``network`` may also be your own event model: a path to an .eslm file or an ``esl.train_classifier`` result.
+    ``network`` may also be your own model (event or alias): a path to an .eslm file or an ``esl.train_classifier`` result.
     ``spectrum`` holds the periodogram (``periods``, ``snr``), the same without the aliases of the signals found
     (``snr_clean``, ``aliases``) and its strongest peaks named (``peaks``)."""
     arg, tess = _lc_arg(lc, flux)
@@ -397,7 +397,11 @@ class ResidualSearch(Model):
     ``floor_snr``: the SNR the best box reaches at a period without a signal. Each peak also has ``flag``
     ("threshold", "candidate": SNR at or above ``threshold["flag_snr"]`` with two transits, "alias", "unstable": closer to a
     known planet than Hill stability allows, "untested": a period the data show twice for under half the phases
-    (``coverage``), "residue": at a
+    (``coverage``), "duration": longer than a transit across the star lasts (or shorter than one exposure),
+    "variability": two harmonics at the period explain the light curve as well as the box (``variability``: both
+    Δχ²), "undersampled": the period is locked to the cadence, so the fold samples
+    under half of the transit's phases (``phase_coverage``) and fewer than at other periods within a cadence of
+    it (their mean: ``phase_coverage_expected``), "residue": at a
     known planet's period or a ratio of one its subtraction left behind, or None),
     ``repeats`` (2σ or more in every season) and, with the networks, ``ml``. ``peaks``: the strongest dips left, by
     SNR: ``per`` (days), ``t0``, ``dur`` (days), ``depth`` and ``err`` (fractions), ``snr``, ``snr_robust``, ``sde``,
@@ -412,6 +416,7 @@ class ResidualSearch(Model):
 
     target: Optional[str] = None
     rho: float
+    rho_known: Optional[bool] = None           # False: rho was assumed (the Sun's), and limits no duration
     points: int
     span: float = Field(description="days")
     white: float = Field(description="white noise per point (fraction)")

@@ -68,7 +68,9 @@ transit and the surveys are not.
   stars without signals: `tools/ml/fetch_lc.mjs` → `data-src/ml/lc` (source `ml-tess-lc` of the data repository,
   64 MB packed). The page's pack is 24 of those sectors (`tools/ml/build_pack.mjs` → `public/ml/carriers.*`, 3.1 MB).
   Real negatives (eclipsing binaries, false-positive TOIs) and the simulated negatives are not built.
-- Phase 3: the Classifier page trains the event network in workers and shows loss and recovery against SNR. The
+- Phase 3: the Classifier page trains the event network or the alias network in workers and shows loss and recovery
+  against SNR (the alias network: its answers by presentation); its Period aliases card draws the nine folds of one
+  injected planet and the network's answer (shipped or just trained), linked from the survey page's Search card. The
   comparison with the 2018 architectures on the same data is `tools/ml/experiments.mjs`. ROC curves, calibration,
   occlusion maps and the signal-level model are not built.
 - Phase 4: `src/core/vetnet.js`, `opts.classifier` in `searchLightCurve` / `characterizeSignal` (`ml` on each
