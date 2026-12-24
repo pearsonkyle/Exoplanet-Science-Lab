@@ -245,8 +245,8 @@ publication "not built": they are built. This is the state after the fast-forwar
 | What | State on 2026-12-12 |
 |---|---|
 | Hosts of transiting planets | 3,703 in the batch's list (`systems.mjs --list`) |
-| Per-host run (times, ephemeris, shallow fold, global fit, residual search; TESS, Kepler, K2) | 998 hosts packed in `data-src/systems/`, 15 without data; the batch stopped when the machine restarted on 2026-12-11 and is resumable |
-| Published (`systems/` of the data repository) | 762 hosts; 236 packed and not yet published |
+| Per-host run (times, ephemeris, shallow fold, global fit, residual search; TESS, Kepler, K2) | 3,003 hosts run (TESS 645, Kepler 265, K2 36, TESS with Kepler 1,699, TESS with K2 358); 700 hosts (769 planets) still to do; resumable (`systems.mjs --list`) |
+| Published (`systems/` of the data repository) | 3,003 hosts in `systems/index.json`, 2,997 archives among the release assets (2026-12-23); by version: 866 of `esl-survey 0.1`, 1,201 of 0.2, 936 of 0.3 (`--stale` reruns the older) |
 | TESS-only pilot (`data-src/survey/`) | timing of 9,505 products redone as `esl-survey 0.2` (4,645 analysed, 284 flagged); 1,131 global fits; residual search of 1,209 hosts; SED fits of 5,049 stars, the rest of the 3,391 known hosts running |
 | TOI transit search | stopped at 7,215 of 8,331 stars (same restart); TOI global fits and follow-up not run |
 | N-body fit | WASP-148, TOI-2202 |
@@ -289,7 +289,7 @@ Checks: `test/surveyfit.test.mjs` (the joint fit against batman + radvel + scipy
 decay against numpy and the published rates; injections), `test/sed.test.mjs` (the catalogues' rules); numbers in
 `docs/guide/validation.md`, "The survey".
 
-Since 2026-12-13 `systems.mjs --all --threads 4` is running again on the 2,690 hosts still to do, with these stages
+Since 2026-12-13 `systems.mjs --all --threads 4` has been running again (2,690 hosts were then still to do; 700 on 2026-12-23), with these stages
 (log: `data-src/survey/logs/systems_batch.log`). The 998 hosts packed before have no star, joint fit or baseline in
 their folders: `--redo` for them after the batch. On the page: the parameter table of a planet has the groups
 "Transits and velocities" and "All published times" (`parameterRows`; `compile.mjs` reads `joint/` and `baseline/`);
@@ -334,6 +334,9 @@ Published on 2026-12-14: 1,150 hosts in `systems/` (397 new archives, 1.07 GB of
 `index.json` and a page file per host. The checkout sent `*.json.gz` to Git LFS, so the raw address served a pointer:
 `systems/**` is plain git now (`.gitattributes`, set by `publish_systems.mjs`). `survey/?system=HAT-P-7` then opened
 from the published copy (Kepler, 206 transits, no console errors).
+Published since by the batch: 1,650 hosts on 2026-12-14 and 2,997 on 2026-12-23 (`systems/index.json` lists 3,003
+hosts, 4,057 planets; six of them have no release archive). Hosts packed after the last publish exist only in the
+batch machine's `data-src/systems/` until `publish_systems.mjs` runs again.
 One planet in several missions (2026-12-14): `buildProblem` takes a passband per segment (`segments[s].band`, limb
 darkening `ld0@band2` …; plain transits only), `globalFit` other missions' products (`also`), and
 `tools/survey/multifit.mjs` fits a planet's TESS, Kepler and K2 transits together when two or more missions have a fit

@@ -137,7 +137,9 @@ apart (it missed TOIs at SNR 8 to 11 at their ephemerides), the labelled and bli
   and K2 through the same tools" and the paragraphs after it). The batch over all 3,703 hosts of transiting planets
   was started on 2026-12-10 into `data-src/systems/` (the data repository's checkout). Stored as the owner chose (2026-12-10): small files
   in plain git, large ones as release assets, by `tools/survey/publish_systems.mjs`, to be run again as the batch
-  goes on (`systems.mjs --list` says where it is; `--all` again resumes it). Known to be wrong or untried: K2's residual search where a roll excursion falls inside a known transit
+  goes on (`systems.mjs --list` says where it is; `--all` again resumes it). Published on 2026-12-23: 3,003 hosts in the
+  data repository's `systems/index.json` (4,057 planets; 2,997 release archives); 700 hosts (769 planets) still to do;
+  866 published hosts are of `esl-survey 0.1` and 1,201 of 0.2, for the `--stale` pass. Known to be wrong or untried: K2's residual search where a roll excursion falls inside a known transit
   (WASP-47); `shallow.mjs`'s control search at periods under about half a day, where the "other phases" overlap the
   transit itself (K2-141 b in K2 long cadence: fold SNR 46 called not a detection; the system tool avoids it only
   because that planet's transits are timed); TESS light curves of faint Kepler-field stars carry neighbours' eclipses
